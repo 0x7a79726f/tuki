@@ -5,6 +5,7 @@ use quote::quote;
 use syn::{Ident, LitStr, Token, Type, braced, parenthesized, parse::ParseStream};
 
 pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
+    let core = crate::extension::core_path();
     let mut entries = Vec::new();
     let mut specifiers = HashSet::new();
 
@@ -49,7 +50,7 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
 
                     quote! {
                         |ctx, name| {
-                            Module::declare_def::<#module, _>(
+                            #core::rquickjs::Module::declare_def::<#module, _>(
                                 ctx.clone(),
                                 name,
                             )
@@ -62,7 +63,7 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
 
                     quote! {
                         |ctx, name| {
-                            Module::declare(
+                            #core::rquickjs::Module::declare(
                                 ctx.clone(),
                                 name,
                                 include_str!(#path),
@@ -102,7 +103,7 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
 
                     quote! {
                         |ctx, name| {
-                            crate::module_loader::source::declare_builtin(
+                            #core::module_loader::source::declare_builtin(
                                 ctx,
                                 name,
                                 include_str!(concat!(env!("OUT_DIR"), "/builtins/", #javascript)),
@@ -124,9 +125,17 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
                 return Err(source.error("unexpected tokens"));
             }
 
+            let explicit_alias = if modules.peek(Token![as]) {
+                modules.parse::<Token![as]>()?;
+                Some(modules.parse::<LitStr>()?)
+            } else {
+                None
+            };
+
             let canonical = format!("{namespace}:{}", name.value());
 
-            let has_alias = namespace == "node" && access_name == "Public";
+            let module_alias = explicit_alias
+                .or_else(|| (namespace == "node" && access_name == "Public").then(|| name.clone()));
 
             if !specifiers.insert(canonical.clone()) {
                 return Err(syn::Error::new(
@@ -135,24 +144,24 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
                 ));
             }
 
-            if has_alias && !specifiers.insert(name.value()) {
-                return Err(syn::Error::new(
-                    name.span(),
-                    format!("duplicate alias '{}'", name.value()),
-                ));
-            }
+            let alias = if let Some(alias) = module_alias {
+                if !specifiers.insert(alias.value()) {
+                    return Err(syn::Error::new(
+                        alias.span(),
+                        format!("duplicate alias '{}'", alias.value()),
+                    ));
+                }
 
-            let alias = if has_alias {
-                quote! { Some(#name) }
+                quote! { Some(#alias) }
             } else {
                 quote! { None }
             };
 
             entries.push(quote! {
-                BuiltinModule::new(
+                #core::module_loader::registry::BuiltinModule::new(
                     #canonical,
                     #alias,
-                    Access::#access,
+                    #core::module_loader::registry::Access::#access,
                     #loader,
                 )
             });
@@ -164,7 +173,7 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
     }
 
     Ok(quote! {
-        pub static BUILTIN_MODULES: &[BuiltinModule] = &[
+        pub static BUILTIN_MODULES: &[#core::module_loader::registry::BuiltinModule] = &[
             #(#entries),*
         ];
     })

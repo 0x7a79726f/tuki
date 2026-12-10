@@ -1,4 +1,5 @@
-use std::path::Path;
+use crate::extension::Registry;
+use std::{path::Path, rc::Rc};
 
 use rquickjs::{
     Ctx, Error, Module, Result,
@@ -6,14 +7,7 @@ use rquickjs::{
     module::Declared,
 };
 
-#[derive(Default)]
-pub struct ModuleLoader {}
-
-impl ModuleLoader {
-    pub fn new() -> Self {
-        Self {}
-    }
-}
+pub struct ModuleLoader(pub(crate) Rc<Registry>);
 
 impl Loader for ModuleLoader {
     fn load<'js>(
@@ -22,7 +16,7 @@ impl Loader for ModuleLoader {
         name: &str,
         _attributes: Option<ImportAttributes<'js>>,
     ) -> Result<Module<'js, Declared>> {
-        if let Some(module) = super::builtins::get_builtin(name) {
+        if let Some(module) = self.0.get(name) {
             return module.load(ctx);
         }
 

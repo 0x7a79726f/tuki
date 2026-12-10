@@ -1,0 +1,12 @@
+[package]
+name = "tuki-test-extension"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+engine = { package = "tuki-core", path = "../../crates/tuki-core", default-features = false }
+tokio = { workspace = true, features = ["rt"] }
+
+[build-dependencies]
+tuki-transpiler = { path = "../../crates/tuki-transpiler" }

@@ -53,7 +53,8 @@ The analysis layer can consume known MIME types, including MIME parameters.
 Content-Type can select the language without changing an explicit `.cjs`/`.cts`
 CommonJS format. Filesystem modules currently have no MIME metadata.
 
-Private built-ins remain accessible only from canonical registered built-ins.
+Private modules use the owning extension and explicit grants on direct dependencies.
+Core intrinsics are accessible from installed extensions.
 Source transformation does not grant trust. Cached modules, dynamic imports,
 bare built-in aliases, and filesystem lookalikes retain the same access checks.
 Public built-ins remain lazy unless bootstrap requires them.
@@ -98,9 +99,10 @@ JavaScript-only runtime. The feature is named `typescript` in both crates.
 
 ## TypeScript-authored built-ins
 
-Built-ins live under `crates/tuki-core/src/js` as TypeScript. `build.rs` recursively
-discovers `.ts` files, skips declarations, and uses `tuki-transpiler` as a host
-build dependency. It writes JavaScript and `.js.map` files under
+Core intrinsics live under `crates/tuki-core/src/js`. API built-ins live in each
+extension's `js` directory. Their build scripts call the shared
+`tuki_transpiler::build::compile_directory` helper as a host build dependency. It
+recursively discovers `.ts` files and skips declarations. It writes JavaScript and `.js.map` files under
 `OUT_DIR/builtins`, retaining the relative directory structure. It watches source
 files and directories so additions and removals also trigger a rebuild. Stale outputs are removed before compilation so deleted sources cannot leave
 embeddable generated files. Syntax or transformation errors fail the Cargo build.
@@ -112,13 +114,14 @@ builtin_modules! {
     }
 
     node {
-        "fs" => ts("modules/fs.ts"),
+        "fs" => ts("fs.ts"),
     }
 }
 ```
 
-`ts()` embeds the generated JavaScript and map using `OUT_DIR`. The registry
-still owns names, aliases, access policy, and lazy loading. `native()` and `js()`
+`ts()` embeds the generated JavaScript and map using `OUT_DIR`. The per-runtime extension registry
+owns names, aliases, access policy, and lazy loading. See [extensions](extensions.md)
+for the owning descriptors, initialization, and external package examples. `native()` and `js()`
 remain supported. Declaration files such as `core/ops.d.ts` describe private
 native operations for tooling. No type checker runs during the build.
 
@@ -183,7 +186,7 @@ cargo test -p tuki-cli --test cli -- --ignored
 cargo test -p tuki-cli --release --test cli -- --ignored
 ```
 
-The `builtin_build` integration test exercises compilation, maps, declaration-file
+The core `builtin_build` integration test exercises compilation, maps, declaration-file
 exclusion, diagnostics, and removal of stale generated files using the build script
 itself. Runtime tests cover media analysis, mixed graphs and canonical identity, top-level await,
 source-located diagnostics, mapped stacks and console traces, isolated runtime

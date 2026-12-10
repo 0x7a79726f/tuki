@@ -9,7 +9,7 @@ use std::{
 use rquickjs::{
     CatchResultExt, Context, Ctx, Exception, IntoJs, Module, Persistent, Promise, Runtime, Value,
 };
-use tuki_core::{error::TukiError, runtime, runtime::event_loop::EventLoop};
+use tuki_core::{error::TukiError, runtime::event_loop::EventLoop};
 use tuki_macros::{generate_ops_module, op};
 
 #[op]

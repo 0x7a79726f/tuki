@@ -1,0 +1,258 @@
+# Extensions and runtime construction
+
+`tuki-core` provides the engine, module pipeline, source maps, microtasks, rejection
+tracking, and host scheduling. It has no dependency on an API extension or on
+`tuki-runtime`. The standard runtime assembles statically linked extensions.
+
+```rust
+// The standard API set selected by Cargo features.
+let mut runtime = tuki_runtime::builder().build()?;
+
+// An engine with microtasks and no standard API extensions.
+let mut minimal = tuki_core::Tuki::builder().build()?;
+
+// A different selection for one instance.
+let mut timers = tuki_core::Tuki::builder()
+    .extension(tuki_timers::init())
+    .build()?;
+```
+
+Both builders return the same core `Tuki` type. Execution methods and their error
+results are unchanged. Construct and drive runtimes on their owning thread. Native
+asynchronous work requires an active Tokio runtime. Core enables Tokio task, sync,
+and time support. Extensions and applications enable any additional Tokio subsystems
+they use. Filesystem support enables Tokio's filesystem feature in its own crate.
+
+## Workspace and dependencies
+
+| Crate           | Responsibility                                                                       | Required extensions  |
+| --------------- | ------------------------------------------------------------------------------------ | -------------------- |
+| `tuki-core`     | QuickJS, lifecycle, event loop, modules, state, source maps, primordials, microtasks | None                 |
+| `tuki-runtime`  | Standard builder and feature selection                                               | Selected by features |
+| `tuki-console`  | Console globals and `node:console`                                                   | `node`               |
+| `tuki-encoding` | Web encoding, Base64, and shared native codecs                                       | None                 |
+| `tuki-timers`   | Timer globals, `node:timers`, and promise timers                                     | None                 |
+| `tuki-fs`       | Filesystem operations and `node:fs` modules                                          | `node`, `encoding`   |
+| `tuki-node`     | Buffer, `node:util`, and formatting defaults                                         | `encoding`           |
+
+The extensions live in `extensions/{console,encoding,timers,fs,node}`. Each owns its
+TypeScript sources, build script, and native operations. Their Rust dependencies
+point toward core. Encoding owns the reusable codecs, including distinct WHATWG
+and Node behavior. Core owns only the binary interop needed to transfer owned
+bytes and borrow rooted typed-array views across native calls.
+
+Console uses the existing Node inspection implementation. Filesystem wrappers use
+Buffer and encoding helpers. Those dependencies are explicit rather than duplicated.
+Node's initializer preserves the `Tuki.noColor` global and environment behavior.
+Timer operations delegate to core scheduling without changing dispatch or checkpoints.
+
+## Registration and access
+
+An `Extension` is an ordinary descriptor containing static module tables, a name,
+dependencies, private-access grants, bootstrap identities, and an optional native
+initializer. `extension!` generates that descriptor's `init()` function, its native
+ops module, and module registrations using the existing macros.
+
+Construction validates all descriptors before creating the engine. Duplicate names,
+missing dependencies, cycles, conflicting modules or aliases, reserved core names,
+and invalid bootstrap references return errors. Dependencies initialize first.
+Names sort lexicographically when dependencies do not constrain their order.
+
+All modules are registered before initialization starts. For each extension, the
+native initializer runs before its bootstrap modules. Bootstrap modules must belong
+to that extension and settle synchronously. Asynchronous application work starts
+when the constructed runtime executes its entrypoint. Modules without a bootstrap
+stay unevaluated until imported. Bootstrap imports use QuickJS's module cache,
+including modules imported earlier by another bootstrap. Installation and unloading after construction are
+not supported.
+
+Private modules are accessible to their owner. Another extension can import them
+only if it declares a direct dependency and the owner lists it in `grants`. Core
+intrinsics are available to installed extensions. User modules receive no private
+access, including through aliases, dynamic imports, cached modules, or filenames
+that resemble built-ins. Access uses registry ownership and canonical identities.
+
+Public Node modules retain bare aliases. Strict modules require their namespace.
+An explicit alias uses `as "alias"` after the module source declaration. Bootstrap
+lists use canonical names. Filesystem-shaped identities and drive-letter namespaces cannot be registered.
+`tuki:core/*` is reserved, and an extension can register
+`tuki:` modules only under `tuki:<its-name>/`.
+
+Selecting extensions controls which native APIs and built-in modules are installed.
+It is not a complete security sandbox. Filesystem source loading remains part of
+core, and QuickJS execution/resource limits remain outside this change.
+
+## External extension example
+
+The complete, compiled fixture in `tests/extension-fixture` uses a renamed core
+dependency without private core imports. It covers sync and async operations,
+TypeScript, native state, private aliases, bootstrap, and installation. The following
+smaller extension uses the same interface.
+
+Create `Cargo.toml`:
+
+```toml
+[package]
+name = "counter-extension"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+engine = { package = "tuki-core", path = "/path/to/tuki/crates/tuki-core", default-features = false }
+tokio = { version = "1", features = ["rt"] }
+
+[build-dependencies]
+tuki-transpiler = { path = "/path/to/tuki/crates/tuki-transpiler" }
+```
+
+Create `build.rs`:
+
+```rust
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tuki_transpiler::build::compile_directory("js")
+}
+```
+
+Create `src/lib.rs`:
+
+```rust
+use engine::{
+    extension, op,
+    rquickjs::{self, Ctx},
+    state::with_state,
+};
+
+struct Counter(u32);
+
+fn initialize(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+    with_state(ctx, |state| {
+        state.insert(Counter(0))?;
+
+        Ok(())
+    })
+}
+
+#[op]
+fn next(ctx: Ctx<'_>) -> rquickjs::Result<u32> {
+    with_state(&ctx, |state| {
+        let mut counter = state.get_mut::<Counter>()?;
+        counter.0 = counter.0.saturating_add(1);
+
+        Ok(counter.0)
+    })
+}
+
+#[op]
+async fn later(value: u32) -> Result<u32, String> {
+    tokio::task::yield_now().await;
+
+    Ok(value)
+}
+
+extension! {
+    name = "counter",
+    ops = [next, later],
+    modules = {
+        counter { "mod" => ts("mod.ts") as "counter" }
+    },
+    state = initialize,
+}
+```
+
+Create `js/mod.ts`:
+
+```ts
+import * as ops from 'tuki:counter/ops';
+
+export function next(): number {
+    return ops.next();
+}
+
+export function later(value: number): Promise<number> {
+    return ops.later(value);
+}
+```
+
+Install it in an application that depends on core and this crate:
+
+```rust
+let mut runtime = tuki_core::Tuki::builder()
+    .extension(counter_extension::init())
+    .build()?;
+
+runtime.execute_main(
+    "import { next, later } from 'counter'; await later(next());",
+    None,
+).await?;
+```
+
+Add `bootstrap = ["counter:mod"]` only when the module must execute during
+construction. Add `dependencies = ["other"]` for initialization ordering. An owner
+can add `grants = ["consumer"]` to authorize a dependent extension's private imports.
+Native operations are always registered in the owner's private `tuki:<name>/ops`.
+Do not re-export that module or its raw operation bindings to userland.
+
+## Native state and operations
+
+`with_state(ctx, |state| ...)` provides typed state through Rust type identities.
+Use an extension-specific struct to avoid collisions with another extension's state.
+`insert` returns a replaced value, `get` and `get_mut` return checked borrow guards,
+and `remove` returns an owned optional value. Missing required state and conflicting
+borrows return errors. State does not need to implement `Send` or `Sync`.
+
+`RuntimeBuilder::state(value)` supplies initial application resources before
+extension initializers run. Each runtime owns independent storage. Retained
+JavaScript values must use `Persistent` and belong to that runtime. Host state is
+destroyed before source-map handles, scheduled handlers, and the QuickJS context,
+including when initialization fails.
+
+Release state guards before calling JavaScript. For asynchronous work, extract
+owned thread-safe resources before creating the future. A synchronous operation
+can clone an `Arc` from state and call `engine::ops::spawn(&ctx, future)`. The ordinary
+`#[op] async fn` form accepts owned arguments and returns a `Send + 'static` Rust
+future producing `Result`. Context-bound values never enter Tokio tasks. Results
+and failures settle promises on the owning runtime thread.
+
+Generated macros resolve the core package through Cargo metadata, including renamed
+dependencies. They reference core's public `rquickjs` re-export and scheduling entry
+point. Extension authors do not need access to event-loop internals. Timer bindings
+use `tuki_core::scheduling`; the timer mechanism itself remains in core.
+
+## Build features and source maps
+
+`tuki-runtime` defaults to `standard` and `typescript`. `standard` selects all five
+extensions. The `console`, `encoding`, `timers`, `fs`, and `node` features control
+subsystems and enable their declared dependencies. These features determine linked
+code. The core builder determines installed extensions for an individual instance.
+
+The CLI always selects `standard`. Its optional default-enabled `typescript` feature
+forwards runtime transpilation through `tuki-runtime`. Build a JavaScript-only CLI
+with `cargo build -p tuki-cli --release --no-default-features`. For a smaller embedding,
+depend on core or select runtime features with `default-features = false`.
+
+Each package's build script compiles its own TypeScript into `OUT_DIR/builtins`.
+The shared transpiler helper watches source files and directories, skips `.d.ts`,
+removes stale outputs, and emits JavaScript plus maps. Original source locations
+use build-time source paths. Nothing requires Node.js, pnpm, or tsc to build.
+Runtime TypeScript can be disabled without affecting TypeScript-authored extensions.
+
+Native source mapping remains per runtime and uses canonical module identities.
+Extension maps use the same cached structured-frame mapping as user TypeScript.
+The existing QuickJS frame limit and `Error.prepareStackTrace` override behavior
+still apply. See [module loading](modules.md).
+
+## Rust embedding changes
+
+- `tuki_core::Tuki::new()` now constructs the minimal engine. This is also true of
+  the core type re-exported by `tuki-runtime`. Use `tuki_runtime::builder().build()`
+  to retain the previous standard API set.
+- The old centralized `get_builtin`/`resolve_builtin` helpers and resolver/loader
+  constructors were replaced by registry construction through the runtime builder.
+- Encoding implementation types moved from core to `tuki-encoding`. Native API
+  bindings moved to their owning extension crates. Private JS identities changed
+  from `tuki:core/*` to owner namespaces. Public module names and aliases did not change.
+
+There is no dynamic extension loading, runtime unloading, package resolution,
+CommonJS execution, networking API, permission system, or new standard JavaScript API.
+
+See [extension benchmarks](extension-benchmarks.md) for measurements and validation boundaries.

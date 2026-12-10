@@ -1,0 +1,23 @@
+//! The standard Tuki API set, assembled from statically linked extensions.
+
+pub use tuki_core::runtime::tuki::{RuntimeBuilder, Tuki};
+pub use tuki_core::{error, types};
+
+/// Select the extensions enabled at compile time for this standard runtime.
+/// Use the core builder to select a different set for an individual instance.
+pub fn builder() -> RuntimeBuilder {
+    let builder = Tuki::builder();
+
+    #[cfg(feature = "encoding")]
+    let builder = builder.extension(tuki_encoding::init());
+    #[cfg(feature = "node")]
+    let builder = builder.extension(tuki_node::init());
+    #[cfg(feature = "console")]
+    let builder = builder.extension(tuki_console::init());
+    #[cfg(feature = "timers")]
+    let builder = builder.extension(tuki_timers::init());
+    #[cfg(feature = "fs")]
+    let builder = builder.extension(tuki_fs::init());
+
+    builder
+}

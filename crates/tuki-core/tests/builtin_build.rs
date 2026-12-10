@@ -1,4 +1,5 @@
-include!("../build.rs");
+use std::{env, fs};
+use tuki_transpiler::build::compile_to;
 
 #[test]
 fn build_compiles_nested_sources_and_maps_and_removes_stale_outputs() {
@@ -14,7 +15,7 @@ fn build_compiles_nested_sources_and_maps_and_removes_stale_outputs() {
     .unwrap();
     fs::write(root.join("types.d.ts"), "declare const value: number;\n").unwrap();
 
-    compile_builtins(&root, &output).unwrap();
+    compile_to(&root, &output).unwrap();
 
     let generated = fs::read_to_string(output.join("nested/value.js")).unwrap();
     let map = fs::read_to_string(output.join("nested/value.js.map")).unwrap();
@@ -25,22 +26,19 @@ fn build_compiles_nested_sources_and_maps_and_removes_stale_outputs() {
         "{generated}"
     );
     assert!(!generated.contains(": number"));
-    assert_eq!(
-        map.get_source(0),
-        Some("crates/tuki-core/src/js/nested/value.ts")
-    );
+    assert_eq!(map.get_source(0), root.join("nested/value.ts").to_str());
     assert!(map.get_tokens().next().is_some());
     assert!(!output.join("types.d.js").exists());
 
     fs::remove_file(root.join("nested/value.ts")).unwrap();
-    compile_builtins(&root, &output).unwrap();
+    compile_to(&root, &output).unwrap();
 
     assert!(!output.join("nested/value.js").exists());
     assert!(!output.join("nested/value.js.map").exists());
 
     fs::write(root.join("broken.ts"), "const invalid: = 1;").unwrap();
 
-    let error = compile_builtins(&root, &output).unwrap_err().to_string();
+    let error = compile_to(&root, &output).unwrap_err().to_string();
 
     assert!(error.contains("broken.ts:1:16:"), "{error}");
     assert!(!output.join("broken.js").exists());

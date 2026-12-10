@@ -6,7 +6,10 @@ The project prioritizes low startup latency, low memory consumption, predictable
 
 ## Project structure
 
-- `crates/tuki-core`: Runtime implementation, event loop, native operations, module resolution, and TypeScript-authored JavaScript built-ins.
+- `crates/tuki-core`: Engine lifecycle, event loop, module pipeline, extension registry, native state, source maps, primordials, and microtasks.
+- `crates/tuki-runtime`: Standard runtime builder and Cargo feature selection.
+- `extensions/{console,encoding,timers,fs,node}`: Statically linked API implementations and their TypeScript sources.
+- `tests/extension-fixture`: External extension using a renamed core dependency.
 - `crates/tuki-cli`: Standalone command-line interface.
 - `crates/tuki-macros`: Procedural macros for native operations and built-in module registration.
 - `crates/tuki-transpiler`: Internal Oxc integration shared by runtime TypeScript and Cargo build-time compilation.
@@ -123,7 +126,9 @@ Do not expose internal native operations directly to userland.
 
 ## Module system
 
-Register embedded modules using `builtin_modules!`.
+Declare extension packages using `extension!`. It generates an `init()` descriptor, a
+private native operations module, and a module table through `generate_ops_module!`
+and `builtin_modules!`. Core must not depend on extensions or the standard runtime.
 
 Follow the existing namespace syntax:
 
@@ -134,13 +139,14 @@ builtin_modules! {
     }
 
     node {
-        "fs" => ts("modules/fs.ts"),
-        Strict "test" => ts("modules/test.ts"),
+        "fs" => ts("fs.ts"),
+        Strict "test" => ts("test.ts"),
     }
 }
 ```
 
-- Private modules may only be imported by trusted built-in modules.
+- Private extension modules require the owning extension or an explicitly granted direct dependent.
+- Core intrinsic modules are available to installed extensions. Userland receives no private access.
 - Public Node.js modules support bare specifiers unless marked `Strict`.
 - Strict modules require their namespace prefix.
 - Aliases must resolve to the same canonical module identity.
@@ -149,6 +155,29 @@ builtin_modules! {
 - Access control must remain effective for cached modules, dynamic imports, and aliases.
 
 Do not duplicate module registration logic outside the existing registry.
+
+The registry belongs to each runtime. Validate duplicate extensions, missing or circular
+dependencies, canonical names, aliases, reserved core names, and bootstrap ownership before
+initialization. Register all modules before native initializers and synchronous bootstrap
+modules execute. Initialize dependencies first, with lexicographic ordering otherwise.
+Keep modules without bootstrap entries lazy. Do not install or unload extensions after build.
+
+Extension names own `tuki:<name>/*`. Dependencies determine initialization order. Private
+cross-extension access also requires the owner to list the requester in `grants`. Use
+ownership metadata and canonical identities for access decisions, including cached imports.
+
+Use `tuki_runtime::builder().build()` for the standard API set. `tuki_core::Tuki::builder()`
+and `Tuki::new()` construct the minimal engine. Keep compile-time subsystem features distinct
+from per-instance extension selection. Selection is not a complete security sandbox.
+
+Native bindings must use the public `ops::spawn` and `scheduling` interfaces rather than
+crate-relative event-loop paths. Generated macros must resolve renamed core dependencies.
+Each extension owns its private ops module. Do not add API operations to `tuki:core/ops`.
+
+Native state uses `state::with_state` and extension-specific Rust types. Release state guards
+before invoking JavaScript. Extract owned Send resources before spawning futures. Retained
+JS values use Persistent and must be released before engine destruction, including failed
+initialization. State itself need not be Send or Sync. See `docs/extensions.md`.
 
 Keep resolution/canonical identity, source loading, media analysis, transformation,
 and QuickJS declaration/evaluation separate. Media type is a source language or data
@@ -161,9 +190,10 @@ Ordinary JavaScript must bypass Oxc. Runtime TypeScript is controlled by the def
 builds when changing the loader. JavaScript-only executables must not depend on the Oxc
 transformer at runtime. Cargo still uses it as a host build dependency for built-ins.
 
-Author internal built-ins in `crates/tuki-core/src/js` as TypeScript and register them
-with `ts("relative/path.ts")`. Core's `build.rs` compiles sources and source maps into
-`OUT_DIR/builtins`. Do not commit generated JavaScript/maps or add a Node.js/npm/tsc
+Author core intrinsics in `crates/tuki-core/src/js` and extension modules in each
+extension's `js` tree. Register TypeScript with `ts("relative/path.ts")`. Build scripts
+call `tuki_transpiler::build::compile_directory` to compile into their own
+`OUT_DIR/builtins`. The helper removes stale outputs and watches sources and directories. Do not commit generated JavaScript/maps or add a Node.js/npm/tsc
 requirement to the Cargo build. Private native operation declarations belong in `.d.ts`
 files and are not executable modules.
 

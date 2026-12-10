@@ -26,7 +26,7 @@ from the default suite so that building Tuki does not require another runtime.
 
 ## Coverage
 
-- `crates/tuki-core/tests/runtime.rs` exercises the public embedding API with real
+- `crates/tuki-runtime/tests/runtime.rs` exercises the public embedding API with real
   JavaScript modules and temporary filesystem fixtures: built-in aliases,
   canonical filesystem paths, cycles, static and dynamic imports, cached private
   modules, reserved entrypoint names, and attempted trust impersonation.
@@ -42,10 +42,18 @@ from the default suite so that building Tuki does not require another runtime.
   messages while JavaScript dispatch is blocked.
 - `crates/tuki-cli/tests/cli.rs` runs actual child processes and checks exit codes,
   diagnostics, private-module restrictions, host-work liveness, and termination.
-- `crates/tuki-core/tests/module_analysis.rs` and `modules.rs` cover source metadata,
+- `crates/tuki-core/tests/module_analysis.rs` and `crates/tuki-runtime/tests/modules.rs` cover source metadata,
   media/format separation, TypeScript graphs, compiled built-ins, mapped stacks,
   private access, and JavaScript-only builds. See [module loading](modules.md) and
-  [module benchmarks](module-benchmarks.md) for the current architecture and measurements.
+  [module benchmarks](module-benchmarks.md) for module-loading measurements. See
+  [extensions](extensions.md) and [extension benchmarks](extension-benchmarks.md) for
+  the current architecture and migration measurements.
+
+The extension suite in `crates/tuki-runtime/tests/extensions.rs` verifies minimal
+construction, selection, ordering, invalid registrations, private access, state,
+bootstrap failures, cancellation, and mapped extension stacks. The external fixture
+in `tests/extension-fixture` imports core as `engine` and compiles its own TypeScript.
+The existing standard runtime tests retain their coverage after moving from core.
 
 Tests use isolated temporary directories and no additional dependencies.
 Asynchronous tests have deadlines; CLI tests also have a process watchdog.

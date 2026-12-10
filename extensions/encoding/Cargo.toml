@@ -1,0 +1,14 @@
+[package]
+name = "tuki-encoding"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tuki-core = { path = "../../crates/tuki-core", default-features = false }
+base64 = "0.23.1"
+encoding_rs = "0.8.44"
+hex = "0.4.3"
+
+[build-dependencies]
+tuki-transpiler = { path = "../../crates/tuki-transpiler" }

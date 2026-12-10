@@ -238,7 +238,7 @@ fn node_microtask_and_timer_behavior_matches() {
 #[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
 fn node_encoding_and_buffer_behavior_matches() {
     let script = Script::new(include_str!(
-        "../../tuki-core/tests/fixtures/encoding-differential.mjs"
+        "../../tuki-runtime/tests/fixtures/encoding-differential.mjs"
     ));
     let node = execute("node", &script.0);
     let tuki = script.run();
@@ -268,7 +268,7 @@ fn node_filesystem_binary_behavior_matches() {
     );
     fs::write(
         &script.0,
-        include_str!("../../tuki-core/tests/fixtures/filesystem-encoding-differential.mjs")
+        include_str!("../../tuki-runtime/tests/fixtures/filesystem-encoding-differential.mjs")
             .replace("__PATH__", &path),
     )
     .unwrap();

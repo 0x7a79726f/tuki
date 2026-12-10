@@ -9,7 +9,16 @@ use syn::{
 };
 
 mod builtins;
+mod extension;
 mod op;
+
+#[proc_macro]
+pub fn extension(input: TokenStream) -> TokenStream {
+    extension::expand
+        .parse(input)
+        .unwrap_or_else(|error| error.into_compile_error())
+        .into()
+}
 
 #[proc_macro]
 pub fn builtin_modules(input: TokenStream) -> TokenStream {
@@ -74,13 +83,15 @@ pub fn generate_ops_module(input: TokenStream) -> TokenStream {
 
     let ops: Vec<_> = ops.into_iter().collect();
 
+    let core = extension::core_path();
+
     quote! {
         pub struct #name;
 
-        impl ::rquickjs::module::ModuleDef for #name {
+        impl #core::rquickjs::module::ModuleDef for #name {
             fn declare<'js>(
-                declarations: &::rquickjs::module::Declarations<'js>,
-            ) -> ::rquickjs::Result<()> {
+                declarations: &#core::rquickjs::module::Declarations<'js>,
+            ) -> #core::rquickjs::Result<()> {
                 #(
                     declarations.declare(#ops::NAME)?;
                 )*
@@ -89,9 +100,9 @@ pub fn generate_ops_module(input: TokenStream) -> TokenStream {
             }
 
             fn evaluate<'js>(
-                _ctx: &::rquickjs::Ctx<'js>,
-                exports: &::rquickjs::module::Exports<'js>,
-            ) -> ::rquickjs::Result<()> {
+                _ctx: &#core::rquickjs::Ctx<'js>,
+                exports: &#core::rquickjs::module::Exports<'js>,
+            ) -> #core::rquickjs::Result<()> {
                 #(
                     exports.export(#ops::NAME, #ops)?;
                 )*

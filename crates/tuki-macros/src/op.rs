@@ -16,6 +16,8 @@ pub fn expand(mut func: ItemFn) -> syn::Result<TokenStream> {
         quote! { #name }
     };
 
+    let core = crate::extension::core_path();
+
     Ok(quote! {
         #[allow(non_camel_case_types)]
         #vis struct #name;
@@ -24,14 +26,14 @@ pub fn expand(mut func: ItemFn) -> syn::Result<TokenStream> {
             pub const NAME: &'static str = #export_name;
         }
 
-        impl<'js> ::rquickjs::IntoJs<'js> for #name {
+        impl<'js> #core::rquickjs::IntoJs<'js> for #name {
             fn into_js(
                 self,
-                ctx: &::rquickjs::Ctx<'js>,
-            ) -> ::rquickjs::Result<::rquickjs::Value<'js>> {
+                ctx: &#core::rquickjs::Ctx<'js>,
+            ) -> #core::rquickjs::Result<#core::rquickjs::Value<'js>> {
                 #func
 
-                ::rquickjs::prelude::Func::new(#wrapper)
+                #core::rquickjs::prelude::Func::new(#wrapper)
                     .into_js(ctx)
             }
         }
@@ -66,12 +68,14 @@ fn generate_async_wrapper(func: &ItemFn) -> syn::Result<TokenStream> {
         args.push(ident);
     }
 
+    let core = crate::extension::core_path();
+
     Ok(quote! {
         |
-            __ctx: ::rquickjs::Ctx<'js>,
+            __ctx: #core::rquickjs::Ctx<'js>,
             #(#params),*
-        | -> ::rquickjs::Result<::rquickjs::Promise<'js>> {
-            crate::runtime::event_loop::EventLoop::spawn_op(
+        | -> #core::rquickjs::Result<#core::rquickjs::Promise<'js>> {
+            #core::ops::spawn(
                 &__ctx,
                 #name(#(#args),*),
             )

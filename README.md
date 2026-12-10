@@ -11,6 +11,16 @@ Runtime TypeScript support is enabled by default. Use `--no-default-features` fo
 JavaScript-only executable. Built-ins are compiled from TypeScript by Cargo in either
 configuration. Building Tuki does not require Node.js or a JavaScript package manager.
 
+For embedding, use the standard runtime builder:
+
+```rust
+let mut runtime = tuki_runtime::builder().build()?;
+```
+
+`tuki-core::Tuki::builder()` constructs a minimal engine. Optional API extensions live
+under `extensions/`. See [extensions](docs/extensions.md) for crate boundaries, native
+state, feature selection, and a complete external extension example.
+
 See [module loading and TypeScript](docs/modules.md) for the source pipeline,
 build process, native source maps, supported formats, and compatibility limits.
 

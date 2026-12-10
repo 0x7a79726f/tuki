@@ -9,18 +9,16 @@ default = ["typescript"]
 typescript = ["dep:tuki-transpiler"]
 
 [dependencies]
-base64 = "0.23.1"
-encoding_rs = "0.8.44"
-hex = "0.4.3"
 oxc_sourcemap = "11.0.0"
 tuki-transpiler = { path = "../tuki-transpiler", optional = true }
 rquickjs = { version = "0.15.0", features = ["loader", "macro"] }
 thiserror = "2.0.21"
-tokio = { workspace = true, features = ["full"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tuki-macros = { path = "../tuki-macros" }
 
 [build-dependencies]
 tuki-transpiler = { path = "../tuki-transpiler" }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
 tuki-transpiler = { path = "../tuki-transpiler" }

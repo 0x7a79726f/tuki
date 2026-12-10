@@ -1,7 +1,6 @@
 use std::process::ExitCode;
 
 use clap::Parser;
-use tuki_core::runtime::tuki::Tuki;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -20,7 +19,7 @@ struct Cli {
 async fn main() -> ExitCode {
     let cli = Cli::parse();
 
-    let mut tuki = match Tuki::new() {
+    let mut tuki = match tuki_runtime::builder().build() {
         Ok(tuki) => tuki,
         Err(err) => {
             eprintln!("{err}");

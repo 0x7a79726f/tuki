@@ -1,0 +1,19 @@
+mod ops;
+use ops::{cancel_timer, schedule_immediate, schedule_timer};
+use tuki_core::extension;
+
+extension! {
+    name = "timers",
+    ops = [schedule_timer, schedule_immediate, cancel_timer],
+    modules = {
+        tuki {
+            Private "timers/mod" => ts("timers.ts"),
+            Private "timers/bootstrap" => ts("bootstrap.ts"),
+        }
+        node {
+            "timers" => ts("timers_module.ts"),
+            "timers/promises" => ts("timers_promises.ts"),
+        }
+    },
+    bootstrap = ["tuki:timers/bootstrap"],
+}

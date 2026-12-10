@@ -1,44 +1,19 @@
-use encoding::{
-    create_text_decoder, node_decode, node_encode, text_decode, text_decoder_encoding,
-    utf8_byte_length, validate_bytes,
-};
-use fs::{read_file_async, read_file_sync, write_file_async, write_file_sync};
-use microtasks::enqueue_microtask;
-use timers::{cancel_timer, schedule_immediate, schedule_timer};
-use tuki_macros::{generate_ops_module, op};
+use std::{fmt::Display, future::Future};
 
-mod encoding;
-mod fs;
+use rquickjs::{Ctx, IntoJs, Promise};
+use tuki_macros::generate_ops_module;
+
 mod microtasks;
-mod timers;
+use microtasks::enqueue_microtask;
 
-#[op]
-fn print(value: String, error: bool) {
-    if error {
-        eprintln!("{}", value);
-    } else {
-        println!("{}", value);
-    }
+generate_ops_module!(ops = [enqueue_microtask], name = CoreOps);
+
+/// Schedule an owned native future on the current runtime's host event loop.
+pub fn spawn<'js, F, T, E>(ctx: &Ctx<'js>, future: F) -> rquickjs::Result<Promise<'js>>
+where
+    F: Future<Output = Result<T, E>> + Send + 'static,
+    T: Send + 'static + for<'a> IntoJs<'a>,
+    E: Display + Send + 'static,
+{
+    crate::runtime::event_loop::EventLoop::spawn_op(ctx, future)
 }
-
-generate_ops_module!(
-    ops = [
-        print,
-        node_encode,
-        node_decode,
-        create_text_decoder,
-        text_decode,
-        text_decoder_encoding,
-        utf8_byte_length,
-        validate_bytes,
-        read_file_sync,
-        write_file_sync,
-        read_file_async,
-        write_file_async,
-        schedule_timer,
-        schedule_immediate,
-        cancel_timer,
-        enqueue_microtask
-    ],
-    name = CoreOps,
-);

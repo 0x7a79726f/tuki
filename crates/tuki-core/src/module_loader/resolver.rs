@@ -1,22 +1,13 @@
-use std::path::Path;
+use std::{path::Path, rc::Rc};
 
 use rquickjs::{
     Ctx, Error, Result,
     loader::{ImportAttributes, Resolver},
 };
 
-use crate::module_loader::registry::Access;
+use crate::extension::Registry;
 
-use super::builtins::{is_builtin, resolve_builtin};
-
-#[derive(Default)]
-pub struct ModuleResolver {}
-
-impl ModuleResolver {
-    pub fn new() -> Self {
-        Self {}
-    }
-}
+pub struct ModuleResolver(pub(crate) Rc<Registry>);
 
 impl Resolver for ModuleResolver {
     fn resolve<'js>(
@@ -26,13 +17,10 @@ impl Resolver for ModuleResolver {
         name: &str,
         _attributes: Option<ImportAttributes<'js>>,
     ) -> Result<String> {
-        // builtin modules
-        if let Some(module) = resolve_builtin(name) {
-            if module.access == Access::Private && !is_builtin(base) {
-                return Err(Error::new_resolving(base, name));
-            }
-
-            return Ok(module.name.to_owned());
+        if let Some(result) = self.0.resolve(base, name) {
+            return result
+                .map(str::to_owned)
+                .map_err(|error| Error::new_resolving_message(base, name, error.to_string()));
         }
 
         // Reject unknown reserved specifiers.

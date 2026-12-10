@@ -67,7 +67,7 @@ def measure(binaries, scripts, warmups, samples, rss_samples):
             record = results[label]["benchmarks"]
 
             if probe.returncode != 0:
-                if workload != "typescript" or label == "typescript":
+                if label != "minimal" and (workload != "typescript" or label == "typescript"):
                     raise RuntimeError(f"{label}/{workload}: {probe.stderr}")
 
                 record[workload] = {"unsupported": probe.stderr}
@@ -117,6 +117,8 @@ def main():
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--typescript", required=True, type=Path)
     parser.add_argument("--javascript-only", required=True, type=Path)
+    parser.add_argument("--baseline-javascript-only", type=Path)
+    parser.add_argument("--minimal", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--warmups", type=int, default=5)
     parser.add_argument("--samples", type=int, default=30)
@@ -132,6 +134,12 @@ def main():
         "typescript": args.typescript.resolve(),
         "javascript_only": args.javascript_only.resolve(),
     }
+
+    if args.baseline_javascript_only is not None:
+        binaries["baseline_javascript_only"] = args.baseline_javascript_only.resolve()
+
+    if args.minimal is not None:
+        binaries["minimal"] = args.minimal.resolve()
 
     with tempfile.TemporaryDirectory(prefix="tuki-module-benchmark-") as directory:
         fixtures = Path(directory)

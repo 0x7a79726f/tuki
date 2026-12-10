@@ -143,3 +143,31 @@ pub fn declare_builtin<'js>(
         },
     )
 }
+
+pub(crate) fn evaluate_bootstrap(ctx: &Ctx<'_>, identity: &str) -> rquickjs::Result<()> {
+    use rquickjs::{FromJs, Promise, Value, qjs};
+    use std::ffi::CString;
+
+    let name = CString::new(identity)?;
+
+    // Module::import derives its referrer from a JS stack frame, which construction
+    // does not have. The validated bootstrap identity supplies its owning referrer.
+    // SAFETY: This runs outside module-loader callbacks on the owning context. Both
+    // C strings live through the call, and JS_LoadModule returns an owned value.
+    let raw = unsafe {
+        qjs::JS_LoadModule(
+            ctx.as_raw().as_ptr(),
+            name.as_ptr(),
+            name.as_ptr(),
+            qjs::JS_UNDEFINED,
+        )
+    };
+    // SAFETY: The returned value belongs to this context and is consumed exactly once.
+    let value = unsafe { Value::from_raw(ctx.clone(), raw) };
+
+    if value.is_exception() {
+        return Err(Error::Exception);
+    }
+
+    Promise::from_js(ctx, value)?.finish::<()>()
+}

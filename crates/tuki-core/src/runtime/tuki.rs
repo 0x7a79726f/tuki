@@ -1,5 +1,5 @@
 use crate::module_loader::{
-    builtins::get_builtin,
+    builtins::BUILTIN_MODULES,
     source::{self, ModuleSource, SourceMetadata, SourceOrigin},
     source_map::SourceMaps,
 };
@@ -7,15 +7,19 @@ use crate::{
     error::TukiError,
     module_loader::{loader::ModuleLoader, resolver::ModuleResolver},
 };
-use rquickjs::{CatchResultExt, Context, Object, Persistent, Promise, Runtime};
-use std::borrow::Cow;
+use crate::{
+    extension::{Extension, Registry},
+    state::State,
+};
+use rquickjs::{CatchResultExt, Context, Persistent, Promise, Runtime};
+use std::{borrow::Cow, rc::Rc};
 
 use super::event_loop::EventLoop;
-use std::env;
 
 use crate::types::Result;
 
 pub struct Tuki {
+    _state: Rc<State>,
     _source_maps: SourceMaps,
     event_loop: EventLoop,
     runtime: Runtime,
@@ -23,41 +27,47 @@ pub struct Tuki {
 }
 
 impl Tuki {
+    pub fn builder() -> RuntimeBuilder {
+        RuntimeBuilder::default()
+    }
+
     pub fn new() -> Result<Self> {
+        Self::builder().build()
+    }
+
+    fn construct(extensions: Vec<Extension>, initial_state: State) -> Result<Self> {
+        let core = Extension {
+            modules: BUILTIN_MODULES,
+            bootstrap: &["tuki:core/bootstrap"],
+            ..Extension::new("core")
+        };
+        let registry = Rc::new(Registry::new(core, extensions)?);
         let runtime = Runtime::new()?;
         let context = Context::full(&runtime)?;
-        let resolver = ModuleResolver::new();
-        let loader = ModuleLoader::new();
+        let resolver = ModuleResolver(registry.clone());
+        let loader = ModuleLoader(registry.clone());
         let event_loop = EventLoop::new();
         let source_maps = SourceMaps::default();
+        let state = Rc::new(initial_state);
 
         runtime.set_loader(resolver, loader);
         event_loop.install_rejection_tracker(&runtime);
 
         context.with(|ctx| -> crate::types::Result<()> {
             let result = (|| -> rquickjs::Result<()> {
-                let tuki_global = Object::new(ctx.clone())?;
-                let no_color = match env::var("FORCE_COLOR").as_deref() {
-                    Ok("0") => true,
-                    Ok("") | Ok("1") | Ok("2") | Ok("3") | Ok("true") => false,
-                    _ => {
-                        env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
-                            || env::var_os("NODE_DISABLE_COLORS").is_some_and(|v| !v.is_empty())
-                    }
-                };
-
-                tuki_global.set("noColor", no_color)?;
-                ctx.globals().set("Tuki", tuki_global)?;
-
+                state.install(&ctx)?;
                 source_maps.install(&ctx)?;
                 event_loop.install(&ctx)?;
 
-                get_builtin("tuki:core/bootstrap")
-                    .ok_or_else(|| rquickjs::Error::new_loading("tuki:core/bootstrap"))?
-                    .load(&ctx)?
-                    .eval()?
-                    .1
-                    .finish::<()>()?;
+                for extension in &registry.extensions {
+                    if let Some(initialize) = extension.initialize {
+                        initialize(&ctx)?;
+                    }
+
+                    for bootstrap in extension.bootstrap {
+                        source::evaluate_bootstrap(&ctx, bootstrap)?;
+                    }
+                }
 
                 Ok(())
             })();
@@ -70,6 +80,7 @@ impl Tuki {
         })?;
 
         Ok(Self {
+            _state: state,
             _source_maps: source_maps,
             runtime,
             context,
@@ -129,5 +140,29 @@ impl Tuki {
         }
 
         result
+    }
+}
+
+#[derive(Default)]
+pub struct RuntimeBuilder {
+    extensions: Vec<Extension>,
+    state: State,
+}
+
+impl RuntimeBuilder {
+    pub fn extension(mut self, extension: Extension) -> Self {
+        self.extensions.push(extension);
+
+        self
+    }
+
+    pub fn state<T: 'static>(mut self, value: T) -> Self {
+        self.state.insert_initial(value);
+
+        self
+    }
+
+    pub fn build(self) -> Result<Tuki> {
+        Tuki::construct(self.extensions, self.state)
     }
 }
