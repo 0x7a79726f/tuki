@@ -23,6 +23,11 @@ impl Loader for ModuleLoader {
             return module.load(ctx);
         }
 
+        // Only the resolver produces these names, for modules that received an injected require.
+        if name.starts_with(super::commonjs::REQUIRE_PREFIX) {
+            return super::commonjs::declare_require(ctx, name);
+        }
+
         if name.starts_with("file:") {
             let source = super::source::load_file(name).map_err(|error| match error {
                 crate::error::TukiError::Resolution(error) => error.throw(ctx),

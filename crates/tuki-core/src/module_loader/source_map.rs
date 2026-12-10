@@ -135,6 +135,8 @@ struct CallSiteMethods {
 #[derive(Default)]
 struct State {
     maps: RefCell<HashMap<String, MapRecord>>,
+    // CommonJS sources share their first line with the wrapper header.
+    first_line_offsets: RefCell<HashMap<String, u32>>,
     methods: RefCell<Option<CallSiteMethods>>,
 }
 
@@ -165,6 +167,21 @@ impl SourceMaps {
             identity.into(),
             MapRecord::Runtime(PreparedMap::new(map, generated)),
         );
+
+        Ok(())
+    }
+
+    /// Record that `identity` was compiled after `columns` bytes of wrapper code on its
+    /// first line, so reported first-line columns refer to the original source.
+    pub(crate) fn register_first_line_offset(
+        ctx: &Ctx<'_>,
+        identity: &str,
+        columns: u32,
+    ) -> rquickjs::Result<()> {
+        Self::state(ctx)?
+            .first_line_offsets
+            .borrow_mut()
+            .insert(identity.into(), columns);
 
         Ok(())
     }
@@ -264,9 +281,16 @@ impl SourceMaps {
                     }
 
                     let file = filename.as_deref().unwrap_or("<null>");
+                    let offset = state.first_line_offsets.borrow().get(file).copied();
                     let position = line
                         .zip(column)
-                        .filter(|(line, column)| *line > 0 && *column > 0);
+                        .filter(|(line, column)| *line > 0 && *column > 0)
+                        .map(|(line, column)| match offset {
+                            Some(offset) if line == 1 => {
+                                (line, column.saturating_sub(offset).max(1))
+                            }
+                            _ => (line, column),
+                        });
                     let maps = state.maps.borrow();
                     let mapped = position.and_then(|(line, column)| {
                         maps.get(file)?.prepared()?.lookup(line - 1, column - 1)

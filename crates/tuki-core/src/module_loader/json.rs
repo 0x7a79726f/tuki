@@ -24,7 +24,18 @@ impl ModuleDef for JsonModule {
             .borrow_mut()
             .remove(&identity)
             .ok_or_else(|| Error::new_loading_message(&identity, "JSON source is unavailable"))?;
-        let value = parse_json(ctx, &identity, text)?;
+
+        // Node shares one parsed value between require() and JSON imports.
+        let value = match super::commonjs::cached_json(ctx, &identity)? {
+            Some(value) => value,
+            None => {
+                let value = parse_json(ctx, &identity, text)?;
+
+                state.commonjs.store_json(ctx, &identity, value.clone());
+
+                value
+            }
+        };
 
         exports.export("default", value)?;
 
@@ -48,7 +59,6 @@ pub fn declare<'js>(ctx: &Ctx<'js>, identity: &str, text: String) -> Result<Modu
 }
 
 /// Parse the underlying value independently of the ESM wrapper.
-/// A future CommonJS loader can share the native module's default export.
 pub(crate) fn parse_json<'js>(
     ctx: &Ctx<'js>,
     identity: &str,

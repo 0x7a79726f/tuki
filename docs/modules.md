@@ -1,9 +1,9 @@
 # Module loading and TypeScript
 
-Tuki executes native ECMAScript modules. JavaScript and TypeScript entrypoints,
-static imports, and dynamic imports use the same loading pipeline. QuickJS still
-owns module linking, evaluation, caching, and promise jobs. Tuki's existing custom
-event loop drives host operations and top-level await.
+Tuki executes ECMAScript modules and CommonJS modules. JavaScript and TypeScript
+entrypoints, static imports, dynamic imports, and `require()` use the same loading
+pipeline. QuickJS owns ESM linking, evaluation, caching, and promise jobs. Tuki's
+existing custom event loop drives host operations and top-level await.
 
 ## Loading pipeline
 
@@ -18,16 +18,21 @@ The implementation under `crates/tuki-core/src/module_loader` separates these st
    Content-Type metadata. There is no remote loader.
 3. `analysis.rs` determines `MediaType`, `ModuleFormat`, and `Transformation`.
    A language such as TypeScript is independent of an execution format such as
-   ESM or CommonJS. Package metadata determines ambiguous `.js` and `.ts` formats.
-   `should_transpile()` is derived from the transformation enum.
+   ESM or CommonJS. Package metadata or syntax detection determines `.js` and `.ts`
+   formats. `should_transpile()` is derived from the transformation enum.
 4. `source.rs` validates execution support, invokes the optional transpiler when
    required, registers its map, and declares the resulting module with QuickJS.
+   CommonJS sources are declared as synthetic ES modules whose evaluation runs the
+   CommonJS loader. `syntax.rs` holds the Oxc parser analysis, `commonjs.rs` the
+   CommonJS integration, and `evaluation.rs` the synchronous evaluation guard.
 5. `runtime/tuki.rs` submits filesystem entrypoints through QuickJS's module loader
    and evaluation cache. Embedded source is declared directly. Evaluation promises
    run through the existing event loop. QuickJS links and evaluates imported modules.
 
 Unsupported binary and non-JSON data media types are rejected before reading them as UTF-8.
-Plain JavaScript goes straight to QuickJS: it is not parsed or transformed by Oxc.
+Plain JavaScript is never transformed by Oxc. The Oxc parser reads some JavaScript for
+analysis only: untyped `.js` files that contain a CommonJS hint, CommonJS modules imported
+from ESM, and ES modules loaded by `require()`. QuickJS compiles the original text.
 
 The embedding API's `execute_main(code, Some(path))` uses the same analysis and
 transformation pipeline. Existing paths are filesystem-canonicalized and converted to file URLs. Nonexistent
@@ -38,12 +43,12 @@ reserved internal entrypoint identity `tuki:main`. Callers cannot supply a trust
 
 | Extensions                  | Media type              | Format and support                                                         |
 | --------------------------- | ----------------------- | -------------------------------------------------------------------------- |
-| `.js`                       | JavaScript              | Package dependent; local files without a package type retain ESM           |
+| `.js`                       | JavaScript              | Package type, or syntax detection without one                              |
 | `.mjs`                      | JavaScript              | ESM                                                                        |
-| `.ts`                       | TypeScript              | Package dependent; ESM requires runtime TypeScript                         |
+| `.ts`                       | TypeScript              | Package type, or syntax detection; requires runtime TypeScript             |
 | `.mts`                      | TypeScript              | ESM with runtime TypeScript enabled                                        |
-| `.cjs`                      | JavaScript              | CommonJS, recognized but not executable                                    |
-| `.cts`                      | TypeScript              | CommonJS, recognized but not executable                                    |
+| `.cjs`                      | JavaScript              | CommonJS                                                                   |
+| `.cts`                      | TypeScript              | CommonJS with runtime TypeScript enabled                                   |
 | `.jsx`, `.tsx`              | JSX, TSX                | Recognized; runtime execution requires a future explicit JSX configuration |
 | `.d.ts`, `.d.mts`, `.d.cts` | TypeScript declarations | Never executable                                                           |
 | `.json`                     | JSON                    | Default export with `type: 'json'` import attribute                        |
@@ -71,9 +76,9 @@ absolute, and file URL imports. It does not restrict general filesystem access o
 a security sandbox.
 
 `ResolveMode::Import` is used by QuickJS and `import.meta.resolve`. `ResolveMode::Require`
-is available through the Rust `Tuki::resolve_module(referrer, specifier, mode)` method for
-future CommonJS integration. The referrer is a canonical module identity. Resolution does
-not load or evaluate the target. There is no JavaScript `require` API yet.
+is used by `require()`, `require.resolve()`, and `createRequire()`. Both are available through
+the Rust `Tuki::resolve_module(referrer, specifier, mode)` method. The referrer is a canonical
+module identity. Resolution does not load or evaluate the target.
 
 Oxc configurations are initialized on the first package request and reused. Import and
 require resolution share their filesystem and package metadata cache. Exact-target variants
@@ -87,7 +92,7 @@ traversal, self-references, `exports`, `imports`, conditions, patterns, legacy `
 and symlinked npm/pnpm layouts. Import conditions are `node`, `import`, `module-sync`, and
 `node-addons`. Require conditions replace `import` with `require`. Package key order determines
 which matching condition wins. Tuki does not add its own condition. Selecting a native addon
-or CommonJS entrypoint does not make that format executable.
+entrypoint does not make it executable.
 
 Registered built-ins and aliases take precedence. Unknown `node:` and `tuki:` specifiers
 are rejected. Package import redirects to Node built-ins return through the registry's
@@ -105,12 +110,20 @@ For `.js` and `.ts`, the nearest applicable `package.json` supplies `"type": "mo
 or `"type": "commonjs"`. Scope lookup stops at `node_modules` boundaries. A nested
 package file overrides its ancestor, including when it omits `type`.
 
-Without a package type, local files retain Tuki's standalone ESM behavior. Untyped files
-under `node_modules` use Node-style syntax detection. Tuki compiles a CommonJS function
-wrapper without executing it. Static imports, exports, `import.meta`, top-level await,
-and lexical wrapper-name declarations make a valid module ESM. A wrapper-compatible
-source is CommonJS and reports an unsupported-execution error. TypeScript is transformed
-before this probe when needed. Plain JavaScript does not pass through Oxc's compiler.
+Without a package type, Tuki parses the source with Oxc to choose a format:
+
+1. TypeScript `export =` or `import x = require()` selects CommonJS.
+2. Static imports or exports, `import.meta`, top-level await, or a top-level lexical
+   declaration of a wrapper name (`require`, `module`, `exports`, `__filename`,
+   `__dirname`) selects ESM.
+3. Otherwise, files under `node_modules` are CommonJS, as in Node.
+4. Otherwise, local files that reference a wrapper name are CommonJS.
+5. Everything else is ESM.
+
+Rule 5 differs from Node, which treats such local files as CommonJS. It keeps existing
+standalone Tuki scripts running as ES modules. Local files without any wrapper name in
+their text skip the parse. Source the parser rejects is left to QuickJS, which reports
+the syntax error.
 
 ## Identity and module metadata
 
@@ -158,20 +171,133 @@ modules cannot bypass it. Empty attribute objects retain ordinary ESM cache iden
 A native module parses the JSON as data through QuickJS's JSON parser and exposes only
 `default`. It does not generate JavaScript from JSON text or depend on mutable `JSON.parse`.
 UTF-8 BOMs are accepted. Malformed JSON reports a `SyntaxError` with the source identity
-and parser locations. Native module exports hold the parsed value. Future CommonJS code
-can share that value without introducing another ESM cache. JSON package subpath exports
+and parser locations. Native module exports hold the parsed value. `require()` of the same
+file returns the same object, whichever loader parses it first. JSON package subpath exports
 use the same loader and attribute validation.
+
+## CommonJS and interoperability
+
+CommonJS modules run inside the usual function wrapper with `exports`, `require`,
+`module`, `__filename`, and `__dirname`. `this` is `module.exports`. The wrapper is sloppy
+mode unless the source has a `"use strict"` directive. `__filename` is a filesystem path,
+while stacks and `import.meta.url` use the file URL identity. A leading `#!` line is
+ignored.
+
+Each runtime owns its CommonJS state. `require.cache` maps filenames to `Module` objects.
+A module enters the cache before it runs, so cycles see partial exports. A module that
+throws is removed from the cache and runs again on the next `require()`. `Module` objects
+expose `id`, `path`, `exports`, `filename`, `loaded`, `children`, `paths`, and `parent` in
+Node's key order. `require.main` is the CommonJS entrypoint module, or `undefined` when the
+entrypoint is ESM.
+
+`require()` uses require-mode resolution: `require` conditions, `.js`, `.json`, and `.node`
+extension search, directory indexes, and `NODE_PATH`. Built-ins resolve before packages and
+keep their access checks. Private extension modules are not reachable from user code. A
+built-in with a default export returns that value. Others return their namespace.
+
+### Importing CommonJS from ESM
+
+```js
+// counter.cjs
+exports.count = 1;
+
+// main.mjs
+import counter, { count } from './counter.cjs';
+import * as namespace from './counter.cjs';
+
+console.log(counter === namespace.default, count, namespace['module.exports'] === counter);
+```
+
+`default` and `module.exports` are the value of `module.exports`. Named exports are found
+statically, without running the module, using the rules of Node's `cjs-module-lexer`:
+
+- `exports.name =`, `exports['name'] =`, and the same through `module.exports`.
+- `Object.defineProperty(exports, 'name', ...)` with a `value` or a getter that returns an
+  identifier or member expression. Any other getter removes a name defined this way.
+- `module.exports = { a, b: c, 'd': e, ...require('x') }`, stopping at the first property
+  the lexer cannot read.
+- Re-exports from `module.exports = require('x')`, top-level TypeScript `__exportStar` and
+  `__export` calls, and Babel's filtered `Object.keys(x).forEach` loop.
+
+Tuki walks an AST instead of a token stream. The Node differential fixture covers the
+lexer's documented cases, including its quirks. For example, an `async` method in an
+exported object literal exports the name `async`. Named exports are snapshots taken when
+the CommonJS module finishes running. Later assignments update `module.exports` but not
+the bindings.
+
+### Requiring ESM
+
+```js
+const namespace = require('./values.mjs');
+```
+
+`require()` of an ES module returns its module namespace object, the same object `import()`
+returns. When the module has a default export and no `__esModule` export, Tuki returns a
+namespace that also has `__esModule: true`, as Node does.
+
+The module graph must finish synchronously. Before linking, Tuki parses every module in the
+newly loaded graph with Oxc. If one uses top-level await, `require()` throws
+`ERR_REQUIRE_ASYNC_MODULE` and no module in the graph has run. If the graph contains a module
+that is still evaluating, `require()` throws `ERR_REQUIRE_CYCLE_MODULE`. These checks must
+happen first because QuickJS aborts the process when asked to link a module that is
+evaluating, and it has no public API for module status.
+
+### `require` inside ES modules
+
+An ES module that uses `require` without declaring or importing it gets a module-local
+`require`, as in Bun. Tuki appends a hidden import of `tuki:core/require` after the module
+source, so source positions do not move. The specifier only resolves for modules that
+received the injection. `require` is never a global.
+
+```js
+import { readFileSync } from 'node:fs';
+
+const config = require('./config.json');
+```
+
+### `node:module`
+
+`node:module` provides `createRequire`, `builtinModules`, `isBuiltin`, and `Module`.
+`createRequire` accepts an absolute path, a file URL string, or a URL object. Its `require`
+has `resolve`, `resolve.paths`, `cache`, and `main`.
+
+Errors carry Node's codes: `MODULE_NOT_FOUND` with a require stack, `ERR_INVALID_ARG_TYPE`,
+`ERR_INVALID_ARG_VALUE`, `ERR_REQUIRE_ASYNC_MODULE`, `ERR_REQUIRE_CYCLE_MODULE`,
+`ERR_UNKNOWN_FILE_EXTENSION` for JSX, TSX, and declaration files, and `ERR_DLOPEN_DISABLED`
+for `.node` addons.
+
+### TypeScript CommonJS
+
+`.cts` files, and `.ts` files in CommonJS scope, support `export =` and
+`import x = require()`. Oxc lowers them to `module.exports` and `require()` before the
+CommonJS wrapper runs. ESM TypeScript still rejects both forms. TypeScript CommonJS needs
+the `typescript` feature like other TypeScript.
+
+### Interop limitations
+
+- A `require()` of an ES module that is part of a graph still being evaluated throws
+  `ERR_REQUIRE_CYCLE_MODULE`, even if that module itself has finished. QuickJS does not
+  expose module status, so Tuki tracks evaluation per root.
+- Each ES module loaded by `require()` for the first time leaves one small probe module
+  record in QuickJS until the runtime is dropped.
+- The CommonJS wrapper header shares the first source line. Stack traces correct the
+  column, but a custom `Error.prepareStackTrace` receives the unadjusted column for
+  first-line frames.
+- Stacks through `require()` include frames from the CommonJS loader built-in.
+- `module.register`, loader hooks, `require.extensions`, `Module._load`, and other private
+  Node internals are not implemented.
+- Native addons, Node-API, and remote imports are not supported.
 
 ## Compatibility boundaries
 
-Resolution success does not guarantee a package can execute. CommonJS execution,
-ESM/CommonJS interoperability, native addons, and runtime APIs beyond the installed
-extensions remain unsupported. There is no package manager or automatic installation.
-All package tests create local fixtures and do not contact a package registry.
+Resolution success does not guarantee a package can execute. Native addons and runtime
+APIs beyond the installed extensions remain unsupported. There is no package manager or
+automatic installation. Package tests create local fixtures and do not contact a package
+registry. The opt-in npm smoke suite is the exception.
 
-Local untyped files default to ESM for compatibility with existing Tuki applications.
-Node may instead detect them as CommonJS. Untyped dependency syntax detection uses
-QuickJS's grammar and can differ for syntax QuickJS does not implement. TypeScript
+Local untyped files without wrapper references default to ESM for compatibility with
+existing Tuki applications. Node treats them as CommonJS. Format detection uses Oxc's
+grammar, so it can accept syntax QuickJS later rejects. TypeScript
 under `node_modules` is supported by Tuki when runtime transpilation is enabled; Node's
 own TypeScript loader has different restrictions. JSX and decorator configuration remain
 outside this milestone.
@@ -209,8 +335,11 @@ imports are covered by automated tests.
 
 Parser, semantic, and transformation diagnostics include the original identity,
 one-based line, and UTF-16 column. ECMAScript line terminators are accounted for.
-CommonJS TypeScript constructs (`export =` and value `import = require(...)`)
-are rejected before Oxc can lower them to `module.exports` or `require` calls.
+In ES modules, CommonJS TypeScript constructs (`export =` and value
+`import = require(...)`) are rejected before Oxc can lower them. The transpiler's
+`commonjs` option enables them for CommonJS sources. It does not convert import or
+export declarations to CommonJS, and it drops the `"use strict"` directive Oxc would
+add unless the source contains one.
 Decorators are rejected explicitly because no decorator semantics have been
 selected and Oxc's default would preserve syntax QuickJS cannot execute.
 Transforms that would inject the unavailable Oxc helper package are also rejected.
@@ -307,8 +436,9 @@ Limitations:
 - There is no external/inline source-map discovery or chained-map composition yet.
   The registry and prepared-map layer can accommodate these later.
 - There is no TypeScript type checking, persistent transpilation cache, JSX runtime
-  configuration, package resolution, CommonJS execution, `require()`, HTTP loading,
-  or YAML/WebAssembly execution in this milestone.
+  configuration, HTTP loading, or YAML/WebAssembly execution.
+- CommonJS wrappers share their first line with the wrapper header. The built-in
+  formatter subtracts the header width from first-line columns.
 
 ## Validation
 
@@ -323,15 +453,23 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy --workspace --no-default-features --all-targets -- -D warnings
 cargo test -p tuki-cli --test cli -- --ignored
 cargo test -p tuki-cli --release --test cli -- --ignored
+pnpm test:npm
 ```
+
+`pnpm test:npm` installs the pinned packages in `tests/npm-smoke` from its lockfile and
+compares Tuki's output with Node's for lodash, lodash-es, zod, nanoid, hono, and semver.
+The secure `nanoid()` generator needs the global `Buffer`, which Tuki does not provide.
+The test lists it as a known difference and fails if that difference disappears.
 
 The core `builtin_build` integration test exercises compilation, maps, declaration-file
 exclusion, diagnostics, and removal of stale generated files using the build script
 itself. Runtime tests cover media analysis, mixed graphs and canonical identity, top-level await,
 source-located diagnostics, mapped stacks and console traces, isolated runtime
 maps, compiled built-ins, cached private access, and disabled runtime TypeScript.
+`crates/tuki-runtime/tests/commonjs.rs` covers CommonJS execution and interop, and
+`crates/tuki-core/tests/module_syntax.rs` covers format detection and export analysis.
 The optional Node comparisons exercise runtime, encoding, package resolution, JSON, and
-require-mode resolution without executing CommonJS.
-See [package benchmarks](package-benchmarks.md) for this milestone.
+CommonJS interop through `fixtures/commonjs-differential`.
+See [package benchmarks](package-benchmarks.md) and [CommonJS benchmarks](commonjs-benchmarks.md).
 See [module benchmarks](module-benchmarks.md) for measured size, startup, memory,
 and immediate scheduling results and methodology.

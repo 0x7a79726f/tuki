@@ -1696,8 +1696,14 @@ dependencies = [
 name = "tuki-core"
 version = "0.1.0"
 dependencies = [
+ "oxc_allocator",
+ "oxc_ast",
+ "oxc_ast_visit",
+ "oxc_parser",
  "oxc_resolver",
  "oxc_sourcemap",
+ "oxc_span",
+ "oxc_syntax",
  "rquickjs",
  "serde_json",
  "thiserror",

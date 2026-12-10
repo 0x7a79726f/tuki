@@ -64,7 +64,7 @@ impl MediaType {
 pub enum ModuleFormat {
     Esm,
     CommonJs,
-    /// An npm dependency without an explicit package type requires syntax detection.
+    /// A `.js` or `.ts` file without an explicit package type requires syntax detection.
     Ambiguous,
     Data,
 }
@@ -132,13 +132,7 @@ impl ModuleAnalysis {
             self.format = match package_type {
                 Some(PackageType::Module) => ModuleFormat::Esm,
                 Some(PackageType::CommonJs) => ModuleFormat::CommonJs,
-                None if path
-                    .components()
-                    .any(|part| part.as_os_str() == "node_modules") =>
-                {
-                    ModuleFormat::Ambiguous
-                }
-                None => ModuleFormat::Esm,
+                None => ModuleFormat::Ambiguous,
             };
         }
 
@@ -152,10 +146,6 @@ impl ModuleAnalysis {
     pub fn validate(self) -> Result<(), String> {
         if self.media_type == MediaType::TypeScriptDeclaration {
             return Err("TypeScript declaration files cannot be executed".into());
-        }
-
-        if self.format == ModuleFormat::CommonJs {
-            return Err("CommonJS execution is not supported".into());
         }
 
         match self.media_type {

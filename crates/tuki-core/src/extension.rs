@@ -187,6 +187,42 @@ impl Registry {
         Ok(registry)
     }
 
+    /// Public `node:` modules. Prefix-only modules keep their `node:` prefix, as in Node.
+    pub fn node_builtins(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .modules
+            .values()
+            .map(|module| module.descriptor)
+            .filter(|module| module.access != Access::Private)
+            .filter_map(|module| {
+                let path = module.name.strip_prefix("node:")?;
+
+                Some(match module.access {
+                    Access::Strict => module.name.to_owned(),
+                    _ => path.to_owned(),
+                })
+            })
+            .collect();
+
+        names.sort_unstable();
+
+        names
+    }
+
+    pub fn is_node_builtin(&self, name: &str) -> bool {
+        let canonical = if name.starts_with("node:") {
+            name.to_owned()
+        } else {
+            format!("node:{name}")
+        };
+
+        self.modules.get(canonical.as_str()).is_some_and(|module| {
+            let access = module.descriptor.access;
+
+            access == Access::Public || (access == Access::Strict && name.starts_with("node:"))
+        })
+    }
+
     pub fn get(&self, name: &str) -> Option<&'static BuiltinModule> {
         self.modules.get(name).map(|module| module.descriptor)
     }

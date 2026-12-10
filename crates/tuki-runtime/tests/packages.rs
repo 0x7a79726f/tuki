@@ -268,58 +268,90 @@ async fn package_failures_retain_node_error_codes() {
 
 #[tokio::test]
 async fn package_types_explicit_extensions_and_ambiguous_dependencies() {
-    for (name, extension, config, source, supported) in [
+    #[derive(Clone, Copy, Debug)]
+    enum Expected {
+        Esm,
+        CommonJs,
+        SyntaxError,
+    }
+
+    for (name, extension, config, source, expected) in [
         (
             "module",
             "js",
             r###"{ "type": "module" }"###,
             "export default 1;",
-            true,
+            Expected::Esm,
         ),
         (
             "commonjs",
             "js",
             r###"{ "type": "commonjs" }"###,
             "export default 1;",
-            false,
+            Expected::SyntaxError,
+        ),
+        (
+            "typed-commonjs",
+            "js",
+            r###"{ "type": "commonjs" }"###,
+            "module.exports = 1;",
+            Expected::CommonJs,
         ),
         (
             "explicit-esm",
             "mjs",
             r###"{ "type": "commonjs" }"###,
             "export default 1;",
-            true,
+            Expected::Esm,
         ),
         (
             "explicit-cjs",
             "cjs",
             r###"{ "type": "module" }"###,
             "export default 1;",
-            false,
+            Expected::SyntaxError,
         ),
-        ("detected-esm", "js", "{}", "export default 1;", true),
+        (
+            "detected-esm",
+            "js",
+            "{}",
+            "export default 1;",
+            Expected::Esm,
+        ),
         (
             "detected-cjs",
             "js",
             "{}",
-            "globalThis.mustNotExecute = true;",
-            false,
+            "globalThis.detectedCommonJs = true;",
+            Expected::CommonJs,
         ),
         (
             "detected-await",
             "js",
             "{}",
             "await Promise.resolve();",
-            true,
+            Expected::Esm,
         ),
-        ("detected-meta", "js", "{}", "void import.meta.url;", true),
-        ("detected-wrapper", "js", "{}", "const require = 1;", true),
+        (
+            "detected-meta",
+            "js",
+            "{}",
+            "void import.meta.url;",
+            Expected::Esm,
+        ),
+        (
+            "detected-wrapper",
+            "js",
+            "{}",
+            "const require = 1;",
+            Expected::Esm,
+        ),
         (
             "dynamic-cjs",
             "js",
             "{}",
-            "void import('./side-effect.mjs');",
-            false,
+            "module.exports = () => import('./side-effect.mjs');",
+            Expected::CommonJs,
         ),
     ] {
         let fixture = Fixture::new();
@@ -327,18 +359,42 @@ async fn package_types_explicit_extensions_and_ambiguous_dependencies() {
         fixture.write(&format!("node_modules/{name}/package.json"), config);
         fixture.write(&format!("node_modules/{name}/index.{extension}"), source);
 
-        let source = format!("await import('{name}/index.{extension}');");
-        let result = fixture
+        let specifier = format!("{name}/index.{extension}");
+        let source = match expected {
+            Expected::Esm | Expected::CommonJs => {
+                let expected_format = match expected {
+                    Expected::Esm => "esm",
+                    _ => "commonjs",
+                };
+
+                format!(
+                    r#"
+                        const namespace = await import('{specifier}');
+                        const format = 'module.exports' in namespace ? 'commonjs' : 'esm';
+
+                        assert(format === '{expected_format}', format);
+                    "#
+                )
+            }
+            Expected::SyntaxError => format!(
+                r#"
+                    let error;
+
+                    try {{
+                        await import('{specifier}');
+                    }} catch (caught) {{
+                        error = caught;
+                    }}
+
+                    assert(error instanceof SyntaxError, String(error));
+                "#
+            ),
+        };
+
+        fixture
             .run(&mut tuki_runtime::builder().build().unwrap(), &source)
-            .await;
-
-        if supported {
-            result.unwrap_or_else(|error| panic!("{name}: {error}"));
-        } else {
-            let error = result.unwrap_err().to_string();
-
-            assert!(error.contains("CommonJS"), "{name}: {error}");
-        }
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
     }
 }
 
@@ -834,18 +890,22 @@ async fn typescript_packages_preserve_import_attributes_formats_and_source_maps(
     );
     fixture.write(
         "node_modules/common/index.ts",
-        "export const value: number = 1;",
+        "const value: number = 1;\n\nexport = { value };",
     );
-    let error = fixture
+
+    fixture
         .run(
             &mut tuki_runtime::builder().build().unwrap(),
-            "await import('common');",
+            r###"
+        const common = await import('common');
+
+        equal(common.default.value, 1);
+        equal(common.value, 1);
+        equal(common['module.exports'], common.default);
+    "###,
         )
         .await
-        .unwrap_err()
-        .to_string();
-
-    assert!(error.contains("CommonJS"), "{error}");
+        .unwrap();
 }
 
 #[tokio::test]

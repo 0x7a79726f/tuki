@@ -1,11 +1,12 @@
 use std::{borrow::Cow, fs, path::Path};
 
-use rquickjs::{Ctx, Error, Module, module::Declared};
+use rquickjs::{Ctx, Module, module::Declared};
 
-use super::resolver::ResolutionError;
 use super::{
-    analysis::{MediaType, ModuleAnalysis},
+    analysis::{MediaType, ModuleAnalysis, ModuleFormat},
+    resolver::{ModuleResolution, ResolutionError},
     source_map::SourceMaps,
+    syntax::{self, Language, ModuleFacts},
 };
 use crate::types::Result;
 
@@ -76,14 +77,13 @@ pub fn load_file(identity: &str) -> Result<ModuleSource<'_>> {
     })
 }
 
-pub fn declare<'js>(
-    ctx: &Ctx<'js>,
-    source: ModuleSource<'_>,
-) -> rquickjs::Result<Module<'js, Declared>> {
-    let identity = source.metadata.identity;
-    let resolution = super::resolver::ModuleResolution::state(ctx)?;
-    let mut analysis = source.metadata.analyze();
-
+/// Apply the nearest package type to `.js` and `.ts` files.
+pub(crate) fn analyze(
+    resolution: &ModuleResolution,
+    metadata: &SourceMetadata<'_>,
+) -> std::result::Result<ModuleAnalysis, ResolutionError> {
+    let identity = metadata.identity;
+    let analysis = metadata.analyze();
     let extension = identity
         .split(['?', '#'])
         .next()
@@ -92,47 +92,195 @@ pub fn declare<'js>(
         .next()
         .unwrap_or_default();
 
-    if identity.starts_with("file:")
-        && (extension.eq_ignore_ascii_case("js") || extension.eq_ignore_ascii_case("ts"))
+    if !identity.starts_with("file:")
+        || !(extension.eq_ignore_ascii_case("js") || extension.eq_ignore_ascii_case("ts"))
     {
-        let path = super::identity::file_path(identity)
-            .map_err(|error| Error::new_loading_message(identity, error.to_string()))?;
-        let package_type = resolution
-            .package_type(&path)
-            .map_err(|error| error.throw(ctx))?;
-
-        analysis = analysis.with_package_type(&path, package_type);
+        return Ok(analysis);
     }
+
+    let path = super::identity::file_path(identity)
+        .map_err(|error| ResolutionError::new("ERR_INVALID_FILE_URL_PATH", error.to_string()))?;
+    let package_type = resolution.package_type(&path)?;
+
+    Ok(analysis.with_package_type(&path, package_type))
+}
+
+/// Decide between ESM and CommonJS for sources without an explicit format.
+///
+/// Import or export syntax, `import.meta`, and top-level await select ESM. Otherwise
+/// dependencies under `node_modules` are CommonJS, following Node. Other files are
+/// CommonJS only when they refer to a CommonJS wrapper variable or use TypeScript
+/// CommonJS syntax. Plain scripts stay standalone ES modules.
+pub(crate) fn detect_format(identity: &str, analysis: ModuleAnalysis, text: &str) -> ModuleFormat {
+    if analysis.format != ModuleFormat::Ambiguous {
+        return analysis.format;
+    }
+
+    let dependency = identity.contains("/node_modules/");
+    let hints = [
+        "require",
+        "module",
+        "exports",
+        "__filename",
+        "__dirname",
+        "export =",
+        "export=",
+    ];
+
+    // Text without any CommonJS hint cannot refer to a wrapper variable.
+    if !dependency && !hints.iter().any(|hint| text.contains(hint)) {
+        return ModuleFormat::Esm;
+    }
+
+    let language = if analysis.media_type == MediaType::TypeScript {
+        Language::TypeScript
+    } else {
+        Language::JavaScript
+    };
+    let syntax = syntax::format_syntax(text, language);
+
+    if syntax.invalid {
+        return ModuleFormat::Esm;
+    }
+
+    if syntax.typescript_commonjs {
+        return ModuleFormat::CommonJs;
+    }
+
+    if syntax.module_syntax {
+        return ModuleFormat::Esm;
+    }
+
+    if dependency || syntax.wrapper_reference {
+        ModuleFormat::CommonJs
+    } else {
+        ModuleFormat::Esm
+    }
+}
+
+/// Run the TypeScript transform when the media type requires it.
+pub(crate) fn javascript<'a>(
+    ctx: &Ctx<'_>,
+    identity: &str,
+    analysis: ModuleAnalysis,
+    text: Cow<'a, str>,
+    commonjs: bool,
+) -> rquickjs::Result<Cow<'a, str>> {
+    if !analysis.should_transpile() {
+        return Ok(text);
+    }
+
     let loading_error = |message: String| {
         rquickjs::Exception::throw_message(ctx, &format!("{identity}: {message}"))
     };
+
+    #[cfg(feature = "typescript")]
+    {
+        let options = tuki_transpiler::TranspileOptions {
+            commonjs,
+            ..Default::default()
+        };
+        let output = tuki_transpiler::transpile(&text, identity, &options)
+            .map_err(|error| loading_error(error.to_string()))?;
+
+        SourceMaps::register(ctx, identity, output.source_map, &output.javascript)?;
+
+        Ok(Cow::Owned(output.javascript))
+    }
+
+    #[cfg(not(feature = "typescript"))]
+    {
+        let _ = (text, commonjs);
+
+        Err(loading_error(
+            "Runtime TypeScript support is disabled; rebuild with the typescript feature".into(),
+        ))
+    }
+}
+
+pub fn declare<'js>(
+    ctx: &Ctx<'js>,
+    source: ModuleSource<'_>,
+) -> rquickjs::Result<Module<'js, Declared>> {
+    let identity = source.metadata.identity;
+    let resolution = ModuleResolution::state(ctx)?;
+    let analysis = analyze(&resolution, &source.metadata).map_err(|error| error.throw(ctx))?;
 
     analysis
         .validate()
         .map_err(|message| validation_error(identity, message).throw(ctx))?;
 
+    if source.metadata.origin != SourceOrigin::Embedded {
+        resolution.evaluation.record_load(identity);
+    }
+
     if analysis.media_type == MediaType::Json {
         return super::json::declare(ctx, identity, source.text.into_owned());
     }
 
-    if analysis.should_transpile() {
-        #[cfg(feature = "typescript")]
-        {
-            let output = tuki_transpiler::transpile(&source.text, identity, &Default::default())
-                .map_err(|error| loading_error(error.to_string()))?;
+    match detect_format(identity, analysis, &source.text) {
+        ModuleFormat::CommonJs => {
+            let javascript = javascript(ctx, identity, analysis, source.text, true)?;
 
-            SourceMaps::register(ctx, identity, output.source_map, &output.javascript)?;
-
-            return declare_javascript(ctx, identity, &output.javascript, analysis.format);
+            super::commonjs::declare(ctx, identity, javascript.into_owned())
         }
+        _ => {
+            let javascript = javascript(ctx, identity, analysis, source.text, false)?;
+            let user_module = identity.starts_with("file:") || identity == "tuki:main";
 
-        #[cfg(not(feature = "typescript"))]
-        return Err(loading_error(
-            "Runtime TypeScript support is disabled; rebuild with the typescript feature".into(),
-        ));
+            if user_module && syntax::needs_module_require(&javascript) {
+                resolution.require_injected(identity);
+
+                // Appending keeps every original line and column unchanged.
+                let javascript = format!(
+                    "{javascript}\nimport require from {};\n",
+                    super::commonjs::REQUIRE_SPECIFIER_LITERAL
+                );
+
+                return declare_javascript(ctx, identity, &javascript);
+            }
+
+            declare_javascript(ctx, identity, &javascript)
+        }
+    }
+}
+
+/// The execution format of a filesystem entrypoint.
+pub(crate) fn entry_format(resolution: &ModuleResolution, identity: &str) -> Result<ModuleFormat> {
+    let metadata = SourceMetadata {
+        identity,
+        origin: SourceOrigin::File,
+        content_type: None,
+    };
+    let analysis = analyze(resolution, &metadata)?;
+
+    if analysis.format != ModuleFormat::Ambiguous {
+        return Ok(analysis.format);
     }
 
-    declare_javascript(ctx, identity, source.text.as_ref(), analysis.format)
+    let text = fs::read_to_string(super::identity::file_path(identity)?)?;
+
+    Ok(detect_format(identity, analysis, &text))
+}
+
+/// Static facts for synchronous `require()` checks. Returns `None` for non-ESM sources.
+pub(crate) fn module_facts(resolution: &ModuleResolution, identity: &str) -> Option<ModuleFacts> {
+    let source = load_file(identity).ok()?;
+    let analysis = analyze(resolution, &source.metadata).ok()?;
+
+    if analysis.media_type == MediaType::Json
+        || detect_format(identity, analysis, &source.text) != ModuleFormat::Esm
+    {
+        return None;
+    }
+
+    let language = if analysis.media_type == MediaType::TypeScript {
+        Language::TypeScript
+    } else {
+        Language::JavaScript
+    };
+
+    syntax::module_facts(&source.text, language)
 }
 
 pub fn declare_builtin<'js>(
@@ -156,106 +304,25 @@ pub fn declare_builtin<'js>(
     )
 }
 
-pub(crate) fn import_module<'js>(
-    ctx: &Ctx<'js>,
-    base: &str,
-    identity: &str,
-) -> rquickjs::Result<rquickjs::Promise<'js>> {
-    use rquickjs::{FromJs, Promise, Value, qjs};
-    use std::ffi::CString;
-
-    let base = CString::new(base)?;
-    let name = CString::new(identity)?;
-
-    // Module::import derives its referrer from a JS stack frame, which host entry
-    // execution does not have. Use an explicit, validated referrer and the engine cache.
-    // SAFETY: This runs outside module-loader callbacks on the owning context. Both
-    // C strings live through the call, and JS_LoadModule returns an owned value.
-    let raw = unsafe {
-        qjs::JS_LoadModule(
-            ctx.as_raw().as_ptr(),
-            base.as_ptr(),
-            name.as_ptr(),
-            qjs::JS_UNDEFINED,
-        )
-    };
-    // SAFETY: The returned value belongs to this context and is consumed exactly once.
-    let value = unsafe { Value::from_raw(ctx.clone(), raw) };
-
-    if value.is_exception() {
-        return Err(Error::Exception);
-    }
-
-    Promise::from_js(ctx, value)
-}
-
 pub(crate) fn evaluate_bootstrap(ctx: &Ctx<'_>, identity: &str) -> rquickjs::Result<()> {
-    import_module(ctx, identity, identity)?.finish::<()>()
+    super::evaluation::import_module(ctx, identity, identity)?.finish::<()>()
 }
 
 fn declare_javascript<'js>(
     ctx: &Ctx<'js>,
     identity: &str,
     javascript: &str,
-    format: super::analysis::ModuleFormat,
 ) -> rquickjs::Result<Module<'js, Declared>> {
-    if format == super::analysis::ModuleFormat::Ambiguous && parses_as_commonjs(ctx, javascript)? {
-        return Err(
-            validation_error(identity, "CommonJS execution is not supported".into()).throw(ctx),
-        );
-    }
-
     let module = Module::declare(ctx.clone(), identity, javascript)?;
 
-    super::resolver::ModuleResolution::state(ctx)?.install_meta(ctx, &module, identity)?;
+    ModuleResolution::state(ctx)?.install_meta(ctx, &module, identity)?;
 
     Ok(module)
 }
 
-fn parses_as_commonjs(ctx: &Ctx<'_>, source: &str) -> rquickjs::Result<bool> {
-    use rquickjs::{Value, qjs};
-    use std::ffi::CString;
-
-    // Node detects syntax that cannot occur in the CommonJS wrapper, including
-    // static imports, import.meta, top-level await and lexical wrapper-name bindings.
-    // Compile only. A successful probe must never execute dependency code.
-    let source = source.strip_prefix("#!").map_or(source, |tail| {
-        tail.find('\n').map_or("", |newline| &tail[newline..])
-    });
-    let wrapper = CString::new(format!(
-        "(function(exports, require, module, __filename, __dirname) {{\n{source}\n}})"
-    ))?;
-    // SAFETY: Both strings are NUL terminated and live through this synchronous
-    // compile-only call on the owning context. The returned value is consumed once.
-    let raw = unsafe {
-        qjs::JS_Eval(
-            ctx.as_raw().as_ptr(),
-            wrapper.as_ptr(),
-            wrapper.as_bytes().len() as _,
-            c"<format detection>".as_ptr(),
-            (qjs::JS_EVAL_TYPE_GLOBAL | qjs::JS_EVAL_FLAG_COMPILE_ONLY) as i32,
-        )
-    };
-    // SAFETY: JS_Eval returns an owned value in this context.
-    let value = unsafe { Value::from_raw(ctx.clone(), raw) };
-
-    if value.is_exception() {
-        // The module parser supplies the final diagnostic. Do not inspect mutable
-        // error prototypes or invoke JavaScript while detecting source format.
-        let _ = ctx.catch();
-
-        return Ok(false);
-    }
-
-    Ok(true)
-}
-
-fn validation_error(identity: &str, message: String) -> ResolutionError {
-    let code = if message.contains("CommonJS") {
-        "ERR_UNSUPPORTED_MODULE_FORMAT"
-    } else {
-        "ERR_UNKNOWN_FILE_EXTENSION"
-    };
-
-    ResolutionError::new(code, format!("{identity}: {message}"))
+pub(crate) fn validation_error(identity: &str, message: String) -> ResolutionError {
+    ResolutionError::new(
+        "ERR_UNKNOWN_FILE_EXTENSION",
+        format!("{identity}: {message}"),
+    )
 }

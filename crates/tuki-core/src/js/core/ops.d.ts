@@ -1,3 +1,18 @@
 declare module 'tuki:core/ops' {
     export function enqueueMicrotask(callback: () => void): void;
+
+    export function commonjsResolve(base: string, specifier: string): [string, string];
+
+    export type CommonJsDescriptor =
+        | { kind: 'commonjs'; wrapper: Function }
+        | { kind: 'json'; value: unknown }
+        | { kind: 'esm' };
+
+    export function commonjsLoad(identity: string): CommonJsDescriptor;
+    export function commonjsRequireModule(identity: string, parent: string): object;
+    export function commonjsBuiltin(name: string): Record<string, unknown>;
+    export function commonjsIdentity(input: string): [string, string];
+    export function commonjsLookupPaths(directory: string): string[];
+    export function builtinModules(): string[];
+    export function isBuiltinModule(name: unknown): boolean;
 }

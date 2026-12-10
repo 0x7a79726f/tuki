@@ -1,4 +1,7 @@
-use std::env;
+use std::{
+    env,
+    io::{self, IsTerminal},
+};
 use tuki_core::extension;
 use tuki_core::rquickjs::{self, Ctx, Object};
 
@@ -10,6 +13,8 @@ fn initialize(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
         _ => {
             env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
                 || env::var_os("NODE_DISABLE_COLORS").is_some_and(|v| !v.is_empty())
+                // Like Node, only color output that goes to a terminal by default.
+                || !io::stdout().is_terminal()
         }
     };
 
@@ -28,6 +33,7 @@ extension! {
         tuki { Private "node/buffer" => ts("buffer.ts") }
         node {
             "buffer" => ts("buffer_module.ts"),
+            "module" => ts("module.ts"),
             "util" => ts("util.ts"),
         }
     },

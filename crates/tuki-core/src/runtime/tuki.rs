@@ -1,5 +1,8 @@
 use crate::module_loader::{
+    analysis::ModuleFormat,
     builtins::BUILTIN_MODULES,
+    commonjs,
+    evaluation::{self, RootOutcome},
     source::{self, ModuleSource, SourceMetadata, SourceOrigin},
     source_map::SourceMaps,
 };
@@ -68,6 +71,7 @@ impl Tuki {
                 resolution.install(&ctx)?;
                 source_maps.install(&ctx)?;
                 event_loop.install(&ctx)?;
+                evaluation::install_dynamic_import(&ctx);
 
                 for extension in &registry.extensions {
                     if let Some(initialize) = extension.initialize {
@@ -123,10 +127,22 @@ impl Tuki {
                 false,
             )
             .map_err(TukiError::from)?;
+        let format = source::entry_format(&self.resolution, &identity)?;
         let evaluation = self
             .context
             .with(|ctx| -> Result<Persistent<Promise<'static>>> {
-                let promise = source::import_module(&ctx, "tuki:main", &identity).catch(&ctx)?;
+                if format == ModuleFormat::CommonJs {
+                    commonjs::run_main(&ctx, &identity).catch(&ctx)?;
+
+                    let (promise, resolve, _) = Promise::new(&ctx)?;
+
+                    resolve.call::<_, ()>(())?;
+
+                    return Ok(Persistent::save(&ctx, promise));
+                }
+
+                let promise =
+                    evaluation::import_module(&ctx, "tuki:main", &identity).catch(&ctx)?;
 
                 Ok(Persistent::save(&ctx, promise))
             });
@@ -159,8 +175,23 @@ impl Tuki {
         let evaluation = self
             .context
             .with(|ctx| -> Result<Persistent<Promise<'static>>> {
-                let module = source::declare(&ctx, source).catch(&ctx)?;
-                let (_, promise) = module.eval().catch(&ctx)?;
+                let roots = &self.resolution.evaluation;
+
+                roots.begin();
+
+                let evaluated = source::declare(&ctx, source)
+                    .and_then(|module| module.eval())
+                    .catch(&ctx);
+                let (_, promise) = match evaluated {
+                    Ok(evaluated) => evaluated,
+                    Err(error) => {
+                        roots.end(RootOutcome::Failed);
+
+                        return Err(error.into());
+                    }
+                };
+
+                roots.end(RootOutcome::Evaluated(&promise));
 
                 Ok(Persistent::save(&ctx, promise))
             });
@@ -182,6 +213,13 @@ impl Tuki {
         }
 
         result
+    }
+}
+
+impl Drop for Tuki {
+    fn drop(&mut self) {
+        // The loader keeps this state alive until the runtime itself is destroyed.
+        self.resolution.release();
     }
 }
 

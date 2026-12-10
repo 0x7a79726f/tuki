@@ -38,6 +38,20 @@ impl ResolutionError {
         }
     }
 
+    /// Throw an `Error` with a Node-style message and a `code` property.
+    pub(crate) fn throw_plain(&self, ctx: &Ctx<'_>) -> Error {
+        let exception = match Exception::from_message(ctx.clone(), &self.message) {
+            Ok(exception) => exception,
+            Err(error) => return error,
+        };
+
+        if let Err(error) = exception.as_object().set("code", self.code) {
+            return error;
+        }
+
+        ctx.throw(exception.into_value())
+    }
+
     pub(crate) fn throw(&self, ctx: &Ctx<'_>) -> Error {
         let exception = if self.code.starts_with("ERR_IMPORT_ATTRIBUTE")
             || matches!(
@@ -127,6 +141,8 @@ pub(crate) struct ModuleResolution {
     resolvers: OnceCell<PackageResolvers>,
     scopes: RefCell<HashMap<PathBuf, std::result::Result<Option<PackageType>, String>>>,
     pub json_sources: RefCell<HashMap<String, String>>,
+    pub evaluation: super::evaluation::Evaluation,
+    pub commonjs: super::commonjs::CommonJs,
     cwd: PathBuf,
 }
 
@@ -145,8 +161,20 @@ impl ModuleResolution {
             resolvers: OnceCell::new(),
             scopes: RefCell::new(HashMap::new()),
             json_sources: RefCell::new(HashMap::new()),
+            evaluation: Default::default(),
+            commonjs: Default::default(),
             cwd: std::env::current_dir()?,
         })
+    }
+
+    /// Release retained JavaScript values before the QuickJS runtime is destroyed.
+    pub fn release(&self) {
+        self.evaluation.release();
+        self.commonjs.release();
+    }
+
+    pub fn require_injected(&self, identity: &str) {
+        self.commonjs.inject(identity);
     }
 
     pub fn install(self: &Rc<Self>, ctx: &Ctx<'_>) -> Result<()> {
@@ -174,6 +202,13 @@ impl ModuleResolution {
                 format!("{message} (requested {name:?} from {base:?})"),
             )
         };
+
+        // Runtime-owned probes load core modules. User code cannot obtain these names.
+        if base.starts_with(super::evaluation::INTERNAL_PROBE_PREFIX)
+            && let Some(module) = self.registry.get(name)
+        {
+            return Ok(module.name.to_owned());
+        }
 
         if let Some(result) = self.registry.resolve(base, name) {
             return result
@@ -537,6 +572,10 @@ impl Resolver for ModuleResolver {
         name: &str,
         attributes: Option<ImportAttributes<'js>>,
     ) -> Result<String> {
+        if name == super::commonjs::REQUIRE_SPECIFIER && self.0.commonjs.is_injected(base) {
+            return Ok(format!("{}{base}", super::commonjs::REQUIRE_PREFIX));
+        }
+
         let identity = self
             .0
             .resolve(base, name, ResolveMode::Import, false)

@@ -7,8 +7,6 @@ use support::{Fixture, js_path, run};
 #[tokio::test]
 async fn unsupported_entrypoints_and_imports_share_analysis() {
     for (name, message) in [
-        ("unsupported.cjs", "CommonJS"),
-        ("unsupported.cts", "CommonJS"),
         ("unsupported.d.ts", "declaration"),
         ("unsupported.d.mts", "declaration"),
         ("unsupported.d.cts", "declaration"),

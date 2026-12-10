@@ -254,6 +254,50 @@ fn node_encoding_and_buffer_behavior_matches() {
     }
 }
 
+fn copy_directory(source: &Path, target: &Path) {
+    fs::create_dir_all(target).unwrap();
+
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let destination = target.join(entry.file_name());
+
+        if entry.file_type().unwrap().is_dir() {
+            copy_directory(&entry.path(), &destination);
+        } else {
+            fs::copy(entry.path(), destination).unwrap();
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
+fn node_commonjs_interop_behavior_matches() {
+    let script = Script::new("");
+    let directory = script.0.parent().unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tuki-runtime/tests/fixtures/commonjs-differential");
+
+    copy_directory(&fixture, directory);
+
+    for entry in ["main.mjs", "main.cjs"] {
+        let path = directory.join(entry);
+        let node = execute("node", &path);
+        let tuki = execute(env!("CARGO_BIN_EXE_tuki"), &path);
+
+        assert!(node.status.success(), "Node {entry}: {node:?}");
+        assert!(tuki.status.success(), "Tuki {entry}: {tuki:?}");
+
+        let node = String::from_utf8(node.stdout).unwrap();
+        let tuki = String::from_utf8(tuki.stdout).unwrap();
+
+        assert_eq!(node.lines().count(), tuki.lines().count(), "{entry}");
+
+        for (expected, actual) in node.lines().zip(tuki.lines()) {
+            assert_eq!(actual, expected, "{entry}");
+        }
+    }
+}
+
 #[test]
 #[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
 fn node_filesystem_binary_behavior_matches() {
@@ -454,5 +498,117 @@ fn node_package_resolution_and_json_behavior_matches() {
     assert_eq!(
         String::from_utf8_lossy(&actual.stdout),
         String::from_utf8_lossy(&expected.stdout),
+    );
+}
+
+#[test]
+fn javascript_only_cli_does_not_link_the_typescript_transformer() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let output = Command::new(env!("CARGO"))
+        .args([
+            "tree",
+            "--offline",
+            "--no-default-features",
+            "--edges",
+            "normal",
+        ])
+        .args(["--prefix", "none", "--manifest-path"])
+        .arg(manifest)
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{output:?}");
+
+    let tree = String::from_utf8(output.stdout).unwrap();
+
+    // Format detection and export analysis use the parser. Only TypeScript needs these.
+    for excluded in [
+        "oxc_transformer ",
+        "oxc_codegen ",
+        "oxc_semantic ",
+        "oxc_traverse ",
+        "tuki-transpiler ",
+    ] {
+        assert!(!tree.contains(excluded), "{excluded}is linked:\n{tree}");
+    }
+
+    assert!(tree.contains("oxc_parser "), "{tree}");
+}
+
+/// Checks whose results depend on runtime APIs outside the module system.
+const NPM_KNOWN_DIFFERENCES: [&str; 1] = [
+    // nanoid's secure generator reads the global Buffer, which Tuki does not provide.
+    "nanoid secure length",
+];
+
+#[test]
+#[ignore = "requires Node.js and `pnpm test:npm` to install the pinned packages"]
+fn npm_packages_behave_like_node() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/npm-smoke");
+
+    assert!(
+        directory.join("node_modules").is_dir(),
+        "Run `pnpm test:npm` to install the smoke packages"
+    );
+
+    for entry in ["smoke.mjs", "smoke.cjs"] {
+        let path = directory.join(entry);
+        let node = execute("node", &path);
+        let tuki = execute(env!("CARGO_BIN_EXE_tuki"), &path);
+
+        assert!(node.status.success(), "Node {entry}: {node:?}");
+        assert!(tuki.status.success(), "Tuki {entry}: {tuki:?}");
+
+        let node = String::from_utf8(node.stdout).unwrap();
+        let tuki = String::from_utf8(tuki.stdout).unwrap();
+
+        assert_eq!(node.lines().count(), tuki.lines().count(), "{entry}");
+
+        for (expected, actual) in node.lines().zip(tuki.lines()) {
+            let known_difference = NPM_KNOWN_DIFFERENCES
+                .iter()
+                .any(|name| expected.contains(&format!(r#""name":"{name}""#)));
+
+            if known_difference {
+                assert_ne!(
+                    actual, expected,
+                    "{entry}: remove the fixed known difference"
+                );
+            } else {
+                assert_eq!(actual, expected, "{entry}");
+            }
+        }
+    }
+}
+
+#[test]
+fn console_colors_follow_the_terminal_and_color_environment() {
+    let script = Script::new("console.log(42);");
+    let run = |variables: &[(&str, &str)]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+
+        command
+            .arg(&script.0)
+            .env_remove("FORCE_COLOR")
+            .env_remove("NO_COLOR")
+            .env_remove("NODE_DISABLE_COLORS");
+
+        for (name, value) in variables {
+            command.env(name, value);
+        }
+
+        let output = command.output().unwrap();
+
+        assert!(output.status.success(), "{output:?}");
+
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    assert_eq!(run(&[]), "42\n");
+    assert_eq!(run(&[("FORCE_COLOR", "0")]), "42\n");
+    assert_eq!(run(&[("FORCE_COLOR", "1")]), "\u{1b}[33m42\u{1b}[39m\n");
+    assert_eq!(
+        run(&[("FORCE_COLOR", "1"), ("NO_COLOR", "1")]),
+        "\u{1b}[33m42\u{1b}[39m\n"
     );
 }

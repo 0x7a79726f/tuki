@@ -168,8 +168,6 @@ fn mime_metadata_does_not_conflate_language_with_format() {
 #[test]
 fn recognized_unsupported_modules_are_rejected_explicitly() {
     for (identity, message) in [
-        ("file.cjs", "CommonJS"),
-        ("file.cts", "CommonJS"),
         ("file.d.ts", "declaration"),
         ("file.d.cts", "declaration"),
         ("file.jsx", "JSX"),
@@ -181,6 +179,16 @@ fn recognized_unsupported_modules_are_rejected_explicitly() {
         let error = ModuleAnalysis::new(identity, None).validate().unwrap_err();
 
         assert!(error.contains(message), "{identity}: {error}");
+    }
+}
+
+#[test]
+fn commonjs_sources_are_accepted() {
+    for identity in ["file.cjs", "file.cts"] {
+        let analysis = ModuleAnalysis::new(identity, None);
+
+        assert_eq!(analysis.format, ModuleFormat::CommonJs, "{identity}");
+        assert!(analysis.validate().is_ok(), "{identity}");
     }
 }
 
@@ -228,7 +236,8 @@ fn package_type_changes_format_without_changing_media_or_transformation() {
             Some(PackageType::Module),
             ModuleFormat::CommonJs,
         ),
-        ("file.js", None, ModuleFormat::Esm),
+        // Without a package type, syntax analysis chooses the format.
+        ("file.js", None, ModuleFormat::Ambiguous),
         ("node_modules/pkg/file.js", None, ModuleFormat::Ambiguous),
         ("node_modules/pkg/file.ts", None, ModuleFormat::Ambiguous),
     ] {

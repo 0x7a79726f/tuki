@@ -61,6 +61,7 @@ fn jsx_never_chooses_a_runtime_implicitly() {
         let options = TranspileOptions {
             language,
             jsx: None,
+            commonjs: false,
         };
         let error = transpile("export const view = <View />;", "view.tsx", &options)
             .err()
@@ -96,6 +97,65 @@ fn commonjs_typescript_constructs_produce_original_transform_diagnostics() {
 }
 
 #[test]
+fn commonjs_mode_transforms_export_assignment_and_import_equals() {
+    let source = "import fs = require('fs');\nconst value: number = 42;\nexport = { fs, value };";
+    let options = TranspileOptions {
+        commonjs: true,
+        ..Default::default()
+    };
+
+    let output = transpile(source, "module.cts", &options).unwrap();
+
+    assert!(
+        output.javascript.contains("require(\"fs\")"),
+        "{}",
+        output.javascript
+    );
+    assert!(
+        output.javascript.contains("module.exports ="),
+        "{}",
+        output.javascript
+    );
+    assert!(
+        !output.javascript.contains(": number"),
+        "{}",
+        output.javascript
+    );
+}
+
+#[test]
+fn commonjs_mode_keeps_sloppy_mode_unless_the_source_opts_in() {
+    let options = TranspileOptions {
+        commonjs: true,
+        ..Default::default()
+    };
+
+    let sloppy = transpile(
+        "const value: number = 1;\nexport = value;",
+        "sloppy.cts",
+        &options,
+    )
+    .unwrap();
+    let strict = transpile(
+        "'use strict';\nconst value: number = 1;\nexport = value;",
+        "strict.cts",
+        &options,
+    )
+    .unwrap();
+
+    assert!(
+        !sloppy.javascript.contains("use strict"),
+        "{}",
+        sloppy.javascript
+    );
+    assert!(
+        strict.javascript.contains("use strict"),
+        "{}",
+        strict.javascript
+    );
+}
+
+#[test]
 fn explicit_classic_jsx_options_can_use_a_non_react_factory() {
     use tuki_transpiler::{JsxRuntime, JsxTransformOptions};
 
@@ -107,6 +167,7 @@ fn explicit_classic_jsx_options_can_use_a_non_react_factory() {
             pragma_frag: Some("Fragment".into()),
             ..Default::default()
         }),
+        commonjs: false,
     };
     let output = transpile("export const view = <View />;", "view.tsx", &options).unwrap();
 

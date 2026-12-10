@@ -4,7 +4,8 @@
   "scripts": {
     "format": "oxfmt --write . && cargo fmt --all",
     "format:check": "oxfmt --check . && cargo fmt --all --check",
-    "typecheck": "tsc --project tsconfig.json"
+    "typecheck": "tsc --project tsconfig.json",
+    "test:npm": "pnpm --dir tests/npm-smoke install --frozen-lockfile --ignore-workspace && cargo test -p tuki-cli --test cli npm_packages_behave_like_node -- --ignored"
   },
   "devDependencies": {
     "oxfmt": "0.82.0",

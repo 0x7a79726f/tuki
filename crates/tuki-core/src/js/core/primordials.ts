@@ -34,6 +34,7 @@ const primordials = Object.freeze({
     RangeError,
     Map,
     Set,
+    WeakMap,
     Date,
     RegExp,
     Uint8Array,
@@ -71,6 +72,9 @@ const primordials = Object.freeze({
     ArrayPrototypePush: uncurryThis(Array.prototype.push),
     ArrayPrototypeSlice: uncurryThis(Array.prototype.slice),
     ArrayPrototypeFilter: uncurryThis(Array.prototype.filter),
+    ArrayPrototypeIncludes: uncurryThis(Array.prototype.includes),
+    ArrayPrototypeIndexOf: uncurryThis(Array.prototype.indexOf),
+    ArrayPrototypeSplice: uncurryThis(Array.prototype.splice),
 
     // Object
     ObjectIs: Object.is,
@@ -92,6 +96,8 @@ const primordials = Object.freeze({
     StringPrototypeRepeat: uncurryThis(String.prototype.repeat),
     StringPrototypeIncludes: uncurryThis(String.prototype.includes),
     StringPrototypeStartsWith: uncurryThis(String.prototype.startsWith),
+    StringPrototypeEndsWith: uncurryThis(String.prototype.endsWith),
+    StringPrototypeLastIndexOf: uncurryThis(String.prototype.lastIndexOf),
     StringPrototypeCharCodeAt: uncurryThis(String.prototype.charCodeAt),
 
     // Function
@@ -126,6 +132,10 @@ const primordials = Object.freeze({
     SetPrototypeValues: uncurryThis(Set.prototype.values),
     SetPrototypeGetSize: uncurryGetter(Set.prototype, 'size'),
     SetIteratorPrototypeNext: uncurryThis(SetIteratorPrototype.next),
+
+    // WeakMap
+    WeakMapPrototypeGet: uncurryThis(WeakMap.prototype.get),
+    WeakMapPrototypeSet: uncurryThis(WeakMap.prototype.set),
 
     // Promise
     PromiseResolve: Promise.resolve.bind(Promise),

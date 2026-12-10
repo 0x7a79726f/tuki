@@ -52,7 +52,11 @@ impl Fixture {
     }
 
     pub async fn run(&self, runtime: &mut Tuki, source: &str) -> Result<()> {
-        let path = self.write("main.js", &format!("{ASSERT}\n{source}"));
+        self.run_entry(runtime, "main.js", source).await
+    }
+
+    pub async fn run_entry(&self, runtime: &mut Tuki, name: &str, source: &str) -> Result<()> {
+        let path = self.write(name, &format!("{ASSERT}\n{source}"));
 
         tokio::time::timeout(
             Duration::from_secs(5),

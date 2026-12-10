@@ -13,7 +13,7 @@ use oxc::{
     parser::Parser,
     semantic::SemanticBuilder,
     span::SourceType,
-    transformer::{JsxOptions, TransformOptions, Transformer},
+    transformer::{JsxOptions, Module, TransformOptions, Transformer},
 };
 use oxc_sourcemap::SourceMap;
 
@@ -32,6 +32,9 @@ pub struct TranspileOptions {
     pub language: SourceLanguage,
     /// JSX requires an explicit runtime choice; it is never enabled implicitly.
     pub jsx: Option<JsxTransformOptions>,
+    /// Transform TypeScript CommonJS syntax (`export =` and `import x = require()`).
+    /// Import and export declarations are not converted to CommonJS.
+    pub commonjs: bool,
 }
 
 pub struct TranspiledSource {
@@ -51,11 +54,14 @@ impl fmt::Display for TranspileError {
 impl std::error::Error for TranspileError {}
 
 #[derive(Default)]
-struct UnsupportedSyntax(Vec<OxcDiagnostic>);
+struct UnsupportedSyntax {
+    diagnostics: Vec<OxcDiagnostic>,
+    commonjs: bool,
+}
 
 impl<'a> Visit<'a> for UnsupportedSyntax {
     fn visit_decorator(&mut self, decorator: &Decorator<'a>) {
-        self.0.push(
+        self.diagnostics.push(
             OxcDiagnostic::error(
                 "Decorators are not supported; no decorator semantics have been selected",
             )
@@ -64,24 +70,29 @@ impl<'a> Visit<'a> for UnsupportedSyntax {
     }
 
     fn visit_ts_export_assignment(&mut self, assignment: &TSExportAssignment<'a>) {
-        self.0.push(
+        if self.commonjs {
+            return;
+        }
+
+        self.diagnostics.push(
             OxcDiagnostic::error(
-                "TypeScript export assignment requires unsupported CommonJS execution",
+                "TypeScript export assignment is only supported in CommonJS modules",
             )
             .with_label(assignment.span),
         );
     }
 
     fn visit_ts_import_equals_declaration(&mut self, import: &TSImportEqualsDeclaration<'a>) {
-        if import.import_kind.is_value()
+        if !self.commonjs
+            && import.import_kind.is_value()
             && matches!(
                 import.module_reference,
                 TSModuleReference::ExternalModuleReference(_)
             )
         {
-            self.0.push(
+            self.diagnostics.push(
                 OxcDiagnostic::error(
-                    "TypeScript require import requires unsupported CommonJS execution",
+                    "TypeScript require import is only supported in CommonJS modules",
                 )
                 .with_label(import.span),
             );
@@ -153,13 +164,21 @@ pub fn transpile(
     }
 
     let mut program = parsed.program;
-    let mut unsupported = UnsupportedSyntax::default();
+    let mut unsupported = UnsupportedSyntax {
+        commonjs: options.commonjs,
+        ..UnsupportedSyntax::default()
+    };
 
     unsupported.visit_program(&program);
 
-    if !unsupported.0.is_empty() {
-        return Err(diagnostics(identity, source, unsupported.0));
+    if !unsupported.diagnostics.is_empty() {
+        return Err(diagnostics(identity, source, unsupported.diagnostics));
     }
+
+    let explicit_strict = program
+        .directives
+        .iter()
+        .any(|directive| directive.is_use_strict());
 
     let semantic = SemanticBuilder::new_compiler()
         .with_enum_eval(true)
@@ -169,10 +188,14 @@ pub fn transpile(
         return Err(diagnostics(identity, source, semantic.diagnostics));
     }
 
-    let transform_options = TransformOptions {
+    let mut transform_options = TransformOptions {
         jsx: options.jsx.clone().unwrap_or_else(JsxOptions::disable),
         ..TransformOptions::default()
     };
+
+    if options.commonjs {
+        transform_options.env.module = Module::CommonJS;
+    }
     let transformed = Transformer::new(&allocator, Path::new(identity), &transform_options)
         .build_with_scoping(semantic.semantic.into_scoping(), &mut program);
 
@@ -195,6 +218,14 @@ pub fn transpile(
             )
             .with_label(oxc::span::Span::new(0, 0))],
         ));
+    }
+
+    // Oxc adds "use strict" to CommonJS output. Node runs .cts sources in sloppy
+    // mode unless the source opts in, so only an explicit directive is kept.
+    if options.commonjs && !explicit_strict {
+        program
+            .directives
+            .retain(|directive| !directive.is_use_strict());
     }
 
     let generated = Codegen::new()

@@ -185,10 +185,13 @@ type. Module format describes execution semantics. Derive transpilation needs fr
 the transformation enum. Recognizing a format must not implicitly enable execution.
 CLI entrypoints, embedded source, and imports must share source analysis and transformation.
 
-Ordinary JavaScript must bypass Oxc. Runtime TypeScript is controlled by the default-enabled
-`typescript` Cargo feature in core and CLI. Check both default and `--no-default-features`
-builds when changing the loader. JavaScript-only executables must not depend on the Oxc
-transformer at runtime. Cargo still uses it as a host build dependency for built-ins.
+Ordinary JavaScript must bypass Oxc's transformer. The Oxc parser may read JavaScript only
+for format detection, ESM graph checks, and CommonJS export analysis. QuickJS always compiles
+the original text. Runtime TypeScript is controlled by the default-enabled `typescript` Cargo
+feature in core and CLI. Check both default and `--no-default-features` builds when changing
+the loader. JavaScript-only executables must not depend on the Oxc transformer, code
+generator, or `tuki-transpiler` at runtime. Cargo still uses the transpiler as a host build
+dependency for built-ins.
 
 Author core intrinsics in `crates/tuki-core/src/js` and extension modules in each
 extension's `js` tree. Register TypeScript with `ts("relative/path.ts")`. Build scripts
@@ -213,9 +216,9 @@ in identities, but exclude them from filesystem paths. Use `identity.rs` for con
 Register source maps under these same identities. Do not add a second ESM evaluation cache.
 
 Use the nearest package type for `.js` and `.ts`. Explicit `.mjs`/`.mts` and `.cjs`/`.cts`
-formats take precedence. Untyped local sources retain standalone ESM behavior. Untyped
-`node_modules` dependencies require syntax detection using QuickJS's compile-only CommonJS
-wrapper probe. JavaScript-only targets must not link Oxc's parser or transformer.
+formats take precedence. Untyped sources use Oxc syntax detection. ESM syntax selects ESM.
+Otherwise, untyped `node_modules` files and local files that reference CommonJS wrapper
+names are CommonJS. Other untyped local sources keep standalone ESM behavior.
 
 Validate JSON import attributes in the resolver before QuickJS cache lookup. Parse JSON
 with the native JSON parser and expose only its default export. Keep module metadata and
@@ -223,8 +226,16 @@ with the native JSON parser and expose only its default export. Keep module meta
 enable package resolution. Core builders require `.package_resolution(true)` to opt in.
 This option is not a filesystem sandbox.
 
-This phase does not support CommonJS execution, require, HTTP imports, YAML/WebAssembly
-execution, or runtime TypeScript type checking. Do not select JSX or decorator semantics
+CommonJS modules are declared as synthetic ES modules whose evaluation runs the private
+`tuki:core/commonjs` loader. Keep `require.cache` and CommonJS state per runtime. Named
+exports follow Node's `cjs-module-lexer` rules and are found without executing code.
+`require()` of ESM must check the new graph for top-level await and evaluating modules
+before linking. QuickJS aborts the process when it links an evaluating module. ES modules
+that use a free `require` get a module-local one through an appended hidden import, never
+a global. See `docs/modules.md` for interop rules and limitations.
+
+HTTP imports, YAML/WebAssembly execution, native addons, Node-API, loader hooks, and runtime
+TypeScript type checking are not supported. Do not select JSX or decorator semantics
 implicitly. The Oxc API used here does not read tsconfig files. Do not add a separate
 configuration/resolution system without a concrete request.
 

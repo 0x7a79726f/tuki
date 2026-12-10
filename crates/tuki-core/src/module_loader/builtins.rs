@@ -7,5 +7,6 @@ builtin_modules! {
         Private "core/primordials" => ts("core/primordials.ts"),
         Private "core/bootstrap" => ts("core/bootstrap.ts"),
         Private "core/microtasks" => ts("core/microtasks.ts"),
+        Private "core/commonjs" => ts("core/commonjs.ts"),
     }
 }
