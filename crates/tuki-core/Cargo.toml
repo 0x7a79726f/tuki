@@ -1,0 +1,11 @@
+[package]
+name = "tuki-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rquickjs = { version = "0.15.0", features = ["loader", "macro"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+tuki-macros = { path = "../tuki-macros" }
