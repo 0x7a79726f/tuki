@@ -2,12 +2,15 @@ use crate::{
     error::TukiError,
     module_loader::{loader::ModuleLoader, resolver::ModuleResolver},
 };
-use rquickjs::{CatchResultExt, Context, Module, Object, Runtime};
+use rquickjs::{CatchResultExt, Context, Module, Object, Persistent, Promise, Runtime};
+
+use super::event_loop::EventLoop;
 use std::env;
 
 use crate::types::Result;
 
 pub struct Tuki {
+    event_loop: EventLoop,
     runtime: Runtime,
     context: Context,
 }
@@ -18,6 +21,7 @@ impl Tuki {
         let context = Context::full(&runtime)?;
         let resolver = ModuleResolver::new();
         let loader = ModuleLoader::new();
+        let event_loop = EventLoop::new();
 
         runtime.set_loader(resolver, loader);
 
@@ -36,6 +40,8 @@ impl Tuki {
                 tuki_global.set("noColor", no_color)?;
                 ctx.globals().set("Tuki", tuki_global)?;
 
+                event_loop.install(&ctx)?;
+
                 Module::evaluate(
                     ctx.clone(),
                     "tuki:core/bootstrap",
@@ -53,33 +59,44 @@ impl Tuki {
             Ok(())
         })?;
 
-        Ok(Self { runtime, context })
+        Ok(Self {
+            runtime,
+            context,
+            event_loop,
+        })
     }
 
     pub fn run_gc(&self) {
         self.runtime.run_gc();
     }
 
-    pub fn execute_main_module(&self, path: &str) -> Result<()> {
+    pub async fn execute_main_module(&mut self, path: &str) -> Result<()> {
         let path = std::fs::canonicalize(path)?;
         let source = std::fs::read_to_string(&path)?;
 
         self.execute_main(&source, Some(&path.to_string_lossy()))
+            .await
     }
 
-    pub fn execute_main(&self, code: &str, path: Option<&str>) -> Result<()> {
-        self.context.with(|ctx| {
-            Module::evaluate(
-                ctx,
-                match path {
-                    Some(p) => p,
-                    None => "tuki:main",
-                },
-                code,
-            )?
-            .finish::<()>()
-        })?;
+    pub async fn execute_main(&mut self, code: &str, path: Option<&str>) -> Result<()> {
+        let evaluation = self
+            .context
+            .with(|ctx| -> Result<Persistent<Promise<'static>>> {
+                let promise =
+                    Module::evaluate(ctx.clone(), path.unwrap_or("tuki:main"), code).catch(&ctx)?;
 
-        Ok(())
+                Ok(Persistent::save(&ctx, promise))
+            });
+
+        let result = match evaluation {
+            Ok(evaluation) => self.event_loop.run(&self.context, evaluation).await,
+            Err(err) => Err(err),
+        };
+
+        if result.is_err() {
+            self.event_loop.cancel_all();
+        }
+
+        result
     }
 }

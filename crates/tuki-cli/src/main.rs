@@ -20,7 +20,7 @@ struct Cli {
 async fn main() -> ExitCode {
     let cli = Cli::parse();
 
-    let tuki = match Tuki::new() {
+    let mut tuki = match Tuki::new() {
         Ok(tuki) => tuki,
         Err(err) => {
             eprintln!("{err}");
@@ -28,7 +28,7 @@ async fn main() -> ExitCode {
         }
     };
 
-    match tuki.execute_main_module(&cli.file) {
+    match tuki.execute_main_module(&cli.file).await {
         Ok(_) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("{err}");

@@ -11,4 +11,16 @@ pub enum TukiError {
 
     #[error("Top-level await did not resolve")]
     UnsettledTopLevelAwait,
+
+    #[error("Event loop channel closed unexpectedly")]
+    EventLoopClosed,
+}
+
+impl From<rquickjs::CaughtError<'_>> for TukiError {
+    fn from(error: rquickjs::CaughtError<'_>) -> Self {
+        match error {
+            rquickjs::CaughtError::Error(err) => Self::QuickJs(err),
+            err => Self::Exception(err.to_string()),
+        }
+    }
 }

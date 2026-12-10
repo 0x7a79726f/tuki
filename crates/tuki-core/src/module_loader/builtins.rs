@@ -20,7 +20,9 @@ pub fn is_builtin(name: &str) -> bool {
 builtin_modules! {
     tuki {
         Private "core/ops" => native(CoreOps),
-        Private "core/primordials"    => js("../js/core/primordials.js")
+        Private "core/primordials"    => js("../js/core/primordials.js"),
+        Private "core/bootstrap"      => js("../js/core/bootstrap.js"),
+        Private "core/timers"        => js("../js/core/timers.js"),
     }
     node {
         "console" => js("../js/modules/console.js"),
