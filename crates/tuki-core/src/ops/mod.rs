@@ -1,5 +1,4 @@
-use fs::{read_file_sync, write_file_sync};
-use rquickjs::Coerced;
+use fs::{read_file_async, read_file_sync, write_file_async, write_file_sync};
 use timers::{cancel_timer, schedule_timer};
 use tuki_macros::{generate_ops_module, op};
 
@@ -7,11 +6,11 @@ mod fs;
 mod timers;
 
 #[op]
-fn print(value: Coerced<String>, error: bool) {
+fn print(value: String, error: bool) {
     if error {
-        eprintln!("{}", value.0);
+        eprintln!("{}", value);
     } else {
-        println!("{}", value.0);
+        println!("{}", value);
     }
 }
 
@@ -20,6 +19,8 @@ generate_ops_module!(
         print,
         read_file_sync,
         write_file_sync,
+        read_file_async,
+        write_file_async,
         schedule_timer,
         cancel_timer
     ],

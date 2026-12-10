@@ -1,7 +1,7 @@
 import { writeFileSync, readFileSync } from 'node:fs'
 
-const path = './examples/fs/write-file.txt';
-const content = 'Hello, World!';
+const path = './examples/fs/sync-fs.txt';
+const content = 'Hello from sync fs!';
 
 writeFileSync(path, content);
 

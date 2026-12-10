@@ -4,9 +4,11 @@ use std::{
     rc::{Rc, Weak},
     time::Duration,
 };
+use std::{fmt::Display, future::Future};
 
 use rquickjs::{
-    CatchResultExt, CaughtError, Context, Ctx, Exception, Function, JsLifetime, Persistent, Promise,
+    CatchResultExt, CaughtError, Context, Ctx, Exception, Function, IntoJs, JsLifetime, Persistent,
+    Promise,
 };
 
 use tokio::{
@@ -21,10 +23,19 @@ pub type TaskId = u32;
 
 enum Task {
     Timer(TaskId),
+    Async(TaskId, Box<dyn AsyncCompletion>),
+}
+
+enum PendingKind {
+    Timer(Persistent<Function<'static>>),
+    Async {
+        resolve: Persistent<Function<'static>>,
+        reject: Persistent<Function<'static>>,
+    },
 }
 
 struct PendingTask {
-    callback: Persistent<Function<'static>>,
+    kind: PendingKind,
     handle: JoinHandle<()>,
 }
 
@@ -41,6 +52,47 @@ struct StateHandle(Weak<RefCell<State>>);
 // Persistent JS values are owned by the event loop.
 unsafe impl<'js> JsLifetime<'js> for StateHandle {
     type Changed<'to> = Self;
+}
+
+trait AsyncCompletion: Send {
+    fn settle<'js>(
+        self: Box<Self>,
+        ctx: &Ctx<'js>,
+        resolve: Function<'js>,
+        reject: Function<'js>,
+    ) -> rquickjs::Result<()>;
+}
+
+impl<T> AsyncCompletion for std::result::Result<T, String>
+where
+    T: Send + 'static + for<'js> IntoJs<'js>,
+{
+    fn settle<'js>(
+        self: Box<Self>,
+        ctx: &Ctx<'js>,
+        resolve: Function<'js>,
+        reject: Function<'js>,
+    ) -> rquickjs::Result<()> {
+        match *self {
+            Ok(value) => match value.into_js(ctx) {
+                Ok(value) => resolve.call::<_, ()>((value,)),
+
+                Err(rquickjs::Error::Exception) => reject.call::<_, ()>((ctx.catch(),)),
+
+                Err(err) => {
+                    let error = Exception::from_message(ctx.clone(), &err.to_string())?;
+
+                    reject.call::<_, ()>((error,))
+                }
+            },
+
+            Err(message) => {
+                let error = Exception::from_message(ctx.clone(), &message)?;
+
+                reject.call::<_, ()>((error,))
+            }
+        }
+    }
 }
 
 pub struct EventLoop {
@@ -109,7 +161,7 @@ impl EventLoop {
         state.pending.insert(
             id,
             PendingTask {
-                callback: Persistent::save(ctx, callback),
+                kind: PendingKind::Timer(Persistent::save(ctx, callback)),
                 handle,
             },
         );
@@ -119,11 +171,17 @@ impl EventLoop {
 
     pub fn cancel_timer(ctx: &Ctx<'_>, id: TaskId) -> rquickjs::Result<()> {
         let state = Self::get_state(ctx)?;
+        let mut state = state.borrow_mut();
 
-        let task = state.borrow_mut().pending.remove(&id);
+        let is_timer = matches!(
+            state.pending.get(&id).map(|task| &task.kind),
+            Some(PendingKind::Timer(_))
+        );
 
-        if let Some(task) = task {
-            task.handle.abort();
+        if is_timer {
+            if let Some(task) = state.pending.remove(&id) {
+                task.handle.abort();
+            }
         }
 
         Ok(())
@@ -136,16 +194,32 @@ impl EventLoop {
     }
 
     fn dispatch(&self, ctx: &Ctx<'_>, task: Task) -> Result<()> {
-        match task {
-            Task::Timer(id) => {
-                let pending = self.state.borrow_mut().pending.remove(&id);
+        let id = match &task {
+            Task::Timer(id) => *id,
+            Task::Async(id, _) => *id,
+        };
 
-                if let Some(pending) = pending {
-                    let callback = pending.callback.restore(ctx)?;
+        let pending = self.state.borrow_mut().pending.remove(&id);
 
-                    callback.call::<_, ()>(()).catch(ctx)?;
-                }
+        let Some(pending) = pending else {
+            return Ok(());
+        };
+
+        match (task, pending.kind) {
+            (Task::Timer(_), PendingKind::Timer(callback)) => {
+                let callback = callback.restore(ctx)?;
+
+                callback.call::<_, ()>(()).catch(ctx)?;
             }
+
+            (Task::Async(_, completion), PendingKind::Async { resolve, reject }) => {
+                let resolve = resolve.restore(ctx)?;
+                let reject = reject.restore(ctx)?;
+
+                completion.settle(ctx, resolve, reject).catch(ctx)?;
+            }
+
+            _ => unreachable!("Task kind mismatch"),
         }
 
         Ok(())
@@ -188,6 +262,54 @@ impl EventLoop {
             context.with(|ctx| self.dispatch(&ctx, task))?;
         }
     }
+
+    pub fn spawn_op<'js, F, T, E>(ctx: &Ctx<'js>, future: F) -> rquickjs::Result<Promise<'js>>
+    where
+        F: Future<Output = std::result::Result<T, E>> + Send + 'static,
+        T: Send + 'static + for<'a> IntoJs<'a>,
+        E: Display + Send + 'static,
+    {
+        let runtime = tokio::runtime::Handle::try_current()
+            .map_err(|_| Exception::throw_message(ctx, "No active Tokio runtime"))?;
+
+        let state = Self::get_state(ctx)?;
+
+        let (promise, resolve, reject) = Promise::new(ctx)?;
+
+        let mut state = state.borrow_mut();
+
+        let id = state
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| Exception::throw_message(ctx, "Task ID limit reached"))?;
+
+        state.next_id = id;
+
+        let guard = CompletionGuard {
+            id,
+            tx: state.tx.clone(),
+            completed: false,
+        };
+
+        let handle = runtime.spawn(async move {
+            let result = future.await.map_err(|err| err.to_string());
+
+            guard.complete(Box::new(result));
+        });
+
+        state.pending.insert(
+            id,
+            PendingTask {
+                kind: PendingKind::Async {
+                    resolve: Persistent::save(ctx, resolve),
+                    reject: Persistent::save(ctx, reject),
+                },
+                handle,
+            },
+        );
+
+        Ok(promise)
+    }
 }
 
 fn drain_microtasks(ctx: &Ctx<'_>) -> Result<()> {
@@ -204,5 +326,30 @@ fn drain_microtasks(ctx: &Ctx<'_>) -> Result<()> {
 impl Drop for EventLoop {
     fn drop(&mut self) {
         self.cancel_all();
+    }
+}
+
+struct CompletionGuard {
+    id: TaskId,
+    tx: mpsc::UnboundedSender<Task>,
+    completed: bool,
+}
+
+impl CompletionGuard {
+    fn complete(mut self, result: Box<dyn AsyncCompletion>) {
+        self.completed = true;
+
+        let _ = self.tx.send(Task::Async(self.id, result));
+    }
+}
+
+impl Drop for CompletionGuard {
+    fn drop(&mut self) {
+        if !self.completed {
+            let result: std::result::Result<(), String> =
+                Err("Asynchronous operation terminated".into());
+
+            let _ = self.tx.send(Task::Async(self.id, Box::new(result)));
+        }
     }
 }

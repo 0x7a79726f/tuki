@@ -1,14 +1,15 @@
-use heck::ToLowerCamelCase;
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::parse::Parser;
 use syn::{
-    Ident, ItemFn, Token, Visibility, bracketed,
+    Ident, ItemFn, Token, bracketed,
     parse::{Parse, ParseStream},
     parse_macro_input,
     punctuated::Punctuated,
 };
+
 mod builtins;
+mod op;
 
 #[proc_macro]
 pub fn builtin_modules(input: TokenStream) -> TokenStream {
@@ -20,35 +21,11 @@ pub fn builtin_modules(input: TokenStream) -> TokenStream {
 
 #[proc_macro_attribute]
 pub fn op(_attr: TokenStream, input: TokenStream) -> TokenStream {
-    let mut func = parse_macro_input!(input as ItemFn);
+    let func = parse_macro_input!(input as ItemFn);
 
-    let name = func.sig.ident.clone();
-    let vis = func.vis.clone();
-    let export_name = name.to_string().to_lower_camel_case();
-
-    func.vis = Visibility::Inherited;
-
-    quote! {
-        #[allow(non_camel_case_types)]
-        #vis struct #name;
-
-        impl #name {
-            pub const NAME: &'static str = #export_name;
-        }
-
-        impl<'js> ::rquickjs::IntoJs<'js> for #name {
-            fn into_js(
-                self,
-                ctx: &::rquickjs::Ctx<'js>,
-            ) -> ::rquickjs::Result<::rquickjs::Value<'js>> {
-                #func
-
-                ::rquickjs::prelude::Func::new(#name)
-                    .into_js(ctx)
-            }
-        }
-    }
-    .into()
+    op::expand(func)
+        .unwrap_or_else(|err| err.into_compile_error())
+        .into()
 }
 
 struct ModuleInput {

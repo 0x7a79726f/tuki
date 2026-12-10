@@ -27,6 +27,7 @@ builtin_modules! {
     node {
         "console" => js("../js/modules/console.js"),
         "fs" => js("../js/modules/fs.js"),
+        "fs/promises" => js("../js/modules/fs_promises.js"),
         "util" => js("../js/modules/util.js"),
     }
 }
