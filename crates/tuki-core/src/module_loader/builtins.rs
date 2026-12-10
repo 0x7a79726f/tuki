@@ -29,6 +29,7 @@ builtin_modules! {
         "fs" => js("../js/modules/fs.js"),
         "fs/promises" => js("../js/modules/fs_promises.js"),
         "timers" => js("../js/modules/timers.js"),
+        "timers/promises" => js("../js/modules/timers_promises.js"),
         "util" => js("../js/modules/util.js"),
     }
 }
