@@ -43,6 +43,10 @@ function validateCallback(callback) {
 function wrapCallback(callback, args) {
     validateCallback(callback);
 
+    if (args.length === 0) {
+        return callback;
+    }
+
     return () => ReflectApply(callback, global, args);
 }
 

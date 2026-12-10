@@ -8,7 +8,7 @@ use std::{fmt::Display, future::Future};
 
 use rquickjs::{
     CatchResultExt, CaughtError, Context, Ctx, Exception, Function, IntoJs, JsLifetime, Persistent,
-    Promise,
+    Promise, prelude::This,
 };
 
 use tokio::{
@@ -250,7 +250,7 @@ impl EventLoop {
 
                 let callback = callback.restore(ctx)?;
 
-                callback.call::<_, ()>(()).catch(ctx)?;
+                callback.call::<_, ()>((This(ctx.globals()),)).catch(ctx)?;
             }
 
             (Task::Async(_, completion), PendingKind::Async { resolve, reject }) => {
@@ -271,38 +271,62 @@ impl EventLoop {
         context: &Context,
         evaluation: Persistent<Promise<'static>>,
     ) -> Result<()> {
+        const BATCH_SIZE: usize = 256;
+
         let mut main_completed = false;
 
-        loop {
-            context.with(|ctx| -> Result<()> {
-                drain_microtasks(&ctx)?;
+        let mut checkpoint = |ctx: &Ctx<'_>| -> Result<()> {
+            drain_microtasks(ctx)?;
 
-                if !main_completed {
-                    let promise = evaluation.clone().restore(&ctx)?;
+            if !main_completed {
+                let promise = evaluation.clone().restore(ctx)?;
 
-                    if let Some(result) = promise.result::<()>() {
-                        result.catch(&ctx)?;
+                if let Some(result) = promise.result::<()>() {
+                    result.catch(ctx)?;
+                    main_completed = true;
+                }
+            }
 
-                        main_completed = true;
+            Ok(())
+        };
+
+        context.with(|ctx| checkpoint(&ctx))?;
+
+        while self.has_pending_tasks() {
+            let first = self.rx.recv().await.ok_or(TukiError::EventLoopClosed)?;
+
+            let processed = context.with(|ctx| -> Result<usize> {
+                let mut task = first;
+                let mut processed = 0;
+
+                loop {
+                    self.dispatch(&ctx, task)?;
+                    checkpoint(&ctx)?;
+
+                    processed += 1;
+
+                    if processed == BATCH_SIZE || !self.has_pending_tasks() {
+                        break;
+                    }
+
+                    match self.rx.try_recv() {
+                        Ok(next) => task = next,
+                        Err(_) => break,
                     }
                 }
 
-                Ok(())
+                Ok(processed)
             })?;
 
-            if !self.has_pending_tasks() {
-                return if main_completed {
-                    Ok(())
-                } else {
-                    Err(TukiError::UnsettledTopLevelAwait)
-                };
+            if processed == BATCH_SIZE {
+                tokio::task::yield_now().await;
             }
+        }
 
-            tokio::task::yield_now().await;
-
-            let task = self.rx.recv().await.ok_or(TukiError::EventLoopClosed)?;
-
-            context.with(|ctx| self.dispatch(&ctx, task))?;
+        if main_completed {
+            Ok(())
+        } else {
+            Err(TukiError::UnsettledTopLevelAwait)
         }
     }
 
