@@ -1,8 +1,14 @@
+use crate::module_loader::{
+    builtins::get_builtin,
+    source::{self, ModuleSource, SourceMetadata, SourceOrigin},
+    source_map::SourceMaps,
+};
 use crate::{
     error::TukiError,
     module_loader::{loader::ModuleLoader, resolver::ModuleResolver},
 };
-use rquickjs::{CatchResultExt, Context, Module, Object, Persistent, Promise, Runtime};
+use rquickjs::{CatchResultExt, Context, Object, Persistent, Promise, Runtime};
+use std::borrow::Cow;
 
 use super::event_loop::EventLoop;
 use std::env;
@@ -10,6 +16,7 @@ use std::env;
 use crate::types::Result;
 
 pub struct Tuki {
+    _source_maps: SourceMaps,
     event_loop: EventLoop,
     runtime: Runtime,
     context: Context,
@@ -22,6 +29,7 @@ impl Tuki {
         let resolver = ModuleResolver::new();
         let loader = ModuleLoader::new();
         let event_loop = EventLoop::new();
+        let source_maps = SourceMaps::default();
 
         runtime.set_loader(resolver, loader);
         event_loop.install_rejection_tracker(&runtime);
@@ -41,14 +49,15 @@ impl Tuki {
                 tuki_global.set("noColor", no_color)?;
                 ctx.globals().set("Tuki", tuki_global)?;
 
+                source_maps.install(&ctx)?;
                 event_loop.install(&ctx)?;
 
-                Module::evaluate(
-                    ctx.clone(),
-                    "tuki:core/bootstrap",
-                    include_str!("../js/core/bootstrap.js"),
-                )?
-                .finish::<()>()?;
+                get_builtin("tuki:core/bootstrap")
+                    .ok_or_else(|| rquickjs::Error::new_loading("tuki:core/bootstrap"))?
+                    .load(&ctx)?
+                    .eval()?
+                    .1
+                    .finish::<()>()?;
 
                 Ok(())
             })();
@@ -61,6 +70,7 @@ impl Tuki {
         })?;
 
         Ok(Self {
+            _source_maps: source_maps,
             runtime,
             context,
             event_loop,
@@ -72,11 +82,10 @@ impl Tuki {
     }
 
     pub async fn execute_main_module(&mut self, path: &str) -> Result<()> {
-        let path = std::fs::canonicalize(path)?;
-        let source = std::fs::read_to_string(&path)?;
+        let identity = source::canonical_file_identity(std::path::Path::new(path))?;
+        let source = source::load_file(&identity)?;
 
-        self.execute_main(&source, Some(&path.to_string_lossy()))
-            .await
+        self.execute_source(source).await
     }
 
     pub async fn execute_main(&mut self, code: &str, path: Option<&str>) -> Result<()> {
@@ -87,11 +96,25 @@ impl Tuki {
             ));
         }
 
+        let identity = path.map(source::canonical_source_identity).transpose()?;
+
+        self.execute_source(ModuleSource {
+            metadata: SourceMetadata {
+                identity: identity.as_deref().unwrap_or("tuki:main"),
+                origin: SourceOrigin::Memory,
+                content_type: None,
+            },
+            text: Cow::Borrowed(code),
+        })
+        .await
+    }
+
+    async fn execute_source(&mut self, source: ModuleSource<'_>) -> Result<()> {
         let evaluation = self
             .context
             .with(|ctx| -> Result<Persistent<Promise<'static>>> {
-                let promise =
-                    Module::evaluate(ctx.clone(), path.unwrap_or("tuki:main"), code).catch(&ctx)?;
+                let module = source::declare(&ctx, source).catch(&ctx)?;
+                let (_, promise) = module.eval().catch(&ctx)?;
 
                 Ok(Persistent::save(&ctx, promise))
             });

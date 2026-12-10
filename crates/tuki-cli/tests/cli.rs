@@ -12,6 +12,10 @@ struct Script(PathBuf);
 
 impl Script {
     fn new(source: &str) -> Self {
+        Self::with_extension(source, "mjs")
+    }
+
+    fn with_extension(source: &str, extension: &str) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
 
         loop {
@@ -23,7 +27,7 @@ impl Script {
 
             match fs::create_dir(&directory) {
                 Ok(()) => {
-                    let path = directory.join("main.mjs");
+                    let path = directory.join(format!("main.{extension}"));
                     fs::write(&path, source).unwrap();
                     return Self(path);
                 }
@@ -280,4 +284,55 @@ fn node_filesystem_binary_behavior_matches() {
     for (expected, actual) in node.lines().zip(tuki.lines()) {
         assert_eq!(actual, expected);
     }
+}
+
+#[cfg(feature = "typescript")]
+#[test]
+fn typescript_entrypoints_run_without_a_separate_cli_pipeline() {
+    let output = Script::with_extension(
+        r#"
+            import { setImmediate } from 'timers/promises';
+
+            enum Answer { Value = 42 }
+
+            const value: number = await setImmediate(Answer.Value);
+
+            console.log(value);
+        "#,
+        "ts",
+    )
+    .run();
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "42\n");
+    assert!(output.stderr.is_empty());
+}
+
+#[cfg(feature = "typescript")]
+#[test]
+fn uncaught_typescript_and_rejection_diagnostics_are_source_mapped() {
+    for invocation in ["fail();", "Promise.resolve().then(fail);"] {
+        let source = format!(
+            "enum Kind {{ Value = 1 }}\n\nfunction fail(): never {{\n    throw new Error('source marker');\n}}\n{invocation}\n"
+        );
+        let output = Script::with_extension(&source, "ts").run();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr.contains("source marker"), "{stderr}");
+        assert!(stderr.contains("main.ts:4:15"), "{stderr}");
+    }
+}
+
+#[cfg(not(feature = "typescript"))]
+#[test]
+fn javascript_only_cli_reports_disabled_runtime_typescript() {
+    let output = Script::with_extension("const value: number = 42;", "ts").run();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr.contains("Runtime TypeScript support is disabled"),
+        "{stderr}"
+    );
 }

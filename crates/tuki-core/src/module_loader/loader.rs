@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
 use rquickjs::{
     Ctx, Error, Module, Result,
@@ -27,10 +27,10 @@ impl Loader for ModuleLoader {
         }
 
         if Path::new(name).is_absolute() {
-            let source =
-                fs::read(name).map_err(|err| Error::new_loading_message(name, err.to_string()))?;
+            let source = super::source::load_file(name)
+                .map_err(|error| Error::new_loading_message(name, error.to_string()))?;
 
-            return Module::declare(ctx.clone(), name, source);
+            return super::source::declare(ctx, source);
         }
 
         Err(Error::new_loading(name))

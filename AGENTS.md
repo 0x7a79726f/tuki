@@ -6,9 +6,10 @@ The project prioritizes low startup latency, low memory consumption, predictable
 
 ## Project structure
 
-- `crates/tuki-core`: Runtime implementation, event loop, native operations, module resolution, and JavaScript built-ins.
+- `crates/tuki-core`: Runtime implementation, event loop, native operations, module resolution, and TypeScript-authored JavaScript built-ins.
 - `crates/tuki-cli`: Standalone command-line interface.
 - `crates/tuki-macros`: Procedural macros for native operations and built-in module registration.
+- `crates/tuki-transpiler`: Internal Oxc integration shared by runtime TypeScript and Cargo build-time compilation.
 - `examples`: Executable examples and benchmarks.
 
 Inspect the existing implementation before making architectural changes.
@@ -133,8 +134,8 @@ builtin_modules! {
     }
 
     node {
-        "fs" => js("../js/modules/fs.js"),
-        Strict "test" => js("../js/modules/test.js"),
+        "fs" => ts("modules/fs.ts"),
+        Strict "test" => ts("modules/test.ts"),
     }
 }
 ```
@@ -148,6 +149,34 @@ builtin_modules! {
 - Access control must remain effective for cached modules, dynamic imports, and aliases.
 
 Do not duplicate module registration logic outside the existing registry.
+
+Keep resolution/canonical identity, source loading, media analysis, transformation,
+and QuickJS declaration/evaluation separate. Media type is a source language or data
+type. Module format describes execution semantics. Derive transpilation needs from
+the transformation enum. Recognizing a format must not implicitly enable execution.
+CLI entrypoints, embedded source, and imports must share source analysis and transformation.
+
+Ordinary JavaScript must bypass Oxc. Runtime TypeScript is controlled by the default-enabled
+`typescript` Cargo feature in core and CLI. Check both default and `--no-default-features`
+builds when changing the loader. JavaScript-only executables must not depend on the Oxc
+transformer at runtime. Cargo still uses it as a host build dependency for built-ins.
+
+Author internal built-ins in `crates/tuki-core/src/js` as TypeScript and register them
+with `ts("relative/path.ts")`. Core's `build.rs` compiles sources and source maps into
+`OUT_DIR/builtins`. Do not commit generated JavaScript/maps or add a Node.js/npm/tsc
+requirement to the Cargo build. Private native operation declarations belong in `.d.ts`
+files and are not executable modules.
+
+Source maps belong to the owning runtime and use canonical module identity. Preserve
+structured QuickJS CallSite remapping through the native `Error.prepareStackTrace` hook,
+cached mapping lookups, original/unmapped/native frames, and correct byte/UTF-16 and
+zero/one-based positions. Do not add per-instruction instrumentation. Release persistent
+mapping intrinsics before destroying the runtime. See `docs/modules.md` for hook limits.
+
+This phase does not support package resolution, CommonJS, require, HTTP imports, data
+module execution, or TypeScript type checking. Do not select JSX or decorator semantics
+implicitly. The Oxc API used here does not read tsconfig files. Do not add a separate
+configuration/resolution system without a concrete request.
 
 ## Error handling
 
@@ -389,3 +418,85 @@ Cargo manifests and generated lockfiles are also outside Oxfmt's scope.
 Formatting tools establish a minimum standard. Passing a formatter does not excuse poorly structured or unnecessarily complicated code.
 
 Generated artifacts and intentionally malformed parser test inputs are exempt from these requirements.
+
+## Writing style and documentation
+
+Write natural, concise prose that resembles documentation maintained by software engineers.
+
+These rules apply to documentation, README files, code comments, docstrings, error messages, commit messages, and pull request descriptions.
+
+### Punctuation and sentence structure
+
+- Do not use em dashes or en dashes as sentence punctuation.
+- Do not replace em dashes with semicolons, colons, parentheses, or standalone hyphens.
+- Prefer separate sentences when communicating distinct ideas.
+- Use semicolons sparingly and only when they genuinely improve readability.
+- Avoid long sentences containing multiple independent clauses.
+- Use straight quotation marks and apostrophes.
+
+Rewrite the sentence rather than mechanically replacing its punctuation.
+
+Bad:
+
+> Use pnpm for JavaScript development tooling. The pnpm workspace currently contains only the private root tooling package; the Rust crates remain in the Cargo workspace.
+
+Good:
+
+> Use pnpm for JavaScript tooling. The pnpm workspace currently contains only the private root package. Rust crates are managed by Cargo.
+
+### Language
+
+- Use plain, direct language.
+- Prefer familiar technical terminology over elaborate descriptions.
+- Avoid promotional language, exaggerated claims, and unnecessary adjectives.
+- Avoid generic AI-associated vocabulary such as "leverage", "seamless", "robust", "streamline", "comprehensive", and "facilitate" when simpler words communicate the same meaning.
+- Avoid phrases such as "It is important to note", "This ensures that", and "In order to".
+- Do not use repetitive sentence structures or forced groups of three.
+- Prefer active voice.
+- Do not repeat information that is already apparent from the surrounding context.
+- Explain actual behavior rather than describing it with vague positive adjectives.
+
+### Code comments
+
+Comments should explain intent, constraints, trade-offs, or behavior that is not immediately apparent from the implementation.
+
+Bad:
+
+```rust
+// Retrieve the runtime state to facilitate asynchronous execution.
+let state = Self::get_state(ctx)?;
+```
+
+Good:
+
+```rust
+// Release the state borrow before invoking JavaScript.
+```
+
+Do not add comments that merely translate code into English. Avoid decorative section separators, excessive headings, and tutorial-style explanations inside implementation files.
+
+Keep safety comments precise. Explain the invariants that make an unsafe operation sound.
+
+### Documentation
+
+Write documentation for developers who already understand programming.
+
+- Lead with the relevant information.
+- Use sentence case for headings.
+- Prefer short paragraphs over unnecessarily nested lists.
+- Use code examples when they communicate behavior better than prose.
+- Avoid excessive bold formatting, decorative emojis, badges, and callouts.
+- Do not append generic summaries that repeat the preceding content.
+- Describe limitations directly without defensive or promotional wording.
+
+Documentation should feel like part of a maintained open-source project, not a generated technical report.
+
+### Final review
+
+Before completing a change, review newly written prose.
+
+Remove unnecessary punctuation, awkward phrasing, redundant explanations, and formulaic language. Read sentences as complete thoughts rather than treating punctuation restrictions as character replacement rules.
+
+Preserve accuracy and technical detail while making the writing natural.
+
+Do not rewrite unrelated existing documentation unless requested.

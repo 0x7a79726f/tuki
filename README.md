@@ -1,9 +1,21 @@
 # Tuki
 
-Tuki is a tiny JavaScript runtime written in Rust, powered by quickjs.
+Tuki is a lightweight JavaScript and TypeScript runtime written in Rust, powered by QuickJS.
 
-Use pnpm for JavaScript development tooling. The pnpm workspace currently contains only the
-private root tooling package; the Rust crates remain in the Cargo workspace.
+```sh
+cargo build -p tuki-cli --release
+./target/release/tuki application.ts
+```
+
+Runtime TypeScript support is enabled by default. Use `--no-default-features` for a
+JavaScript-only executable. Built-ins are compiled from TypeScript by Cargo in either
+configuration. Building Tuki does not require Node.js or a JavaScript package manager.
+
+See [module loading and TypeScript](docs/modules.md) for the source pipeline,
+build process, native source maps, supported formats, and compatibility limits.
+
+Use pnpm for JavaScript tooling. The pnpm workspace currently contains only the private
+root package. Rust crates are managed by Cargo.
 
 ```sh
 pnpm install --frozen-lockfile

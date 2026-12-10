@@ -8,7 +8,11 @@ publish.workspace = true
 name = "tuki"
 path = "src/main.rs"
 
+[features]
+default = ["typescript"]
+typescript = ["tuki-core/typescript"]
+
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
-tuki-core = { path = "../tuki-core" }
+tuki-core = { path = "../tuki-core", default-features = false }
 tokio = { workspace = true, features = ["full"] }

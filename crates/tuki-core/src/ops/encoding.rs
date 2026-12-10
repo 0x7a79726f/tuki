@@ -10,7 +10,7 @@ use crate::encoding::Encoding;
 // Shared inputs are snapshotted in JavaScript before crossing this boundary.
 pub(crate) fn with_bytes<T>(array: &TypedArray<'_, u8>, f: impl FnOnce(&[u8]) -> T) -> Result<T> {
     // SAFETY: The view roots its backing allocation. The closure performs Rust-only
-    // work; no JS runs while the slice exists, so it cannot be mutated or detached.
+    // work. No JS runs while the slice exists, so it cannot be mutated or detached.
     let bytes = unsafe { array.as_bytes() }
         .ok_or_else(|| Exception::throw_type(array.as_value().ctx(), "Detached ArrayBuffer"))?;
 

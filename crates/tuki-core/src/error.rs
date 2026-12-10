@@ -12,6 +12,9 @@ pub enum TukiError {
     #[error("Unhandled promise rejection: {0}")]
     UnhandledPromiseRejection(String),
 
+    #[error("{0}")]
+    Module(String),
+
     #[error("Top-level await did not resolve")]
     UnsettledTopLevelAwait,
 

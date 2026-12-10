@@ -6,12 +6,14 @@ Run the checks from the workspace root:
 cargo fmt --all --check
 cargo check --workspace
 cargo test --workspace
+cargo test --workspace --no-default-features
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --release
+cargo test --workspace --release --no-default-features
 cargo build -p tuki-cli --release
 ```
 
-The optional Node.js differential test requires `node` on `PATH`:
+The optional Node.js differential tests require `node` on `PATH`:
 
 ```sh
 cargo test -p tuki-cli --test cli -- --ignored
@@ -40,6 +42,10 @@ from the default suite so that building Tuki does not require another runtime.
   messages while JavaScript dispatch is blocked.
 - `crates/tuki-cli/tests/cli.rs` runs actual child processes and checks exit codes,
   diagnostics, private-module restrictions, host-work liveness, and termination.
+- `crates/tuki-core/tests/module_analysis.rs` and `modules.rs` cover source metadata,
+  media/format separation, TypeScript graphs, compiled built-ins, mapped stacks,
+  private access, and JavaScript-only builds. See [module loading](modules.md) and
+  [module benchmarks](module-benchmarks.md) for the current architecture and measurements.
 
 Tests use isolated temporary directories and no additional dependencies.
 Asynchronous tests have deadlines; CLI tests also have a process watchdog.

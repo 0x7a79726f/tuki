@@ -82,7 +82,7 @@ export function nativeBytes(value, allowDetached = false) {
     }
 }
 
-export function toDOMString(value) {
+export function toDOMString(value: unknown): string {
     if (typeof value === 'symbol') throw new TypeError('Cannot convert a Symbol to a string');
 
     return primordials.String(value);

@@ -11,7 +11,7 @@ use tuki_core::runtime::tuki::Tuki;
     long_about = None
 )]
 struct Cli {
-    /// Path to the JavaScript file to execute
+    /// Path to the JavaScript or TypeScript module to execute
     #[arg(value_name = "FILE")]
     file: String,
 }

@@ -34,13 +34,13 @@ export class TextEncoder {
         return 'utf-8';
     }
 
-    encode(input = '') {
+    encode(input: unknown = ''): Uint8Array {
         this.#brand;
 
         return nodeEncode(StringPrototypeToWellFormed(toDOMString(input)), 'utf8');
     }
 
-    encodeInto(source, destination) {
+    encodeInto(source: unknown, destination: Uint8Array): { read: number; written: number } {
         this.#brand;
 
         if (arguments.length < 2) throw new TypeError('Two arguments are required');

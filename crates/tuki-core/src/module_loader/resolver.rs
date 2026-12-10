@@ -55,13 +55,7 @@ impl Resolver for ModuleResolver {
             return Err(Error::new_resolving(base, name));
         };
 
-        let canonical = path
-            .canonicalize()
-            .map_err(|err| Error::new_resolving_message(base, name, err.to_string()))?;
-
-        canonical
-            .to_str()
-            .map(str::to_owned)
-            .ok_or_else(|| Error::new_resolving_message(base, name, "Invalid module path"))
+        super::source::canonical_file_identity(&path)
+            .map_err(|error| Error::new_resolving_message(base, name, error.to_string()))
     }
 }

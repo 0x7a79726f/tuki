@@ -20,22 +20,22 @@ pub fn is_builtin(name: &str) -> bool {
 builtin_modules! {
     tuki {
         Private "core/ops" => native(CoreOps),
-        Private "core/primordials"    => js("../js/core/primordials.js"),
-        Private "core/bootstrap"      => js("../js/core/bootstrap.js"),
-        Private "core/timers"        => js("../js/core/timers.js"),
-        Private "core/microtasks"    => js("../js/core/microtasks.js"),
-        Private "core/buffer" => js("../js/core/buffer.js"),
-        Private "core/fs" => js("../js/core/fs.js"),
-        Private "core/bytes" => js("../js/core/bytes.js"),
-        Private "core/encoding" => js("../js/core/encoding.js"),
+        Private "core/primordials"    => ts("core/primordials.ts"),
+        Private "core/bootstrap"      => ts("core/bootstrap.ts"),
+        Private "core/timers"        => ts("core/timers.ts"),
+        Private "core/microtasks"    => ts("core/microtasks.ts"),
+        Private "core/buffer" => ts("core/buffer.ts"),
+        Private "core/fs" => ts("core/fs.ts"),
+        Private "core/bytes" => ts("core/bytes.ts"),
+        Private "core/encoding" => ts("core/encoding.ts"),
     }
     node {
-        "buffer" => js("../js/modules/buffer.js"),
-        "console" => js("../js/modules/console.js"),
-        "fs" => js("../js/modules/fs.js"),
-        "fs/promises" => js("../js/modules/fs_promises.js"),
-        "timers" => js("../js/modules/timers.js"),
-        "timers/promises" => js("../js/modules/timers_promises.js"),
-        "util" => js("../js/modules/util.js"),
+        "buffer" => ts("modules/buffer.ts"),
+        "console" => ts("modules/console.ts"),
+        "fs" => ts("modules/fs.ts"),
+        "fs/promises" => ts("modules/fs_promises.ts"),
+        "timers" => ts("modules/timers.ts"),
+        "timers/promises" => ts("modules/timers_promises.ts"),
+        "util" => ts("modules/util.ts"),
     }
 }

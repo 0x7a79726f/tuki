@@ -71,10 +71,51 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
                     }
                 }
 
+                "ts" => {
+                    let path: LitStr = source.parse()?;
+                    let input = std::path::Path::new(&path.value()).to_path_buf();
+
+                    if input.is_absolute()
+                        || input.components().any(|part| {
+                            !matches!(
+                                part,
+                                std::path::Component::Normal(_) | std::path::Component::CurDir
+                            )
+                        })
+                        || input.extension().is_none_or(|extension| extension != "ts")
+                        || path.value().ends_with(".d.ts")
+                    {
+                        return Err(syn::Error::new(
+                            path.span(),
+                            "expected a relative built-in .ts path",
+                        ));
+                    }
+
+                    let javascript = input
+                        .with_extension("js")
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    let source_map = input
+                        .with_extension("js.map")
+                        .to_string_lossy()
+                        .replace('\\', "/");
+
+                    quote! {
+                        |ctx, name| {
+                            crate::module_loader::source::declare_builtin(
+                                ctx,
+                                name,
+                                include_str!(concat!(env!("OUT_DIR"), "/builtins/", #javascript)),
+                                include_str!(concat!(env!("OUT_DIR"), "/builtins/", #source_map)),
+                            )
+                        }
+                    }
+                }
+
                 _ => {
                     return Err(syn::Error::new(
                         kind.span(),
-                        "expected native(...) or js(...)",
+                        "expected native(...), js(...) or ts(...)",
                     ));
                 }
             };
@@ -127,4 +168,62 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
             #(#entries),*
         ];
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::expand;
+    use syn::parse::Parser;
+
+    #[test]
+    fn typescript_embeds_build_outputs_and_preserves_registry_metadata() {
+        let output = expand
+            .parse_str(
+                r#"
+            tuki { Private "core/ops" => native(CoreOps) }
+            node {
+                "fs" => ts("modules/fs.ts"),
+                Strict "test" => ts("modules/test.ts"),
+            }
+        "#,
+            )
+            .unwrap()
+            .to_string();
+
+        assert!(output.contains("node:fs"));
+        assert!(output.contains("Some (\"fs\")"));
+        assert!(output.contains("Access :: Strict"));
+        assert!(output.contains("Access :: Private"));
+        assert!(output.contains("env ! (\"OUT_DIR\")"));
+        assert!(output.contains("modules/fs.js"));
+        assert!(output.contains("modules/fs.js.map"));
+        assert!(!output.contains("include_str ! (\"modules/fs.ts\")"));
+    }
+
+    #[test]
+    fn typescript_paths_must_stay_within_build_output() {
+        for path in ["../outside.ts", "/absolute.ts", "module.js"] {
+            let input = format!("node {{ \"test\" => ts({path:?}) }}");
+            let error = expand.parse_str(&input).unwrap_err().to_string();
+
+            assert!(error.contains("relative built-in .ts path"), "{error}");
+        }
+    }
+
+    #[test]
+    fn duplicate_identities_remain_rejected() {
+        let error = expand
+            .parse_str(
+                r#"
+            node {
+                "fs" => ts("modules/fs.ts"),
+                "fs" => js("fs.js"),
+            }
+        "#,
+            )
+            .unwrap_err()
+            .to_string();
+
+        assert!(error.contains("duplicate module 'node:fs'"), "{error}");
+    }
 }

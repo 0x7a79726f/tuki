@@ -1,0 +1,9 @@
+[package]
+name = "tuki-transpiler"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+oxc = { version = "0.162.0", default-features = false, features = ["ast_visit", "codegen", "semantic", "transformer"] }
+oxc_sourcemap = "11.0.0"
