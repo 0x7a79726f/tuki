@@ -24,8 +24,13 @@ builtin_modules! {
         Private "core/bootstrap"      => js("../js/core/bootstrap.js"),
         Private "core/timers"        => js("../js/core/timers.js"),
         Private "core/microtasks"    => js("../js/core/microtasks.js"),
+        Private "core/buffer" => js("../js/core/buffer.js"),
+        Private "core/fs" => js("../js/core/fs.js"),
+        Private "core/bytes" => js("../js/core/bytes.js"),
+        Private "core/encoding" => js("../js/core/encoding.js"),
     }
     node {
+        "buffer" => js("../js/modules/buffer.js"),
         "console" => js("../js/modules/console.js"),
         "fs" => js("../js/modules/fs.js"),
         "fs/promises" => js("../js/modules/fs_promises.js"),

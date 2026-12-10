@@ -1,3 +1,4 @@
+import { TextEncoder, TextDecoder, atob, btoa } from 'tuki:core/encoding';
 import console from 'node:console';
 import * as timers from 'tuki:core/timers';
 import { queueMicrotask } from 'tuki:core/microtasks';
@@ -28,3 +29,8 @@ defineGlobal('setImmediate', timers.setImmediate);
 defineGlobal('clearImmediate', timers.clearImmediate);
 
 defineGlobal('queueMicrotask', queueMicrotask);
+
+defineGlobal('TextEncoder', TextEncoder);
+defineGlobal('TextDecoder', TextDecoder);
+defineGlobal('atob', atob);
+defineGlobal('btoa', btoa);

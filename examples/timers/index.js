@@ -1,7 +1,4 @@
-import {
-    setInterval,
-    clearInterval,
-} from 'node:timers';
+import { setInterval, clearInterval } from 'node:timers';
 
 console.log('Start');
 

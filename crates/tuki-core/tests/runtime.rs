@@ -11,7 +11,9 @@ async fn builtin_aliases_have_one_identity() {
         for (const name of ['console', 'fs', 'fs/promises', 'timers', 'timers/promises', 'util']) {
             equal(await import(name), await import(`node:${name}`));
         }
+
         const timers = await import('node:timers');
+
         equal(timers.setTimeout, globalThis.setTimeout);
         equal(timers.default.setImmediate, setImmediate);
     "#)
@@ -23,15 +25,29 @@ async fn filesystem_resolution_caching_cycles_and_dynamic_imports() {
     let fixture = Fixture::new();
     let dependency = fixture.write(
         "nested/dep.js",
-        "globalThis.loads = (globalThis.loads || 0) + 1; export const value = 42;",
+        r#"
+            globalThis.loads = (globalThis.loads || 0) + 1;
+
+            export const value = 42;
+        "#,
     );
     fixture.write(
         "a.js",
-        "import { b } from './b.js'; export const a = 10; export const result = () => a + b;",
+        r#"
+            import { b } from './b.js';
+
+            export const a = 10;
+            export const result = () => a + b;
+        "#,
     );
     fixture.write(
         "b.js",
-        "import { a } from './a.js'; export const b = 20; export const getA = () => a;",
+        r#"
+            import { a } from './a.js';
+
+            export const b = 20;
+            export const getA = () => a;
+        "#,
     );
 
     fixture
@@ -39,15 +55,16 @@ async fn filesystem_resolution_caching_cycles_and_dynamic_imports() {
             &mut Tuki::new().unwrap(),
             &format!(
                 r#"
-        import * as relative from './nested/dep.js';
-        import * as normalized from './nested/../nested/dep.js';
-        import {{ result }} from './a.js';
-        equal(relative, normalized);
-        equal(relative, await import({}));
-        equal(relative.value, 42);
-        equal(globalThis.loads, 1);
-        equal(result(), 30);
-    "#,
+                    import * as relative from './nested/dep.js';
+                    import * as normalized from './nested/../nested/dep.js';
+                    import {{ result }} from './a.js';
+
+                    equal(relative, normalized);
+                    equal(relative, await import({}));
+                    equal(relative.value, 42);
+                    equal(globalThis.loads, 1);
+                    equal(result(), 30);
+                "#,
                 js_path(&dependency)
             ),
         )
@@ -58,12 +75,27 @@ async fn filesystem_resolution_caching_cycles_and_dynamic_imports() {
 #[tokio::test]
 async fn unsupported_and_missing_modules_reject() {
     run(r#"
-        for (const name of ['unknown-package', 'node:missing', 'tuki:missing', './absent.js', './missing']) {
+        for (const name of [
+            'unknown-package',
+            'node:missing',
+            'tuki:missing',
+            './absent.js',
+            './missing',
+        ]) {
             let failed = false;
-            try { await import(name); } catch (error) { failed = true; assert(error instanceof Error); }
+
+            try {
+                await import(name);
+            } catch (error) {
+                failed = true;
+
+                assert(error instanceof Error);
+            }
+
             assert(failed, name);
         }
-    "#).await;
+    "#)
+    .await;
 }
 
 #[tokio::test]
@@ -79,19 +111,38 @@ async fn private_modules_are_denied_even_when_cached() {
         let result = fixture
             .run(&mut Tuki::new().unwrap(), &format!("import '{name}';"))
             .await;
+
         assert!(result.is_err(), "static import allowed {name}");
     }
 
     run(r#"
         await import('node:fs');
-        for (const name of ['tuki:core/ops', 'tuki:core/primordials', 'tuki:core/bootstrap', 'tuki:core/timers', 'tuki:core/microtasks', 'core/ops', 'tuki:core/../core/ops']) {
+
+        for (const name of [
+            'tuki:core/ops',
+            'tuki:core/primordials',
+            'tuki:core/bootstrap',
+            'tuki:core/timers',
+            'tuki:core/microtasks',
+            'core/ops',
+            'tuki:core/../core/ops',
+        ]) {
             let denied = false;
-            try { await import(name); } catch { denied = true; }
+
+            try {
+                await import(name);
+            } catch {
+                denied = true;
+            }
+
             assert(denied, name);
         }
+
         const fs = await import('fs');
+
         assert(!('readFileAsync' in fs));
-    "#).await;
+    "#)
+    .await;
 }
 
 #[tokio::test]
@@ -107,6 +158,7 @@ async fn entrypoint_cannot_impersonate_a_builtin() {
         let result = runtime
             .execute_main("import { print } from 'tuki:core/ops';", Some(name))
             .await;
+
         assert!(result.is_err(), "trusted identity accepted: {name}");
     }
 }
@@ -114,15 +166,23 @@ async fn entrypoint_cannot_impersonate_a_builtin() {
 #[tokio::test]
 async fn imported_top_level_await_drives_native_work() {
     let fixture = Fixture::new();
-    fixture.write("dependency.js", "import { setTimeout } from 'timers/promises'; export const value = await setTimeout(1, 42);");
+    fixture.write(
+        "dependency.js",
+        r#"
+            import { setTimeout } from 'timers/promises';
+
+            export const value = await setTimeout(1, 42);
+        "#,
+    );
     fixture
         .run(
             &mut Tuki::new().unwrap(),
             r#"
-        import { value } from './dependency.js';
-        equal(value, 42);
-        equal(await Promise.resolve(123), 123);
-    "#,
+                import { value } from './dependency.js';
+
+                equal(value, 42);
+                equal(await Promise.resolve(123), 123);
+            "#,
         )
         .await
         .unwrap();
@@ -132,21 +192,46 @@ async fn imported_top_level_await_drives_native_work() {
 async fn asynchronous_fs_concurrency_errors_and_unawaited_work() {
     let fixture = Fixture::new();
     fixture.write("data.txt", "hello");
-    fixture.run(&mut Tuki::new().unwrap(), &r#"
-        import { readFile, writeFile } from 'node:fs/promises';
-        import { readFileSync } from 'fs';
-        const path = __PATH__;
-        const values = await Promise.all(Array.from({ length: 20 }, () => readFile(path)));
-        assert(values.every(value => value === 'hello'));
-        for (const [target, encoding] of [[path + '.missing', 'utf8'], [path, 'unknown']]) {
-            let rejected = false;
-            try { await readFile(target, encoding); } catch (error) { rejected = true; assert(error instanceof Error); }
-            assert(rejected);
-        }
-        await writeFile(path, 'updated');
-        equal(readFileSync(path), 'updated');
-        writeFile(path + '.out', 'unawaited');
-    "#.replace("__PATH__", &js_path(&fixture.path("data.txt")))).await.unwrap();
+    fixture
+        .run(
+            &mut Tuki::new().unwrap(),
+            &r#"
+                import { readFile, writeFile } from 'node:fs/promises';
+                import { readFileSync } from 'fs';
+
+                const path = __PATH__;
+                const values = await Promise.all(
+                    Array.from({ length: 20 }, () => readFile(path, 'utf8')),
+                );
+
+                assert(values.every((value) => value === 'hello'));
+
+                for (const [target, encoding] of [
+                    [path + '.missing', 'utf8'],
+                    [path, 'unknown'],
+                ]) {
+                    let rejected = false;
+
+                    try {
+                        await readFile(target, encoding);
+                    } catch (error) {
+                        rejected = true;
+
+                        assert(error instanceof Error);
+                    }
+
+                    assert(rejected);
+                }
+                await writeFile(path, 'updated');
+
+                equal(readFileSync(path, 'utf8'), 'updated');
+                writeFile(path + '.out', 'unawaited');
+            "#
+            .replace("__PATH__", &js_path(&fixture.path("data.txt"))),
+        )
+        .await
+        .unwrap();
+
     assert_eq!(
         std::fs::read_to_string(fixture.path("data.txt.out")).unwrap(),
         "unawaited"
@@ -161,20 +246,24 @@ async fn native_callbacks_can_reenter_the_scheduler() {
         .run(
             &mut Tuki::new().unwrap(),
             &r#"
-        import { readFile } from 'node:fs';
-        const path = __PATH__;
-        await new Promise((resolve, reject) => {
-            readFile(path, (error, value) => {
-                if (error) return reject(error);
-                equal(value, 'callback');
-                readFile(path, (error, again) => {
-                    if (error) return reject(error);
-                    equal(again, value);
-                    setImmediate(resolve);
+                import { readFile } from 'node:fs';
+
+                const path = __PATH__;
+
+                await new Promise((resolve, reject) => {
+                    readFile(path, 'utf8', (error, value) => {
+                        if (error) return reject(error);
+
+                        equal(value, 'callback');
+                        readFile(path, 'utf8', (error, again) => {
+                            if (error) return reject(error);
+
+                            equal(again, value);
+                            setImmediate(resolve);
+                        });
+                    });
                 });
-            });
-        });
-    "#
+            "#
             .replace("__PATH__", &js_path(&fixture.path("data.txt"))),
         )
         .await
@@ -185,25 +274,49 @@ async fn native_callbacks_can_reenter_the_scheduler() {
 async fn timers_arguments_cancellation_and_reentry() {
     run(r#"
         const calls = [];
-        const cancelled = setImmediate(() => { throw new Error('stale immediate'); });
+        const cancelled = setImmediate(() => {
+            throw new Error('stale immediate');
+        });
+
         clearImmediate(cancelled);
         clearImmediate(cancelled);
-        const timeout = setTimeout(() => { throw new Error('cancelled timeout'); }, 60000);
+
+        const timeout = setTimeout(() => {
+            throw new Error('cancelled timeout');
+        }, 60000);
+
         clearInterval(String(timeout));
-        const interval = setInterval(() => { throw new Error('cancelled interval'); }, 60000);
+
+        const interval = setInterval(() => {
+            throw new Error('cancelled interval');
+        }, 60000);
+
         clearTimeout(interval);
+
         for (const value of [undefined, null, NaN, -1, 0, 0xffffffff + 1, 1.5]) {
-            clearTimeout(value); clearInterval(value); clearImmediate(value);
+            clearTimeout(value);
+            clearInterval(value);
+            clearImmediate(value);
         }
-        await new Promise(resolve => setTimeout(function(a, b) {
-            equal(this, globalThis);
-            equal(a, 'a'); equal(b, 42);
-            const id = setInterval(() => {
-                calls.push('interval');
-                clearInterval(id);
-                setImmediate(resolve);
-            }, 1);
-        }, 1, 'a', 42));
+        await new Promise((resolve) =>
+            setTimeout(
+                function (a, b) {
+                    equal(this, globalThis);
+                    equal(a, 'a');
+                    equal(b, 42);
+
+                    const id = setInterval(() => {
+                        calls.push('interval');
+                        clearInterval(id);
+                        setImmediate(resolve);
+                    }, 1);
+                },
+                1,
+                'a',
+                42,
+            ),
+        );
+
         equal(calls.join(','), 'interval');
     "#)
     .await;
@@ -215,39 +328,71 @@ async fn timers_validate_callbacks_and_normalize_delays() {
         for (const schedule of [setTimeout, setInterval, setImmediate]) {
             for (const callback of [undefined, null, 'code', 42, {}]) {
                 let threw = false;
-                try { schedule(callback); } catch (error) { threw = true; assert(error instanceof TypeError); }
+
+                try {
+                    schedule(callback);
+                } catch (error) {
+                    threw = true;
+
+                    assert(error instanceof TypeError);
+                }
+
                 assert(threw);
             }
         }
-        await Promise.all([NaN, Infinity, -Infinity, -10, 0, 0.5, 2147483648, '1', 1.9].map(delay =>
-            new Promise(resolve => setTimeout(resolve, delay))));
+        await Promise.all(
+            [NaN, Infinity, -Infinity, -10, 0, 0.5, 2147483648, '1', 1.9].map(
+                (delay) => new Promise((resolve) => setTimeout(resolve, delay)),
+            ),
+        );
+
         let threw = false;
-        try { setTimeout(() => {}, Symbol()); } catch (error) { threw = true; assert(error instanceof TypeError); }
+
+        try {
+            setTimeout(() => {}, Symbol());
+        } catch (error) {
+            threw = true;
+
+            assert(error instanceof TypeError);
+        }
+
         assert(threw);
-    "#).await;
+    "#)
+    .await;
 }
 
 #[tokio::test]
 async fn promise_timers_and_interval_cleanup() {
     run(r#"
-        import { setTimeout as delay, setImmediate as immediate, setInterval as interval, scheduler } from 'timers/promises';
+        import {
+            setTimeout as delay,
+            setImmediate as immediate,
+            setInterval as interval,
+            scheduler,
+        } from 'timers/promises';
+
         equal(await delay(1, 42), 42);
         equal(await immediate('ok'), 'ok');
         equal(await scheduler.wait(1), undefined);
         equal(await scheduler.yield(), undefined);
+
         let count = 0;
+
         for await (const value of interval(1, 'tick')) {
             equal(value, 'tick');
             if (++count === 3) break;
         }
+
         equal(count, 3);
-    "#).await;
+    "#)
+    .await;
 }
 
 #[tokio::test]
 async fn promise_jobs_drain_initially_and_between_every_host_callback() {
     run(r#"
         const order = [];
+
         Promise.resolve().then(() => {
             order.push('initial');
             setImmediate(() => order.push('nested host'));
@@ -260,9 +405,11 @@ async fn promise_jobs_drain_initially_and_between_every_host_callback() {
             equal(order.join(','), 'initial,first,microtask');
             order.push('second');
         });
-        setImmediate(() => Promise.resolve().then(() => {
-            equal(order.join(','), 'initial,first,microtask,second');
-        }));
+        setImmediate(() =>
+            Promise.resolve().then(() => {
+                equal(order.join(','), 'initial,first,microtask,second');
+            }),
+        );
     "#)
     .await;
 }
@@ -271,10 +418,13 @@ async fn promise_jobs_drain_initially_and_between_every_host_callback() {
 async fn microtask_checkpoints_survive_multiple_dispatch_batches() {
     run(r#"
         let completed = 0;
+
         for (let i = 0; i < 1025; i++) {
             setImmediate(() => {
                 equal(completed, i);
-                Promise.resolve().then(() => { completed++; });
+                Promise.resolve().then(() => {
+                    completed++;
+                });
             });
         }
         setImmediate(() => equal(completed, 1025));
@@ -286,9 +436,16 @@ async fn microtask_checkpoints_survive_multiple_dispatch_batches() {
 async fn unresolved_top_level_await_terminates() {
     for source in [
         "await new Promise(() => {});",
-        "await new Promise(resolve => { const id = setTimeout(resolve, 60000); clearTimeout(id); });",
+        r#"
+            await new Promise((resolve) => {
+                const id = setTimeout(resolve, 60000);
+
+                clearTimeout(id);
+            });
+        "#,
     ] {
         let result = Fixture::new().run(&mut Tuki::new().unwrap(), source).await;
+
         assert!(
             matches!(result, Err(TukiError::UnsettledTopLevelAwait)),
             "{result:?}"
@@ -300,10 +457,15 @@ async fn unresolved_top_level_await_terminates() {
 async fn rejected_top_level_await_and_callback_errors_are_preserved() {
     for source in [
         "await Promise.reject(new Error('test failure'));",
-        "setImmediate(() => { throw new Error('test failure'); });",
+        r#"
+            setImmediate(() => {
+                throw new Error('test failure');
+            });
+        "#,
         "throw new Error('test failure');",
     ] {
         let result = Fixture::new().run(&mut Tuki::new().unwrap(), source).await;
+
         assert!(result.unwrap_err().to_string().contains("test failure"));
     }
 }
@@ -316,12 +478,19 @@ async fn errors_cancel_host_work_and_stale_completions_are_ignored() {
         .run(
             &mut runtime,
             r#"
-        setImmediate(() => { throw new Error('first failure'); });
-        setImmediate(() => { throw new Error('stale completion'); });
-        setInterval(() => { throw new Error('cancelled interval'); }, 60000);
-    "#,
+                setImmediate(() => {
+                    throw new Error('first failure');
+                });
+                setImmediate(() => {
+                    throw new Error('stale completion');
+                });
+                setInterval(() => {
+                    throw new Error('cancelled interval');
+                }, 60000);
+            "#,
         )
         .await;
+
     assert!(result.unwrap_err().to_string().contains("first failure"));
 
     Fixture::new()
@@ -343,12 +512,15 @@ async fn cancelling_execution_releases_host_work() {
         fixture.run(
             &mut runtime,
             r#"
-        setInterval(() => { throw new Error('orphan interval'); }, 60000);
-        await new Promise(() => {});
-    "#,
+                setInterval(() => {
+                    throw new Error('orphan interval');
+                }, 60000);
+                await new Promise(() => {});
+            "#,
         ),
     )
     .await;
+
     assert!(result.is_err());
 
     Fixture::new()
@@ -367,8 +539,25 @@ async fn independent_runtimes_keep_globals_modules_and_tasks_separate() {
     let a = Fixture::new();
     let b = Fixture::new();
     let (a, b) = tokio::join!(
-        a.run(&mut first, "globalThis.owner = 'a'; await new Promise(resolve => setTimeout(resolve, 2)); equal(owner, 'a');"),
-        b.run(&mut second, "assert(!('owner' in globalThis)); globalThis.owner = 'b'; await new Promise(resolve => setImmediate(resolve)); equal(owner, 'b');")
+        a.run(
+            &mut first,
+            r#"
+                globalThis.owner = 'a';
+                await new Promise((resolve) => setTimeout(resolve, 2));
+
+                equal(owner, 'a');
+            "#
+        ),
+        b.run(
+            &mut second,
+            r#"
+                assert(!('owner' in globalThis));
+                globalThis.owner = 'b';
+                await new Promise((resolve) => setImmediate(resolve));
+
+                equal(owner, 'b');
+            "#
+        )
     );
     a.unwrap();
     b.unwrap();
@@ -376,26 +565,37 @@ async fn independent_runtimes_keep_globals_modules_and_tasks_separate() {
 
 #[tokio::test]
 async fn idle_promises_do_not_keep_runtime_alive() {
-    run("new Promise(() => {}); Promise.resolve().then(() => setImmediate(() => {}));").await;
+    run(r#"
+        new Promise(() => {});
+        Promise.resolve().then(() => setImmediate(() => {}));
+    "#)
+    .await;
 }
 
 #[tokio::test]
 async fn queue_microtask_uses_the_engine_job_queue() {
     run(r#"
         const order = ['sync'];
-        equal(queueMicrotask(() => {
-            order.push('microtask');
-            queueMicrotask(() => order.push('nested'));
-        }), undefined);
+
+        equal(
+            queueMicrotask(() => {
+                order.push('microtask');
+                queueMicrotask(() => order.push('nested'));
+            }),
+            undefined,
+        );
         Promise.resolve().then(() => order.push('promise'));
-        queueMicrotask(function() {
+        queueMicrotask(function () {
             equal(this, undefined);
             equal(arguments.length, 0);
             order.push('second');
         }, 'ignored');
+
         equal(order.join(','), 'sync');
         setImmediate(() => equal(order.join(','), 'sync,microtask,promise,second,nested'));
+
         const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'queueMicrotask');
+
         assert(descriptor.writable && descriptor.configurable && !descriptor.enumerable);
         equal(queueMicrotask.length, 1);
     "#)
@@ -407,14 +607,30 @@ async fn queue_microtask_validates_callbacks_synchronously() {
     run(r#"
         for (const callback of [undefined, null, 0, 'code', {}, Symbol()]) {
             let threw = false;
-            try { queueMicrotask(callback); } catch (error) { threw = true; assert(error instanceof TypeError); }
+
+            try {
+                queueMicrotask(callback);
+            } catch (error) {
+                threw = true;
+
+                assert(error instanceof TypeError);
+            }
+
             assert(threw);
         }
+
         let called = false;
-        queueMicrotask(new Proxy(() => { called = true; }, {}));
-        await new Promise(resolve => queueMicrotask(resolve));
+
+        queueMicrotask(
+            new Proxy(() => {
+                called = true;
+            }, {}),
+        );
+        await new Promise((resolve) => queueMicrotask(resolve));
+
         assert(called);
-    "#).await;
+    "#)
+    .await;
 }
 
 #[tokio::test]
@@ -422,15 +638,32 @@ async fn queue_microtask_does_not_depend_on_mutable_promise_intrinsics() {
     run(r#"
         const OriginalError = Error;
         const originalThen = Promise.prototype.then;
+
         globalThis.Promise = null;
         globalThis.TypeError = null;
-        originalThen.call = () => { throw new OriginalError('mutated call'); };
-        originalThen.bind = () => { throw new OriginalError('mutated bind'); };
+        originalThen.call = () => {
+            throw new OriginalError('mutated call');
+        };
+        originalThen.bind = () => {
+            throw new OriginalError('mutated bind');
+        };
+
         let finished = false;
-        queueMicrotask(() => { finished = true; });
-        setImmediate(() => { if (!finished) throw new OriginalError('microtask did not run'); });
+
+        queueMicrotask(() => {
+            finished = true;
+        });
+        setImmediate(() => {
+            if (!finished) throw new OriginalError('microtask did not run');
+        });
+
         let rejected = false;
-        try { queueMicrotask(null); } catch { rejected = true; }
+
+        try {
+            queueMicrotask(null);
+        } catch {
+            rejected = true;
+        }
         if (!rejected) throw new OriginalError('validation lost');
     "#)
     .await;
@@ -439,9 +672,12 @@ async fn queue_microtask_does_not_depend_on_mutable_promise_intrinsics() {
 #[tokio::test]
 async fn queue_microtask_can_resolve_top_level_await_and_schedule_host_work() {
     run(r#"
-        const value = await new Promise(resolve => queueMicrotask(() => {
-            setImmediate(() => queueMicrotask(() => resolve(42)));
-        }));
+        const value = await new Promise((resolve) =>
+            queueMicrotask(() => {
+                setImmediate(() => queueMicrotask(() => resolve(42)));
+            }),
+        );
+
         equal(value, 42);
     "#)
     .await;
@@ -453,11 +689,16 @@ async fn throwing_microtasks_report_exceptions_instead_of_promise_rejections() {
         .run(
             &mut Tuki::new().unwrap(),
             r#"
-        queueMicrotask(() => { throw new Error('microtask failure'); });
-        setTimeout(() => { throw new Error('orphan timeout'); }, 60000);
-    "#,
+                queueMicrotask(() => {
+                    throw new Error('microtask failure');
+                });
+                setTimeout(() => {
+                    throw new Error('orphan timeout');
+                }, 60000);
+            "#,
         )
         .await;
+
     assert!(
         matches!(result, Err(TukiError::Exception(ref message)) if message.contains("microtask failure"))
     );
@@ -467,13 +708,26 @@ async fn throwing_microtasks_report_exceptions_instead_of_promise_rejections() {
 async fn unhandled_rejections_are_reported_at_microtask_checkpoints() {
     for source in [
         "Promise.reject(new Error('unhandled marker'));",
-        "Promise.resolve().then(() => { throw new Error('unhandled marker'); });",
-        "setImmediate(() => { Promise.reject(new Error('unhandled marker')); });",
-        "queueMicrotask(() => { Promise.reject(new Error('unhandled marker')); });",
+        r#"
+            Promise.resolve().then(() => {
+                throw new Error('unhandled marker');
+            });
+        "#,
+        r#"
+            setImmediate(() => {
+                Promise.reject(new Error('unhandled marker'));
+            });
+        "#,
+        r#"
+            queueMicrotask(() => {
+                Promise.reject(new Error('unhandled marker'));
+            });
+        "#,
         "new Promise((_, reject) => setTimeout(() => reject(new Error('unhandled marker')), 1));",
         "Promise.reject(new Error('unhandled marker')).then(() => {});",
     ] {
         let result = Fixture::new().run(&mut Tuki::new().unwrap(), source).await;
+
         assert!(
             matches!(result, Err(TukiError::UnhandledPromiseRejection(ref message)) if message.contains("unhandled marker")),
             "{result:?}"
@@ -485,13 +739,18 @@ async fn unhandled_rejections_are_reported_at_microtask_checkpoints() {
 async fn handlers_attached_within_the_checkpoint_suppress_reporting() {
     run(r#"
         Promise.reject('sync').catch(() => {});
+
         const inPromise = Promise.reject('promise');
+
         Promise.resolve().then(() => inPromise.catch(() => {}));
+
         const inMicrotask = Promise.reject('microtask');
+
         queueMicrotask(() => queueMicrotask(() => inMicrotask.catch(() => {})));
         await Promise.resolve();
         setImmediate(() => {
             const promise = Promise.reject('callback');
+
             queueMicrotask(() => promise.catch(() => {}));
         });
     "#)
@@ -504,12 +763,14 @@ async fn a_handler_on_another_promise_does_not_hide_a_rejection() {
         .run(
             &mut Tuki::new().unwrap(),
             r#"
-        const reason = new Error('identity marker');
-        Promise.reject(reason).catch(() => {});
-        Promise.reject(reason);
-    "#,
+                const reason = new Error('identity marker');
+
+                Promise.reject(reason).catch(() => {});
+                Promise.reject(reason);
+            "#,
         )
         .await;
+
     assert!(
         matches!(result, Err(TukiError::UnhandledPromiseRejection(ref message)) if message.contains("identity marker"))
     );
@@ -521,11 +782,13 @@ async fn a_later_host_callback_is_too_late_to_handle_a_rejection() {
         .run(
             &mut Tuki::new().unwrap(),
             r#"
-        const promise = Promise.reject(new Error('late handler'));
-        setImmediate(() => promise.catch(() => {}));
-    "#,
+                const promise = Promise.reject(new Error('late handler'));
+
+                setImmediate(() => promise.catch(() => {}));
+            "#,
         )
         .await;
+
     assert!(matches!(
         result,
         Err(TukiError::UnhandledPromiseRejection(_))
@@ -548,14 +811,27 @@ async fn rejection_tracking_preserves_non_error_reasons_and_error_stacks() {
                 &format!("Promise.reject({reason});"),
             )
             .await;
+
         assert!(
             matches!(result, Err(TukiError::UnhandledPromiseRejection(_))),
             "{result:?}"
         );
     }
 
-    let result = Fixture::new().run(&mut Tuki::new().unwrap(), "function rejectHere() { return Promise.reject(new Error('stack marker')); } rejectHere();").await;
+    let result = Fixture::new()
+        .run(
+            &mut Tuki::new().unwrap(),
+            r#"
+                function rejectHere() {
+                    return Promise.reject(new Error('stack marker'));
+                }
+
+                rejectHere();
+            "#,
+        )
+        .await;
     let message = result.unwrap_err().to_string();
+
     assert!(message.contains("stack marker"));
     assert!(message.contains("rejectHere"));
     assert!(message.contains("main.js"));
@@ -569,13 +845,14 @@ async fn unhandled_native_failures_are_reported() {
             &mut Tuki::new().unwrap(),
             &format!(
                 r#"
-        import {{ readFile }} from 'fs/promises';
-        readFile({});
-    "#,
+                    import {{ readFile }} from 'fs/promises';
+                    readFile({});
+                "#,
                 js_path(&fixture.path("absent.txt"))
             ),
         )
         .await;
+
     assert!(matches!(
         result,
         Err(TukiError::UnhandledPromiseRejection(_))
@@ -590,11 +867,12 @@ async fn rejection_cleanup_allows_reuse_and_keeps_instances_independent() {
         .run(
             &mut first,
             r#"
-        Promise.reject(new Error('only first'));
-        setInterval(() => {}, 60000);
-    "#,
+                Promise.reject(new Error('only first'));
+                setInterval(() => {}, 60000);
+            "#,
         )
         .await;
+
     assert!(matches!(
         result,
         Err(TukiError::UnhandledPromiseRejection(_))
@@ -624,16 +902,23 @@ async fn rejection_formatting_can_reenter_native_operations() {
         .run(
             &mut runtime,
             r#"
-        const reason = new Error();
-        Object.defineProperty(reason, 'message', { get() {
-            setImmediate(() => { throw new Error('cancelled getter task'); });
-            Promise.reject('nested rejection');
-            return 'getter marker';
-        }});
-        Promise.reject(reason);
-    "#,
+                const reason = new Error();
+
+                Object.defineProperty(reason, 'message', {
+                    get() {
+                        setImmediate(() => {
+                            throw new Error('cancelled getter task');
+                        });
+                        Promise.reject('nested rejection');
+
+                        return 'getter marker';
+                    },
+                });
+                Promise.reject(reason);
+            "#,
         )
         .await;
+
     assert!(
         matches!(result, Err(TukiError::UnhandledPromiseRejection(ref message)) if message.contains("getter marker"))
     );
@@ -653,13 +938,23 @@ async fn throwing_error_getters_do_not_poison_the_context() {
         .run(
             &mut runtime,
             r#"
-        const reason = new Error();
-        Object.defineProperty(reason, 'message', { get() { throw new Error('message getter'); } });
-        Object.defineProperty(reason, 'stack', { get() { throw new Error('stack getter'); } });
-        Promise.reject(reason);
-    "#,
+                const reason = new Error();
+
+                Object.defineProperty(reason, 'message', {
+                    get() {
+                        throw new Error('message getter');
+                    },
+                });
+                Object.defineProperty(reason, 'stack', {
+                    get() {
+                        throw new Error('stack getter');
+                    },
+                });
+                Promise.reject(reason);
+            "#,
         )
         .await;
+
     assert!(matches!(
         result,
         Err(TukiError::UnhandledPromiseRejection(_))
@@ -681,15 +976,22 @@ async fn filesystem_callbacks_use_captured_promise_methods() {
         .run(
             &mut Tuki::new().unwrap(),
             &r#"
-        import { readFile } from 'fs';
-        const path = __PATH__;
-        Promise.prototype.then = () => { throw new Error('mutated then'); };
-        await new Promise((resolve, reject) => readFile(path, (error, value) => {
-            if (error) return reject(error);
-            equal(value, 'captured');
-            resolve();
-        }));
-    "#
+                import { readFile } from 'fs';
+
+                const path = __PATH__;
+
+                Promise.prototype.then = () => {
+                    throw new Error('mutated then');
+                };
+                await new Promise((resolve, reject) =>
+                    readFile(path, 'utf8', (error, value) => {
+                        if (error) return reject(error);
+
+                        equal(value, 'captured');
+                        resolve();
+                    }),
+                );
+            "#
             .replace("__PATH__", &js_path(&fixture.path("data.txt"))),
         )
         .await;
@@ -700,21 +1002,36 @@ async fn filesystem_callbacks_use_captured_promise_methods() {
 async fn filesystem_callback_validation_precedes_native_work() {
     run(r#"
         import { readFile, writeFile } from 'fs';
+
         for (const callback of [undefined, null, 1, {}]) {
-            for (const operation of [() => readFile('absent', callback), () => writeFile('absent', 'value', callback)]) {
+            for (const operation of [
+                () => readFile('absent', callback),
+                () => writeFile('absent', 'value', callback),
+            ]) {
                 let rejected = false;
-                try { operation(); } catch (error) { rejected = error instanceof TypeError; }
+
+                try {
+                    operation();
+                } catch (error) {
+                    rejected = error instanceof TypeError;
+                }
+
                 assert(rejected);
             }
         }
-    "#).await;
+    "#)
+    .await;
 }
 
 #[tokio::test]
 async fn lazily_loaded_promise_timers_use_captured_intrinsics() {
     run(r#"
-        Promise.withResolvers = () => { throw new Error('mutated withResolvers'); };
+        Promise.withResolvers = () => {
+            throw new Error('mutated withResolvers');
+        };
+
         const { setTimeout, setImmediate } = await import('timers/promises');
+
         equal(await setTimeout(1, 'timer'), 'timer');
         equal(await setImmediate('immediate'), 'immediate');
     "#)
@@ -730,7 +1047,10 @@ async fn repeated_embedded_execution_runs_each_source() {
         .unwrap();
     runtime
         .execute_main(
-            "globalThis.runs++; if (runs !== 2) throw new Error('source was not evaluated');",
+            r#"
+                globalThis.runs++;
+                if (runs !== 2) throw new Error('source was not evaluated');
+            "#,
             None,
         )
         .await
@@ -746,8 +1066,15 @@ async fn user_eval_cannot_inherit_builtin_trust() {
     run(r#"
         let denied = false;
         const fromEval = eval("import('tuki:core/ops');\n//# sourceURL=node:fs");
+
         denied = false;
-        try { await fromEval; } catch { denied = true; }
+
+        try {
+            await fromEval;
+        } catch {
+            denied = true;
+        }
+
         assert(denied);
     "#)
     .await;
@@ -762,10 +1089,18 @@ async fn user_files_cannot_inherit_builtin_trust() {
         .run(
             &mut Tuki::new().unwrap(),
             r#"
-        let denied = false;
-        try { await (await import('./node:fs')).default; } catch { denied = true; }
-        assert(denied);
-    "#,
+                let denied = false;
+
+                try {
+                    await (
+                        await import('./node:fs')
+                    ).default;
+                } catch {
+                    denied = true;
+                }
+
+                assert(denied);
+            "#,
         )
         .await
         .unwrap();
@@ -778,6 +1113,7 @@ async fn syntax_and_imported_evaluation_errors_are_preserved() {
     let result = fixture
         .run(&mut Tuki::new().unwrap(), "import './broken.js';")
         .await;
+
     assert!(
         result
             .unwrap_err()
@@ -786,12 +1122,14 @@ async fn syntax_and_imported_evaluation_errors_are_preserved() {
     );
 
     let result = fixture.run(&mut Tuki::new().unwrap(), "const = ;").await;
+
     assert!(result.is_err());
 
     let result = Tuki::new()
         .unwrap()
         .execute_main_module(fixture.path("missing.js").to_str().unwrap())
         .await;
+
     assert!(matches!(result, Err(TukiError::Io(_))));
 }
 
@@ -799,13 +1137,18 @@ async fn syntax_and_imported_evaluation_errors_are_preserved() {
 async fn interval_cancellation_from_a_microtask_precedes_next_tick() {
     run(r#"
         let ticks = 0;
-        await new Promise(resolve => {
+
+        await new Promise((resolve) => {
             const id = setInterval(() => {
                 ticks++;
-                queueMicrotask(() => { clearTimeout(id); resolve(); });
+                queueMicrotask(() => {
+                    clearTimeout(id);
+                    resolve();
+                });
             }, 1);
         });
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
         equal(ticks, 1);
     "#)
     .await;
@@ -821,11 +1164,12 @@ async fn symlinked_modules_share_canonical_identity() {
         .run(
             &mut Tuki::new().unwrap(),
             r#"
-        import * as original from './original.js';
-        import * as alias from './alias.js';
-        equal(original, alias);
-        equal(original, await import('./alias.js'));
-    "#,
+                import * as original from './original.js';
+                import * as alias from './alias.js';
+
+                equal(original, alias);
+                equal(original, await import('./alias.js'));
+            "#,
         )
         .await
         .unwrap();
@@ -839,13 +1183,27 @@ async fn caught_dynamic_module_evaluation_errors_do_not_report_false_rejections(
         "await Promise.reject(new Error('module rejection'));",
     );
     fixture.write("throw.js", "throw new Error('module throw');");
-    fixture.run(&mut Tuki::new().unwrap(), r#"
-        for (const name of ['./reject.js', './throw.js']) {
-            let caught = false;
-            try { await import(name); } catch (error) { caught = true; assert(error.message.includes('module')); }
-            assert(caught);
-        }
-    "#).await.unwrap();
+    fixture
+        .run(
+            &mut Tuki::new().unwrap(),
+            r#"
+                for (const name of ['./reject.js', './throw.js']) {
+                    let caught = false;
+
+                    try {
+                        await import(name);
+                    } catch (error) {
+                        caught = true;
+
+                        assert(error.message.includes('module'));
+                    }
+
+                    assert(caught);
+                }
+            "#,
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -854,12 +1212,13 @@ async fn the_first_remaining_rejection_is_reported() {
         .run(
             &mut Tuki::new().unwrap(),
             r#"
-        Promise.reject(new Error('handled first')).catch(() => {});
-        Promise.reject(new Error('first remaining'));
-        Promise.reject(new Error('last remaining'));
-    "#,
+                Promise.reject(new Error('handled first')).catch(() => {});
+                Promise.reject(new Error('first remaining'));
+                Promise.reject(new Error('last remaining'));
+            "#,
         )
         .await;
+
     assert!(
         matches!(result, Err(TukiError::UnhandledPromiseRejection(ref message)) if message.contains("first remaining"))
     );

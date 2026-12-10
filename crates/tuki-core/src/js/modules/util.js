@@ -77,9 +77,7 @@ function visibleLength(text) {
     let length = text.length;
     let match;
 
-    while (
-        (match = RegExpPrototypeExec(ansiPattern, text)) !== null
-    ) {
+    while ((match = RegExpPrototypeExec(ansiPattern, text)) !== null) {
         length -= match[0].length;
     }
 
@@ -95,6 +93,7 @@ function quote(value) {
 
         if (ch === '\\') {
             const next = json[++i];
+
             result += next === '"' ? '"' : '\\' + next;
         } else if (ch === "'") {
             result += "\\'";
@@ -106,12 +105,10 @@ function quote(value) {
     return result + "'";
 }
 
-function inspect(value, {
-    depth = 2,
-    colors = defaultColors,
-    breakLength = 80,
-    maxArrayLength = 100,
-} = {}) {
+function inspect(
+    value,
+    { depth = 2, colors = defaultColors, breakLength = 80, maxArrayLength = 100 } = {},
+) {
     colors ??= defaultColors;
 
     const seen = new SetCtor();
@@ -145,8 +142,7 @@ function inspect(value, {
             return `${open}${close}`;
         }
 
-        const inline =
-            `${open} ${ArrayPrototypeJoin(entries, ', ')} ${close}`;
+        const inline = `${open} ${ArrayPrototypeJoin(entries, ', ')} ${close}`;
 
         if (
             !StringPrototypeIncludes(inline, '\n') &&
@@ -170,19 +166,13 @@ function inspect(value, {
     }
 
     function formatProperty(descriptor, level) {
-        if (
-            ObjectPrototypeHasOwnProperty(descriptor, 'value')
-        ) {
+        if (ObjectPrototypeHasOwnProperty(descriptor, 'value')) {
             return format(descriptor.value, level);
         }
 
-        const get =
-            ObjectPrototypeHasOwnProperty(descriptor, 'get') &&
-            descriptor.get;
+        const get = ObjectPrototypeHasOwnProperty(descriptor, 'get') && descriptor.get;
 
-        const set =
-            ObjectPrototypeHasOwnProperty(descriptor, 'set') &&
-            descriptor.set;
+        const set = ObjectPrototypeHasOwnProperty(descriptor, 'set') && descriptor.set;
 
         if (get && set) {
             return style('[Getter/Setter]', 'special');
@@ -208,12 +198,7 @@ function inspect(value, {
                 return style(quote(value), 'string');
 
             case 'number':
-                return style(
-                    ObjectIs(value, -0)
-                        ? '-0'
-                        : StringCtor(value),
-                    'number'
-                );
+                return style(ObjectIs(value, -0) ? '-0' : StringCtor(value), 'number');
 
             case 'bigint':
                 return style(`${value}n`, 'bigint');
@@ -225,19 +210,18 @@ function inspect(value, {
                 return style(StringCtor(value), 'symbol');
 
             case 'function': {
-                const descriptor =
-                    ObjectGetOwnPropertyDescriptor(value, 'name');
+                const descriptor = ObjectGetOwnPropertyDescriptor(value, 'name');
 
-                const name = descriptor &&
-                    ObjectPrototypeHasOwnProperty(descriptor, 'value')
-                    ? descriptor.value
-                    : undefined;
+                const name =
+                    descriptor && ObjectPrototypeHasOwnProperty(descriptor, 'value')
+                        ? descriptor.value
+                        : undefined;
 
                 return style(
                     typeof name === 'string' && name
                         ? `[Function: ${name}]`
                         : '[Function (anonymous)]',
-                    'special'
+                    'special',
                 );
             }
         }
@@ -250,31 +234,20 @@ function inspect(value, {
                 return message;
             }
 
-            return StringPrototypeStartsWith(stack, message)
-                ? stack
-                : `${message}\n${stack}`;
+            return StringPrototypeStartsWith(stack, message) ? stack : `${message}\n${stack}`;
         }
 
-        if (
-            FunctionPrototypeSymbolHasInstance(DateCtor, value)
-        ) {
+        if (FunctionPrototypeSymbolHasInstance(DateCtor, value)) {
             const time = DatePrototypeGetTime(value);
 
             return style(
-                NumberIsNaN(time)
-                    ? 'Invalid Date'
-                    : DatePrototypeToISOString(value),
-                'date'
+                NumberIsNaN(time) ? 'Invalid Date' : DatePrototypeToISOString(value),
+                'date',
             );
         }
 
-        if (
-            FunctionPrototypeSymbolHasInstance(RegExpCtor, value)
-        ) {
-            return style(
-                RegExpPrototypeToString(value),
-                'regexp'
-            );
+        if (FunctionPrototypeSymbolHasInstance(RegExpCtor, value)) {
+            return style(RegExpPrototypeToString(value), 'regexp');
         }
 
         if (SetPrototypeHas(seen, value)) {
@@ -282,10 +255,7 @@ function inspect(value, {
         }
 
         if (depth !== null && level > depth) {
-            return style(
-                ArrayIsArray(value) ? '[Array]' : '[Object]',
-                'special'
-            );
+            return style(ArrayIsArray(value) ? '[Array]' : '[Object]', 'special');
         }
 
         SetPrototypeAdd(seen, value);
@@ -295,38 +265,28 @@ function inspect(value, {
             if (ArrayIsArray(value)) {
                 const entries = [];
 
-                const length = MathMin(
-                    value.length,
-                    maxArrayLength ?? Infinity
-                );
+                const length = MathMin(value.length, maxArrayLength ?? Infinity);
 
                 for (let i = 0; i < length; i++) {
-                    const descriptor =
-                        ObjectGetOwnPropertyDescriptor(value, i);
+                    const descriptor = ObjectGetOwnPropertyDescriptor(value, i);
 
                     ArrayPrototypePush(
                         entries,
                         descriptor
                             ? formatProperty(descriptor, level + 1)
-                            : style('<empty>', 'special')
+                            : style('<empty>', 'special'),
                     );
                 }
 
                 if (value.length > length) {
-                    ArrayPrototypePush(
-                        entries,
-                        `... ${value.length - length} more items`
-                    );
+                    ArrayPrototypePush(entries, `... ${value.length - length} more items`);
                 }
 
                 return group('[', ']', entries, level);
             }
 
             // Maps
-            const mapSize = collectionSize(
-                MapPrototypeGetSize,
-                value
-            );
+            const mapSize = collectionSize(MapPrototypeGetSize, value);
 
             if (mapSize !== undefined) {
                 const entries = [];
@@ -344,31 +304,19 @@ function inspect(value, {
 
                     ArrayPrototypePush(
                         entries,
-                        `${format(pair[0], level + 1)} => ${format(pair[1], level + 1)
-                        }`
+                        `${format(pair[0], level + 1)} => ${format(pair[1], level + 1)}`,
                     );
                 }
 
                 if (mapSize > entries.length) {
-                    ArrayPrototypePush(
-                        entries,
-                        `... ${mapSize - entries.length} more items`
-                    );
+                    ArrayPrototypePush(entries, `... ${mapSize - entries.length} more items`);
                 }
 
-                return group(
-                    `Map(${mapSize}) {`,
-                    '}',
-                    entries,
-                    level
-                );
+                return group(`Map(${mapSize}) {`, '}', entries, level);
             }
 
             // Sets
-            const setSize = collectionSize(
-                SetPrototypeGetSize,
-                value
-            );
+            const setSize = collectionSize(SetPrototypeGetSize, value);
 
             if (setSize !== undefined) {
                 const entries = [];
@@ -382,30 +330,18 @@ function inspect(value, {
                         break;
                     }
 
-                    ArrayPrototypePush(
-                        entries,
-                        format(next.value, level + 1)
-                    );
+                    ArrayPrototypePush(entries, format(next.value, level + 1));
                 }
 
                 if (setSize > entries.length) {
-                    ArrayPrototypePush(
-                        entries,
-                        `... ${setSize - entries.length} more items`
-                    );
+                    ArrayPrototypePush(entries, `... ${setSize - entries.length} more items`);
                 }
 
-                return group(
-                    `Set(${setSize}) {`,
-                    '}',
-                    entries,
-                    level
-                );
+                return group(`Set(${setSize}) {`, '}', entries, level);
             }
 
             // Objects
-            const descriptors =
-                ObjectGetOwnPropertyDescriptors(value);
+            const descriptors = ObjectGetOwnPropertyDescriptors(value);
 
             const keys = ReflectOwnKeys(descriptors);
             const entries = [];
@@ -420,8 +356,7 @@ function inspect(value, {
 
                 ArrayPrototypePush(
                     entries,
-                    `${formatKey(key)}: ${formatProperty(descriptor, level + 1)
-                    }`
+                    `${formatKey(key)}: ${formatProperty(descriptor, level + 1)}`,
                 );
             }
 

@@ -11,11 +11,12 @@ console.log({
         ['bar', 456],
     ]),
     set: new Set([1, 2, 3]),
-    fn: function hello() { },
+    fn: function hello() {},
     pending: undefined,
 });
 
 const circular = {};
+
 circular.self = circular;
 
 console.log(circular);

@@ -1,6 +1,4 @@
-const uncurryThis = Function.prototype.bind.bind(
-    Function.prototype.call
-);
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 
@@ -9,6 +7,17 @@ const uncurryGetter = (prototype, name) =>
 
 const MapIteratorPrototype = Object.getPrototypeOf(new Map().entries());
 const SetIteratorPrototype = Object.getPrototypeOf(new Set().values());
+
+const TypedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+
+const DataViewMethods = Object.create(null);
+
+for (const name of Object.getOwnPropertyNames(DataView.prototype)) {
+    if (name.startsWith('get') || name.startsWith('set')) {
+        DataViewMethods[name] = uncurryThis(DataView.prototype[name]);
+    }
+}
+Object.freeze(DataViewMethods);
 
 const primordials = Object.freeze({
     __proto__: null,
@@ -27,6 +36,33 @@ const primordials = Object.freeze({
     Set,
     Date,
     RegExp,
+    Uint8Array,
+    DataView,
+    BigInt,
+    DOMException: globalThis.DOMException,
+    Uint8ArrayPrototype: Uint8Array.prototype,
+    ArrayBufferIsView: ArrayBuffer.isView,
+    ArrayBufferByteLength: uncurryGetter(ArrayBuffer.prototype, 'byteLength'),
+    ArrayBufferDetached: uncurryGetter(ArrayBuffer.prototype, 'detached'),
+    SharedArrayBufferByteLength: globalThis.SharedArrayBuffer
+        ? uncurryGetter(SharedArrayBuffer.prototype, 'byteLength')
+        : undefined,
+    TypedArrayBuffer: uncurryGetter(TypedArrayPrototype, 'buffer'),
+    TypedArrayByteOffset: uncurryGetter(TypedArrayPrototype, 'byteOffset'),
+    TypedArrayByteLength: uncurryGetter(TypedArrayPrototype, 'byteLength'),
+    TypedArrayLength: uncurryGetter(TypedArrayPrototype, 'length'),
+    TypedArrayTag: uncurryGetter(TypedArrayPrototype, Symbol.toStringTag),
+    TypedArraySet: uncurryThis(TypedArrayPrototype.set),
+    DataViewBuffer: uncurryGetter(DataView.prototype, 'buffer'),
+    DataViewByteOffset: uncurryGetter(DataView.prototype, 'byteOffset'),
+    DataViewByteLength: uncurryGetter(DataView.prototype, 'byteLength'),
+    DataViewMethods,
+    StringFromCharCode: String.fromCharCode,
+    StringPrototypeToLowerCase: uncurryThis(String.prototype.toLowerCase),
+    StringPrototypeToWellFormed: uncurryThis(String.prototype.toWellFormed),
+    SymbolToPrimitive: Symbol.toPrimitive,
+    SymbolToStringTag: Symbol.toStringTag,
+    SymbolSpecies: Symbol.species,
 
     // Array
     ArrayIsArray: Array.isArray,
@@ -42,14 +78,13 @@ const primordials = Object.freeze({
     ObjectEntries: Object.entries,
     ObjectValues: Object.values,
     ObjectCreate: Object.create,
+    ObjectSetPrototypeOf: Object.setPrototypeOf,
     ObjectFreeze: Object.freeze,
     ObjectDefineProperty: Object.defineProperty,
     ObjectGetPrototypeOf: Object.getPrototypeOf,
     ObjectGetOwnPropertyDescriptor: getOwnPropertyDescriptor,
     ObjectGetOwnPropertyDescriptors: Object.getOwnPropertyDescriptors,
-    ObjectPrototypeHasOwnProperty: uncurryThis(
-        Object.prototype.hasOwnProperty
-    ),
+    ObjectPrototypeHasOwnProperty: uncurryThis(Object.prototype.hasOwnProperty),
 
     // String
     StringPrototypeReplace: uncurryThis(String.prototype.replace),
@@ -60,9 +95,7 @@ const primordials = Object.freeze({
     StringPrototypeCharCodeAt: uncurryThis(String.prototype.charCodeAt),
 
     // Function
-    FunctionPrototypeSymbolHasInstance: uncurryThis(
-        Function.prototype[Symbol.hasInstance]
-    ),
+    FunctionPrototypeSymbolHasInstance: uncurryThis(Function.prototype[Symbol.hasInstance]),
 
     // Error
     ErrorIsError: Error.isError,
@@ -107,11 +140,10 @@ const primordials = Object.freeze({
     JSONParse: JSON.parse,
     MathMin: Math.min,
     MathMax: Math.max,
+    MathTrunc: Math.trunc,
+    NumberIsFinite: Number.isFinite,
+    NumberIsInteger: Number.isInteger,
     NumberIsNaN: Number.isNaN,
 });
 
-export {
-    uncurryThis,
-    uncurryGetter,
-    primordials,
-}
+export { uncurryThis, uncurryGetter, primordials };

@@ -283,3 +283,109 @@ Do not claim that tests pass unless they were executed successfully.
 Do not commit, push, publish, or create releases unless explicitly requested.
 
 Preserve the user's architectural decisions. When a requested implementation conflicts with runtime safety, correctness, or existing architecture, explain the conflict rather than silently changing the design.
+
+## Code readability and formatting
+
+Write code for humans to read and maintain. Conciseness must not come at the expense of readability.
+
+These requirements apply to all source files, including tests, fixtures, examples, benchmarks, scripts, and build tooling.
+
+- Use consistent indentation and conventional formatting.
+- Include spaces around operators, assignments, and arrow functions.
+- Include spaces after commas and between named imports.
+- Use blank lines to separate logically distinct operations.
+- Keep one statement per line.
+- Prefer a maximum line length of 100 characters. Wrap longer expressions naturally.
+- Expand complex callbacks, conditional expressions, object literals, arrays, and function calls across multiple lines.
+- Use descriptive variable and function names.
+- Extract repeated or complicated operations into named helper functions where appropriate.
+- Avoid deeply nested inline callbacks and chained ternary expressions.
+- Do not compress code to reduce line count or token usage.
+- Do not manually minify source code, including test fixtures.
+- Do not sacrifice readability merely because a file is used exclusively for automated testing.
+
+### JavaScript and TypeScript
+
+Avoid compressed implementations such as:
+
+```ts
+async function record(name, operation) {
+  let result;
+  try {
+    result = { value: snapshot(await operation()) };
+  } catch (error) {
+    result = { error: error.name };
+  }
+  console.log(JSON.stringify({ name, result }));
+}
+```
+
+Instead, write:
+
+```ts
+async function record(name, operation) {
+  let result;
+
+  try {
+    result = { value: snapshot(await operation()) };
+  } catch (error) {
+    result = { error: error.name };
+  }
+
+  console.log(JSON.stringify({ name, result }));
+}
+```
+
+Short, simple expressions may remain on a single line. Function bodies containing multiple statements must use multiline formatting.
+
+Prefer:
+
+```ts
+await record(`promise-write:${encoding}:${text}`, async () => {
+  await write(filename, text, { encoding });
+
+  return read(filename);
+});
+```
+
+Over:
+
+```ts
+await record(`promise-write:${encoding}:${text}`, async () => {
+  await write(filename, text, { encoding });
+  return read(filename);
+});
+```
+
+Format imports, argument lists, and object literals consistently. Use trailing commas in multiline structures.
+
+### Test readability
+
+Tests are first-class source code and must follow the same readability standards as production code.
+
+- Separate test setup, execution, and assertions with blank lines.
+- Prefer named test cases over unexplained sequences of values.
+- Extract complex test inputs into descriptive variables.
+- Keep test failures easy to diagnose.
+- Avoid large inline expressions that obscure the behavior being tested.
+- Preserve meaningful test coverage when refactoring fixtures.
+- Do not duplicate complex setup logic unnecessarily.
+
+### Formatting tools
+
+Use pnpm for JavaScript tooling and dependency management. Keep workspace configuration in
+`pnpm-workspace.yaml`, even while the root tooling package is the only package.
+
+Run `pnpm format` to apply Oxfmt and `cargo fmt --all`. Run `pnpm format:check` to check both.
+Oxfmt configuration lives in `.oxfmtrc.json`. Do not introduce another formatting dependency
+without authorization.
+
+JavaScript embedded in Rust test strings still needs manual formatting and logical spacing;
+Oxfmt does not discover those snippets. Preserve intentionally malformed parser inputs.
+
+`AGENTS.md` is excluded from automatic formatting to preserve its contrasting code examples.
+Cargo manifests and generated lockfiles are also outside Oxfmt's scope.
+
+Formatting tools establish a minimum standard. Passing a formatter does not excuse poorly structured or unnecessarily complicated code.
+
+Generated artifacts and intentionally malformed parser test inputs are exempt from these requirements.

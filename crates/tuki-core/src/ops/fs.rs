@@ -1,64 +1,31 @@
-use rquickjs::{Ctx, Exception, Result};
+use rquickjs::{Ctx, Result, TypedArray};
 use tuki_macros::op;
 
-use crate::encoding::Encoding;
+use super::encoding::{Bytes, with_bytes};
 
 #[op]
-pub fn read_file_sync<'js>(ctx: Ctx<'js>, path: String, encoding: String) -> Result<String> {
-    let encoding = Encoding::parse(&encoding)
-        .ok_or_else(|| Exception::throw_type(&ctx, &format!("Unknown encoding: {}", encoding)))?;
-
-    let bytes = std::fs::read(&path)?;
-
-    Ok(encoding.decode(&bytes))
+pub fn read_file_sync(ctx: Ctx<'_>, path: String) -> Result<rquickjs::Value<'_>> {
+    rquickjs::IntoJs::into_js(Bytes(std::fs::read(path)?), &ctx)
 }
 
 #[op]
-pub fn write_file_sync<'js>(
-    ctx: Ctx<'js>,
-    path: String,
-    content: String,
-    encoding: String,
-) -> Result<()> {
-    let encoding = Encoding::parse(&encoding)
-        .ok_or_else(|| Exception::throw_type(&ctx, &format!("Unknown encoding: {}", encoding)))?;
-
-    let bytes = encoding
-        .encode(&content)
-        .map_err(|err| Exception::throw_type(&ctx, &err))?;
-
-    std::fs::write(&path, bytes)?;
+pub fn write_file_sync(path: String, bytes: TypedArray<'_, u8>) -> Result<()> {
+    with_bytes(&bytes, |bytes| std::fs::write(path, bytes))??;
 
     Ok(())
 }
 
 #[op]
-pub async fn read_file_async(
-    path: String,
-    encoding: String,
-) -> std::result::Result<String, String> {
-    let encoding =
-        Encoding::parse(&encoding).ok_or_else(|| format!("Unknown encoding: {encoding}"))?;
-
-    let bytes = tokio::fs::read(path).await.map_err(|err| err.to_string())?;
-
-    Ok(encoding.decode(&bytes))
-}
-
-#[op]
-pub async fn write_file_async(
-    path: String,
-    content: String,
-    encoding: String,
-) -> std::result::Result<(), String> {
-    let encoding =
-        Encoding::parse(&encoding).ok_or_else(|| format!("Unknown encoding: {encoding}"))?;
-
-    let bytes = encoding.encode(&content)?;
-
-    tokio::fs::write(path, bytes)
+pub async fn read_file_async(path: String) -> std::result::Result<Bytes, String> {
+    tokio::fs::read(path)
         .await
-        .map_err(|err| err.to_string())?;
+        .map(Bytes)
+        .map_err(|err| err.to_string())
+}
 
-    Ok(())
+#[op]
+pub async fn write_file_async(path: String, bytes: Bytes) -> std::result::Result<(), String> {
+    tokio::fs::write(path, bytes.0)
+        .await
+        .map_err(|err| err.to_string())
 }

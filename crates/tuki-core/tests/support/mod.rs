@@ -8,12 +8,13 @@ use std::{
 use tuki_core::{runtime::tuki::Tuki, types::Result};
 
 pub const ASSERT: &str = r#"
-function assert(condition, message = 'Assertion failed') {
-    if (!condition) throw new Error(message);
-}
-function equal(actual, expected) {
-    if (!Object.is(actual, expected)) throw new Error('Values differ');
-}
+    function assert(condition, message = 'Assertion failed') {
+        if (!condition) throw new Error(message);
+    }
+
+    function equal(actual, expected) {
+        if (!Object.is(actual, expected)) throw new Error('Values differ');
+    }
 "#;
 
 pub struct Fixture(PathBuf);

@@ -1,9 +1,4 @@
-import {
-    setTimeout,
-    setImmediate,
-    setInterval,
-    scheduler,
-} from 'node:timers/promises';
+import { setTimeout, setImmediate, setInterval, scheduler } from 'node:timers/promises';
 
 console.log(await setTimeout(1000, 'Hello'));
 console.log(await setImmediate('Immediate'));

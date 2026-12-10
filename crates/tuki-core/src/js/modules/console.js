@@ -1,5 +1,5 @@
 import { inspect } from 'node:util';
-import { primordials } from 'tuki:core/primordials'
+import { primordials } from 'tuki:core/primordials';
 import { print } from 'tuki:core/ops';
 
 function formatArgs(args) {
@@ -12,9 +12,7 @@ function formatArgs(args) {
 
         const arg = args[i];
 
-        message += typeof arg === 'string'
-            ? arg
-            : inspect(arg);
+        message += typeof arg === 'string' ? arg : inspect(arg);
     }
 
     return message;
@@ -49,11 +47,9 @@ class Console {
     #timers = new MapCtor();
 
     constructor(stdout, stderr) {
-        this.#stdout =
-            (stdout && writeFunction(stdout)) || (value => print(value, false));
+        this.#stdout = (stdout && writeFunction(stdout)) || ((value) => print(value, false));
 
-        this.#stderr =
-            (stderr && writeFunction(stderr)) || (value => print(value, true));
+        this.#stderr = (stderr && writeFunction(stderr)) || ((value) => print(value, true));
     }
 
     log(...args) {
@@ -87,17 +83,12 @@ class Console {
     trace(...args) {
         const stack = new ErrorCtor().stack;
 
-        this.#stderr(
-            `${formatArgs(args)}\n${stack}`,
-            true
-        );
+        this.#stderr(`${formatArgs(args)}\n${stack}`, true);
     }
 
     assert(condition, ...args) {
         if (!condition) {
-            const message = args.length > 0
-                ? formatArgs(args)
-                : 'Assertion failed';
+            const message = args.length > 0 ? formatArgs(args) : 'Assertion failed';
 
             this.#stderr(message, true);
         }
@@ -107,10 +98,7 @@ class Console {
         label = StringCtor(label);
 
         if (MapPrototypeHas(this.#timers, label)) {
-            this.#stderr(
-                `Timer already exists: ${label}`,
-                true
-            );
+            this.#stderr(`Timer already exists: ${label}`, true);
 
             return;
         }
@@ -122,16 +110,12 @@ class Console {
         label = StringCtor(label);
 
         if (!MapPrototypeHas(this.#timers, label)) {
-            this.#stderr(
-                `No such label: ${label}`,
-                true
-            );
+            this.#stderr(`No such label: ${label}`, true);
 
             return;
         }
 
-        const duration =
-            DateNow() - MapPrototypeGet(this.#timers, label);
+        const duration = DateNow() - MapPrototypeGet(this.#timers, label);
 
         MapPrototypeDelete(this.#timers, label);
 
@@ -140,6 +124,7 @@ class Console {
 }
 
 const console = new Console();
+
 console.Console = Console;
 
 export { console, Console };

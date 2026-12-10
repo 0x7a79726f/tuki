@@ -1,16 +1,8 @@
-import {
-    scheduleTimer,
-    scheduleImmediate,
-    cancelTimer,
-} from 'tuki:core/ops';
+import { scheduleTimer, scheduleImmediate, cancelTimer } from 'tuki:core/ops';
 
 import { primordials } from 'tuki:core/primordials';
 
-const {
-    ReflectApply,
-    TypeError,
-    Number,
-} = primordials;
+const { ReflectApply, TypeError, Number } = primordials;
 
 const NumberIsFinite = Number.isFinite;
 const NumberIsInteger = Number.isInteger;
@@ -23,11 +15,7 @@ const MAX_ID = 0xffffffff;
 function normalizeDelay(delay) {
     delay = Number(delay);
 
-    if (
-        !NumberIsFinite(delay) ||
-        delay < 1 ||
-        delay > MAX_DELAY
-    ) {
+    if (!NumberIsFinite(delay) || delay < 1 || delay > MAX_DELAY) {
         return 1;
     }
 
@@ -53,35 +41,21 @@ function wrapCallback(callback, args) {
 function clearTimer(id, immediate) {
     id = Number(id);
 
-    if (
-        NumberIsInteger(id) &&
-        id > 0 &&
-        id <= MAX_ID
-    ) {
+    if (NumberIsInteger(id) && id > 0 && id <= MAX_ID) {
         cancelTimer(id, immediate);
     }
 }
 
 export function setTimeout(callback, delay = 1, ...args) {
-    return scheduleTimer(
-        wrapCallback(callback, args),
-        normalizeDelay(delay),
-        false,
-    );
+    return scheduleTimer(wrapCallback(callback, args), normalizeDelay(delay), false);
 }
 
 export function setInterval(callback, delay = 1, ...args) {
-    return scheduleTimer(
-        wrapCallback(callback, args),
-        normalizeDelay(delay),
-        true,
-    );
+    return scheduleTimer(wrapCallback(callback, args), normalizeDelay(delay), true);
 }
 
 export function setImmediate(callback, ...args) {
-    return scheduleImmediate(
-        wrapCallback(callback, args),
-    );
+    return scheduleImmediate(wrapCallback(callback, args));
 }
 
 export function clearTimeout(id) {

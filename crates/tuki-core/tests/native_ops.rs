@@ -76,30 +76,43 @@ async fn macro_generated_async_operations_resolve_reject_and_convert() {
     let evaluation = evaluate(
         &context,
         r#"
-        const { double, fail, badConversion } = await import('test:ops');
-        const values = await Promise.all([double(10), double(21), double(0)]);
-        if (values.join(',') !== '20,42,0') throw new Error('wrong results');
-        for (const [operation, message, constructor] of [
-            [fail, 'native failure', Error],
-            [badConversion, 'conversion failure', TypeError],
-        ]) {
-            let rejected = false;
-            try { await operation(); } catch (error) {
-                if (!(error instanceof constructor) || !error.message.includes(message)) throw error;
-                rejected = true;
+            const { double, fail, badConversion } = await import('test:ops');
+            const values = await Promise.all([double(10), double(21), double(0)]);
+
+            if (values.join(',') !== '20,42,0') throw new Error('wrong results');
+
+            for (const [operation, message, constructor] of [
+                [fail, 'native failure', Error],
+                [badConversion, 'conversion failure', TypeError],
+            ]) {
+                let rejected = false;
+
+                try {
+                    await operation();
+                } catch (error) {
+                    if (!(error instanceof constructor) || !error.message.includes(message))
+                        throw error;
+                    rejected = true;
+                }
+                if (!rejected) throw new Error('operation did not reject');
             }
-            if (!rejected) throw new Error('operation did not reject');
-        }
-        let invalid = false;
-        try { double(Symbol()); } catch (error) { invalid = error instanceof TypeError; }
-        if (!invalid) throw new Error('invalid argument was accepted');
-    "#,
+
+            let invalid = false;
+
+            try {
+                double(Symbol());
+            } catch (error) {
+                invalid = error instanceof TypeError;
+            }
+            if (!invalid) throw new Error('invalid argument was accepted');
+        "#,
     );
 
     tokio::time::timeout(Duration::from_secs(5), event_loop.run(&context, evaluation))
         .await
         .unwrap()
         .unwrap();
+
     assert!(!event_loop.has_pending_tasks());
 }
 
@@ -109,14 +122,17 @@ async fn panicking_native_tasks_reject_instead_of_hanging() {
     let evaluation = evaluate(
         &context,
         r#"
-        const { taskPanic } = await import('test:ops');
-        let rejected = false;
-        try { await taskPanic(); } catch (error) {
-            if (!error.message.includes('Asynchronous operation terminated')) throw error;
-            rejected = true;
-        }
-        if (!rejected) throw new Error('panic was not propagated');
-    "#,
+            const { taskPanic } = await import('test:ops');
+            let rejected = false;
+
+            try {
+                await taskPanic();
+            } catch (error) {
+                if (!error.message.includes('Asynchronous operation terminated')) throw error;
+                rejected = true;
+            }
+            if (!rejected) throw new Error('panic was not propagated');
+        "#,
     );
 
     tokio::time::timeout(Duration::from_secs(5), event_loop.run(&context, evaluation))
@@ -154,14 +170,25 @@ async fn cancelling_execution_aborts_native_futures_and_ignores_their_completion
         event_loop.run(&context, evaluation),
     )
     .await;
+
     assert!(result.is_err());
     assert!(!event_loop.has_pending_tasks());
 
     tokio::task::yield_now().await;
+
     assert!(dropped.load(Ordering::SeqCst));
 
     let evaluation = context.with(|ctx| {
-        let promise = Module::evaluate(ctx.clone(), "next", "const { double } = await import('test:ops'); if (await double(21) !== 42) throw new Error('stale completion');").unwrap();
+        let promise = Module::evaluate(
+            ctx.clone(),
+            "next",
+            r#"
+                const { double } = await import('test:ops');
+
+                if ((await double(21)) !== 42) throw new Error('stale completion');
+            "#,
+        )
+        .unwrap();
         Persistent::save(&ctx, promise)
     });
     event_loop.run(&context, evaluation).await.unwrap();
@@ -172,7 +199,11 @@ async fn unhandled_native_failure_is_tracked_without_an_await() {
     let (_runtime, context, mut event_loop) = setup();
     let evaluation = evaluate(
         &context,
-        "const { fail } = await import('test:ops'); fail();",
+        r#"
+            const { fail } = await import('test:ops');
+
+            fail();
+        "#,
     );
     let result = event_loop.run(&context, evaluation).await;
 

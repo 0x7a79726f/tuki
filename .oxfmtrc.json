@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "tabWidth": 4,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "sortImports": false,
+  "ignorePatterns": ["AGENTS.md", "**/Cargo.toml", "**/Cargo.lock", "pnpm-lock.yaml"],
+  "overrides": [
+    {
+      "files": ["**/*.json", "**/*.yaml", "**/*.yml"],
+      "options": {
+        "tabWidth": 2
+      }
+    }
+  ]
+}

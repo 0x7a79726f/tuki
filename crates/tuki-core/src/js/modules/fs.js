@@ -1,42 +1,60 @@
-import { readFileSync as op_readFileSync, writeFileSync as op_writeFileSync, readFileAsync, writeFileAsync } from 'tuki:core/ops';
+import {
+    readFileSync as opReadFileSync,
+    writeFileSync as opWriteFileSync,
+    readFileAsync,
+    writeFileAsync,
+} from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
+import { readEncoding, readResult, writeData, validateCallback } from 'tuki:core/fs';
 
-const { PromisePrototypeThen, TypeError } = primordials;
+const { PromisePrototypeThen } = primordials;
 
-function validateCallback(callback) {
-    if (typeof callback !== 'function') {
-        throw new TypeError('Callback must be a function');
+export function readFile(path, options, callback) {
+    if (typeof options === 'function') {
+        callback = options;
+        options = undefined;
     }
-}
-
-export function readFile(path, callback) {
     validateCallback(callback);
 
-    PromisePrototypeThen(readFileAsync(path, 'utf-8'), (data) => {
-        callback(null, data);
-    }, (err) => {
-        callback(err, null);
-    });
+    const encoding = readEncoding(options);
+
+    PromisePrototypeThen(
+        readFileAsync(path),
+        (bytes) => {
+            callback(null, readResult(bytes, encoding));
+        },
+        (error) => {
+            callback(error);
+        },
+    );
 }
 
-export function writeFile(path, data, callback) {
+export function writeFile(path, data, options, callback) {
+    if (typeof options === 'function') {
+        callback = options;
+        options = undefined;
+    }
     validateCallback(callback);
 
-    PromisePrototypeThen(writeFileAsync(path, data, 'utf-8'), () => {
-        callback(null);
-    }, (err) => {
-        callback(err);
-    });
+    const bytes = writeData(data, options);
+
+    PromisePrototypeThen(
+        writeFileAsync(path, bytes),
+        () => {
+            callback(null);
+        },
+        (error) => {
+            callback(error);
+        },
+    );
 }
 
 export function readFileSync(path, options) {
-    const encoding = typeof options === 'string' ? options : (options?.encoding || 'utf-8');
+    const encoding = readEncoding(options);
 
-    return op_readFileSync(path, encoding);
+    return readResult(opReadFileSync(path), encoding);
 }
 
 export function writeFileSync(path, data, options) {
-    const encoding = typeof options === 'string' ? options : options?.encoding || 'utf-8';
-
-    return op_writeFileSync(path, data, encoding);
+    return opWriteFileSync(path, writeData(data, options));
 }

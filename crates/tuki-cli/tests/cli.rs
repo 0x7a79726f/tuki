@@ -1,6 +1,7 @@
 use std::{
     ffi::OsStr,
     fs,
+    io::Read,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::atomic::{AtomicU64, Ordering},
@@ -50,17 +51,34 @@ fn execute(binary: impl AsRef<OsStr>, path: &Path) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let capture = |mut pipe: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            pipe.read_to_end(&mut bytes).unwrap();
+            bytes
+        })
+    };
+    let stdout = capture(Box::new(stdout));
+    let stderr = capture(Box::new(stderr));
     let deadline = Instant::now() + Duration::from_secs(5);
 
     loop {
         if child.try_wait().unwrap().is_some() {
-            return child.wait_with_output().unwrap();
+            return Output {
+                status: child.wait().unwrap(),
+                stdout: stdout.join().unwrap(),
+                stderr: stderr.join().unwrap(),
+            };
         }
 
         if Instant::now() >= deadline {
             child.kill().unwrap();
-            let output = child.wait_with_output().unwrap();
-            panic!("CLI did not terminate: {output:?}");
+            let status = child.wait().unwrap();
+            let stdout = stdout.join().unwrap();
+            let stderr = stderr.join().unwrap();
+            panic!("CLI did not terminate: {status:?}, stdout={stdout:?}, stderr={stderr:?}");
         }
 
         std::thread::sleep(Duration::from_millis(5));
@@ -71,10 +89,10 @@ fn execute(binary: impl AsRef<OsStr>, path: &Path) -> Output {
 fn runs_modules_and_waits_for_unawaited_host_work() {
     let output = Script::new(
         r#"
-        import { setTimeout } from 'node:timers/promises';
-        console.log(await setTimeout(1, 'awaited'));
-        globalThis.setImmediate(() => console.log('unawaited'));
-    "#,
+            import { setTimeout } from 'node:timers/promises';
+            console.log(await setTimeout(1, 'awaited'));
+            globalThis.setImmediate(() => console.log('unawaited'));
+        "#,
     )
     .run();
 
@@ -83,6 +101,7 @@ fn runs_modules_and_waits_for_unawaited_host_work() {
         String::from_utf8_lossy(&output.stdout),
         "awaited\nunawaited\n"
     );
+
     assert!(output.stderr.is_empty());
 }
 
@@ -98,9 +117,9 @@ fn unresolved_top_level_await_exits_with_failure() {
 fn unhandled_rejections_exit_with_diagnostics_and_cancel_host_work() {
     let output = Script::new(
         r#"
-        Promise.reject(new Error('rejection marker'));
-        setInterval(() => {}, 60000);
-    "#,
+            Promise.reject(new Error('rejection marker'));
+            setInterval(() => {}, 60000);
+        "#,
     )
     .run();
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -113,8 +132,14 @@ fn unhandled_rejections_exit_with_diagnostics_and_cancel_host_work() {
 
 #[test]
 fn throwing_microtasks_exit_with_exception_diagnostics() {
-    let output =
-        Script::new("queueMicrotask(() => { throw new Error('microtask marker'); });").run();
+    let output = Script::new(
+        r#"
+            queueMicrotask(() => {
+                throw new Error('microtask marker');
+            });
+        "#,
+    )
+    .run();
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     assert_eq!(output.status.code(), Some(1));
@@ -126,9 +151,10 @@ fn throwing_microtasks_exit_with_exception_diagnostics() {
 fn caught_rejections_exit_successfully() {
     let output = Script::new(
         r#"
-        const promise = Promise.reject('handled');
-        queueMicrotask(() => promise.catch(() => console.log('caught')));
-    "#,
+            const promise = Promise.reject('handled');
+
+            queueMicrotask(() => promise.catch(() => console.log('caught')));
+        "#,
     )
     .run();
 
@@ -150,33 +176,50 @@ fn cached_private_modules_remain_inaccessible_from_cli() {
 fn node_microtask_and_timer_behavior_matches() {
     let script = Script::new(
         r#"
-        import { readFile, writeFile } from 'node:fs';
-        const order = [];
-        const invalid = [];
-        for (const value of [undefined, null, 0, 'code', {}]) {
-            try { queueMicrotask(value); invalid.push('accepted'); }
-            catch (error) { invalid.push(error.name); }
-        }
-        for (const value of [undefined, null, 0, 'code', {}]) {
-            for (const operation of [() => readFile('absent', value), () => writeFile('absent', 'data', value), () => setTimeout(value)]) {
-                try { operation(); invalid.push('accepted'); }
-                catch (error) { invalid.push(error.name); }
+            import { readFile, writeFile } from 'node:fs';
+
+            const order = [];
+            const invalid = [];
+
+            for (const value of [undefined, null, 0, 'code', {}]) {
+                try {
+                    queueMicrotask(value);
+                    invalid.push('accepted');
+                } catch (error) {
+                    invalid.push(error.name);
+                }
             }
-        }
-        queueMicrotask(function() {
-            order.push(`microtask:${this === undefined}:${arguments.length}`);
-            queueMicrotask(() => order.push('nested'));
-        });
-        Promise.resolve().then(() => order.push('promise'));
-        queueMicrotask(() => order.push('second'));
-        const cancelled = setImmediate(() => order.push('cancelled'));
-        clearImmediate(cancelled);
-        setImmediate(() => {
-            order.push('host');
-            queueMicrotask(() => order.push('after host'));
-        });
-        setImmediate(() => console.log(JSON.stringify({ order, invalid })));
-    "#,
+
+            for (const value of [undefined, null, 0, 'code', {}]) {
+                for (const operation of [
+                    () => readFile('absent', value),
+                    () => writeFile('absent', 'data', value),
+                    () => setTimeout(value),
+                ]) {
+                    try {
+                        operation();
+                        invalid.push('accepted');
+                    } catch (error) {
+                        invalid.push(error.name);
+                    }
+                }
+            }
+            queueMicrotask(function () {
+                order.push(`microtask:${this === undefined}:${arguments.length}`);
+                queueMicrotask(() => order.push('nested'));
+            });
+            Promise.resolve().then(() => order.push('promise'));
+            queueMicrotask(() => order.push('second'));
+
+            const cancelled = setImmediate(() => order.push('cancelled'));
+
+            clearImmediate(cancelled);
+            setImmediate(() => {
+                order.push('host');
+                queueMicrotask(() => order.push('after host'));
+            });
+            setImmediate(() => console.log(JSON.stringify({ order, invalid })));
+        "#,
     );
     let node = execute("node", &script.0);
     let tuki = script.run();
@@ -185,4 +228,56 @@ fn node_microtask_and_timer_behavior_matches() {
     assert!(tuki.status.success(), "Tuki: {tuki:?}");
     assert_eq!(tuki.stdout, node.stdout);
     assert!(tuki.stderr.is_empty());
+}
+
+#[test]
+#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
+fn node_encoding_and_buffer_behavior_matches() {
+    let script = Script::new(include_str!(
+        "../../tuki-core/tests/fixtures/encoding-differential.mjs"
+    ));
+    let node = execute("node", &script.0);
+    let tuki = script.run();
+
+    assert!(node.status.success(), "Node: {node:?}");
+    assert!(tuki.status.success(), "Tuki: {tuki:?}");
+    let node = String::from_utf8(node.stdout).unwrap();
+    let tuki = String::from_utf8(tuki.stdout).unwrap();
+
+    assert_eq!(node.lines().count(), tuki.lines().count());
+    for (expected, actual) in node.lines().zip(tuki.lines()) {
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
+#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
+fn node_filesystem_binary_behavior_matches() {
+    let script = Script::new("");
+    let path = script.0.with_file_name("binary.bin");
+    let path = format!(
+        "'{}'",
+        path.to_str()
+            .unwrap()
+            .replace('\\', "\\\\")
+            .replace('\'', "\\'")
+    );
+    fs::write(
+        &script.0,
+        include_str!("../../tuki-core/tests/fixtures/filesystem-encoding-differential.mjs")
+            .replace("__PATH__", &path),
+    )
+    .unwrap();
+    let node = execute("node", &script.0);
+    let tuki = script.run();
+
+    assert!(node.status.success(), "Node: {node:?}");
+    assert!(tuki.status.success(), "Tuki: {tuki:?}");
+    let node = String::from_utf8(node.stdout).unwrap();
+    let tuki = String::from_utf8(tuki.stdout).unwrap();
+
+    assert_eq!(node.lines().count(), tuki.lines().count());
+    for (expected, actual) in node.lines().zip(tuki.lines()) {
+        assert_eq!(actual, expected);
+    }
 }

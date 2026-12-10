@@ -14,7 +14,7 @@ Promise.resolve().then(() => {
 
 console.log('2. End');
 
-await new Promise(resolve => {
+await new Promise((resolve) => {
     setTimeout(resolve, 200);
 });
 

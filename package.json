@@ -1,0 +1,12 @@
+{
+  "name": "tuki",
+  "private": true,
+  "scripts": {
+    "format": "oxfmt --write . && cargo fmt --all",
+    "format:check": "oxfmt --check . && cargo fmt --all --check"
+  },
+  "devDependencies": {
+    "oxfmt": "0.82.0"
+  },
+  "packageManager": "pnpm@12.16.1"
+}

@@ -94,10 +94,10 @@ before editing. Both binaries received five warmup runs per benchmark, followed
 by 30 measurements each in alternating order. Median wall times, including
 process startup, were:
 
-| Benchmark | Baseline | Updated |
-| --- | ---: | ---: |
+| Benchmark                  | Baseline |  Updated |
+| -------------------------- | -------: | -------: |
 | 100,000 chained immediates | 25.46 ms | 25.70 ms |
-| 100,000 queued immediates | 44.89 ms | 42.42 ms |
+| 100,000 queued immediates  | 44.89 ms | 42.42 ms |
 
 These narrow measurements do not establish general runtime performance. They
 do not measure sustained rejection-heavy workloads or memory consumption.

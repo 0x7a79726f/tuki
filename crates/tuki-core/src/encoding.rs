@@ -67,23 +67,29 @@ impl Encoding {
             Self::Latin1 | Self::Ascii => Ok(value.encode_utf16().map(|c| c as u8).collect()),
 
             Self::Base64 | Self::Base64Url => {
-                let normalized: String = value
-                    .chars()
-                    .filter(|c| !c.is_ascii_whitespace())
-                    .map(|c| match c {
-                        '-' => '+',
-                        '_' => '/',
-                        c => c,
-                    })
-                    .collect();
-
-                let mut normalized = normalized;
-
-                while !normalized.len().is_multiple_of(4) {
-                    normalized.push('=');
+                // Node ignores non-alphabet bytes and stops at the first padding.
+                let mut output = Vec::with_capacity(value.len() * 3 / 4);
+                let mut bits = 0u32;
+                let mut count = 0;
+                for unit in value.encode_utf16() {
+                    let byte = unit as u8;
+                    let digit = match byte {
+                        b'A'..=b'Z' => byte - b'A',
+                        b'a'..=b'z' => byte - b'a' + 26,
+                        b'0'..=b'9' => byte - b'0' + 52,
+                        b'+' | b'-' => 62,
+                        b'/' | b'_' => 63,
+                        b'=' => break,
+                        _ => continue,
+                    };
+                    bits = (bits << 6) | u32::from(digit);
+                    count += 6;
+                    if count >= 8 {
+                        count -= 8;
+                        output.push((bits >> count) as u8);
+                    }
                 }
-
-                STANDARD.decode(normalized).map_err(|e| e.to_string())
+                Ok(output)
             }
 
             Self::Hex => {
