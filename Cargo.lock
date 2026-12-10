@@ -1680,6 +1680,7 @@ name = "tuki-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "libc",
  "tokio",
  "tuki-runtime",
 ]
@@ -1748,8 +1749,10 @@ dependencies = [
 name = "tuki-node"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "tuki-core",
  "tuki-transpiler",
+ "windows-sys",
 ]
 
 [[package]]

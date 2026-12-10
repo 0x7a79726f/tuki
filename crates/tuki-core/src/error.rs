@@ -23,6 +23,10 @@ pub enum TukiError {
 
     #[error("Event loop channel closed unexpectedly")]
     EventLoopClosed,
+
+    /// JavaScript requested that the runtime stop, for example through `process.exit()`.
+    #[error("Runtime exited with code {0}")]
+    Exit(i32),
 }
 
 impl From<rquickjs::CaughtError<'_>> for TukiError {

@@ -463,6 +463,17 @@ impl ModuleResolution {
             },
         )?;
 
+        // Node only defines the path properties for file modules.
+        if identity::is_file_url(identity)
+            && let Ok(filename) = identity::file_path(identity)
+        {
+            if let Some(dirname) = filename.parent() {
+                meta.set("dirname", dirname.to_string_lossy().as_ref())?;
+            }
+
+            meta.set("filename", filename.to_string_lossy().as_ref())?;
+        }
+
         meta.set("url", identity)?;
         meta.set("resolve", resolve)
     }

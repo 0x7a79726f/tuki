@@ -234,10 +234,39 @@ before linking. QuickJS aborts the process when it links an evaluating module. E
 that use a free `require` get a module-local one through an appended hidden import, never
 a global. See `docs/modules.md` for interop rules and limitations.
 
+Each first synchronous `require()` of ESM declares a probe module that QuickJS keeps until
+the runtime is dropped. Keep settled namespaces, evaluation errors, and top-level await
+rejections per runtime so repeated loads reuse them. Do not cache cycle errors. Keep the
+subprocess tests for evaluating-module graphs. An engine abort must fail only its child.
+
+The default stack formatter hides frames from the `tuki:core/commonjs` loader identity and
+the native frame they call. Classify frames by CallSite file name, never by function name
+or formatted text. Custom `Error.prepareStackTrace` hooks receive every frame.
+
 HTTP imports, YAML/WebAssembly execution, native addons, Node-API, loader hooks, and runtime
 TypeScript type checking are not supported. Do not select JSX or decorator semantics
 implicitly. The Oxc API used here does not read tsconfig files. Do not add a separate
 configuration/resolution system without a concrete request.
+
+## Node process model
+
+The `node` extension defines lazy `Buffer` and `process` accessors that match Node's
+descriptors. The globals and `node:buffer`/`node:process` imports and requires must share
+one object. Minimal runtimes define neither global.
+
+Process metadata comes from `ProcessConfig` builder state. Core and extensions must not read
+the host arguments or environment. The CLI copies them into the configuration. Each runtime
+owns its `process.env`. Color decisions also use this environment.
+
+`process.nextTick` uses the event loop's tick queue through `scheduling::queue_tick`. A
+checkpoint runs ticks and promise jobs until both are empty. CommonJS entrypoints run ticks
+first. ESM entrypoints drain promise jobs first. Compare ordering changes with Node 24.
+
+`process.exit()` uses `termination::request_exit`. It throws an uncatchable QuickJS error and
+the event loop stops before more ticks, jobs, or host callbacks run. Embedders receive
+`TukiError::Exit`. Only the CLI calls `std::process::exit`. `process.version` and
+`process.versions` report Tuki and QuickJS. Never claim Node or V8 versions or V8 heap
+statistics. See `docs/node-compat.md`.
 
 ## Error handling
 
@@ -326,6 +355,11 @@ For asynchronous APIs, also test:
 Examples are useful for manual verification but do not replace automated tests.
 
 When implementing Node.js compatibility, use differential tests against Node.js where practical.
+
+`.github/workflows/ci.yml` runs these checks on Linux, macOS, and Windows in debug and
+release, with and without TypeScript, plus the minimal core, single extensions, Node
+differential tests, and the npm suite. Keep benchmarks out of CI. Gate platform-specific
+tests with `cfg` and a comment explaining why.
 
 Run the relevant checks before completing changes:
 

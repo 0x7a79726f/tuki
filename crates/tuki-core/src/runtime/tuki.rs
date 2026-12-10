@@ -17,7 +17,7 @@ use crate::{
 use rquickjs::{CatchResultExt, Context, Persistent, Promise, Runtime};
 use std::{borrow::Cow, rc::Rc};
 
-use super::event_loop::EventLoop;
+use super::event_loop::{EntryKind, EventLoop};
 
 use crate::types::Result;
 
@@ -128,6 +128,11 @@ impl Tuki {
             )
             .map_err(TukiError::from)?;
         let format = source::entry_format(&self.resolution, &identity)?;
+        let entry = if format == ModuleFormat::CommonJs {
+            EntryKind::Script
+        } else {
+            EntryKind::Module
+        };
         let evaluation = self
             .context
             .with(|ctx| -> Result<Persistent<Promise<'static>>> {
@@ -147,7 +152,7 @@ impl Tuki {
                 Ok(Persistent::save(&ctx, promise))
             });
 
-        self.run_evaluation(evaluation).await
+        self.run_evaluation(evaluation, entry).await
     }
 
     pub async fn execute_main(&mut self, code: &str, path: Option<&str>) -> Result<()> {
@@ -196,16 +201,25 @@ impl Tuki {
                 Ok(Persistent::save(&ctx, promise))
             });
 
-        self.run_evaluation(evaluation).await
+        self.run_evaluation(evaluation, EntryKind::Module).await
     }
 
     async fn run_evaluation(
         &mut self,
         evaluation: Result<Persistent<Promise<'static>>>,
+        entry: EntryKind,
     ) -> Result<()> {
         let result = match evaluation {
-            Ok(evaluation) => self.event_loop.run(&self.context, evaluation).await,
-            Err(err) => Err(err),
+            Ok(evaluation) => {
+                self.event_loop
+                    .run_entry(&self.context, evaluation, entry)
+                    .await
+            }
+            // A synchronous entrypoint can request an exit before the loop starts.
+            Err(err) => match self.event_loop.take_exit() {
+                Some(code) => Err(TukiError::Exit(code)),
+                None => Err(err),
+            },
         };
 
         if result.is_err() {
@@ -213,6 +227,12 @@ impl Tuki {
         }
 
         result
+    }
+
+    /// The exit code JavaScript set for normal completion, such as `process.exitCode`.
+    /// An explicit exit request is reported as [`TukiError::Exit`] instead.
+    pub fn exit_code(&self) -> Option<i32> {
+        self.event_loop.exit_code()
     }
 }
 

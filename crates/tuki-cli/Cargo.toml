@@ -16,3 +16,6 @@ typescript = ["tuki-runtime/typescript"]
 clap = { version = "4.6.10", features = ["derive"] }
 tuki-runtime = { path = "../tuki-runtime", default-features = false, features = ["standard"] }
 tokio = { workspace = true, features = ["rt", "macros", "time"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.191"

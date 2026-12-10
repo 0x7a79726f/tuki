@@ -49,8 +49,13 @@ impl Drop for Script {
 }
 
 fn execute(binary: impl AsRef<OsStr>, path: &Path) -> Output {
+    execute_with_arguments(binary, path, &[])
+}
+
+fn execute_with_arguments(binary: impl AsRef<OsStr>, path: &Path, arguments: &[&str]) -> Output {
     let mut child = Command::new(binary)
         .arg(path)
+        .args(arguments)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -537,7 +542,8 @@ fn javascript_only_cli_does_not_link_the_typescript_transformer() {
 
 /// Checks whose results depend on runtime APIs outside the module system.
 const NPM_KNOWN_DIFFERENCES: [&str; 1] = [
-    // nanoid's secure generator reads the global Buffer, which Tuki does not provide.
+    // nanoid's secure generator calls crypto.getRandomValues(). Web Crypto is not
+    // implemented yet, and the generator must not fall back to an insecure source.
     "nanoid secure length",
 ];
 
@@ -581,34 +587,429 @@ fn npm_packages_behave_like_node() {
     }
 }
 
-#[test]
-fn console_colors_follow_the_terminal_and_color_environment() {
-    let script = Script::new("console.log(42);");
-    let run = |variables: &[(&str, &str)]| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+const PLAIN: &str = "42\n";
+const COLORED: &str = "\u{1b}[33m42\u{1b}[39m\n";
 
-        command
-            .arg(&script.0)
-            .env_remove("FORCE_COLOR")
-            .env_remove("NO_COLOR")
-            .env_remove("NODE_DISABLE_COLORS");
+/// Environment cases shared by the pipe and terminal tests, with the expected output
+/// for a pipe and for a terminal. `FORCE_COLOR` takes precedence, as in Node. Each
+/// case runs with `TERM=xterm-256color` unless it sets `TERM` itself.
+/// Environment variables, then the expected output for a pipe and for a terminal.
+type ColorCase = (
+    &'static [(&'static str, &'static str)],
+    &'static str,
+    &'static str,
+);
 
-        for (name, value) in variables {
+const COLOR_CASES: [ColorCase; 16] = [
+    (&[], PLAIN, COLORED),
+    (&[("FORCE_COLOR", "0")], PLAIN, PLAIN),
+    (&[("FORCE_COLOR", "1")], COLORED, COLORED),
+    (&[("FORCE_COLOR", "")], COLORED, COLORED),
+    (&[("NO_COLOR", "1")], PLAIN, PLAIN),
+    (&[("NO_COLOR", "")], PLAIN, COLORED),
+    (&[("NODE_DISABLE_COLORS", "1")], PLAIN, PLAIN),
+    (&[("FORCE_COLOR", "1"), ("NO_COLOR", "1")], COLORED, COLORED),
+    (
+        &[("FORCE_COLOR", "0"), ("NODE_DISABLE_COLORS", "")],
+        PLAIN,
+        PLAIN,
+    ),
+    (&[("FORCE_COLOR", "unknown")], PLAIN, PLAIN),
+    (&[("TERM", "")], PLAIN, PLAIN),
+    (&[("TERM", "dumb")], PLAIN, PLAIN),
+    (&[("TERM", "dumb"), ("FORCE_COLOR", "1")], COLORED, COLORED),
+    (&[("TERM", ""), ("COLORTERM", "truecolor")], PLAIN, COLORED),
+    (&[("TERM", "vt100")], PLAIN, COLORED),
+    (&[("CI", "true")], PLAIN, PLAIN),
+];
+
+/// Variables that Node's color depth detection reads.
+const COLOR_VARIABLES: [&str; 18] = [
+    "FORCE_COLOR",
+    "NO_COLOR",
+    "NODE_DISABLE_COLORS",
+    "TERM",
+    "TMUX",
+    "CI",
+    "CI_NAME",
+    "APPVEYOR",
+    "BUILDKITE",
+    "CIRCLECI",
+    "DRONE",
+    "GITEA_ACTIONS",
+    "GITHUB_ACTIONS",
+    "GITLAB_CI",
+    "TRAVIS",
+    "TEAMCITY_VERSION",
+    "TERM_PROGRAM",
+    "COLORTERM",
+];
+
+fn color_command(script: &Script, variables: &[(&str, &str)]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+
+    command.arg(&script.0);
+
+    for name in COLOR_VARIABLES {
+        command.env_remove(name);
+    }
+
+    command.env("TERM", "xterm-256color");
+
+    for (name, value) in variables {
+        // An empty TERM stands for an unset one.
+        if *name == "TERM" && value.is_empty() {
+            command.env_remove(name);
+        } else {
             command.env(name, value);
         }
+    }
 
-        let output = command.output().unwrap();
+    command
+}
+
+#[test]
+fn console_colors_follow_the_color_environment_when_piped() {
+    let script = Script::new("console.log(42);");
+
+    for (variables, piped, _) in COLOR_CASES {
+        let output = color_command(&script, variables).output().unwrap();
 
         assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            piped,
+            "{variables:?}"
+        );
+    }
+}
 
-        String::from_utf8(output.stdout).unwrap()
+/// Run the CLI with stdout attached to a pseudo-terminal and return what it printed.
+/// Windows has no POSIX pseudo-terminal API. Its ConPTY interface would need another
+/// dependency, so terminal detection is covered on Unix only. Windows terminals also
+/// ignore `TERM`, because Node reports at least 256 colors for them.
+#[cfg(unix)]
+fn run_in_terminal(mut command: Command) -> String {
+    use std::{
+        ffi::CStr,
+        fs::{File, OpenOptions},
+        os::fd::FromRawFd,
     };
 
-    assert_eq!(run(&[]), "42\n");
-    assert_eq!(run(&[("FORCE_COLOR", "0")]), "42\n");
-    assert_eq!(run(&[("FORCE_COLOR", "1")]), "\u{1b}[33m42\u{1b}[39m\n");
-    assert_eq!(
-        run(&[("FORCE_COLOR", "1"), ("NO_COLOR", "1")]),
-        "\u{1b}[33m42\u{1b}[39m\n"
+    // SAFETY: Each libc call is checked before its result is used. The master
+    // descriptor is owned by `master` immediately, and ptsname's buffer is copied
+    // before any other pseudo-terminal call can overwrite it.
+    let (mut master, terminal) = unsafe {
+        let descriptor = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+
+        assert!(descriptor >= 0, "posix_openpt failed");
+
+        let master = File::from_raw_fd(descriptor);
+
+        assert_eq!(libc::grantpt(descriptor), 0, "grantpt failed");
+        assert_eq!(libc::unlockpt(descriptor), 0, "unlockpt failed");
+
+        let name = libc::ptsname(descriptor);
+
+        assert!(!name.is_null(), "ptsname failed");
+
+        (master, CStr::from_ptr(name).to_string_lossy().into_owned())
+    };
+    let terminal = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(terminal)
+        .unwrap();
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(terminal)
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+
+    // The command owns the parent's terminal descriptor. Closing it leaves the child's
+    // copies as the only ones, so reading ends when the child exits. Reading runs while
+    // the child is alive because macOS discards unread output when the terminal closes.
+    drop(command);
+
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let mut buffer = [0; 256];
+
+        loop {
+            match master.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(count) => bytes.extend_from_slice(&buffer[..count]),
+                // Linux and macOS report EIO once the last terminal descriptor closes.
+                Err(error) if error.raw_os_error() == Some(libc::EIO) => break,
+                Err(error) => panic!("Cannot read terminal output: {error}"),
+            }
+        }
+
+        bytes
+    });
+    let status = child.wait().unwrap();
+    let bytes = reader.join().unwrap();
+
+    assert!(status.success(), "{status:?}");
+
+    // Terminals translate line feeds to carriage return and line feed.
+    String::from_utf8(bytes).unwrap().replace("\r\n", "\n")
+}
+
+#[cfg(unix)]
+#[test]
+fn console_colors_follow_the_color_environment_in_a_terminal() {
+    let script = Script::new("console.log(42);");
+
+    for (variables, _, terminal) in COLOR_CASES {
+        let output = run_in_terminal(color_command(&script, variables));
+
+        assert_eq!(output, terminal, "{variables:?}");
+    }
+}
+
+#[test]
+#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
+fn node_next_tick_ordering_matches() {
+    let script = Script::new("");
+    let directory = script.0.parent().unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tuki-runtime/tests/fixtures/next-tick-differential");
+
+    copy_directory(&fixture, directory);
+
+    for entry in ["main.cjs", "main.mjs"] {
+        let path = directory.join(entry);
+        let node = execute("node", &path);
+        let tuki = execute(env!("CARGO_BIN_EXE_tuki"), &path);
+
+        assert!(node.status.success(), "Node {entry}: {node:?}");
+        assert!(tuki.status.success(), "Tuki {entry}: {tuki:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&tuki.stdout),
+            String::from_utf8_lossy(&node.stdout),
+            "{entry}"
+        );
+    }
+}
+
+const EXIT_SCENARIOS: &str = r#"
+    const mode = process.argv[2];
+
+    if (mode === 'exit-code') {
+        process.exitCode = 7;
+    }
+
+    if (mode === 'exit') {
+        try {
+            process.exit(3);
+        } catch {
+            console.log('caught');
+        } finally {
+            console.log('finally');
+        }
+    }
+
+    if (mode === 'async') {
+        (async () => {
+            try {
+                await null;
+                process.exit(4);
+            } catch {
+                console.log('caught');
+            }
+        })();
+        setTimeout(() => console.log('timer'), 10);
+    }
+
+    if (mode === 'tick') {
+        process.nextTick(() => process.exit(5));
+        setTimeout(() => console.log('timer'), 0);
+    }
+
+    if (mode === 'throw') {
+        process.exitCode = 9;
+        throw new Error('boom');
+    }
+
+    if (mode === 'negative') {
+        process.exit(-1);
+    }
+
+    if (mode === 'wide') {
+        process.exit(256 + 12);
+    }
+
+    console.log(`end:${mode}`);
+"#;
+
+const EXIT_MODES: [&str; 8] = [
+    "none",
+    "exit-code",
+    "exit",
+    "async",
+    "tick",
+    "throw",
+    "negative",
+    "wide",
+];
+
+#[test]
+fn process_exit_and_exit_code_set_the_cli_status() {
+    let script = Script::with_extension(EXIT_SCENARIOS, "cjs");
+    let expected: [(i32, &str); 8] = [
+        (0, "end:none\n"),
+        (7, "end:exit-code\n"),
+        (3, ""),
+        (4, "end:async\n"),
+        (5, "end:tick\n"),
+        (1, ""),
+        (255, ""),
+        (12, ""),
+    ];
+
+    for (mode, (code, stdout)) in EXIT_MODES.iter().zip(expected) {
+        let output = execute_with_arguments(env!("CARGO_BIN_EXE_tuki"), &script.0, &[mode]);
+
+        // Windows keeps the full 32-bit exit code.
+        let code = if cfg!(windows) && mode == &"negative" {
+            -1
+        } else if cfg!(windows) && mode == &"wide" {
+            268
+        } else {
+            code
+        };
+
+        assert_eq!(output.status.code(), Some(code), "{mode}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), stdout, "{mode}");
+    }
+}
+
+#[test]
+#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
+fn node_process_exit_behavior_matches() {
+    let script = Script::with_extension(EXIT_SCENARIOS, "cjs");
+
+    for mode in EXIT_MODES {
+        let node = execute_with_arguments("node", &script.0, &[mode]);
+        let tuki = execute_with_arguments(env!("CARGO_BIN_EXE_tuki"), &script.0, &[mode]);
+
+        assert_eq!(tuki.status.code(), node.status.code(), "{mode}");
+        assert_eq!(tuki.stdout, node.stdout, "{mode}");
+    }
+}
+
+#[test]
+fn cli_passes_script_arguments_and_host_environment_to_process() {
+    let script = Script::new(
+        r#"
+            console.log(JSON.stringify({
+                arguments: process.argv.slice(2),
+                script: process.argv[1].endsWith("main.mjs"),
+                execPath: process.argv[0] === process.execPath,
+                execArgv: process.execArgv,
+                marker: process.env.TUKI_CLI_MARKER,
+            }));
+        "#,
     );
+    let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg(&script.0)
+        .args(["--flag", "value", "-x"])
+        .env("TUKI_CLI_MARKER", "from host")
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        concat!(
+            r#"{"arguments":["--flag","value","-x"],"script":true,"execPath":true,"#,
+            r#""execArgv":[],"marker":"from host"}"#,
+            "\n",
+        )
+    );
+}
+
+/// Module graphs that would reach QuickJS's evaluating-module assertion without the
+/// loader's checks. Each runs in its own process, so an engine abort fails only that
+/// scenario and reports a signal instead of an exit code.
+const MODULE_STABILITY_SCENARIOS: [(&str, &str, &str); 9] = [
+    (
+        "evaluating-entry",
+        "main.mjs",
+        r#""ERR_REQUIRE_CYCLE_MODULE""#,
+    ),
+    (
+        "cjs-requires-evaluating",
+        "main.mjs",
+        r#""ERR_REQUIRE_CYCLE_MODULE""#,
+    ),
+    ("mixed-cycle", "main.mjs", r#""ERR_REQUIRE_CYCLE_MODULE""#),
+    (
+        "reentrant-require",
+        "main.cjs",
+        r#"["ERR_REQUIRE_CYCLE_MODULE","ERR_REQUIRE_CYCLE_MODULE"]"#,
+    ),
+    (
+        "top-level-await",
+        "main.cjs",
+        concat!(
+            r#"["ERR_REQUIRE_ASYNC_MODULE","ERR_REQUIRE_ASYNC_MODULE","#,
+            r#""ERR_REQUIRE_ASYNC_MODULE","indirect:direct",1]"#,
+        ),
+    ),
+    (
+        "rejected-evaluation",
+        "main.cjs",
+        r#"["evaluation failed","evaluation failed","evaluation failed",1]"#,
+    ),
+    ("previously-evaluated", "main.mjs", "[true,true,1]"),
+    ("repeated", "main.cjs", "[true,1]"),
+    // Node throws ERR_REQUIRE_ESM_RACE_CONDITION here because its loader is
+    // asynchronous. Tuki loads the graph synchronously and evaluates it once.
+    (
+        "concurrent-dynamic",
+        "main.mjs",
+        "[true,true,true,true,1,1]",
+    ),
+];
+
+fn module_stability_fixture(scenario: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tuki-runtime/tests/fixtures/module-stability")
+        .join(scenario)
+}
+
+#[test]
+fn module_interop_edge_cases_fail_with_javascript_errors_instead_of_aborting() {
+    for (scenario, entry, expected) in MODULE_STABILITY_SCENARIOS {
+        let path = module_stability_fixture(scenario).join(entry);
+        let output = execute(env!("CARGO_BIN_EXE_tuki"), &path);
+
+        assert_eq!(output.status.code(), Some(0), "{scenario}: {output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{expected}\n"),
+            "{scenario}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
+fn node_module_interop_edge_cases_match() {
+    for (scenario, entry, _) in MODULE_STABILITY_SCENARIOS {
+        if scenario == "concurrent-dynamic" {
+            continue;
+        }
+
+        let path = module_stability_fixture(scenario).join(entry);
+        let node = execute("node", &path);
+        let tuki = execute(env!("CARGO_BIN_EXE_tuki"), &path);
+
+        assert!(node.status.success(), "Node {scenario}: {node:?}");
+        assert_eq!(tuki.status.code(), Some(0), "{scenario}: {tuki:?}");
+        assert_eq!(tuki.stdout, node.stdout, "{scenario}");
+    }
 }

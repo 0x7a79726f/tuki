@@ -1,14 +1,16 @@
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     rc::{Rc, Weak},
     time::Duration,
 };
 use std::{fmt::Display, future::Future};
 
 use rquickjs::{
-    CatchResultExt, CaughtError, Context, Ctx, Exception, Function, IntoJs, JsLifetime, Persistent,
-    Promise, Runtime, Value, prelude::This,
+    Array, CatchResultExt, CaughtError, Context, Ctx, Exception, Function, IntoJs, JsLifetime,
+    Persistent, Promise, Runtime, Value,
+    prelude::{Rest, This},
+    qjs,
 };
 
 use tokio::{
@@ -20,6 +22,15 @@ use tokio::{
 use crate::{error::TukiError, types::Result};
 
 pub type TaskId = u32;
+
+/// How the entrypoint ran, which decides whether ticks or promise jobs run first after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryKind {
+    /// ES module evaluation runs inside promise jobs, so pending jobs drain before ticks.
+    Module,
+    /// A CommonJS entrypoint runs synchronously, so pending ticks run before promise jobs.
+    Script,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum TimerKind {
@@ -50,16 +61,27 @@ struct PendingTask {
     handle: Option<JoinHandle<()>>,
 }
 
+struct Tick {
+    callback: Persistent<Function<'static>>,
+    arguments: Option<Persistent<Array<'static>>>,
+}
+
 struct State {
     next_id: TaskId,
     pending: HashMap<TaskId, PendingTask>,
     tx: mpsc::UnboundedSender<Task>,
     rejections: Vec<(Persistent<Value<'static>>, Persistent<Value<'static>>)>,
+    /// Callbacks that run before promise jobs at the next checkpoint. Empty unless used.
+    ticks: VecDeque<Tick>,
+    /// Set by an exit request. Execution stops at the next host boundary.
+    exit: Option<i32>,
+    exit_code: Option<i32>,
 }
 
 impl State {
     fn cancel_all(&mut self) {
         self.rejections.clear();
+        self.ticks.clear();
 
         for (_, task) in self.pending.drain() {
             if let Some(handle) = task.handle {
@@ -143,6 +165,9 @@ impl EventLoop {
                 pending: HashMap::new(),
                 tx,
                 rejections: Vec::new(),
+                ticks: VecDeque::new(),
+                exit: None,
+                exit_code: None,
             })),
             rx,
         }
@@ -199,6 +224,116 @@ impl EventLoop {
         ctx.userdata::<StateHandle>()
             .and_then(|handle| handle.0.upgrade())
             .ok_or_else(|| Exception::throw_message(ctx, "Event loop is unavailable"))
+    }
+
+    pub fn queue_tick<'js>(
+        ctx: &Ctx<'js>,
+        callback: Function<'js>,
+        arguments: Option<Array<'js>>,
+    ) -> rquickjs::Result<()> {
+        let tick = Tick {
+            callback: Persistent::save(ctx, callback),
+            arguments: arguments.map(|arguments| Persistent::save(ctx, arguments)),
+        };
+
+        Self::get_state(ctx)?.borrow_mut().ticks.push_back(tick);
+
+        Ok(())
+    }
+
+    fn run_ticks(state: &RefCell<State>, ctx: &Ctx<'_>) -> Result<()> {
+        loop {
+            // Release the borrow before the callback, which may queue more ticks.
+            let tick = {
+                let mut state = state.borrow_mut();
+
+                if state.exit.is_some() {
+                    return Ok(());
+                }
+
+                state.ticks.pop_front()
+            };
+            let Some(tick) = tick else {
+                return Ok(());
+            };
+            let callback = tick.callback.restore(ctx)?;
+
+            match tick.arguments {
+                None => callback.call::<_, ()>(()).catch(ctx)?,
+                Some(arguments) => {
+                    let arguments = arguments
+                        .restore(ctx)?
+                        .iter::<Value>()
+                        .collect::<rquickjs::Result<Vec<_>>>()?;
+
+                    callback.call::<_, ()>((Rest(arguments),)).catch(ctx)?;
+                }
+            }
+        }
+    }
+
+    /// Run ticks, then promise jobs, until neither queue has work. Promise jobs can
+    /// queue ticks, and ticks can queue promise jobs.
+    fn checkpoint(state: &RefCell<State>, ctx: &Ctx<'_>) -> Result<()> {
+        loop {
+            Self::run_ticks(state, ctx)?;
+
+            // Work queued before an exit request must not run after it.
+            if state.borrow().exit.is_some() {
+                return Ok(());
+            }
+
+            drain_microtasks(ctx)?;
+
+            let state = state.borrow();
+
+            if state.ticks.is_empty() || state.exit.is_some() {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Stop the current execution with `code`. The returned error is uncatchable, so
+    /// JavaScript `catch` and `finally` blocks cannot intercept it.
+    pub fn request_exit(ctx: &Ctx<'_>, code: i32) -> rquickjs::Error {
+        let state = match Self::get_state(ctx) {
+            Ok(state) => state,
+            Err(error) => return error,
+        };
+
+        state.borrow_mut().exit = Some(code);
+
+        let error = match Exception::from_message(ctx.clone(), "Runtime exit requested") {
+            Ok(error) => error.into_value(),
+            Err(error) => return error,
+        };
+
+        // SAFETY: The error object belongs to this context. QuickJS only reads its
+        // class and sets a flag that excludes it from catch handlers.
+        unsafe {
+            qjs::JS_SetUncatchableError(ctx.as_raw().as_ptr(), error.as_raw());
+        }
+
+        ctx.throw(error)
+    }
+
+    pub fn set_exit_code(ctx: &Ctx<'_>, code: Option<i32>) -> rquickjs::Result<()> {
+        Self::get_state(ctx)?.borrow_mut().exit_code = code;
+
+        Ok(())
+    }
+
+    pub fn exit_code(&self) -> Option<i32> {
+        self.state.borrow().exit_code
+    }
+
+    /// The pending exit request, if any. Clears it so the runtime can execute again.
+    pub(crate) fn take_exit(&self) -> Option<i32> {
+        self.state.borrow_mut().exit.take()
+    }
+
+    fn exit_requested(&self) -> Option<i32> {
+        self.state.borrow().exit
     }
 
     pub fn has_pending_tasks(&self) -> bool {
@@ -330,13 +465,37 @@ impl EventLoop {
         context: &Context,
         evaluation: Persistent<Promise<'static>>,
     ) -> Result<()> {
+        self.run_entry(context, evaluation, EntryKind::Module).await
+    }
+
+    pub async fn run_entry(
+        &mut self,
+        context: &Context,
+        evaluation: Persistent<Promise<'static>>,
+        entry: EntryKind,
+    ) -> Result<()> {
+        let result = self.run_tasks(context, evaluation, entry).await;
+
+        // An exit request replaces whichever error unwound the execution.
+        match self.take_exit() {
+            Some(code) => Err(TukiError::Exit(code)),
+            None => result,
+        }
+    }
+
+    async fn run_tasks(
+        &mut self,
+        context: &Context,
+        evaluation: Persistent<Promise<'static>>,
+        entry: EntryKind,
+    ) -> Result<()> {
         const BATCH_SIZE: usize = 256;
 
         let guard = RunGuard(self.state.clone());
         let mut main_completed = false;
 
         let mut checkpoint = |ctx: &Ctx<'_>| -> Result<()> {
-            drain_microtasks(ctx)?;
+            Self::checkpoint(&guard.0, ctx)?;
 
             if !main_completed {
                 let promise = evaluation.clone().restore(ctx)?;
@@ -350,9 +509,15 @@ impl EventLoop {
             Self::check_rejections(&guard.0, ctx)
         };
 
-        context.with(|ctx| checkpoint(&ctx))?;
+        context.with(|ctx| {
+            if entry == EntryKind::Module {
+                drain_microtasks(&ctx)?;
+            }
 
-        while self.has_pending_tasks() {
+            checkpoint(&ctx)
+        })?;
+
+        while self.has_pending_tasks() && self.exit_requested().is_none() {
             let first = self.rx.recv().await.ok_or(TukiError::EventLoopClosed)?;
 
             let processed = context.with(|ctx| -> Result<usize> {
@@ -365,7 +530,10 @@ impl EventLoop {
 
                     processed += 1;
 
-                    if processed == BATCH_SIZE || !self.has_pending_tasks() {
+                    if processed == BATCH_SIZE
+                        || !self.has_pending_tasks()
+                        || self.exit_requested().is_some()
+                    {
                         break;
                     }
 
@@ -383,7 +551,7 @@ impl EventLoop {
             }
         }
 
-        if main_completed {
+        if main_completed || self.exit_requested().is_some() {
             Ok(())
         } else {
             Err(TukiError::UnsettledTopLevelAwait)

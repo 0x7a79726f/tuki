@@ -11,6 +11,8 @@ use rquickjs::{
     Array, Ctx, Exception, Function, JsLifetime, Object, Persistent, Value, prelude::This,
 };
 
+use super::commonjs;
+
 struct PreparedMap {
     map: SourceMap<'static>,
     lines: HashMap<u32, Range<u32>>,
@@ -120,6 +122,36 @@ impl MapRecord {
                 .as_ref(),
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Frame {
+    Source,
+    Native,
+    /// The CommonJS loader built-in. Its frames sit between user modules.
+    Loader,
+}
+
+/// Join formatted frames without the CommonJS loader. The loader calls each module
+/// wrapper through a native `apply`, so a native frame called by the loader is
+/// hidden too. Custom `Error.prepareStackTrace` hooks still receive every frame.
+fn visible_frames(frames: &[(Frame, String)]) -> String {
+    let mut output = String::new();
+
+    for (index, (kind, text)) in frames.iter().enumerate() {
+        let caller = frames.get(index + 1).map(|(kind, _)| *kind);
+        let hidden = match kind {
+            Frame::Loader => true,
+            Frame::Native => caller == Some(Frame::Loader),
+            Frame::Source => false,
+        };
+
+        if !hidden {
+            output.push_str(text);
+        }
+    }
+
+    output
 }
 
 #[derive(Clone)]
@@ -239,7 +271,7 @@ impl SourceMaps {
                 let methods = state.methods.borrow().clone().ok_or_else(|| {
                     Exception::throw_message(&ctx, "Source mapper is unavailable")
                 })?;
-                let mut output = String::new();
+                let mut frames = Vec::with_capacity(sites.len());
 
                 for frame in sites.iter::<Object>() {
                     let frame = frame?;
@@ -274,13 +306,23 @@ impl SourceMaps {
                         .restore(&ctx)?
                         .call((This(frame),))?;
                     let function_name = name.as_deref().unwrap_or("<anonymous>");
+                    let mut output = String::new();
 
                     if native {
                         let _ = writeln!(output, "    at {function_name} (native)");
+                        frames.push((Frame::Native, output));
                         continue;
                     }
 
                     let file = filename.as_deref().unwrap_or("<null>");
+
+                    // Only registered built-ins have `tuki:` identities, so user code
+                    // cannot hide its own frames this way.
+                    if file == commonjs::LOADER_MODULE {
+                        frames.push((Frame::Loader, output));
+                        continue;
+                    }
+
                     let offset = state.first_line_offsets.borrow().get(file).copied();
                     let position = line
                         .zip(column)
@@ -315,9 +357,10 @@ impl SourceMaps {
                     }
 
                     output.push('\n');
+                    frames.push((Frame::Source, output));
                 }
 
-                Ok(output)
+                Ok(visible_frames(&frames))
             },
         )?;
 

@@ -142,6 +142,9 @@ the same URL identity and package lookup rules.
 encoded file URL. Built-ins retain their canonical namespace name. Anonymous embedded
 entrypoints use `tuki:main`. These names do not claim to be filesystem locations.
 
+File modules also get `import.meta.filename` and `import.meta.dirname`, the canonical path
+and its directory, as in Node. Other modules do not define them.
+
 `import.meta.resolve(specifier)` is synchronous and uses the calling module's captured
 identity. It applies the same registry access checks and package configuration without
 executing the target. Relative file targets can be nonexistent or directories. Actual
@@ -242,6 +245,21 @@ that is still evaluating, `require()` throws `ERR_REQUIRE_CYCLE_MODULE`. These c
 happen first because QuickJS aborts the process when asked to link a module that is
 evaluating, and it has no public API for module status.
 
+`crates/tuki-core/tests/engine_modules.rs` reproduces that abort in a child process, so the
+engine behavior stays documented without taking down the test runner. The CLI tests run
+cycles through evaluating entrypoints, CommonJS requiring an evaluating ES module, mixed
+cycles, re-entrant `require()`, top-level await, failed evaluation, concurrent dynamic
+imports, and repeated loads, each in its own process. These must end with JavaScript errors
+or results, never a signal.
+
+Each first `require()` of an ES module declares a small probe module that re-exports the
+target. QuickJS has no API to look up or unload a module, so probes stay until the runtime is
+dropped. Tuki keeps the settled result of each synchronous load per runtime: the namespace,
+the original evaluation error, or the top-level await rejection. Later loads of the same
+identity, including after `delete require.cache[filename]`, reuse it without another probe.
+A failed evaluation rethrows the same error object, as in Node. Cycle errors are not kept,
+because the graph may finish evaluating later.
+
 ### `require` inside ES modules
 
 An ES module that uses `require` without declaring or importing it gets a module-local
@@ -278,12 +296,17 @@ the `typescript` feature like other TypeScript.
 - A `require()` of an ES module that is part of a graph still being evaluated throws
   `ERR_REQUIRE_CYCLE_MODULE`, even if that module itself has finished. QuickJS does not
   expose module status, so Tuki tracks evaluation per root.
-- Each ES module loaded by `require()` for the first time leaves one small probe module
-  record in QuickJS until the runtime is dropped.
+- Each ES module loaded by `require()` leaves one small probe module record in QuickJS
+  until the runtime is dropped, or two when Tuki adds `__esModule` to the namespace. A
+  `require()` that fails with `ERR_REQUIRE_CYCLE_MODULE` declares a probe on every call.
+- Node throws `ERR_REQUIRE_ESM_RACE_CONDITION` when `require()` meets a module that a
+  concurrent `import()` is still loading. Tuki loads synchronously, so that `require()`
+  succeeds and both calls share one evaluation.
 - The CommonJS wrapper header shares the first source line. Stack traces correct the
   column, but a custom `Error.prepareStackTrace` receives the unadjusted column for
   first-line frames.
-- Stacks through `require()` include frames from the CommonJS loader built-in.
+- A custom `Error.prepareStackTrace` receives the CommonJS loader frames that the default
+  formatter hides.
 - `module.register`, loader hooks, `require.extensions`, `Module._load`, and other private
   Node internals are not implemented.
 - Native addons, Node-API, and remote imports are not supported.
@@ -439,6 +462,13 @@ Limitations:
   configuration, HTTP loading, or YAML/WebAssembly execution.
 - CommonJS wrappers share their first line with the wrapper header. The built-in
   formatter subtracts the header width from first-line columns.
+
+The default formatter omits frames whose file is the `tuki:core/commonjs` loader. It also
+omits a native frame whose caller is a loader frame, which is the `apply` that invokes each
+wrapper. The check uses the CallSite file name before source mapping. Only registered
+built-ins have `tuki:` identities, so user code cannot hide its own frames. Custom
+`Error.prepareStackTrace` hooks still receive every frame. When `Error.stackTraceLimit` cuts
+the stack inside the loader, a native frame whose caller is missing stays visible.
 
 ## Validation
 

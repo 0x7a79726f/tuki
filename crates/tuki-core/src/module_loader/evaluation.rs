@@ -39,7 +39,19 @@ pub(crate) struct Evaluation {
     /// Modules from roots that failed before evaluation. They may still be unlinked.
     unevaluated: RefCell<HashSet<String>>,
     facts: RefCell<HashMap<String, Option<Rc<ModuleFacts>>>>,
+    /// Results of settled synchronous evaluations, keyed by identity and facade use.
+    /// Each probe stays in the QuickJS module list, so a repeated `require()` after
+    /// `require.cache` deletion or an earlier failure must not declare another one.
+    settled: RefCell<HashMap<(String, bool), Settled>>,
     next_probe: Cell<u64>,
+}
+
+enum Settled {
+    Namespace(Persistent<Object<'static>>),
+    Failed(Persistent<Value<'static>>),
+    /// The graph contains top-level await. Source facts do not change, so this holds
+    /// for every later synchronous load. Cycle errors are transient and are not kept.
+    Async(String),
 }
 
 pub(crate) enum RootOutcome<'a, 'js> {
@@ -88,6 +100,34 @@ impl Evaluation {
 
     pub fn release(&self) {
         self.pending.borrow_mut().clear();
+        self.settled.borrow_mut().clear();
+    }
+
+    /// Return a settled result without declaring another probe module.
+    fn settled<'js>(
+        &self,
+        ctx: &Ctx<'js>,
+        key: &(String, bool),
+        parent: &str,
+    ) -> Option<Result<Object<'js>>> {
+        let settled = match self.settled.borrow().get(key)? {
+            Settled::Namespace(namespace) => Settled::Namespace(namespace.clone()),
+            Settled::Failed(error) => Settled::Failed(error.clone()),
+            Settled::Async(module) => Settled::Async(module.clone()),
+        };
+
+        // The borrow is released before restoring or throwing values.
+        Some(match settled {
+            Settled::Namespace(namespace) => namespace.restore(ctx),
+            Settled::Failed(error) => error.restore(ctx).and_then(|error| Err(ctx.throw(error))),
+            Settled::Async(module) => {
+                Err(graph_error(ctx, GraphError::Async(module), &key.0, parent))
+            }
+        })
+    }
+
+    fn settle(&self, key: (String, bool), settled: Settled) {
+        self.settled.borrow_mut().insert(key, settled);
     }
 
     fn next_probe(&self, prefix: &str) -> String {
@@ -243,6 +283,11 @@ pub(crate) fn evaluate_sync<'js>(
         format!("export * as namespace from {target};\n")
     };
     let evaluation = &resolution.evaluation;
+    let key = (identity.to_owned(), facade);
+
+    if let Some(result) = evaluation.settled(ctx, &key, parent) {
+        return result;
+    }
 
     evaluation.begin();
 
@@ -268,6 +313,10 @@ pub(crate) fn evaluate_sync<'js>(
             Err(error) => {
                 evaluation.end(RootOutcome::Failed);
 
+                if let GraphError::Async(module) = &error {
+                    evaluation.settle(key, Settled::Async(module.clone()));
+                }
+
                 return Err(graph_error(ctx, error, identity, parent));
             }
         }
@@ -287,25 +336,42 @@ pub(crate) fn evaluate_sync<'js>(
     match promise.state() {
         PromiseState::Resolved => {
             let namespace = evaluated.namespace()?;
-
-            if facade {
-                Ok(namespace)
+            let namespace: Object = if facade {
+                namespace
             } else {
-                namespace.get("namespace")
-            }
+                namespace.get("namespace")?
+            };
+
+            evaluation.settle(
+                key,
+                Settled::Namespace(Persistent::save(ctx, namespace.clone())),
+            );
+
+            Ok(namespace)
         }
-        // Reading the result rethrows the original evaluation error in this context.
+        // Node rethrows the original evaluation error on every later require().
         PromiseState::Rejected => match promise.result::<Value>() {
+            Some(Err(Error::Exception)) => {
+                let error = ctx.catch();
+
+                evaluation.settle(key, Settled::Failed(Persistent::save(ctx, error.clone())));
+
+                Err(ctx.throw(error))
+            }
             Some(Err(error)) => Err(error),
             _ => Err(Exception::throw_message(ctx, "Module evaluation failed")),
         },
         // A dependency loaded elsewhere is still waiting on top-level await.
-        PromiseState::Pending => Err(graph_error(
-            ctx,
-            GraphError::Async(identity.to_owned()),
-            identity,
-            parent,
-        )),
+        PromiseState::Pending => {
+            evaluation.settle(key, Settled::Async(identity.to_owned()));
+
+            Err(graph_error(
+                ctx,
+                GraphError::Async(identity.to_owned()),
+                identity,
+                parent,
+            ))
+        }
     }
 }
 

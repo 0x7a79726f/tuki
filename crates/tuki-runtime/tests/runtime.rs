@@ -1118,6 +1118,7 @@ async fn user_eval_cannot_inherit_builtin_trust() {
     .await;
 }
 
+// Windows does not allow colons in file names.
 #[cfg(unix)]
 #[tokio::test]
 async fn user_files_cannot_inherit_builtin_trust() {
@@ -1201,6 +1202,7 @@ async fn interval_cancellation_from_a_microtask_precedes_next_tick() {
     .await;
 }
 
+// Creating symlinks on Windows requires developer mode or elevated privileges.
 #[cfg(unix)]
 #[tokio::test]
 async fn symlinked_modules_share_canonical_identity() {

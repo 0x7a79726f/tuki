@@ -40,6 +40,7 @@ const primordials = Object.freeze({
     Uint8Array,
     DataView,
     BigInt,
+    Proxy,
     DOMException: globalThis.DOMException,
     Uint8ArrayPrototype: Uint8Array.prototype,
     ArrayBufferIsView: ArrayBuffer.isView,
@@ -60,6 +61,7 @@ const primordials = Object.freeze({
     DataViewMethods,
     StringFromCharCode: String.fromCharCode,
     StringPrototypeToLowerCase: uncurryThis(String.prototype.toLowerCase),
+    StringPrototypeToUpperCase: uncurryThis(String.prototype.toUpperCase),
     StringPrototypeToWellFormed: uncurryThis(String.prototype.toWellFormed),
     SymbolToPrimitive: Symbol.toPrimitive,
     SymbolToStringTag: Symbol.toStringTag,
@@ -146,6 +148,11 @@ const primordials = Object.freeze({
     // Miscellaneous
     ReflectApply: Reflect.apply,
     ReflectOwnKeys: Reflect.ownKeys,
+    ReflectDefineProperty: Reflect.defineProperty,
+    ReflectDeleteProperty: Reflect.deleteProperty,
+    ReflectGet: Reflect.get,
+    ReflectGetOwnPropertyDescriptor: Reflect.getOwnPropertyDescriptor,
+    ReflectHas: Reflect.has,
     JSONStringify: JSON.stringify,
     JSONParse: JSON.parse,
     MathMin: Math.min,
@@ -153,6 +160,7 @@ const primordials = Object.freeze({
     MathTrunc: Math.trunc,
     NumberIsFinite: Number.isFinite,
     NumberIsInteger: Number.isInteger,
+    NumberIsSafeInteger: Number.isSafeInteger,
     NumberIsNaN: Number.isNaN,
 });
 

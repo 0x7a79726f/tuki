@@ -18,6 +18,7 @@ The optional Node.js differential tests require `node` on `PATH`:
 ```sh
 cargo test -p tuki-cli --test cli -- --ignored
 cargo test -p tuki-cli --release --test cli -- --ignored
+pnpm test:npm
 ```
 
 It compares callback validation, microtask ordering, callback arguments and `this`,
@@ -55,7 +56,20 @@ bootstrap failures, cancellation, and mapped extension stacks. The external fixt
 in `tests/extension-fixture` imports core as `engine` and compiles its own TypeScript.
 The existing standard runtime tests retain their coverage after moving from core.
 
-Tests use isolated temporary directories and no additional dependencies.
+- `crates/tuki-runtime/tests/process.rs` covers the `Buffer` and `process` globals and
+  their descriptors, module identity across ESM and CommonJS, embedder configuration,
+  per-runtime environments, validation errors, `nextTick` ordering and failure, and exit
+  requests. CLI tests check script arguments, exit statuses, and Node differential output for
+  `nextTick` ordering and `process.exit()`. See [Node.js process support](node-compat.md).
+- Module interop scenarios that could reach QuickJS's evaluating-module assertion run in
+  separate CLI processes. `crates/tuki-core/tests/engine_modules.rs` reproduces the abort
+  itself in a child test process. A memory test checks that repeated `require()` of ES
+  modules does not retain a probe module per call.
+- Console color tests cover pipes on every platform and a pseudo-terminal on Unix,
+  with Node's `FORCE_COLOR`, `NO_COLOR`, `NODE_DISABLE_COLORS`, and `TERM` precedence.
+
+Tests use isolated temporary directories. The Unix pseudo-terminal test uses `libc` as a
+development dependency.
 Asynchronous tests have deadlines; CLI tests also have a process watchdog.
 Symlink and colon-containing filename tests run on Unix only.
 
@@ -89,6 +103,25 @@ is too late. The CLI prints the error and exits with status 1. There are no brow
 Pending host tasks and retained rejection records are released when execution
 fails, its Rust future is dropped, or the runtime is destroyed. The tracker holds
 only weak access to event-loop state, avoiding a runtime ownership cycle.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on Linux, macOS, and Windows for pushes to `main` and pull
+requests:
+
+- Formatting, types, and lints on Linux: `pnpm format:check`, `pnpm typecheck`, and Clippy
+  with warnings denied for default and JavaScript-only features.
+- `cargo check` and `cargo test --workspace` on each platform in debug and release, with
+  and without runtime TypeScript.
+- The minimal core, each extension crate, the external extension fixture, and
+  `tuki-runtime` with single extension features.
+- Node.js differential tests and the npm smoke suite with Node.js 24.22.1 and the pnpm
+  lockfiles.
+
+The workflow skips no tests by platform. Tests that need Unix APIs, such as symlinks,
+colons in file names, and the pseudo-terminal, use `cfg(unix)` and say why. Benchmarks are
+not part of CI because shared runners are too noisy for pass or fail decisions. The workflow
+does not publish anything.
 
 ## Validation and benchmarks
 

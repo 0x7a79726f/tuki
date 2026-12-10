@@ -782,6 +782,7 @@ async fn package_configuration_and_modules_are_independent_between_runtimes() {
         .unwrap();
 }
 
+// Creating symlinks on Windows requires developer mode or elevated privileges.
 #[cfg(unix)]
 #[tokio::test]
 async fn pnpm_symlinks_use_real_paths_for_identity_and_dependency_lookup() {

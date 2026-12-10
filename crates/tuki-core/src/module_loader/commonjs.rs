@@ -32,7 +32,7 @@ pub(crate) const REQUIRE_SPECIFIER: &str = "tuki:core/require";
 pub(crate) const REQUIRE_SPECIFIER_LITERAL: &str = "\"tuki:core/require\"";
 /// Per-module require providers are named after the importing module.
 pub(crate) const REQUIRE_PREFIX: &str = "tuki:core/require|";
-const LOADER_MODULE: &str = "tuki:core/commonjs";
+pub(crate) const LOADER_MODULE: &str = "tuki:core/commonjs";
 // QuickJS treats a starting line of zero as one, so the header shares the first source
 // line. The stack formatter removes its width from first-line columns.
 const WRAPPER_HEADER: &str = "(function (exports, require, module, __filename, __dirname) {";

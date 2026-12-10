@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { customAlphabet } from 'nanoid/non-secure';
 import { nanoid } from 'nanoid';
 import { Hono } from 'hono';
+import { RegExpRouter } from 'hono/router/reg-exp-router';
+import { nanoid as insecureNanoid } from 'nanoid/non-secure';
 import semver, { satisfies } from 'semver';
 import { createRequire } from 'node:module';
 
@@ -23,6 +25,27 @@ async function check(name, operation) {
 
 await check('lodash default', () => _.chunk([1, 2, 3, 4, 5], 2));
 await check('lodash require identity', () => require('lodash') === _);
+await check('lodash deep operations', () => {
+    const source = { nested: { list: [1, { value: 2 }] } };
+    const copy = _.cloneDeep(source);
+
+    copy.nested.list[1].value = 3;
+
+    return [source.nested.list[1].value, _.merge({ a: { b: 1 } }, { a: { c: 2 } })];
+});
+await check('lodash template', () => _.template('hello <%= name %>')({ name: 'tuki' }));
+await check('lodash detects the global Buffer', () => _.isBuffer(Buffer.from('tuki')));
+await check('lodash debounce uses timers', async () => {
+    const calls = [];
+    const debounced = _.debounce((value) => calls.push(value), 5);
+
+    debounced('first');
+    debounced('second');
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    return calls;
+});
 await check('lodash-es named', () => [chunk(['a', 'b', 'c'], 2), kebabCase('Tuki Runtime')]);
 await check('lodash-es require', () => require('lodash-es').camelCase('tuki runtime'));
 
@@ -40,8 +63,28 @@ await check('zod issues', () => {
     return result.success ? 'unexpected success' : result.error.issues[0].code;
 });
 await check('zod require shares format', () => typeof require('zod').z.object);
+await check('zod transforms and async refinements', async () => {
+    const schema = z
+        .string()
+        .transform((value) => value.length)
+        .refine(async (length) => length > 2, 'too short');
+
+    const accepted = await schema.parseAsync('tuki');
+    const rejected = await schema.safeParseAsync('no');
+
+    return [accepted, rejected.success, rejected.error.issues[0].message];
+});
+await check('zod discriminated union', () => {
+    const shape = z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('circle'), radius: z.number() }),
+        z.object({ kind: z.literal('square'), size: z.number() }),
+    ]);
+
+    return shape.parse({ kind: 'square', size: 2 });
+});
 
 await check('nanoid non-secure', () => customAlphabet('a', 6)());
+await check('nanoid non-secure default', () => insecureNanoid().length);
 await check('nanoid secure length', () => nanoid().length);
 
 await check('hono routes', () => {
@@ -52,7 +95,24 @@ await check('hono routes', () => {
     return app.routes.map((route) => `${route.method} ${route.path}`);
 });
 await check('hono require', () => typeof require('hono').Hono);
+await check('hono router matches parameters', () => {
+    const router = new RegExpRouter();
+
+    router.add('GET', '/users/:id', 'user');
+    router.add('GET', '/static', 'static');
+
+    const [handlers, parameters] = router.match('GET', '/users/42');
+
+    return handlers.map(([[handler], indexes]) => [handler, parameters[indexes.id]]);
+});
 
 await check('semver default', () => semver.valid('1.2.3-beta.1'));
 await check('semver named', () => satisfies('1.4.0', '^1.2.0'));
 await check('semver require identity', () => require('semver').satisfies === satisfies);
+await check('semver ranges and sorting', () => [
+    semver.sort(['1.10.0', '1.2.0', '1.2.0-rc.1']),
+    semver.inc('1.2.3', 'prerelease', 'beta'),
+    semver.coerce('v2.3').version,
+    semver.intersects('^1.2.0', '>=1.5.0 <2.0.0'),
+    semver.maxSatisfying(['1.0.0', '1.4.2', '2.0.0'], '~1.4.0'),
+]);

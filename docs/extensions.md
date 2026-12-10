@@ -252,6 +252,14 @@ still apply. See [module loading](modules.md).
   bindings moved to their owning extension crates. Private JS identities changed
   from `tuki:core/*` to owner namespaces. Public module names and aliases did not change.
 
+- `tuki_runtime::ProcessConfig` (from `tuki_node`) supplies `process.argv`, `argv0`,
+  `execArgv`, `execPath`, and `env` through `RuntimeBuilder::state`. Embedded runtimes
+  default to empty values instead of inheriting the host process.
+- `TukiError::Exit(code)` reports `process.exit()`. `Tuki::exit_code()` returns
+  `process.exitCode` after normal completion. `tuki_core::termination`, `tuki_core::engine`,
+  and `tuki_core::scheduling::queue_tick` are the core interfaces behind them. See
+  [Node.js process support](node-compat.md).
+
 There is no dynamic extension loading, runtime unloading, package resolution,
 CommonJS execution, networking API, permission system, or new standard JavaScript API.
 

@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Differential tests compare against this exact Node.js release.
+  NODE_VERSION: 24.22.1
+
+jobs:
+  checks:
+    name: Formatting, types, and lints
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+
+  test:
+    name: Test (${{ matrix.os }}, ${{ matrix.profile }}, ${{ matrix.features }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        profile: [debug, release]
+        features: [default, javascript-only]
+    env:
+      PROFILE_FLAG: ${{ matrix.profile == 'release' && '--release' || '' }}
+      FEATURE_FLAG: ${{ matrix.features == 'javascript-only' && '--no-default-features' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.profile }}-${{ matrix.features }}
+      - run: cargo check --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
+        shell: bash
+      - run: cargo test --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
+        shell: bash
+
+  components:
+    name: Minimal core and extensions (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Minimal core
+        run: |
+          cargo test -p tuki-core --no-default-features
+          cargo build -p tuki-core --no-default-features --example minimal
+      - name: Individual extensions
+        run: |
+          cargo test -p tuki-encoding
+          cargo test -p tuki-timers
+          cargo test -p tuki-node
+          cargo test -p tuki-console
+          cargo test -p tuki-fs
+          cargo test -p tuki-test-extension
+      - name: Runtime with selected extensions
+        run: |
+          cargo test -p tuki-runtime --no-default-features --features encoding
+          cargo test -p tuki-runtime --no-default-features --features timers
+          cargo test -p tuki-runtime --no-default-features --features node
+
+  node:
+    name: Node.js differential tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node --version
+      # Installs the pinned smoke packages from their lockfile and runs the npm suite.
+      - run: pnpm test:npm
+      - run: cargo test --workspace -- --ignored

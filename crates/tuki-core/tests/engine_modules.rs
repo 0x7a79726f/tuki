@@ -240,3 +240,101 @@ fn dynamic_import_in_a_script_wrapper_uses_its_compilation_filename() {
         )]
     );
 }
+
+const ABORT_PROBE: &str = "TUKI_ENGINE_ABORT_PROBE";
+
+/// Link the module that is currently evaluating, as a naive `require()` of the
+/// evaluating entrypoint would. Only runs inside the child process started below.
+fn link_evaluating_module() {
+    use rquickjs::{
+        Ctx, Function, Result,
+        loader::{ImportAttributes, Loader, Resolver},
+        module::Declared,
+    };
+
+    struct ProbeResolver;
+
+    impl Resolver for ProbeResolver {
+        fn resolve<'js>(
+            &mut self,
+            _: &Ctx<'js>,
+            _: &str,
+            name: &str,
+            _: Option<ImportAttributes<'js>>,
+        ) -> Result<String> {
+            Ok(name.into())
+        }
+    }
+
+    struct ProbeLoader;
+
+    impl Loader for ProbeLoader {
+        fn load<'js>(
+            &mut self,
+            ctx: &Ctx<'js>,
+            name: &str,
+            _: Option<ImportAttributes<'js>>,
+        ) -> Result<Module<'js, Declared>> {
+            Module::declare(ctx.clone(), name, "reenter(); export const value = 1;")
+        }
+    }
+
+    let runtime = Runtime::new().unwrap();
+    let context = Context::full(&runtime).unwrap();
+
+    runtime.set_loader(ProbeResolver, ProbeLoader);
+
+    context.with(|ctx| {
+        let reenter = Function::new(ctx.clone(), |ctx: Ctx<'_>| {
+            Module::import(&ctx, "file:///evaluating.mjs").map(|_| ())
+        })
+        .unwrap();
+
+        ctx.globals().set("reenter", reenter).unwrap();
+
+        let _ = Module::import(&ctx, "file:///evaluating.mjs");
+    });
+}
+
+/// QuickJS asserts that a module being linked is not evaluating. The assertion
+/// aborts the whole process, so the probe runs in a child process. Tuki's
+/// `ERR_REQUIRE_CYCLE_MODULE` check exists to keep production code off this path.
+/// If this test starts failing, the engine has changed and the check can be revisited.
+#[test]
+fn linking_an_evaluating_module_aborts_the_engine() {
+    if std::env::var_os(ABORT_PROBE).is_some() {
+        link_evaluating_module();
+
+        return;
+    }
+
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "linking_an_evaluating_module_aborts_the_engine",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(ABORT_PROBE, "1")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    // A test failure exits with 101. An abort ends the process without a test result.
+    assert!(
+        !output.status.success(),
+        "the engine accepted the link: {output:?}"
+    );
+    assert_ne!(output.status.code(), Some(101), "{stderr}");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+
+        assert_eq!(
+            output.status.signal(),
+            Some(6),
+            "expected SIGABRT: {stderr}"
+        );
+    }
+}
