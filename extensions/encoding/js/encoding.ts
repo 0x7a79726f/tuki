@@ -54,7 +54,7 @@ export class TextEncoder {
         let read = 0;
         let written = 0;
 
-        while (read < source.length) {
+        while (read < (source as string).length) {
             let code = StringPrototypeCharCodeAt(source, read);
             let units = 1;
 
@@ -108,7 +108,7 @@ export class TextDecoder {
     #fatal;
     #ignoreBOM;
 
-    constructor(label = 'utf-8', options = {}) {
+    constructor(label = 'utf-8', options: TextDecoderOptions = {}) {
         label = StringPrototypeToWellFormed(toDOMString(label));
         options = dictionary(options);
         this.#fatal = !!options.fatal;
@@ -126,7 +126,7 @@ export class TextDecoder {
         return this.#ignoreBOM;
     }
 
-    decode(input = undefined, options = {}) {
+    decode(input = undefined, options: TextDecodeOptions = {}) {
         const state = this.#state;
 
         if (input !== undefined && !primordials.ArrayBufferIsView(input) && !isArrayBuffer(input)) {
@@ -213,6 +213,6 @@ export function atob(data) {
 for (const [prototype, names] of [
     [TextEncoder.prototype, ['encoding', 'encode', 'encodeInto']],
     [TextDecoder.prototype, ['encoding', 'fatal', 'ignoreBOM', 'decode']],
-]) {
+] as const) {
     for (const name of names) ObjectDefineProperty(prototype, name, { enumerable: true });
 }

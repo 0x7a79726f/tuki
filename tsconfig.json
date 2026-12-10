@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": [],
+    "noEmit": true,
+    "paths": {
+      "tuki:core/*": ["./crates/tuki-core/src/js/core/*"],
+      "tuki:encoding/mod": ["./extensions/encoding/js/encoding.ts"],
+      "tuki:encoding/*": ["./extensions/encoding/js/*"],
+      "tuki:node/buffer": ["./extensions/node/js/buffer.ts"],
+      "tuki:fs/*": ["./extensions/fs/js/*"],
+      "tuki:timers/mod": ["./extensions/timers/js/timers.ts"],
+      "tuki:timers/*": ["./extensions/timers/js/*"],
+      "tuki:console/*": ["./extensions/console/js/*"],
+      "node:buffer": ["./extensions/node/js/buffer_module.ts"],
+      "buffer": ["./extensions/node/js/buffer_module.ts"],
+      "node:util": ["./extensions/node/js/util.ts"],
+      "util": ["./extensions/node/js/util.ts"],
+      "node:console": ["./extensions/console/js/console.ts"],
+      "console": ["./extensions/console/js/console.ts"],
+      "node:fs": ["./extensions/fs/js/fs.ts"],
+      "fs": ["./extensions/fs/js/fs.ts"],
+      "node:fs/promises": ["./extensions/fs/js/fs_promises.ts"],
+      "fs/promises": ["./extensions/fs/js/fs_promises.ts"],
+      "node:timers": ["./extensions/timers/js/timers_module.ts"],
+      "timers": ["./extensions/timers/js/timers_module.ts"],
+      "node:timers/promises": ["./extensions/timers/js/timers_promises.ts"],
+      "timers/promises": ["./extensions/timers/js/timers_promises.ts"],
+      "tuki:probe/private": ["./tests/extension-fixture/js/private.ts"],
+      "probe-private": ["./tests/extension-fixture/js/private.ts"],
+      "probe:api": ["./tests/extension-fixture/js/mod.ts"],
+      "probe": ["./tests/extension-fixture/js/mod.ts"]
+    },
+    "strict": false
+  },
+  "include": [
+    "crates/tuki-core/src/js/**/*.ts",
+    "extensions/*/js/**/*.ts",
+    "tests/extension-fixture/js/**/*.ts",
+    "types/**/*.d.ts",
+    "tests/types/**/*.ts"
+  ]
+}

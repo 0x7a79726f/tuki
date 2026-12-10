@@ -31,11 +31,24 @@ root package. Rust crates are managed by Cargo.
 pnpm install --frozen-lockfile
 pnpm format
 pnpm format:check
+pnpm typecheck
 ```
 
 `pnpm format` runs Oxfmt and Rust formatting. Oxfmt uses four-space JavaScript indentation,
 single quotes, and a 100-character print width. Logical spacing and embedded JavaScript test
 strings must also follow `AGENTS.md`.
+
+The root `tsconfig.json` configures editor checking for built-ins and the test extension.
+It maps Tuki module specifiers and Node aliases to their TypeScript implementations and
+includes native operation declarations. Open the repository root in your editor so its
+TypeScript language server uses this project. Restart the language server after adding
+or changing the configuration if diagnostics remain stale.
+
+`pnpm typecheck` checks the same project without emitting files. These types support
+built-in development and do not provide a complete runtime API declaration package.
+The configuration uses non-strict checking for the existing JavaScript-style implementations
+and standard Web declarations for shared interface types. Available globals still depend
+on installed runtime extensions. Tuki's module loader does not read this configuration.
 
 See [runtime testing](docs/runtime-testing.md) for integration coverage, validation
 commands, microtask and rejection behavior, and current limitations.

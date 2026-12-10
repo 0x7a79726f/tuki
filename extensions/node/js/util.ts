@@ -341,7 +341,8 @@ function inspect(
             }
 
             // Objects
-            const descriptors = ObjectGetOwnPropertyDescriptors(value);
+            const descriptors: Record<PropertyKey, PropertyDescriptor> =
+                ObjectGetOwnPropertyDescriptors(value);
 
             const keys = ReflectOwnKeys(descriptors);
             const entries = [];

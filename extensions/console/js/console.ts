@@ -46,7 +46,7 @@ class Console {
     #stderr;
     #timers = new MapCtor();
 
-    constructor(stdout, stderr) {
+    constructor(stdout?: unknown, stderr?: unknown) {
         this.#stdout = (stdout && writeFunction(stdout)) || ((value) => print(value, false));
 
         this.#stderr = (stderr && writeFunction(stderr)) || ((value) => print(value, true));
@@ -123,7 +123,7 @@ class Console {
     }
 }
 
-const console = new Console();
+const console = new Console() as Console & { Console: typeof Console };
 
 console.Console = Console;
 

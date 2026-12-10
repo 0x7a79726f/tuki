@@ -159,7 +159,7 @@ function encode(value, encoding) {
     return nodeEncode(value, encoding);
 }
 
-export function Buffer(value, encodingOrOffset, length) {
+export function Buffer(value, encodingOrOffset?, length?) {
     if (typeof value === 'number') {
         if (typeof encodingOrOffset === 'string') throw new TypeError('Invalid Buffer arguments');
 
@@ -181,7 +181,7 @@ ObjectDefineProperty(Buffer, SymbolSpecies, {
 });
 Buffer.poolSize = 8192;
 
-Buffer.from = function from(value, encodingOrOffset, length) {
+Buffer.from = function from(value, encodingOrOffset?, length?) {
     if (typeof value === 'string') return wrap(encode(value, encodingName(encodingOrOffset, true)));
 
     if (!ArrayBufferIsView(value) && isArrayBuffer(value)) {
@@ -232,7 +232,7 @@ Buffer.from = function from(value, encodingOrOffset, length) {
     throw new TypeError('Invalid Buffer source');
 };
 
-Buffer.alloc = function alloc(length, fill = 0, encoding) {
+Buffer.alloc = function alloc(length, fill = 0, encoding?) {
     const result = wrap(new Uint8Array(size(length)));
 
     if (length > 0) ReflectApply(methods.fill, result, [fill, 0, lengthOf(result), encoding]);

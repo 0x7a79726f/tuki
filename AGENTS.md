@@ -436,6 +436,11 @@ Use pnpm for JavaScript tooling and dependency management. Keep workspace config
 `pnpm-workspace.yaml`, even while the root tooling package is the only package.
 
 Run `pnpm format` to apply Oxfmt and `cargo fmt --all`. Run `pnpm format:check` to check both.
+Run `pnpm typecheck` when changing built-in TypeScript or native operation declarations.
+The root `tsconfig.json` maps runtime module names to source files for editor checking.
+Keep these mappings aligned with registered modules and aliases. Include native `.d.ts`
+files in the project instead of adding untyped wildcard module declarations. Editor
+configuration does not change runtime resolution or private module access.
 Oxfmt configuration lives in `.oxfmtrc.json`. Do not introduce another formatting dependency
 without authorization.
 

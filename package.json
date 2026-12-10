@@ -3,10 +3,12 @@
   "private": true,
   "scripts": {
     "format": "oxfmt --write . && cargo fmt --all",
-    "format:check": "oxfmt --check . && cargo fmt --all --check"
+    "format:check": "oxfmt --check . && cargo fmt --all --check",
+    "typecheck": "tsc --project tsconfig.json"
   },
   "devDependencies": {
-    "oxfmt": "0.82.0"
+    "oxfmt": "0.82.0",
+    "typescript": "7.0.2"
   },
   "packageManager": "pnpm@12.16.1"
 }

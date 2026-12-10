@@ -9,7 +9,7 @@ import { primordials } from 'tuki:core/primordials';
 
 const { PromiseWithResolvers } = primordials;
 
-export async function setTimeout(delay = 1, value) {
+export async function setTimeout(delay = 1, value?) {
     const { promise, resolve } = PromiseWithResolvers();
 
     setTimeoutCb(() => resolve(value), delay);
@@ -17,7 +17,7 @@ export async function setTimeout(delay = 1, value) {
     return promise;
 }
 
-export async function setImmediate(value) {
+export async function setImmediate(value?) {
     const { promise, resolve } = PromiseWithResolvers();
 
     setImmediateCb(() => resolve(value));
@@ -25,7 +25,7 @@ export async function setImmediate(value) {
     return promise;
 }
 
-export async function* setInterval(delay = 1, value) {
+export async function* setInterval(delay = 1, value?) {
     let pending = 0;
     let wake;
 
