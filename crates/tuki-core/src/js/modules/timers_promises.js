@@ -7,8 +7,7 @@ import {
 
 import { primordials } from 'tuki:core/primordials';
 
-const { Promise } = primordials;
-const PromiseWithResolvers = Promise.withResolvers.bind(Promise);
+const { PromiseWithResolvers } = primordials;
 
 export async function setTimeout(delay = 1, value) {
     const { promise, resolve } = PromiseWithResolvers();

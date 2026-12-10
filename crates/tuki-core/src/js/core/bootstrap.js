@@ -1,5 +1,6 @@
 import console from 'node:console';
 import * as timers from 'tuki:core/timers';
+import { queueMicrotask } from 'tuki:core/microtasks';
 
 function defineGlobal(name, value) {
     Object.defineProperty(globalThis, name, {
@@ -25,3 +26,5 @@ defineGlobal('clearInterval', timers.clearInterval);
 
 defineGlobal('setImmediate', timers.setImmediate);
 defineGlobal('clearImmediate', timers.clearImmediate);
+
+defineGlobal('queueMicrotask', queueMicrotask);

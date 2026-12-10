@@ -24,6 +24,7 @@ impl Tuki {
         let event_loop = EventLoop::new();
 
         runtime.set_loader(resolver, loader);
+        event_loop.install_rejection_tracker(&runtime);
 
         context.with(|ctx| -> crate::types::Result<()> {
             let result = (|| -> rquickjs::Result<()> {
@@ -79,6 +80,13 @@ impl Tuki {
     }
 
     pub async fn execute_main(&mut self, code: &str, path: Option<&str>) -> Result<()> {
+        // Built-in names are trusted by the resolver, including for cached modules.
+        if path.is_some_and(|path| path.starts_with("tuki:") || path.starts_with("node:")) {
+            return Err(TukiError::Exception(
+                "Reserved entrypoint module name".into(),
+            ));
+        }
+
         let evaluation = self
             .context
             .with(|ctx| -> Result<Persistent<Promise<'static>>> {

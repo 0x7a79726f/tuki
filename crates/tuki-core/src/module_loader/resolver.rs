@@ -9,6 +9,7 @@ use crate::module_loader::registry::Access;
 
 use super::builtins::{is_builtin, resolve_builtin};
 
+#[derive(Default)]
 pub struct ModuleResolver {}
 
 impl ModuleResolver {

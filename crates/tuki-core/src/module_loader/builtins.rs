@@ -23,6 +23,7 @@ builtin_modules! {
         Private "core/primordials"    => js("../js/core/primordials.js"),
         Private "core/bootstrap"      => js("../js/core/bootstrap.js"),
         Private "core/timers"        => js("../js/core/timers.js"),
+        Private "core/microtasks"    => js("../js/core/microtasks.js"),
     }
     node {
         "console" => js("../js/modules/console.js"),

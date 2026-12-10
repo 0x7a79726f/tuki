@@ -8,7 +8,7 @@ use std::{fmt::Display, future::Future};
 
 use rquickjs::{
     CatchResultExt, CaughtError, Context, Ctx, Exception, Function, IntoJs, JsLifetime, Persistent,
-    Promise, prelude::This,
+    Promise, Runtime, Value, prelude::This,
 };
 
 use tokio::{
@@ -54,6 +54,28 @@ struct State {
     next_id: TaskId,
     pending: HashMap<TaskId, PendingTask>,
     tx: mpsc::UnboundedSender<Task>,
+    rejections: Vec<(Persistent<Value<'static>>, Persistent<Value<'static>>)>,
+}
+
+impl State {
+    fn cancel_all(&mut self) {
+        self.rejections.clear();
+
+        for (_, task) in self.pending.drain() {
+            if let Some(handle) = task.handle {
+                handle.abort();
+            }
+        }
+    }
+}
+
+// Dropping the execution future must release callbacks and abort native work too.
+struct RunGuard(Rc<RefCell<State>>);
+
+impl Drop for RunGuard {
+    fn drop(&mut self) {
+        self.0.borrow_mut().cancel_all();
+    }
 }
 
 // Non-owning access to the event loop from native ops.
@@ -120,6 +142,7 @@ impl EventLoop {
                 next_id: 0,
                 pending: HashMap::new(),
                 tx,
+                rejections: Vec::new(),
             })),
             rx,
         }
@@ -127,6 +150,47 @@ impl EventLoop {
 
     pub fn install(&self, ctx: &Ctx<'_>) -> rquickjs::Result<()> {
         ctx.store_userdata(StateHandle(Rc::downgrade(&self.state)))?;
+
+        Ok(())
+    }
+
+    pub fn install_rejection_tracker(&self, runtime: &Runtime) {
+        let state = Rc::downgrade(&self.state);
+
+        runtime.set_host_promise_rejection_tracker(Some(Box::new(
+            move |ctx, promise, reason, handled| {
+                let Some(state) = state.upgrade() else {
+                    return;
+                };
+
+                let promise = Persistent::save(&ctx, promise);
+                let mut state = state.borrow_mut();
+
+                if handled {
+                    state.rejections.retain(|(pending, _)| *pending != promise);
+                } else {
+                    state
+                        .rejections
+                        .push((promise, Persistent::save(&ctx, reason)));
+                }
+            },
+        )));
+    }
+
+    fn check_rejections(state: &RefCell<State>, ctx: &Ctx<'_>) -> Result<()> {
+        // Formatting an Error can invoke user-defined getters and re-enter native ops.
+        let rejections = std::mem::take(&mut state.borrow_mut().rejections);
+
+        if let Some((_, reason)) = rejections.into_iter().next() {
+            let reason = reason.restore(ctx)?;
+            let error = CaughtError::from_error(ctx, ctx.throw(reason));
+            let message = error.to_string();
+
+            // A throwing message/stack getter must not leave a pending exception behind.
+            ctx.catch();
+
+            return Err(TukiError::UnhandledPromiseRejection(message));
+        }
 
         Ok(())
     }
@@ -198,23 +262,18 @@ impl EventLoop {
             _ => false,
         };
 
-        if should_cancel {
-            if let Some(task) = state.pending.remove(&id) {
-                if let Some(handle) = task.handle {
-                    handle.abort();
-                }
-            }
+        if should_cancel
+            && let Some(task) = state.pending.remove(&id)
+            && let Some(handle) = task.handle
+        {
+            handle.abort();
         }
 
         Ok(())
     }
 
     pub fn cancel_all(&self) {
-        for (_, task) in self.state.borrow_mut().pending.drain() {
-            if let Some(handle) = task.handle {
-                handle.abort();
-            }
-        }
+        self.state.borrow_mut().cancel_all();
     }
 
     fn dispatch(&self, ctx: &Ctx<'_>, task: Task) -> Result<()> {
@@ -273,6 +332,7 @@ impl EventLoop {
     ) -> Result<()> {
         const BATCH_SIZE: usize = 256;
 
+        let guard = RunGuard(self.state.clone());
         let mut main_completed = false;
 
         let mut checkpoint = |ctx: &Ctx<'_>| -> Result<()> {
@@ -287,7 +347,7 @@ impl EventLoop {
                 }
             }
 
-            Ok(())
+            Self::check_rejections(&guard.0, ctx)
         };
 
         context.with(|ctx| checkpoint(&ctx))?;
@@ -379,6 +439,12 @@ impl EventLoop {
     }
 }
 
+impl Default for EventLoop {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 fn spawn_timer(
     ctx: &Ctx<'_>,
     tx: mpsc::UnboundedSender<Task>,
@@ -436,5 +502,42 @@ impl Drop for CompletionGuard {
 
             let _ = self.tx.send(Task::Async(self.id, Box::new(result)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn recurring_timers_do_not_accumulate_completions_before_dispatch() {
+        let runtime = Runtime::new().unwrap();
+        let context = Context::full(&runtime).unwrap();
+        let mut event_loop = EventLoop::new();
+        let id = context.with(|ctx| {
+            event_loop.install(&ctx).unwrap();
+            let callback = Function::new(ctx.clone(), || ()).unwrap();
+
+            EventLoop::schedule_timer(
+                &ctx,
+                callback,
+                TimerKind::Interval(Duration::from_millis(1)),
+            )
+            .unwrap()
+        });
+        let completion = tokio::time::timeout(Duration::from_secs(5), event_loop.rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+
+        // An interval is rearmed by dispatch, so blocked JS cannot build a timer backlog.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(event_loop.rx.is_empty());
+
+        context.with(|ctx| {
+            EventLoop::cancel_timer(&ctx, id, false).unwrap();
+            event_loop.dispatch(&ctx, completion).unwrap();
+        });
+        assert!(!event_loop.has_pending_tasks());
     }
 }

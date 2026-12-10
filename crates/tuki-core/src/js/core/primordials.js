@@ -97,6 +97,7 @@ const primordials = Object.freeze({
     // Promise
     PromiseResolve: Promise.resolve.bind(Promise),
     PromiseReject: Promise.reject.bind(Promise),
+    PromiseWithResolvers: Promise.withResolvers.bind(Promise),
     PromisePrototypeThen: uncurryThis(Promise.prototype.then),
 
     // Miscellaneous

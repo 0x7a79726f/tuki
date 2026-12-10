@@ -1,8 +1,10 @@
 use fs::{read_file_async, read_file_sync, write_file_async, write_file_sync};
+use microtasks::enqueue_microtask;
 use timers::{cancel_timer, schedule_immediate, schedule_timer};
 use tuki_macros::{generate_ops_module, op};
 
 mod fs;
+mod microtasks;
 mod timers;
 
 #[op]
@@ -23,7 +25,8 @@ generate_ops_module!(
         write_file_async,
         schedule_timer,
         schedule_immediate,
-        cancel_timer
+        cancel_timer,
+        enqueue_microtask
     ],
     name = CoreOps,
 );

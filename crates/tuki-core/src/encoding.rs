@@ -36,8 +36,10 @@ impl Encoding {
 
             Self::Utf16Le => {
                 let units: Vec<u16> = bytes
-                    .chunks_exact(2)
-                    .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|b| u16::from_le_bytes(*b))
                     .collect();
 
                 String::from_utf16_lossy(&units)
@@ -77,7 +79,7 @@ impl Encoding {
 
                 let mut normalized = normalized;
 
-                while normalized.len() % 4 != 0 {
+                while !normalized.len().is_multiple_of(4) {
                     normalized.push('=');
                 }
 
@@ -87,7 +89,7 @@ impl Encoding {
             Self::Hex => {
                 let mut bytes = Vec::with_capacity(value.len() / 2);
 
-                for pair in value.as_bytes().chunks_exact(2) {
+                for pair in value.as_bytes().as_chunks::<2>().0 {
                     let Some(high) = (pair[0] as char).to_digit(16) else {
                         break;
                     };

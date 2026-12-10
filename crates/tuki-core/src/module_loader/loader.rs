@@ -6,6 +6,7 @@ use rquickjs::{
     module::Declared,
 };
 
+#[derive(Default)]
 pub struct ModuleLoader {}
 
 impl ModuleLoader {
