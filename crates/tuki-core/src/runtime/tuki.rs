@@ -39,7 +39,7 @@ impl Tuki {
                 Module::evaluate(
                     ctx.clone(),
                     "tuki:core/bootstrap",
-                    include_str!("./js/core/bootstrap.js"),
+                    include_str!("../js/core/bootstrap.js"),
                 )?
                 .finish::<()>()?;
 

@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use clap::Parser;
-use tuki_core::tuki::Tuki;
+use tuki_core::runtime::tuki::Tuki;
 
 #[derive(Parser, Debug)]
 #[command(

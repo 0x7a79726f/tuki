@@ -8,4 +8,7 @@ pub enum TukiError {
 
     #[error("{0}")]
     Exception(String),
+
+    #[error("Top-level await did not resolve")]
+    UnsettledTopLevelAwait,
 }

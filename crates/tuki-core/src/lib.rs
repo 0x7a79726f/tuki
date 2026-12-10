@@ -1,7 +1,8 @@
+pub mod encoding;
 pub mod error;
 pub mod module_loader;
 pub mod ops;
-pub mod tuki;
+pub mod runtime;
 pub mod types;
 
 #[cfg(test)]
