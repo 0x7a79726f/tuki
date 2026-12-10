@@ -1,5 +1,5 @@
 use fs::{read_file_async, read_file_sync, write_file_async, write_file_sync};
-use timers::{cancel_timer, schedule_timer};
+use timers::{cancel_timer, schedule_immediate, schedule_timer};
 use tuki_macros::{generate_ops_module, op};
 
 mod fs;
@@ -22,6 +22,7 @@ generate_ops_module!(
         read_file_async,
         write_file_async,
         schedule_timer,
+        schedule_immediate,
         cancel_timer
     ],
     name = CoreOps,

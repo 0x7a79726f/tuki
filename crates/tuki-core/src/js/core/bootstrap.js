@@ -1,8 +1,14 @@
-import console from 'node:console'
-import {
-    setTimeout,
-    clearTimeout,
-} from 'tuki:core/timers';
+import console from 'node:console';
+import * as timers from 'tuki:core/timers';
+
+function defineGlobal(name, value) {
+    Object.defineProperty(globalThis, name, {
+        value,
+        writable: true,
+        enumerable: false,
+        configurable: true,
+    });
+}
 
 Object.defineProperty(globalThis, 'console', {
     value: console,
@@ -11,15 +17,11 @@ Object.defineProperty(globalThis, 'console', {
     configurable: false,
 });
 
-Object.defineProperties(globalThis, {
-    setTimeout: {
-        value: setTimeout,
-        writable: true,
-        configurable: true,
-    },
-    clearTimeout: {
-        value: clearTimeout,
-        writable: true,
-        configurable: true,
-    },
-});
+defineGlobal('setTimeout', timers.setTimeout);
+defineGlobal('clearTimeout', timers.clearTimeout);
+
+defineGlobal('setInterval', timers.setInterval);
+defineGlobal('clearInterval', timers.clearInterval);
+
+defineGlobal('setImmediate', timers.setImmediate);
+defineGlobal('clearImmediate', timers.clearImmediate);

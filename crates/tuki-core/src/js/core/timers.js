@@ -1,5 +1,6 @@
 import {
     scheduleTimer,
+    scheduleImmediate,
     cancelTimer,
 } from 'tuki:core/ops';
 
@@ -14,14 +15,12 @@ const {
 const NumberIsFinite = Number.isFinite;
 const NumberIsInteger = Number.isInteger;
 const MathTrunc = Math.trunc;
+const global = globalThis;
 
 const MAX_DELAY = 2_147_483_647;
+const MAX_ID = 0xffffffff;
 
-export function setTimeout(callback, delay = 0, ...args) {
-    if (typeof callback !== 'function') {
-        throw new TypeError('Callback must be a function');
-    }
-
+function normalizeDelay(delay) {
     delay = Number(delay);
 
     if (
@@ -29,24 +28,66 @@ export function setTimeout(callback, delay = 0, ...args) {
         delay < 1 ||
         delay > MAX_DELAY
     ) {
-        delay = 1;
+        return 1;
     }
 
-    delay = MathTrunc(delay);
-
-    return scheduleTimer(() => {
-        ReflectApply(callback, globalThis, args);
-    }, delay);
+    return MathTrunc(delay);
 }
 
-export function clearTimeout(id) {
+function validateCallback(callback) {
+    if (typeof callback !== 'function') {
+        throw new TypeError('Callback must be a function');
+    }
+}
+
+function wrapCallback(callback, args) {
+    validateCallback(callback);
+
+    return () => ReflectApply(callback, global, args);
+}
+
+function clearTimer(id, immediate) {
     id = Number(id);
 
     if (
         NumberIsInteger(id) &&
         id > 0 &&
-        id <= 0xffffffff
+        id <= MAX_ID
     ) {
-        cancelTimer(id);
+        cancelTimer(id, immediate);
     }
+}
+
+export function setTimeout(callback, delay = 1, ...args) {
+    return scheduleTimer(
+        wrapCallback(callback, args),
+        normalizeDelay(delay),
+        false,
+    );
+}
+
+export function setInterval(callback, delay = 1, ...args) {
+    return scheduleTimer(
+        wrapCallback(callback, args),
+        normalizeDelay(delay),
+        true,
+    );
+}
+
+export function setImmediate(callback, ...args) {
+    return scheduleImmediate(
+        wrapCallback(callback, args),
+    );
+}
+
+export function clearTimeout(id) {
+    clearTimer(id, false);
+}
+
+export function clearInterval(id) {
+    clearTimer(id, false);
+}
+
+export function clearImmediate(id) {
+    clearTimer(id, true);
 }

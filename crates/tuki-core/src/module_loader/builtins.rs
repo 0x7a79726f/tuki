@@ -28,6 +28,7 @@ builtin_modules! {
         "console" => js("../js/modules/console.js"),
         "fs" => js("../js/modules/fs.js"),
         "fs/promises" => js("../js/modules/fs_promises.js"),
+        "timers" => js("../js/modules/timers.js"),
         "util" => js("../js/modules/util.js"),
     }
 }

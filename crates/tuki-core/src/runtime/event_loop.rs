@@ -21,13 +21,24 @@ use crate::{error::TukiError, types::Result};
 
 pub type TaskId = u32;
 
+#[derive(Clone, Copy, Debug)]
+pub enum TimerKind {
+    Timeout(Duration),
+    Interval(Duration),
+    Immediate,
+}
+
 enum Task {
     Timer(TaskId),
     Async(TaskId, Box<dyn AsyncCompletion>),
 }
 
 enum PendingKind {
-    Timer(Persistent<Function<'static>>),
+    Timer {
+        callback: Persistent<Function<'static>>,
+        kind: TimerKind,
+    },
+
     Async {
         resolve: Persistent<Function<'static>>,
         reject: Persistent<Function<'static>>,
@@ -36,7 +47,7 @@ enum PendingKind {
 
 struct PendingTask {
     kind: PendingKind,
-    handle: JoinHandle<()>,
+    handle: Option<JoinHandle<()>>,
 }
 
 struct State {
@@ -133,11 +144,8 @@ impl EventLoop {
     pub fn schedule_timer<'js>(
         ctx: &Ctx<'js>,
         callback: Function<'js>,
-        delay: u32,
+        kind: TimerKind,
     ) -> rquickjs::Result<TaskId> {
-        let handle = tokio::runtime::Handle::try_current()
-            .map_err(|_| Exception::throw_message(ctx, "No active Tokio runtime"))?;
-
         let state = Self::get_state(ctx)?;
         let mut state = state.borrow_mut();
 
@@ -148,20 +156,28 @@ impl EventLoop {
 
         state.next_id = id;
 
-        let tx = state.tx.clone();
+        let handle = match kind {
+            TimerKind::Timeout(delay) | TimerKind::Interval(delay) => {
+                Some(spawn_timer(ctx, state.tx.clone(), id, delay)?)
+            }
 
-        let deadline = Instant::now() + Duration::from_millis(delay as u64);
+            TimerKind::Immediate => {
+                state
+                    .tx
+                    .send(Task::Timer(id))
+                    .map_err(|_| Exception::throw_message(ctx, "Event loop is closed"))?;
 
-        let handle = handle.spawn(async move {
-            sleep_until(deadline).await;
-
-            let _ = tx.send(Task::Timer(id));
-        });
+                None
+            }
+        };
 
         state.pending.insert(
             id,
             PendingTask {
-                kind: PendingKind::Timer(Persistent::save(ctx, callback)),
+                kind: PendingKind::Timer {
+                    callback: Persistent::save(ctx, callback),
+                    kind,
+                },
                 handle,
             },
         );
@@ -169,18 +185,24 @@ impl EventLoop {
         Ok(id)
     }
 
-    pub fn cancel_timer(ctx: &Ctx<'_>, id: TaskId) -> rquickjs::Result<()> {
+    pub fn cancel_timer(ctx: &Ctx<'_>, id: TaskId, immediate: bool) -> rquickjs::Result<()> {
         let state = Self::get_state(ctx)?;
         let mut state = state.borrow_mut();
 
-        let is_timer = matches!(
-            state.pending.get(&id).map(|task| &task.kind),
-            Some(PendingKind::Timer(_))
-        );
+        let should_cancel = match state.pending.get(&id) {
+            Some(PendingTask {
+                kind: PendingKind::Timer { kind, .. },
+                ..
+            }) => matches!(kind, TimerKind::Immediate) == immediate,
 
-        if is_timer {
+            _ => false,
+        };
+
+        if should_cancel {
             if let Some(task) = state.pending.remove(&id) {
-                task.handle.abort();
+                if let Some(handle) = task.handle {
+                    handle.abort();
+                }
             }
         }
 
@@ -189,7 +211,9 @@ impl EventLoop {
 
     pub fn cancel_all(&self) {
         for (_, task) in self.state.borrow_mut().pending.drain() {
-            task.handle.abort();
+            if let Some(handle) = task.handle {
+                handle.abort();
+            }
         }
     }
 
@@ -206,7 +230,24 @@ impl EventLoop {
         };
 
         match (task, pending.kind) {
-            (Task::Timer(_), PendingKind::Timer(callback)) => {
+            (Task::Timer(_), PendingKind::Timer { callback, kind }) => {
+                if let TimerKind::Interval(delay) = kind {
+                    let mut state = self.state.borrow_mut();
+
+                    let handle = spawn_timer(ctx, state.tx.clone(), id, delay)?;
+
+                    state.pending.insert(
+                        id,
+                        PendingTask {
+                            kind: PendingKind::Timer {
+                                callback: callback.clone(),
+                                kind,
+                            },
+                            handle: Some(handle),
+                        },
+                    );
+                }
+
                 let callback = callback.restore(ctx)?;
 
                 callback.call::<_, ()>(()).catch(ctx)?;
@@ -257,6 +298,8 @@ impl EventLoop {
                 };
             }
 
+            tokio::task::yield_now().await;
+
             let task = self.rx.recv().await.ok_or(TukiError::EventLoopClosed)?;
 
             context.with(|ctx| self.dispatch(&ctx, task))?;
@@ -304,12 +347,30 @@ impl EventLoop {
                     resolve: Persistent::save(ctx, resolve),
                     reject: Persistent::save(ctx, reject),
                 },
-                handle,
+                handle: Some(handle),
             },
         );
 
         Ok(promise)
     }
+}
+
+fn spawn_timer(
+    ctx: &Ctx<'_>,
+    tx: mpsc::UnboundedSender<Task>,
+    id: TaskId,
+    delay: Duration,
+) -> rquickjs::Result<JoinHandle<()>> {
+    let runtime = tokio::runtime::Handle::try_current()
+        .map_err(|_| Exception::throw_message(ctx, "No active Tokio runtime"))?;
+
+    let deadline = Instant::now() + delay;
+
+    Ok(runtime.spawn(async move {
+        sleep_until(deadline).await;
+
+        let _ = tx.send(Task::Timer(id));
+    }))
 }
 
 fn drain_microtasks(ctx: &Ctx<'_>) -> Result<()> {
