@@ -1,17 +1,38 @@
+use std::process::ExitCode;
+
 use clap::Parser;
-use tuki_core::Tuki;
+use tuki_core::tuki::Tuki;
 
 #[derive(Parser, Debug)]
-#[command(version, about, long_about = None)]
+#[command(
+    name = "tuki",
+    version,
+    about = "A lightweight JavaScript and TypeScript runtime",
+    long_about = None
+)]
 struct Cli {
-    #[arg(value_name = "file", help = "Path to the JavaScript file to execute")]
+    /// Path to the JavaScript file to execute
+    #[arg(value_name = "FILE")]
     file: String,
 }
 
-fn main() {
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
     let cli = Cli::parse();
 
-    let tuki = Tuki::new().unwrap();
-    let code = std::fs::read_to_string(cli.file).expect("Failed to read the file");
-    tuki.execute_main(&code).unwrap();
+    let tuki = match Tuki::new() {
+        Ok(tuki) => tuki,
+        Err(err) => {
+            eprintln!("{err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    match tuki.execute_main_module(&cli.file) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::FAILURE
+        }
+    }
 }
