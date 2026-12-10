@@ -21,6 +21,12 @@ let mut runtime = tuki_runtime::builder().build()?;
 under `extensions/`. See [extensions](docs/extensions.md) for crate boundaries, native
 state, feature selection, and a complete external extension example.
 
+ESM packages installed in local `node_modules` directories can be imported by name.
+Package exports, imports, conditions, and pnpm symlinks are supported. JSON modules use
+`with { type: 'json' }`. CommonJS execution and ESM/CommonJS interoperability are not
+implemented. Package resolution is enabled by the standard runtime builder. Minimal core
+runtimes opt in with `.package_resolution(true)`.
+
 See [module loading and TypeScript](docs/modules.md) for the source pipeline,
 build process, native source maps, supported formats, and compatibility limits.
 

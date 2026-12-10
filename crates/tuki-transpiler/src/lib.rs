@@ -181,7 +181,7 @@ pub fn transpile(
     }
 
     // Oxc can emit package imports for transforms that require runtime helpers.
-    // Tuki does not ship that helper runtime or resolve packages in this milestone.
+    // Tuki does not ship that helper runtime.
     if program.body.iter().any(|statement| {
         matches!(statement, Statement::ImportDeclaration(import)
             if import.span.is_empty()

@@ -14,7 +14,6 @@ async fn unsupported_entrypoints_and_imports_share_analysis() {
         ("unsupported.d.cts", "declaration"),
         ("unsupported.jsx", "JSX"),
         ("unsupported.tsx", "JSX"),
-        ("unsupported.json", "Json"),
         ("unsupported.yaml", "Yaml"),
         ("unsupported.yml", "Yaml"),
         ("unsupported.txt", "Text"),

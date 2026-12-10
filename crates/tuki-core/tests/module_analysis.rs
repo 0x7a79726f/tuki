@@ -174,7 +174,6 @@ fn recognized_unsupported_modules_are_rejected_explicitly() {
         ("file.d.cts", "declaration"),
         ("file.jsx", "JSX"),
         ("file.tsx", "JSX"),
-        ("file.json", "Json"),
         ("file.yaml", "Yaml"),
         ("file.txt", "Text"),
         ("file.wasm", "WebAssembly"),
@@ -199,4 +198,47 @@ fn default_embedded_entrypoint_is_javascript_but_explicit_unknown_media_is_not()
 
     assert_eq!(default.analyze().media_type, MediaType::JavaScript);
     assert_eq!(explicit.analyze().media_type, MediaType::Unknown);
+}
+
+#[test]
+fn package_type_changes_format_without_changing_media_or_transformation() {
+    use std::path::Path;
+    use tuki_core::module_loader::analysis::PackageType;
+
+    for (name, package_type, format) in [
+        (
+            "file.js",
+            Some(PackageType::CommonJs),
+            ModuleFormat::CommonJs,
+        ),
+        (
+            "file.ts",
+            Some(PackageType::CommonJs),
+            ModuleFormat::CommonJs,
+        ),
+        ("file.mjs", Some(PackageType::CommonJs), ModuleFormat::Esm),
+        ("file.mts", Some(PackageType::CommonJs), ModuleFormat::Esm),
+        (
+            "file.cjs",
+            Some(PackageType::Module),
+            ModuleFormat::CommonJs,
+        ),
+        (
+            "file.cts",
+            Some(PackageType::Module),
+            ModuleFormat::CommonJs,
+        ),
+        ("file.js", None, ModuleFormat::Esm),
+        ("node_modules/pkg/file.js", None, ModuleFormat::Ambiguous),
+        ("node_modules/pkg/file.ts", None, ModuleFormat::Ambiguous),
+    ] {
+        let original = ModuleAnalysis::new(name, None);
+        let analyzed = original.with_package_type(Path::new(name), package_type);
+
+        assert_eq!(analyzed.format, format, "{name}");
+        assert_eq!(analyzed.media_type, original.media_type, "{name}");
+        assert_eq!(analyzed.transformation, original.transformation, "{name}");
+    }
+
+    assert!(ModuleAnalysis::new("config.json", None).validate().is_ok());
 }

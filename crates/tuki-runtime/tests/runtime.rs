@@ -1174,7 +1174,10 @@ async fn syntax_and_imported_evaluation_errors_are_preserved() {
         .execute_main_module(fixture.path("missing.js").to_str().unwrap())
         .await;
 
-    assert!(matches!(result, Err(TukiError::Io(_))));
+    assert!(matches!(
+        result,
+        Err(TukiError::Resolution(error)) if error.code == "ERR_MODULE_NOT_FOUND"
+    ));
 }
 
 #[tokio::test]

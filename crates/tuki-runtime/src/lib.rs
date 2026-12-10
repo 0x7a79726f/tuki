@@ -6,7 +6,7 @@ pub use tuki_core::{error, types};
 /// Select the extensions enabled at compile time for this standard runtime.
 /// Use the core builder to select a different set for an individual instance.
 pub fn builder() -> RuntimeBuilder {
-    let builder = Tuki::builder();
+    let builder = Tuki::builder().package_resolution(true);
 
     #[cfg(feature = "encoding")]
     let builder = builder.extension(tuki_encoding::init());

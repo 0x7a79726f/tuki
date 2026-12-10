@@ -1,5 +1,4 @@
-use crate::extension::Registry;
-use std::{path::Path, rc::Rc};
+use std::rc::Rc;
 
 use rquickjs::{
     Ctx, Error, Module, Result,
@@ -7,22 +6,28 @@ use rquickjs::{
     module::Declared,
 };
 
-pub struct ModuleLoader(pub(crate) Rc<Registry>);
+use super::resolver::{ModuleResolution, validate_attributes};
+
+pub struct ModuleLoader(pub(crate) Rc<ModuleResolution>);
 
 impl Loader for ModuleLoader {
     fn load<'js>(
         &mut self,
         ctx: &Ctx<'js>,
         name: &str,
-        _attributes: Option<ImportAttributes<'js>>,
+        attributes: Option<ImportAttributes<'js>>,
     ) -> Result<Module<'js, Declared>> {
-        if let Some(module) = self.0.get(name) {
+        validate_attributes(ctx, name, attributes.as_ref())?;
+
+        if let Some(module) = self.0.registry.get(name) {
             return module.load(ctx);
         }
 
-        if Path::new(name).is_absolute() {
-            let source = super::source::load_file(name)
-                .map_err(|error| Error::new_loading_message(name, error.to_string()))?;
+        if name.starts_with("file:") {
+            let source = super::source::load_file(name).map_err(|error| match error {
+                crate::error::TukiError::Resolution(error) => error.throw(ctx),
+                error => rquickjs::Exception::throw_message(ctx, &error.to_string()),
+            })?;
 
             return super::source::declare(ctx, source);
         }

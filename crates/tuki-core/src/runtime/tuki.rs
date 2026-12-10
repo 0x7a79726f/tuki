@@ -20,6 +20,7 @@ use crate::types::Result;
 
 pub struct Tuki {
     _state: Rc<State>,
+    resolution: Rc<crate::module_loader::resolver::ModuleResolution>,
     _source_maps: SourceMaps,
     event_loop: EventLoop,
     runtime: Runtime,
@@ -35,7 +36,11 @@ impl Tuki {
         Self::builder().build()
     }
 
-    fn construct(extensions: Vec<Extension>, initial_state: State) -> Result<Self> {
+    fn construct(
+        extensions: Vec<Extension>,
+        initial_state: State,
+        package_resolution: bool,
+    ) -> Result<Self> {
         let core = Extension {
             modules: BUILTIN_MODULES,
             bootstrap: &["tuki:core/bootstrap"],
@@ -44,8 +49,12 @@ impl Tuki {
         let registry = Rc::new(Registry::new(core, extensions)?);
         let runtime = Runtime::new()?;
         let context = Context::full(&runtime)?;
-        let resolver = ModuleResolver(registry.clone());
-        let loader = ModuleLoader(registry.clone());
+        let resolution = Rc::new(crate::module_loader::resolver::ModuleResolution::new(
+            registry.clone(),
+            package_resolution,
+        )?);
+        let resolver = ModuleResolver(resolution.clone());
+        let loader = ModuleLoader(resolution.clone());
         let event_loop = EventLoop::new();
         let source_maps = SourceMaps::default();
         let state = Rc::new(initial_state);
@@ -56,6 +65,7 @@ impl Tuki {
         context.with(|ctx| -> crate::types::Result<()> {
             let result = (|| -> rquickjs::Result<()> {
                 state.install(&ctx)?;
+                resolution.install(&ctx)?;
                 source_maps.install(&ctx)?;
                 event_loop.install(&ctx)?;
 
@@ -81,6 +91,7 @@ impl Tuki {
 
         Ok(Self {
             _state: state,
+            resolution,
             _source_maps: source_maps,
             runtime,
             context,
@@ -88,15 +99,39 @@ impl Tuki {
         })
     }
 
+    /// Resolve without loading or evaluating a module. Referrers use canonical module identities.
+    pub fn resolve_module(
+        &self,
+        referrer: &str,
+        specifier: &str,
+        mode: crate::module_loader::resolver::ResolveMode,
+    ) -> std::result::Result<String, crate::module_loader::resolver::ResolutionError> {
+        self.resolution.resolve(referrer, specifier, mode, true)
+    }
+
     pub fn run_gc(&self) {
         self.runtime.run_gc();
     }
 
     pub async fn execute_main_module(&mut self, path: &str) -> Result<()> {
-        let identity = source::canonical_file_identity(std::path::Path::new(path))?;
-        let source = source::load_file(&identity)?;
+        let identity = self
+            .resolution
+            .resolve(
+                "tuki:main",
+                &source::canonical_source_identity(path)?,
+                crate::module_loader::resolver::ResolveMode::Import,
+                false,
+            )
+            .map_err(TukiError::from)?;
+        let evaluation = self
+            .context
+            .with(|ctx| -> Result<Persistent<Promise<'static>>> {
+                let promise = source::import_module(&ctx, "tuki:main", &identity).catch(&ctx)?;
 
-        self.execute_source(source).await
+                Ok(Persistent::save(&ctx, promise))
+            });
+
+        self.run_evaluation(evaluation).await
     }
 
     pub async fn execute_main(&mut self, code: &str, path: Option<&str>) -> Result<()> {
@@ -130,6 +165,13 @@ impl Tuki {
                 Ok(Persistent::save(&ctx, promise))
             });
 
+        self.run_evaluation(evaluation).await
+    }
+
+    async fn run_evaluation(
+        &mut self,
+        evaluation: Result<Persistent<Promise<'static>>>,
+    ) -> Result<()> {
         let result = match evaluation {
             Ok(evaluation) => self.event_loop.run(&self.context, evaluation).await,
             Err(err) => Err(err),
@@ -147,9 +189,18 @@ impl Tuki {
 pub struct RuntimeBuilder {
     extensions: Vec<Extension>,
     state: State,
+    package_resolution: bool,
 }
 
 impl RuntimeBuilder {
+    /// Enable bare package and package-import resolution for this instance.
+    /// Relative imports remain available. This is not a filesystem sandbox.
+    pub fn package_resolution(mut self, enabled: bool) -> Self {
+        self.package_resolution = enabled;
+
+        self
+    }
+
     pub fn extension(mut self, extension: Extension) -> Self {
         self.extensions.push(extension);
 
@@ -163,6 +214,6 @@ impl RuntimeBuilder {
     }
 
     pub fn build(self) -> Result<Tuki> {
-        Tuki::construct(self.extensions, self.state)
+        Tuki::construct(self.extensions, self.state, self.package_resolution)
     }
 }

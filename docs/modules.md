@@ -11,38 +11,42 @@ The implementation under `crates/tuki-core/src/module_loader` separates these st
 
 1. `resolver.rs` resolves specifiers and checks built-in access **before** returning
    a canonical identity. Built-in aliases resolve to the registered namespace name.
-   Files resolve to absolute, filesystem-canonical paths, including symlinks.
+   `oxc_resolver` handles packages. Files resolve to canonical file URLs, including
+   symlinks. URL query strings and fragments remain part of module identity.
 2. `source.rs` loads UTF-8 source and records its origin (`File`, `Memory`, or
    `Embedded`). `SourceMetadata` carries canonical identity and optional MIME
    Content-Type metadata. There is no remote loader.
 3. `analysis.rs` determines `MediaType`, `ModuleFormat`, and `Transformation`.
    A language such as TypeScript is independent of an execution format such as
-   ESM or CommonJS. `should_transpile()` is derived from the transformation enum.
+   ESM or CommonJS. Package metadata determines ambiguous `.js` and `.ts` formats.
+   `should_transpile()` is derived from the transformation enum.
 4. `source.rs` validates execution support, invokes the optional transpiler when
    required, registers its map, and declares the resulting module with QuickJS.
-5. `runtime/tuki.rs` evaluates entrypoints and passes their evaluation promises to
-   the existing event loop. Imported modules are declared by `loader.rs` and linked
-   and evaluated by QuickJS.
+5. `runtime/tuki.rs` submits filesystem entrypoints through QuickJS's module loader
+   and evaluation cache. Embedded source is declared directly. Evaluation promises
+   run through the existing event loop. QuickJS links and evaluates imported modules.
 
-Unsupported binary and data media types are rejected before reading them as UTF-8.
+Unsupported binary and non-JSON data media types are rejected before reading them as UTF-8.
 Plain JavaScript goes straight to QuickJS: it is not parsed or transformed by Oxc.
 
 The embedding API's `execute_main(code, Some(path))` uses the same analysis and
-transformation pipeline. Existing paths are filesystem-canonicalized. Nonexistent
-source paths are absolute and lexically normalized, allowing relative imports
+transformation pipeline. Existing paths are filesystem-canonicalized and converted to file URLs. Nonexistent
+source paths are absolute and lexically normalized, allowing relative and package imports
 from in-memory source. With no path, source is treated as JavaScript under the
 reserved internal entrypoint identity `tuki:main`. Callers cannot supply a trusted
 `node:` or `tuki:` entrypoint name.
 
 | Extensions                  | Media type              | Format and support                                                         |
 | --------------------------- | ----------------------- | -------------------------------------------------------------------------- |
-| `.js`, `.mjs`               | JavaScript              | ESM, executable                                                            |
-| `.ts`, `.mts`               | TypeScript              | ESM, executable with runtime TypeScript enabled                            |
+| `.js`                       | JavaScript              | Package dependent; local files without a package type retain ESM           |
+| `.mjs`                      | JavaScript              | ESM                                                                        |
+| `.ts`                       | TypeScript              | Package dependent; ESM requires runtime TypeScript                         |
+| `.mts`                      | TypeScript              | ESM with runtime TypeScript enabled                                        |
 | `.cjs`                      | JavaScript              | CommonJS, recognized but not executable                                    |
 | `.cts`                      | TypeScript              | CommonJS, recognized but not executable                                    |
 | `.jsx`, `.tsx`              | JSX, TSX                | Recognized; runtime execution requires a future explicit JSX configuration |
 | `.d.ts`, `.d.mts`, `.d.cts` | TypeScript declarations | Never executable                                                           |
-| `.json`                     | JSON                    | Recognized but not executable in this phase                                |
+| `.json`                     | JSON                    | Default export with `type: 'json'` import attribute                        |
 | `.yaml`, `.yml`             | YAML                    | Recognized but not executable                                              |
 | `.txt`, `.text`             | Text                    | Recognized but not executable                                              |
 | `.wasm`                     | WebAssembly             | Recognized but not executable                                              |
@@ -58,6 +62,141 @@ Core intrinsics are accessible from installed extensions.
 Source transformation does not grant trust. Cached modules, dynamic imports,
 bare built-in aliases, and filesystem lookalikes retain the same access checks.
 Public built-ins remain lazy unless bootstrap requires them.
+
+## Package resolution
+
+The standard runtime enables package resolution by default. A minimal engine enables it
+with `Tuki::builder().package_resolution(true)`. Disabling it still permits relative,
+absolute, and file URL imports. It does not restrict general filesystem access or provide
+a security sandbox.
+
+`ResolveMode::Import` is used by QuickJS and `import.meta.resolve`. `ResolveMode::Require`
+is available through the Rust `Tuki::resolve_module(referrer, specifier, mode)` method for
+future CommonJS integration. The referrer is a canonical module identity. Resolution does
+not load or evaluate the target. There is no JavaScript `require` API yet.
+
+Oxc configurations are initialized on the first package request and reused. Import and
+require resolution share their filesystem and package metadata cache. Exact-target variants
+prevent Oxc's legacy root entrypoint fallback from adding extensions to package map targets.
+Format analysis keeps a separate, per-runtime cache of nearest package scopes, including
+absent scopes and invalid configurations. No cache contains context-bound JavaScript values.
+Package metadata changes require a new runtime. There is no hot reload or cache invalidation API.
+
+Supported requests include scoped and unscoped packages, subpaths, ancestor `node_modules`
+traversal, self-references, `exports`, `imports`, conditions, patterns, legacy `main` entries,
+and symlinked npm/pnpm layouts. Import conditions are `node`, `import`, `module-sync`, and
+`node-addons`. Require conditions replace `import` with `require`. Package key order determines
+which matching condition wins. Tuki does not add its own condition. Selecting a native addon
+or CommonJS entrypoint does not make that format executable.
+
+Registered built-ins and aliases take precedence. Unknown `node:` and `tuki:` specifiers
+are rejected. Package import redirects to Node built-ins return through the registry's
+ownership and visibility checks. A denied private import never falls through to a package.
+Filesystem identities cannot impersonate extension identities.
+
+ESM relative imports and package subpaths require exact files. They do not try `.js`,
+`.ts`, or directory indexes. Legacy package roots can use Node's `main` and index behavior.
+Require mode permits its usual `.js`, `.json`, and `.node` searches for ordinary paths.
+Browser fields, `module` fields, TypeScript extension substitution, tsconfig discovery,
+and path aliases are disabled. ESM ignores `NODE_PATH`. Require mode recognizes it.
+
+Explicit `.mjs` and `.mts` files are ESM. Explicit `.cjs` and `.cts` files are CommonJS.
+For `.js` and `.ts`, the nearest applicable `package.json` supplies `"type": "module"`
+or `"type": "commonjs"`. Scope lookup stops at `node_modules` boundaries. A nested
+package file overrides its ancestor, including when it omits `type`.
+
+Without a package type, local files retain Tuki's standalone ESM behavior. Untyped files
+under `node_modules` use Node-style syntax detection. Tuki compiles a CommonJS function
+wrapper without executing it. Static imports, exports, `import.meta`, top-level await,
+and lexical wrapper-name declarations make a valid module ESM. A wrapper-compatible
+source is CommonJS and reports an unsupported-execution error. TypeScript is transformed
+before this probe when needed. Plain JavaScript does not pass through Oxc's compiler.
+
+## Identity and module metadata
+
+Equivalent relative paths, absolute paths, package requests, aliases, symlinks, and file
+URLs share the same canonical file URL. QuickJS owns the ESM evaluation cache. Queries
+and fragments distinguish module instances. `file:///app/value.mjs?one` and
+`file:///app/value.mjs?two` read the same file but evaluate independently.
+
+The `url` crate handles file URL encoding and platform path conversions. Filesystem
+access excludes queries and fragments. Encoded separators, malformed percent escapes,
+and invalid file URL hosts are rejected. CLI paths are filesystem paths; use a file URL
+when specifying a URL query or fragment. In-memory source with a filesystem origin uses
+the same URL identity and package lookup rules.
+
+`import.meta.url` is the module's canonical identity. For filesystem modules it is an
+encoded file URL. Built-ins retain their canonical namespace name. Anonymous embedded
+entrypoints use `tuki:main`. These names do not claim to be filesystem locations.
+
+`import.meta.resolve(specifier)` is synchronous and uses the calling module's captured
+identity. It applies the same registry access checks and package configuration without
+executing the target. Relative file targets can be nonexistent or directories. Actual
+imports still require an existing file. Anonymous entrypoints resolve relative to the
+working directory captured when the runtime was constructed. Relative requests from
+embedded built-ins without a filesystem origin are rejected. Bare package requests without
+a filesystem origin use the captured working directory.
+
+Source maps use canonical URL keys. Transpiled user sources, including TypeScript package
+entries and URL query variants, retain automatic structured stack remapping.
+
+## JSON modules
+
+```ts
+import config from './config.json' with { type: 'json' };
+
+const module = await import('./config.json', { with: { type: 'json' } });
+
+console.log(config === module.default);
+```
+
+JSON imports require `type: 'json'`. Other types, unsupported attribute names, and a JSON
+attribute on JavaScript are rejected with typed errors and Node-style codes. Validation
+runs during normalization before QuickJS cache lookup and again at loading. Cached
+modules cannot bypass it. Empty attribute objects retain ordinary ESM cache identity.
+
+A native module parses the JSON as data through QuickJS's JSON parser and exposes only
+`default`. It does not generate JavaScript from JSON text or depend on mutable `JSON.parse`.
+UTF-8 BOMs are accepted. Malformed JSON reports a `SyntaxError` with the source identity
+and parser locations. Native module exports hold the parsed value. Future CommonJS code
+can share that value without introducing another ESM cache. JSON package subpath exports
+use the same loader and attribute validation.
+
+## Compatibility boundaries
+
+Resolution success does not guarantee a package can execute. CommonJS execution,
+ESM/CommonJS interoperability, native addons, and runtime APIs beyond the installed
+extensions remain unsupported. There is no package manager or automatic installation.
+All package tests create local fixtures and do not contact a package registry.
+
+Local untyped files default to ESM for compatibility with existing Tuki applications.
+Node may instead detect them as CommonJS. Untyped dependency syntax detection uses
+QuickJS's grammar and can differ for syntax QuickJS does not implement. TypeScript
+under `node_modules` is supported by Tuki when runtime transpilation is enabled; Node's
+own TypeScript loader has different restrictions. JSX and decorator configuration remain
+outside this milestone.
+
+`import.meta.resolve` currently requires package targets to exist. Node can return a
+missing exported target URL. Nonexistent relative targets do match Node's behavior.
+Some package-directory failures from Oxc report `ERR_MODULE_NOT_FOUND` rather than
+`ERR_UNSUPPORTED_DIR_IMPORT`. Direct directory imports report the latter. Exact package
+map checking also limits imports that redirect to external legacy packages with implicit
+entrypoints. Use explicit package exports for those dependencies. Query/fragment suffixes
+on exact package map keys are rejected instead of using Oxc's bundler-style suffix
+stripping. Package map patterns with query/fragment characters and require paths with
+literal query/fragment characters are not supported yet. File URL and relative ESM
+query/fragment identities are supported.
+
+Node v24.22 can skip unsupported attribute checks on an already cached JSON module.
+Tuki validates every request, as required by its loader contract. Platform-specific path
+conversion uses the URL and filesystem libraries. The automated symlink fixtures run on
+Unix; Windows behavior has not been exercised on this machine.
+
+Filesystem identities and stack filenames now use file URLs in the Rust embedding API.
+Missing entrypoints return `TukiError::Resolution` with a code, replacing the former
+`TukiError::Io` result. Repeated filesystem entrypoint requests reuse the engine cache.
+Explicit `execute_main(code, origin)` calls still evaluate each supplied source. `ModuleFormat::Ambiguous` represents untyped dependency syntax
+analysis. These are intentional Rust API changes.
 
 ## Transpilation and build features
 
@@ -169,7 +308,7 @@ Limitations:
   The registry and prepared-map layer can accommodate these later.
 - There is no TypeScript type checking, persistent transpilation cache, JSX runtime
   configuration, package resolution, CommonJS execution, `require()`, HTTP loading,
-  or JSON/YAML/WebAssembly execution in this milestone.
+  or YAML/WebAssembly execution in this milestone.
 
 ## Validation
 
@@ -191,6 +330,8 @@ exclusion, diagnostics, and removal of stale generated files using the build scr
 itself. Runtime tests cover media analysis, mixed graphs and canonical identity, top-level await,
 source-located diagnostics, mapped stacks and console traces, isolated runtime
 maps, compiled built-ins, cached private access, and disabled runtime TypeScript.
-The optional Node comparisons exercise the existing runtime and encoding APIs.
+The optional Node comparisons exercise runtime, encoding, package resolution, JSON, and
+require-mode resolution without executing CommonJS.
+See [package benchmarks](package-benchmarks.md) for this milestone.
 See [module benchmarks](module-benchmarks.md) for measured size, startup, memory,
 and immediate scheduling results and methodology.

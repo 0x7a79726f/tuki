@@ -203,8 +203,28 @@ cached mapping lookups, original/unmapped/native frames, and correct byte/UTF-16
 zero/one-based positions. Do not add per-instruction instrumentation. Release persistent
 mapping intrinsics before destroying the runtime. See `docs/modules.md` for hook limits.
 
-This phase does not support package resolution, CommonJS, require, HTTP imports, data
-module execution, or TypeScript type checking. Do not select JSX or decorator semantics
+Package resolution uses `oxc_resolver` with separate import and require configurations.
+Reuse per-runtime resolver and package-scope caches. Resolve registered built-ins and
+check private access before filesystem/package lookup. Package map targets use exact
+files. Ordinary import paths must not search extensions or directory indexes.
+
+Filesystem module identities are canonical file URLs. Preserve URL queries and fragments
+in identities, but exclude them from filesystem paths. Use `identity.rs` for conversions.
+Register source maps under these same identities. Do not add a second ESM evaluation cache.
+
+Use the nearest package type for `.js` and `.ts`. Explicit `.mjs`/`.mts` and `.cjs`/`.cts`
+formats take precedence. Untyped local sources retain standalone ESM behavior. Untyped
+`node_modules` dependencies require syntax detection using QuickJS's compile-only CommonJS
+wrapper probe. JavaScript-only targets must not link Oxc's parser or transformer.
+
+Validate JSON import attributes in the resolver before QuickJS cache lookup. Parse JSON
+with the native JSON parser and expose only its default export. Keep module metadata and
+`import.meta.resolve` on the same resolution/access-control path. Standard runtime builders
+enable package resolution. Core builders require `.package_resolution(true)` to opt in.
+This option is not a filesystem sandbox.
+
+This phase does not support CommonJS execution, require, HTTP imports, YAML/WebAssembly
+execution, or runtime TypeScript type checking. Do not select JSX or decorator semantics
 implicitly. The Oxc API used here does not read tsconfig files. Do not add a separate
 configuration/resolution system without a concrete request.
 

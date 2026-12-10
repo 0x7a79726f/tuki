@@ -1,6 +1,9 @@
 #[derive(Debug, thiserror::Error)]
 pub enum TukiError {
     #[error(transparent)]
+    Resolution(#[from] crate::module_loader::resolver::ResolutionError),
+
+    #[error(transparent)]
     QuickJs(#[from] rquickjs::Error),
 
     #[error(transparent)]

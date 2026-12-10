@@ -1,5 +1,7 @@
 use std::path::Path;
 
+pub use oxc_resolver::PackageType;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaType {
     JavaScript,
@@ -62,6 +64,8 @@ impl MediaType {
 pub enum ModuleFormat {
     Esm,
     CommonJs,
+    /// An npm dependency without an explicit package type requires syntax detection.
+    Ambiguous,
     Data,
 }
 
@@ -118,6 +122,29 @@ impl ModuleAnalysis {
         }
     }
 
+    pub fn with_package_type(mut self, path: &Path, package_type: Option<PackageType>) -> Self {
+        let extension = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default();
+
+        if extension.eq_ignore_ascii_case("js") || extension.eq_ignore_ascii_case("ts") {
+            self.format = match package_type {
+                Some(PackageType::Module) => ModuleFormat::Esm,
+                Some(PackageType::CommonJs) => ModuleFormat::CommonJs,
+                None if path
+                    .components()
+                    .any(|part| part.as_os_str() == "node_modules") =>
+                {
+                    ModuleFormat::Ambiguous
+                }
+                None => ModuleFormat::Esm,
+            };
+        }
+
+        self
+    }
+
     pub fn should_transpile(self) -> bool {
         self.transformation != Transformation::None
     }
@@ -132,9 +159,9 @@ impl ModuleAnalysis {
         }
 
         match self.media_type {
-            MediaType::JavaScript | MediaType::TypeScript => Ok(()),
+            MediaType::JavaScript | MediaType::TypeScript | MediaType::Json => Ok(()),
             MediaType::Jsx | MediaType::Tsx => Err("JSX/TSX execution requires explicit JSX runtime configuration and is not supported yet".into()),
-            media => Err(format!("Unsupported module media type: {media:?}")),
+            media => Err(format!("ERR_UNKNOWN_FILE_EXTENSION: Unsupported module media type: {media:?}")),
         }
     }
 }

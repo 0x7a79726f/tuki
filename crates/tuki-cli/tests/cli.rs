@@ -336,3 +336,123 @@ fn javascript_only_cli_reports_disabled_runtime_typescript() {
         "{stderr}"
     );
 }
+
+#[test]
+#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
+fn node_package_resolution_and_json_behavior_matches() {
+    let script = Script::new(
+        r###"
+        import value from 'fixture';
+        import patterned from 'fixture/feature/value';
+        import config from 'fixture/config' with { type: 'json' };
+        import self from 'application/value';
+        import internal from '#value';
+
+        console.log(JSON.stringify([value, patterned, config.answer, self, internal]));
+
+        for (const specifier of [
+            'fixture',
+            'fixture/feature/value',
+            '#value',
+            './does-not-exist.mjs',
+            './directory',
+            './value.mjs?query#fragment',
+        ]) {
+            console.log(import.meta.resolve(specifier));
+        }
+
+        for (const [specifier, options] of [
+            ['fixture/private.mjs', undefined],
+            ['fixture/config?query', undefined],
+            ['fixture?query', undefined],
+            ['#value?query', undefined],
+            ['not-installed', undefined],
+            ['#missing', undefined],
+            ['./value', undefined],
+            ['./directory', undefined],
+            ['fixture/config', undefined],
+            ['fixture/config', { with: { type: 'unknown' } }],
+            ['./uncached.json', { with: { type: 'json', unsupported: 'x' } }],
+            ['./value.mjs', { with: { type: 'json' } }],
+        ]) {
+            try {
+                await import(specifier, options);
+                console.log('unexpected success');
+            } catch (error) {
+                console.log(error.name + ':' + error.code);
+            }
+        }
+
+        const first = await import('./value.mjs');
+        const empty = await import('./value.mjs', { with: {} });
+        const query = await import('./value.mjs?query');
+        const again = await import('./value.mjs?query');
+        const fragment = await import('./value.mjs#fragment');
+        const json = await import('fixture/config', { with: { type: 'json' } });
+
+        console.log(JSON.stringify([
+            first === empty,
+            query === again,
+            first !== query,
+            first !== fragment,
+            json.default === config,
+        ]));
+    "###,
+    );
+    let directory = script.0.parent().unwrap();
+    let write = |name: &str, source: &str| {
+        let path = directory.join(name);
+
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    };
+
+    write(
+        "package.json",
+        r###"
+        {
+            "name": "application",
+            "type": "module",
+            "exports": { "./value": "./value.mjs" },
+            "imports": { "#value": "./value.mjs" }
+        }
+    "###,
+    );
+    write("value.mjs", "export default 7;");
+    write("uncached.json", "{}");
+    write("directory/index.mjs", "export default true;");
+    write(
+        "node_modules/fixture/package.json",
+        r###"
+        {
+            "type": "module",
+            "exports": {
+                ".": { "import": "./value.mjs", "require": "./require.cjs" },
+                "./feature/*": "./features/*.mjs",
+                "./config": "./config.json"
+            }
+        }
+    "###,
+    );
+    write("node_modules/fixture/value.mjs", "export default 42;");
+    write(
+        "node_modules/fixture/features/value.mjs",
+        "export default 'pattern';",
+    );
+    write("node_modules/fixture/config.json", r#"{ "answer": 9 }"#);
+    write(
+        "node_modules/fixture/private.mjs",
+        "export default 'private';",
+    );
+    write("node_modules/fixture/require.cjs", "module.exports = 1;");
+
+    let expected = execute("node", &script.0);
+    let actual = script.run();
+
+    assert!(expected.status.success(), "{expected:?}");
+    assert!(actual.status.success(), "{actual:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&actual.stdout),
+        String::from_utf8_lossy(&expected.stdout),
+    );
+}
