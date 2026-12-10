@@ -1,0 +1,285 @@
+# Tuki
+
+Tuki is a lightweight, embeddable JavaScript and TypeScript runtime written in Rust, powered by QuickJS through `rquickjs` and Tokio.
+
+The project prioritizes low startup latency, low memory consumption, predictable execution, embeddability, and standards compliance.
+
+## Project structure
+
+- `crates/tuki-core`: Runtime implementation, event loop, native operations, module resolution, and JavaScript built-ins.
+- `crates/tuki-cli`: Standalone command-line interface.
+- `crates/tuki-macros`: Procedural macros for native operations and built-in module registration.
+- `examples`: Executable examples and benchmarks.
+
+Inspect the existing implementation before making architectural changes.
+
+## General principles
+
+- Keep implementations simple, explicit, and maintainable.
+- Prefer standard library functionality over additional dependencies.
+- Do not introduce abstractions without a concrete need.
+- Do not introduce unnecessary allocations, cloning, locking, or dynamic dispatch.
+- Do not implement speculative features outside the requested scope.
+- Do not perform unrelated refactors.
+- Avoid placeholder implementations, unnecessary TODO comments, and incomplete APIs.
+- Comments should explain why something is necessary, not restate what the code does.
+- Preserve existing naming conventions and project structure.
+- Do not publish packages or crates without explicit authorization.
+
+## API compatibility
+
+Implement APIs in the following order of preference:
+
+1. Web Standard APIs, following WHATWG, ECMAScript, and WinterTC specifications.
+2. Node.js compatibility APIs.
+3. Tuki-specific APIs where no suitable standard exists.
+
+When implementing a standard API, consult its actual specification or reference implementation. Do not invent behavior based on assumptions.
+
+For Node.js compatibility, compare behavior against Node.js itself, including argument validation, return types, error handling, and edge cases.
+
+Do not claim full compatibility when only a subset of an API is implemented.
+
+Avoid introducing Tuki-specific public APIs when an equivalent standard API exists.
+
+## Runtime architecture
+
+- QuickJS is responsible for JavaScript execution and promise jobs.
+- Tokio is responsible for asynchronous native work.
+- Tuki owns host task scheduling, callback dispatch, runtime liveness, and microtask checkpoints.
+- Preserve the custom event loop. Do not replace it with `AsyncRuntime` or introduce a competing event loop.
+- Keep CLI-specific execution policy separate from the core runtime.
+- The core runtime must remain usable as an embedded library.
+- Multiple runtime instances must maintain independent state.
+- Avoid process-wide mutable state.
+
+## Event loop
+
+The event loop must:
+
+- Drain pending microtasks after initial module evaluation and between host callbacks.
+- Support top-level await involving native asynchronous operations.
+- Remain alive while referenced host operations are pending.
+- Terminate when no referenced work remains.
+- Detect unresolved top-level await when no remaining work can resolve it.
+- Ignore stale completion messages from cancelled operations.
+- Release retained callbacks and promise handlers before destroying the QuickJS runtime.
+
+Do not hold a QuickJS context, runtime lock, or mutable state borrow across a Rust await point.
+
+Do not hold a `RefCell` borrow while invoking JavaScript. JavaScript callbacks may re-enter native operations.
+
+Do not add unconditional Tokio yields, sleeps, or polling loops to the scheduler. Use cooperative scheduling and bounded batches where appropriate.
+
+Preserve microtask checkpoints when batching host tasks.
+
+Recurring timers must not generate an unbounded backlog of completion messages while JavaScript execution is blocked.
+
+Changes to scheduling behavior require correctness tests and benchmarks.
+
+## Native operations
+
+Use the existing `#[op]` procedural macro for native operations.
+
+Synchronous operations may access the QuickJS context and JavaScript values directly.
+
+Asynchronous operations must:
+
+- Return an ordinary Rust future producing a `Result`.
+- Use owned Rust arguments.
+- Satisfy the scheduler's `Send` and lifetime requirements.
+- Perform asynchronous work through Tokio.
+- Return Rust-owned results to the event loop.
+- Resolve or reject JavaScript promises on the owning runtime thread.
+
+Never move context-bound JavaScript values into Tokio tasks.
+
+Never bypass lifetime or thread-safety restrictions using unsafe code merely to satisfy the compiler.
+
+Use `Persistent` when JavaScript values must survive individual context executions. Restore persistent values only within their owning runtime.
+
+Register native operations through `generate_ops_module!`.
+
+Prefer reusable native operations over separate implementations for each JavaScript API.
+
+## JavaScript built-ins
+
+Implement JavaScript-facing APIs in JavaScript where practical.
+
+Rust should provide native functionality that JavaScript cannot implement efficiently or safely, such as filesystem access, networking, cryptography, and runtime scheduling.
+
+Use the existing primordials module when implementing built-ins.
+
+Capture required intrinsic constructors, functions, and prototype methods before user code executes.
+
+Do not depend on mutable global objects or prototype methods that user code can override.
+
+Avoid unnecessary JavaScript wrapper functions and intermediate allocations, particularly in frequently executed APIs.
+
+Prefer shared implementations when Web APIs and Node.js APIs require equivalent functionality.
+
+Do not expose internal native operations directly to userland.
+
+## Module system
+
+Register embedded modules using `builtin_modules!`.
+
+Follow the existing namespace syntax:
+
+```rust
+builtin_modules! {
+    tuki {
+        Private "core/ops" => native(CoreOps),
+    }
+
+    node {
+        "fs" => js("../js/modules/fs.js"),
+        Strict "test" => js("../js/modules/test.js"),
+    }
+}
+```
+
+- Private modules may only be imported by trusted built-in modules.
+- Public Node.js modules support bare specifiers unless marked `Strict`.
+- Strict modules require their namespace prefix.
+- Aliases must resolve to the same canonical module identity.
+- Built-in modules should remain lazily loaded unless needed during bootstrap.
+- Module resolution must not allow userland code to impersonate trusted module identities.
+- Access control must remain effective for cached modules, dynamic imports, and aliases.
+
+Do not duplicate module registration logic outside the existing registry.
+
+## Error handling
+
+Use `TukiError` for runtime-level errors and `rquickjs::Result` where required by QuickJS interfaces.
+
+Retrieve JavaScript exceptions before leaving their owning context.
+
+Preserve exception messages and stack traces where possible.
+
+Use appropriate JavaScript error types, including `TypeError`, `RangeError`, and `Error`.
+
+Asynchronous failures should reject their corresponding promises instead of terminating the runtime unnecessarily.
+
+Do not use `unwrap()`, `expect()`, `panic!()`, or `unreachable!()` for recoverable runtime errors.
+
+User-provided input must not cause Rust panics.
+
+## Security and isolation
+
+Treat JavaScript code as potentially untrusted.
+
+- Keep native capabilities under runtime control.
+- Do not expose private modules through public re-exports.
+- Do not expose unrestricted native pointers or memory.
+- Validate inputs before performing native operations.
+- Avoid unsafe Rust unless necessary for engine integration.
+- Document safety invariants for every unsafe implementation.
+- Do not treat QuickJS alone as a hardened security boundary.
+- Design new APIs so permissions, execution limits, and resource limits can be introduced without major architectural changes.
+
+Node-API support, unrestricted native extensions, and other privileged functionality must remain explicit opt-in features if implemented.
+
+## Performance
+
+Startup latency and memory consumption are important project characteristics.
+
+Avoid sacrificing these characteristics by eagerly initializing APIs that may never be used.
+
+Pay particular attention to:
+
+- Context entry overhead.
+- JavaScript callback allocations.
+- Persistent value retention.
+- Native-to-JavaScript conversions.
+- Event loop dispatch overhead.
+- Cross-thread communication.
+- Garbage collection pressure.
+- Runtime initialization.
+- Unnecessary copies of binary data.
+
+Do not optimize based solely on assumptions. Measure the existing implementation, make an isolated change, and measure again.
+
+Do not sacrifice correctness or API compatibility for benchmark results.
+
+Compare optimized release binaries directly. Do not benchmark through `cargo run`.
+
+Example:
+
+```bash
+cargo build -p tuki-cli --release
+
+hyperfine --warmup 5 \
+  'node examples/bench/immediate-batch.js' \
+  './target/release/tuki examples/bench/immediate-batch.js'
+```
+
+Do not claim general superiority over another runtime based on a narrow microbenchmark.
+
+## Testing
+
+Every new feature or bug fix should include regression tests.
+
+Test normal behavior, invalid inputs, cancellation, error propagation, and relevant edge cases.
+
+For asynchronous APIs, also test:
+
+- Concurrent operations.
+- Top-level await.
+- Operations that are not explicitly awaited.
+- Runtime termination.
+- Callback re-entry.
+- Cancellation during execution.
+- Microtask ordering.
+- Multiple independent runtime instances where applicable.
+
+Examples are useful for manual verification but do not replace automated tests.
+
+When implementing Node.js compatibility, use differential tests against Node.js where practical.
+
+Run the relevant checks before completing changes:
+
+```bash
+cargo fmt --all
+cargo check --workspace
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+For performance-sensitive changes, also build and test the release binary.
+
+Do not suppress compiler warnings or Clippy diagnostics simply to make checks pass.
+
+## Dependencies
+
+Before adding a dependency, check whether:
+
+- The standard library already provides the functionality.
+- An existing dependency can provide it.
+- The dependency materially reduces implementation complexity.
+- Its impact on binary size, startup latency, security, and maintenance is acceptable.
+
+Keep platform-specific functionality isolated. Preserve compatibility across macOS, Linux, and Windows where practical.
+
+## Working on this repository
+
+Before making changes:
+
+1. Read the relevant source files.
+2. Understand the existing architecture and invariants.
+3. Identify the smallest complete implementation.
+4. Implement the feature and regression tests.
+5. Run the relevant validation commands.
+
+When reporting completed work, include:
+
+- What changed.
+- Any relevant architectural decisions.
+- Tests and benchmarks actually executed.
+- Known limitations or compatibility differences.
+
+Do not claim that tests pass unless they were executed successfully.
+
+Do not commit, push, publish, or create releases unless explicitly requested.
+
+Preserve the user's architectural decisions. When a requested implementation conflicts with runtime safety, correctness, or existing architecture, explain the conflict rather than silently changing the design.
