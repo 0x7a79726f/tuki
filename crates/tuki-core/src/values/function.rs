@@ -2,13 +2,15 @@ use libjs_rust::api::{
     self, Gc, NativeFunction, PropertyKey, ThrowCompletionOr, Trace, Visitor, Vm,
 };
 
+use super::persistent::RootedValue;
 use super::{Ctx, Error, Object, Result, Value, Values};
 
 /// A callable JavaScript object.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Function<'js> {
     ctx: Ctx<'js>,
     raw: Gc<api::Object>,
+    _root: RootedValue,
 }
 
 /// The arguments of a native call, read in order.
@@ -71,18 +73,32 @@ fn invoke<F>(vm: &Vm, closure: &Closure<F>) -> ThrowCompletionOr<api::Value>
 where
     F: for<'a> Fn(&mut Arguments<'a>) -> Result<Value<'a>> + 'static,
 {
-    let ctx = Ctx::new(vm);
+    let ctx = match Ctx::new(vm) {
+        Ok(ctx) => ctx,
+        Err(error) => {
+            return vm.throw_completion_with_message(api::ErrorKind::Error, error.to_string());
+        }
+    };
     let mut arguments = Arguments::new(ctx);
 
     match (closure.0)(&mut arguments) {
-        Ok(value) => Ok(value.raw()),
+        Ok(value) => {
+            ctx.ensure_same_vm(value.ctx())
+                .map_err(|error| error.into_throw(ctx))?;
+
+            Ok(value.raw())
+        }
         Err(error) => Err(error.into_throw(ctx)),
     }
 }
 
 impl<'js> Function<'js> {
     pub(crate) fn from_raw(ctx: Ctx<'js>, raw: Gc<api::Object>) -> Self {
-        Self { ctx, raw }
+        Self {
+            ctx,
+            raw,
+            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+        }
     }
 
     pub(crate) fn raw(&self) -> Gc<api::Object> {
@@ -127,6 +143,12 @@ impl<'js> Function<'js> {
 
     /// Call with `this` and the given arguments.
     pub fn call(&self, this: Value<'js>, arguments: &[Value<'js>]) -> Result<Value<'js>> {
+        self.ctx.ensure_same_vm(this.ctx())?;
+
+        for argument in arguments {
+            self.ctx.ensure_same_vm(argument.ctx())?;
+        }
+
         // Keep small argument lists on the stack, where the collector scans them.
         let mut raw = [api::Value::UNDEFINED; 8];
 
@@ -141,7 +163,7 @@ impl<'js> Function<'js> {
         let values = Values::new(self.ctx);
 
         for argument in arguments {
-            values.push(*argument);
+            values.push(argument.clone())?;
         }
 
         self.call_values(this, &values)
@@ -149,14 +171,19 @@ impl<'js> Function<'js> {
 
     /// Call with `this` and arguments kept in a collector-visible list.
     pub fn call_values(&self, this: Value<'js>, arguments: &Values<'js>) -> Result<Value<'js>> {
-        let raw = arguments.raw().values();
+        self.ctx.ensure_same_vm(this.ctx())?;
+        self.ctx.ensure_same_vm(arguments.ctx)?;
+
+        // Release the list borrow before callbacks can re-enter native code.
+        let raw = arguments.raw().to_vec();
 
         self.call_raw(this.raw(), &raw)
     }
 
     fn call_raw(&self, this: api::Value, arguments: &[api::Value]) -> Result<Value<'js>> {
         let function = api::Value::from_object(self.raw);
-        let result = api::call(self.ctx.vm(), function, this, arguments).map_err(Error::from)?;
+        let result = api::call(self.ctx.vm(), function, this, arguments)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
 
         Ok(Value::from_raw(self.ctx, result))
     }

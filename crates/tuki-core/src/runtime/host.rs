@@ -67,6 +67,7 @@ pub(crate) struct Services {
 }
 
 pub(crate) struct HostState {
+    pub(crate) roots: Rc<crate::values::persistent::RootRegistry>,
     pub jobs: GcRefCell<VecDeque<Job>>,
     pub ticks: GcRefCell<VecDeque<Tick>>,
     pub rejections: GcRefCell<Vec<Gc<Promise>>>,
@@ -112,6 +113,7 @@ impl HostState {
     /// Allocate the host state and install it and the host hooks on `vm`.
     pub(crate) fn install(vm: &Vm) {
         let cell = HOST_STATE.allocate(vm, |_| HostState {
+            roots: Rc::default(),
             jobs: GcRefCell::default(),
             ticks: GcRefCell::default(),
             rejections: GcRefCell::default(),

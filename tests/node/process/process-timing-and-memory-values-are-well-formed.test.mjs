@@ -20,7 +20,6 @@ test('process timing and memory values are well formed', async () => {
 
     equal(Object.keys(usage).join(','), 'rss,heapTotal,heapUsed,external,arrayBuffers');
     assert(usage.rss > 0, 'host resident set size');
-    assert(usage.heapUsed > 0 && usage.heapUsed <= usage.heapTotal, 'engine usage');
     assert(process.memoryUsage.rss() > 0, 'rss shortcut');
     equal(typeof process.cwd(), 'string');
     equal(typeof process.pid, 'number');
@@ -37,4 +36,10 @@ test('process timing and memory values are well formed', async () => {
     }
 
     equal(failures.join(','), 'ERR_INVALID_ARG_TYPE,ERR_OUT_OF_RANGE,ERR_OUT_OF_RANGE');
+});
+
+test('process heap statistics are available', () => {
+    const usage = process.memoryUsage();
+
+    assert(usage.heapUsed > 0 && usage.heapUsed <= usage.heapTotal, 'engine usage');
 });

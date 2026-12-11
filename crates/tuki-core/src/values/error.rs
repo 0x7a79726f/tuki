@@ -34,12 +34,8 @@ pub enum NativeErrorKind {
 pub struct Exception(RootedValue);
 
 impl Exception {
-    pub fn value<'js>(&self, ctx: Ctx<'js>) -> Value<'js> {
-        Value::from_raw(ctx, self.0.value())
-    }
-
-    pub(crate) fn raw(&self) -> api::Value {
-        self.0.value()
+    pub fn value<'js>(&self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        Ok(Value::from_raw(ctx, self.0.value(ctx)?))
     }
 }
 
@@ -80,17 +76,19 @@ impl Error {
 
     /// Throw an existing JavaScript value.
     pub fn throw(value: Value<'_>) -> Self {
-        Self::Exception(Exception(RootedValue::new(value.raw())))
+        Self::Exception(Exception(RootedValue::new(value.ctx(), value.raw())))
     }
 
-    pub(crate) fn from_raw(value: api::Value) -> Self {
-        Self::Exception(Exception(RootedValue::new(value)))
+    pub(crate) fn from_raw(ctx: Ctx<'_>, value: api::Value) -> Self {
+        Self::Exception(Exception(RootedValue::new(ctx, value)))
     }
 
     /// The JavaScript value to throw, creating an error object when needed.
     pub fn into_value<'js>(self, ctx: Ctx<'js>) -> Value<'js> {
         match self {
-            Self::Exception(exception) => exception.value(ctx),
+            Self::Exception(exception) => exception
+                .value(ctx)
+                .unwrap_or_else(|error| error.into_value(ctx)),
             Self::Native {
                 kind,
                 message,
@@ -108,7 +106,11 @@ impl Error {
     pub(crate) fn is_interrupt(&self, ctx: Ctx<'_>) -> bool {
         match self {
             Self::Exception(exception) => {
-                ctx.vm().interrupt_requested() && exception.raw() == ctx.vm().interrupt_exception()
+                ctx.vm().interrupt_requested()
+                    && exception
+                        .0
+                        .value(ctx)
+                        .is_ok_and(|value| value == ctx.vm().interrupt_exception())
             }
             Self::Native { .. } => false,
         }
@@ -143,9 +145,9 @@ fn create_error<'js>(
     object.as_value()
 }
 
-impl From<Throw> for Error {
-    fn from(thrown: Throw) -> Self {
-        Self::from_raw(thrown.value())
+impl Error {
+    pub(crate) fn from_throw(ctx: Ctx<'_>, thrown: Throw) -> Self {
+        Self::from_raw(ctx, thrown.value())
     }
 }
 

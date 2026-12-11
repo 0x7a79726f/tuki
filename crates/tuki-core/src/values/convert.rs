@@ -64,7 +64,7 @@ impl<'js> FromArg<'js> for Rest<'js> {
         let values = Values::new(arguments.ctx());
 
         while arguments.remaining() > 0 {
-            values.push(arguments.next());
+            values.push(arguments.next())?;
         }
 
         Ok(Rest(values))
@@ -107,13 +107,15 @@ fn type_error<T>(expected: &str, value: &Value<'_>) -> Result<T> {
 }
 
 impl<'js> FromJs<'js> for Value<'js> {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         Ok(value)
     }
 }
 
 impl<'js> FromJs<'js> for Object<'js> {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         match value.as_object() {
             Some(object) => Ok(object),
             None => type_error("an object", &value),
@@ -122,7 +124,8 @@ impl<'js> FromJs<'js> for Object<'js> {
 }
 
 impl<'js> FromJs<'js> for Function<'js> {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         match value.as_function() {
             Some(function) => Ok(function),
             None => type_error("a function", &value),
@@ -131,8 +134,9 @@ impl<'js> FromJs<'js> for Function<'js> {
 }
 
 impl<'js> FromJs<'js> for Promise<'js> {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
-        match Promise::from_value(value) {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
+        match Promise::from_value(value.clone()) {
             Some(promise) => Ok(promise),
             None => type_error("a promise", &value),
         }
@@ -140,8 +144,9 @@ impl<'js> FromJs<'js> for Promise<'js> {
 }
 
 impl<'js> FromJs<'js> for Uint8Array<'js> {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
-        match Uint8Array::from_value(value) {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
+        match Uint8Array::from_value(value.clone()) {
             Some(view) => Ok(view),
             None => type_error("a Uint8Array", &value),
         }
@@ -149,7 +154,8 @@ impl<'js> FromJs<'js> for Uint8Array<'js> {
 }
 
 impl<'js> FromJs<'js> for String {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         match value.as_string() {
             Some(string) => Ok(string),
             None => type_error("a string", &value),
@@ -158,7 +164,7 @@ impl<'js> FromJs<'js> for String {
 }
 
 /// A JavaScript string, read without first converting it to UTF-8.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct JsString<'js> {
     value: Value<'js>,
 }
@@ -190,12 +196,13 @@ impl<'js> JsString<'js> {
     }
 
     pub fn as_value(&self) -> Value<'js> {
-        self.value
+        self.value.clone()
     }
 }
 
 impl<'js> FromJs<'js> for JsString<'js> {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         if value.is_string() {
             Ok(Self { value })
         } else {
@@ -205,7 +212,8 @@ impl<'js> FromJs<'js> for JsString<'js> {
 }
 
 impl<'js> FromJs<'js> for bool {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         match value.as_bool() {
             Some(value) => Ok(value),
             None => type_error("a boolean", &value),
@@ -214,7 +222,8 @@ impl<'js> FromJs<'js> for bool {
 }
 
 impl<'js> FromJs<'js> for f64 {
-    fn from_js(_: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         match value.as_number() {
             Some(number) => Ok(number),
             None => type_error("a number", &value),
@@ -227,6 +236,7 @@ macro_rules! integer_from_js {
         $(
             impl<'js> FromJs<'js> for $type {
                 fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
                     let number = f64::from_js(ctx, value)?;
 
                     // Callers validate ranges in JavaScript first. Like an `as` cast, this
@@ -242,6 +252,7 @@ integer_from_js!(i32, u32, i64, u64, usize);
 
 impl<'js, T: FromJs<'js>> FromJs<'js> for Option<T> {
     fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         if value.is_nullish() {
             return Ok(None);
         }
@@ -250,8 +261,7 @@ impl<'js, T: FromJs<'js>> FromJs<'js> for Option<T> {
     }
 }
 
-/// Arrays convert to vectors only for element types that own no JavaScript values,
-/// because a `Vec` hides its contents from the garbage collector.
+/// Element types supported by the native operations' owned array conversions.
 pub trait HostOwned {}
 
 impl HostOwned for String {}
@@ -261,11 +271,16 @@ impl HostOwned for bool {}
 
 impl<'js, T: FromJs<'js> + HostOwned> FromJs<'js> for Vec<T> {
     fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
         let Some(object) = value.as_object() else {
             return type_error("an array", &value);
         };
 
-        if !value.raw.is_array(ctx.vm())? {
+        if !value
+            .raw
+            .is_array(ctx.vm())
+            .map_err(|error| Error::from_throw(ctx, error))?
+        {
             return type_error("an array", &value);
         }
 
@@ -282,49 +297,57 @@ impl<'js, T: FromJs<'js> + HostOwned> FromJs<'js> for Vec<T> {
 }
 
 impl<'js> IntoJs<'js> for Value<'js> {
-    fn into_js(self, _: Ctx<'js>) -> Result<Value<'js>> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        ctx.ensure_same_vm(self.ctx())?;
         Ok(self)
     }
 }
 
 impl<'js> IntoJs<'js> for Object<'js> {
-    fn into_js(self, _: Ctx<'js>) -> Result<Value<'js>> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        ctx.ensure_same_vm(self.ctx())?;
         Ok(self.as_value())
     }
 }
 
 impl<'js> IntoJs<'js> for Function<'js> {
-    fn into_js(self, _: Ctx<'js>) -> Result<Value<'js>> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        ctx.ensure_same_vm(self.ctx())?;
         Ok(self.as_value())
     }
 }
 
 impl<'js> IntoJs<'js> for Promise<'js> {
-    fn into_js(self, _: Ctx<'js>) -> Result<Value<'js>> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        ctx.ensure_same_vm(self.ctx)?;
         Ok(self.as_value())
     }
 }
 
 impl<'js> IntoJs<'js> for Uint8Array<'js> {
-    fn into_js(self, _: Ctx<'js>) -> Result<Value<'js>> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        ctx.ensure_same_vm(self.ctx)?;
         Ok(self.as_value())
     }
 }
 
 impl<'js> IntoJs<'js> for ArrayBuffer<'js> {
-    fn into_js(self, _: Ctx<'js>) -> Result<Value<'js>> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        ctx.ensure_same_vm(self.ctx)?;
         Ok(self.as_value())
     }
 }
 
 impl<'js> IntoJs<'js> for JsString<'js> {
-    fn into_js(self, _: Ctx<'js>) -> Result<Value<'js>> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        ctx.ensure_same_vm(self.value.ctx())?;
         Ok(self.value)
     }
 }
 
 impl<'js, T: 'static> IntoJs<'js> for NativeObject<'js, T> {
-    fn into_js(self, _: Ctx<'js>) -> Result<Value<'js>> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        ctx.ensure_same_vm(self.as_value().ctx())?;
         Ok(self.as_value())
     }
 }

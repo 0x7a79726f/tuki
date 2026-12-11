@@ -6,6 +6,7 @@ use std::{
 
 use libjs_rust::api::{self, Gc, NativeFunction, Trace, Visitor};
 
+use super::persistent::RootedValue;
 use super::{Ctx, Error, FromJs, Result, Value};
 
 /// An opaque JavaScript object that owns Rust data of type `T`.
@@ -18,16 +19,20 @@ use super::{Ctx, Error, FromJs, Result, Value};
 pub struct NativeObject<'js, T: 'static> {
     ctx: Ctx<'js>,
     raw: Gc<api::Object>,
+    _root: RootedValue,
     _data: PhantomData<&'js T>,
 }
 
 impl<T> Clone for NativeObject<'_, T> {
     fn clone(&self) -> Self {
-        *self
+        Self {
+            ctx: self.ctx,
+            raw: self.raw,
+            _root: self._root.clone(),
+            _data: PhantomData,
+        }
     }
 }
-
-impl<T> Copy for NativeObject<'_, T> {}
 
 struct Slot<T>(RefCell<T>);
 
@@ -57,6 +62,7 @@ impl<'js, T: 'static> NativeObject<'js, T> {
         Ok(Self {
             ctx,
             raw: function.upcast(),
+            _root: RootedValue::new(ctx, api::Value::from_object(function)),
             _data: PhantomData,
         })
     }
@@ -88,6 +94,8 @@ impl<'js, T: 'static> NativeObject<'js, T> {
 
 impl<'js, T: 'static> FromJs<'js> for NativeObject<'js, T> {
     fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        ctx.ensure_same_vm(value.ctx())?;
+
         let object = value
             .as_object()
             .filter(|object| NativeFunction::captures_if::<Slot<T>>(&object.raw()).is_some())
@@ -98,6 +106,7 @@ impl<'js, T: 'static> FromJs<'js> for NativeObject<'js, T> {
         Ok(Self {
             ctx,
             raw: object.raw(),
+            _root: RootedValue::new(ctx, object.as_value().raw()),
             _data: PhantomData,
         })
     }

@@ -53,7 +53,19 @@ fn load_imported_module(
     _: Option<NonNull<c_void>>,
     payload: ImportedModulePayload,
 ) {
-    let ctx = Ctx::new(vm);
+    let ctx = match Ctx::new(vm) {
+        Ok(ctx) => ctx,
+        Err(error) => {
+            finish_loading_imported_module(
+                vm,
+                referrer,
+                request,
+                payload,
+                vm.throw_completion_with_message(api::ErrorKind::Error, error.to_string()),
+            );
+            return;
+        }
+    };
     let base = referrer_identity(vm, referrer);
     let specifier = Utf16View::of_fly_string(&request.module_specifier).to_utf8();
     let mut kind = None;
@@ -165,7 +177,10 @@ fn import_meta_properties<'vm>(
     module: Gc<SourceTextModule>,
 ) -> MarkedVec<'vm, (PropertyKey, api::Value)> {
     let properties = MarkedVec::new(vm);
-    let ctx = Ctx::new(vm);
+    let Ok(ctx) = Ctx::new(vm) else {
+        vm.request_interrupt();
+        return properties;
+    };
     let identity = module.filename().to_owned();
 
     // Property creation runs no user code. A failure leaves import.meta without them.

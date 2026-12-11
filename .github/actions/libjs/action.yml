@@ -6,6 +6,18 @@ description: >
 runs:
   using: composite
   steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+
+    # Ubuntu 24.04's CMake is older than the pinned Ladybird minimum.
+    - name: Install pinned CMake
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/libjs-tools"
+        "$RUNNER_TEMP/libjs-tools/bin/pip" install cmake==3.31.6
+        echo "$RUNNER_TEMP/libjs-tools/bin" >> "$GITHUB_PATH"
+
     # Ladybird's CI builds with Clang 22. Cargo links through `clang`, so it must be the same
     # compiler that built the native archives.
     - name: Install Clang 22 and LLD
@@ -25,7 +37,8 @@ runs:
       run: echo "TUKI_LIBJS_NATIVE_DIR=$RUNNER_TEMP/libjs-native" >> "$GITHUB_ENV"
 
     - name: Restore pinned sources
-      uses: actions/cache@v4
+      id: sources
+      uses: actions/cache/restore@v4
       with:
         path: |
           third_party
@@ -33,7 +46,8 @@ runs:
         key: libjs-sources-${{ hashFiles('tools/libjs/bootstrap.py') }}
 
     - name: Restore native libraries
-      uses: actions/cache@v4
+      id: native
+      uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/libjs-native
         key: >-
@@ -44,3 +58,20 @@ runs:
     - name: Build native libraries
       shell: bash
       run: python3 tools/libjs/bootstrap.py
+
+    # Save after bootstrap succeeds, even if a later conformance suite fails.
+    - name: Cache pinned sources
+      if: steps.sources.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          third_party
+          target/libjs-downloads
+        key: ${{ steps.sources.outputs.cache-primary-key }}
+
+    - name: Cache native libraries
+      if: steps.native.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/libjs-native
+        key: ${{ steps.native.outputs.cache-primary-key }}

@@ -246,16 +246,26 @@ retained memory, source-map internals, build metadata, panic hooks, Cargo depend
 checks, transpiler internals, and pseudo-terminal behavior. The external extension
 fixture and declaration checks retain their existing configuration coverage.
 
-CI retains Linux, macOS, and Windows, debug and release, with and without runtime
-TypeScript. Windows jobs are allowed to fail because the LibJS build does not support
-Windows yet. Every job restores or builds the LibJS native libraries through
+CI runs Linux x86-64 and macOS, debug and release, with and without runtime
+TypeScript. Windows validation is deferred until the LibJS build supports it. Every job
+restores or builds the LibJS native libraries through
 `.github/actions/libjs`, which caches them by the bootstrap script, the adapter sources,
 and the Rust toolchain. Each matrix cell runs Cargo checks/tests, explicitly builds its selected
 CLI configuration, and runs conformance and WPT against that precise executable.
 Separate jobs retain minimal core, individual extensions, selected runtime features,
 formatting, type checking, and strict Clippy in both feature configurations. The
 pinned Node job runs shared tests, differentials, and npm smoke. JSON reports are
-uploaded as artifacts. Benchmarks remain separate.
+uploaded as artifacts. Cargo uses `--no-fail-fast`, and independent suites run after
+an earlier suite fails when their required build succeeded. Failures still fail the job.
+Native build caches are saved before tests execute. Benchmarks remain separate.
+
+`tests/libjs-expectations.json` records exact failures for the pinned engine. It matches
+exit status, signals, complete output, and test records, normalizing only temporary and
+repository file URL prefixes and line endings. A timeout, panic, changed assertion, or
+unexpected pass fails validation. The process heap-statistics assertion has its own test,
+so the remaining timing and memory checks still execute. The Rust crypto conformance test
+retains its JavaScript assertions and requires the exact known top-level await exception;
+an upstream fix requires removing that expectation.
 
 `pnpm format` and `pnpm format:check` include JavaScript and package fixture trees,
 including committed `node_modules` fixtures. Only deliberately malformed inputs,

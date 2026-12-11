@@ -155,7 +155,7 @@ impl Tuki {
 
                     let promise = Promise::new(ctx)?;
 
-                    promise.resolve(ctx.undefined());
+                    promise.resolve(ctx.undefined())?;
 
                     return Ok(Persistent::save(promise.as_value()));
                 }

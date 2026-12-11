@@ -140,7 +140,7 @@ pub(crate) fn declare(ctx: Ctx<'_>, identity: &str, javascript: String) -> Resul
             .ok_or_else(|| Error::type_error("CommonJS exports must be an array"))?;
         let value: Value = values.get_index(0)?;
 
-        exports.set("default", value)?;
+        exports.set("default", value.clone())?;
         exports.set("module.exports", value)?;
 
         for (index, name) in names.iter().enumerate() {
@@ -347,7 +347,10 @@ fn compile_wrapper<'js>(
         .map_err(|errors| evaluation::parse_error(identity, &errors))?;
     // Evaluating the parenthesized function expression creates the function without
     // calling it.
-    let value = ctx.vm().run_script(script, None)?;
+    let value = ctx
+        .vm()
+        .run_script(script, None)
+        .map_err(|error| Error::from_throw(ctx, error))?;
 
     Value::from_raw(ctx, value)
         .as_function()

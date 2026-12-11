@@ -272,7 +272,10 @@ borrows return errors. State does not need to implement `Send` or `Sync`.
 extension initializers run. Each runtime owns independent storage. Retained
 JavaScript values must use `Persistent` and belong to that runtime. Host state is
 destroyed before source-map handles, scheduled handlers, and the LibJS VM, including
-when initialization fails.
+when initialization fails. Value wrappers root their cells even in Rust containers.
+They implement `Clone` rather than `Copy`. `Persistent::restore` rejects another runtime
+or a dropped runtime, and persistent handles can safely outlive their runtime. Exceptions
+use the same revocable root ownership.
 
 Release state guards before calling JavaScript. For asynchronous work, extract
 owned thread-safe resources before creating the future. A synchronous operation

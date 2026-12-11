@@ -74,9 +74,19 @@ which holds module records and retained callbacks, is traced only on the owning 
 Native objects created by extensions hold Rust data and no references to JavaScript
 values, so collector threads never touch them.
 
-Values passed to a native operation are valid for that call. To keep a value longer, store
-it in a `Persistent`, which roots it until it is dropped. Persistent values held by
-extension state are released when the runtime is dropped.
+Every public value handle roots its cell, including when the handle is stored in a Rust
+`Vec` or `Box`. Handles implement `Clone`, not `Copy`. Their context lifetime prevents
+access after the VM is dropped, and conversions and calls reject values from another VM.
+
+Use `Persistent::save(value)` to retain a value across context calls.
+`persistent.restore::<Object>(ctx)` returns an error if the original runtime was dropped
+or `ctx` belongs to another runtime. Runtime shutdown revokes every registered root,
+including externally retained exceptions and deliberately forgotten handles. Cloning or
+dropping a persistent handle after shutdown is safe.
+
+Native state borrow conflicts return errors. A native object remains rooted while a
+borrow guard exists, including during callback re-entry. Callback arguments are copied
+out of collector-visible lists before JavaScript runs, so no list borrow spans a call.
 
 LibJS has no public API for heap statistics, so `process.memoryUsage()` reports 0 for its
 heap fields. `Tuki::run_gc()` runs a full collection.
@@ -103,7 +113,8 @@ Dropping a runtime releases its resources in this order:
 2. Module resolution state, including prepared CommonJS sources, is released.
 3. Extension state is cleared, which drops `Persistent` values it holds.
 4. Host state kept by the VM, such as module records and retained callbacks, is released.
-5. The realm's execution context is removed and the VM is destroyed.
+5. Remaining roots are revoked while the heap still exists, including handles retained
+   outside runtime state. The realm's execution context is removed and the VM is destroyed.
 6. If no other runtime on the thread remains, the LibCore adapter is detached.
 
 ## Differences from the QuickJS engine
@@ -124,8 +135,11 @@ Tuki used QuickJS before LibJS. Applications may notice these differences:
 
 ## Known LibJS limitations
 
-These come from the pinned LibJS revision. Tests that cover them stay in place and fail
-until LibJS changes, so they show when a newer revision fixes them.
+These come from the pinned LibJS revision. The assertions remain unchanged. The runner
+matches their complete failure output against `tests/libjs-expectations.json`, after
+normalizing temporary and repository paths. Changed failures and unexpected passes fail
+validation. The Rust crypto test likewise requires its exact pinned-engine exception.
+See [runtime testing](runtime-testing.md).
 
 - A module with top-level await settles its evaluation by resolving a promise with
   another promise, which calls `Promise.prototype.then`. Code that replaces that method
@@ -140,6 +154,7 @@ until LibJS changes, so they show when a newer revision fixes them.
   no native frame for them. Affected test:
   `modules/esm/mapped-error-stacks-preserve-names-native-frames-and-original-lines`.
 - There are no heap statistics. Affected test:
+  `process heap statistics are available` in
   `tests/node/process/process-timing-and-memory-values-are-well-formed.test.mjs`.
 - After an `await` resumes, a stack can list the async function twice instead of V8's
   `at async caller` frame.
@@ -147,4 +162,5 @@ until LibJS changes, so they show when a newer revision fixes them.
   Tuki checks module status before every synchronous load, so JavaScript cannot trigger
   this. See [module loading](modules.md).
 - The engine's module status type is not part of the embedding API. Tuki reads it through
-  its `Debug` name.
+  its `Debug` name. Only the seven known names are accepted. Unknown names reject a
+  synchronous graph before linking, just like a graph that may still be evaluating.

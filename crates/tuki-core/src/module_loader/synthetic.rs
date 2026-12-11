@@ -25,6 +25,8 @@ pub struct Exports<'a, 'js> {
 impl<'js> Exports<'_, 'js> {
     /// Set an export declared when the module was created.
     pub fn set(&self, name: &str, value: Value<'js>) -> Result<()> {
+        self.ctx.ensure_same_vm(value.ctx())?;
+
         let index = self
             .steps
             .names
@@ -34,11 +36,13 @@ impl<'js> Exports<'_, 'js> {
                 Error::message(format!("{}: undeclared export {name}", self.steps.identity))
             })?;
 
-        self.module.set_synthetic_module_export(
-            self.ctx.vm(),
-            &Utf16FlyString::from_utf8(name),
-            value.raw(),
-        )?;
+        self.module
+            .set_synthetic_module_export(
+                self.ctx.vm(),
+                &Utf16FlyString::from_utf8(name),
+                value.raw(),
+            )
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
         self.steps.values.borrow_mut(self.ctx.vm())[index] = value.raw();
 
         Ok(())
@@ -91,7 +95,13 @@ pub(crate) fn create(
         names,
         steps,
         |vm, module, steps: &Steps| {
-            let ctx = Ctx::new(vm);
+            let ctx = match Ctx::new(vm) {
+                Ok(ctx) => ctx,
+                Err(error) => {
+                    return vm
+                        .throw_completion_with_message(api::ErrorKind::Error, error.to_string());
+                }
+            };
 
             if steps.evaluated.get() {
                 // Copy the values out so no borrow is held while bindings are written.

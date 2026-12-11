@@ -12,6 +12,7 @@ pub(crate) struct Engine {
     // realm root is released while its heap exists, then the VM is destroyed, and the
     // thread's LibCore adapter outlives the VM's collector.
     context: Option<OwnedExecutionContext>,
+    roots: Rc<crate::values::persistent::RootRegistry>,
     _realm: CellRoot<Realm>,
     vm: Box<Vm>,
     adapter: Rc<Adapter>,
@@ -24,6 +25,11 @@ impl Engine {
 
         HostState::install(&vm);
 
+        let roots = HostState::get(&vm)
+            .map_err(|error| TukiError::Engine(error.to_string()))?
+            .roots
+            .clone();
+
         // The realm's context stays on the execution context stack for the VM's life,
         // so host code always runs with this realm current.
         let context = Realm::initialize_host_defined_realm(&vm, None, None)
@@ -34,6 +40,7 @@ impl Engine {
 
         Ok(Self {
             context: Some(context),
+            roots,
             _realm: CellRoot::new(realm),
             vm,
             adapter,
@@ -41,7 +48,7 @@ impl Engine {
     }
 
     pub(crate) fn with<R>(&self, operation: impl FnOnce(Ctx<'_>) -> R) -> R {
-        operation(Ctx::new(&self.vm))
+        operation(Ctx::with_roots(&self.vm, &self.roots))
     }
 
     pub(crate) fn vm(&self) -> &Vm {
@@ -59,6 +66,8 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
+        self.roots.release();
+
         if let Some(context) = self.context.take() {
             // The context must stay allocated until it leaves the stack.
             self.vm.pop_execution_context();

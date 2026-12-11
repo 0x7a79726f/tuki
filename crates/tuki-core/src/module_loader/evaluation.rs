@@ -40,6 +40,7 @@ enum GraphError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Status {
     Unevaluated,
+    Unknown,
     Linking,
     Evaluating,
     EvaluatingAsync,
@@ -48,15 +49,20 @@ enum Status {
 
 fn status(module: Gc<Module>) -> Option<Status> {
     let cyclic = module.as_cyclic_module()?;
-    let status = match format!("{:?}", cyclic.status()).as_str() {
+    let status = parse_status(&format!("{:?}", cyclic.status()));
+
+    Some(status)
+}
+
+fn parse_status(name: &str) -> Status {
+    match name {
+        "New" | "Unlinked" | "Linked" => Status::Unevaluated,
         "Linking" => Status::Linking,
         "Evaluating" => Status::Evaluating,
         "EvaluatingAsync" => Status::EvaluatingAsync,
         "Evaluated" => Status::Evaluated,
-        _ => Status::Unevaluated,
-    };
-
-    Some(status)
+        _ => Status::Unknown,
+    }
 }
 
 /// Load every module of the graph rooted at `module`. The host hook finishes each load
@@ -84,9 +90,13 @@ fn load_graph(ctx: Ctx<'_>, module: Gc<Module>) -> Result<()> {
 /// when evaluation, including top-level await, finishes.
 pub(crate) fn evaluate(ctx: Ctx<'_>, module: Gc<Module>) -> Result<Promise<'_>> {
     load_graph(ctx, module)?;
-    module.link(ctx.vm())?;
+    module
+        .link(ctx.vm())
+        .map_err(|error| Error::from_throw(ctx, error))?;
 
-    let capability = module.evaluate(ctx.vm())?;
+    let capability = module
+        .evaluate(ctx.vm())
+        .map_err(|error| Error::from_throw(ctx, error))?;
     let promise = capability
         .promise()
         .downcast::<api::Promise>()
@@ -112,7 +122,9 @@ fn check_graph(root: Gc<Module>) -> std::result::Result<(), GraphError> {
 
         match status {
             Status::Evaluated => continue,
-            Status::Linking | Status::Evaluating => return Err(GraphError::Cycle(identity())),
+            Status::Unknown | Status::Linking | Status::Evaluating => {
+                return Err(GraphError::Cycle(identity()));
+            }
             Status::EvaluatingAsync => return Err(GraphError::Async(identity())),
             Status::Unevaluated => {}
         }
@@ -192,9 +204,13 @@ fn evaluate_module_sync<'js>(
 ) -> Result<Object<'js>> {
     load_graph(ctx, module)?;
     check_graph(module).map_err(|error| graph_error(error, identity, load))?;
-    module.link(ctx.vm())?;
+    module
+        .link(ctx.vm())
+        .map_err(|error| Error::from_throw(ctx, error))?;
 
-    let capability = module.evaluate(ctx.vm())?;
+    let capability = module
+        .evaluate(ctx.vm())
+        .map_err(|error| Error::from_throw(ctx, error))?;
     let promise = capability
         .promise()
         .downcast::<api::Promise>()
@@ -318,12 +334,23 @@ mod tests {
         SourceTextModule, Utf16View, Vm, finish_loading_imported_module,
     };
 
-    use super::{Status, evaluate, status};
+    use super::{Status, evaluate, parse_status, status};
     use crate::{
         module_loader::synthetic,
         runtime::{engine::Engine, event_loop::EventLoop, host::HostState},
-        values::{Ctx, Function, Object, PromiseStatus, Value, utf16},
+        values::{Ctx, Error, Function, Object, PromiseStatus, Value, utf16},
     };
+
+    #[test]
+    fn unknown_module_statuses_fail_closed() {
+        for name in ["New", "Unlinked", "Linked"] {
+            assert_eq!(parse_status(name), Status::Unevaluated);
+        }
+
+        for name in ["", "Unknown", "evaluated", "FutureStatus"] {
+            assert_eq!(parse_status(name), Status::Unknown);
+        }
+    }
 
     fn parse(ctx: Ctx<'_>, identity: &str, source: &str) -> Gc<Module> {
         let code = SourceCode::create(utf16(identity), utf16(source));
@@ -502,7 +529,9 @@ mod tests {
                     .copied()
                     .ok_or_else(|| crate::values::Error::message("missing module"))?;
 
-                module.link(ctx.vm())?;
+                module
+                    .link(ctx.vm())
+                    .map_err(|error| Error::from_throw(ctx, error))?;
 
                 Ok(ctx.undefined())
             })

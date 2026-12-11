@@ -114,7 +114,7 @@ where
         match result {
             Ok(value) => promise.resolve(value),
             Err(error) => promise.reject(error.into_value(ctx)),
-        }
+        }?;
 
         Ok(())
     }
@@ -150,6 +150,12 @@ impl EventLoop {
         callback: Function<'js>,
         arguments: Option<Object<'js>>,
     ) -> values::Result<()> {
+        ctx.ensure_same_vm(callback.ctx())?;
+
+        if let Some(arguments) = &arguments {
+            ctx.ensure_same_vm(arguments.ctx())?;
+        }
+
         let host = HostState::get(ctx.vm())?;
 
         host.ticks.borrow_mut(ctx.vm()).push_back(Tick {
@@ -161,6 +167,8 @@ impl EventLoop {
     }
 
     pub(crate) fn enqueue_microtask(ctx: Ctx<'_>, callback: Function<'_>) -> values::Result<()> {
+        ctx.ensure_same_vm(callback.ctx())?;
+
         let host = HostState::get(ctx.vm())?;
 
         host.jobs
@@ -194,7 +202,7 @@ impl EventLoop {
                     let list = values::Values::new(ctx);
 
                     for index in 0..length.min(u64::from(u32::MAX)) as u32 {
-                        list.push(arguments.get_index::<Value>(index)?);
+                        list.push(arguments.get_index::<Value>(index)?)?;
                     }
 
                     callback.call_values(this, &list)
@@ -228,7 +236,7 @@ impl EventLoop {
             };
 
             if let Err(thrown) = result {
-                return Err(exception(ctx, Error::from(thrown)));
+                return Err(exception(ctx, Error::from_throw(ctx, thrown)));
             }
         }
 
@@ -286,7 +294,7 @@ impl EventLoop {
 
         ctx.vm().request_interrupt();
 
-        Error::from_raw(ctx.vm().interrupt_exception())
+        Error::from_raw(ctx, ctx.vm().interrupt_exception())
     }
 
     pub(crate) fn set_exit_code(ctx: Ctx<'_>, code: Option<i32>) -> values::Result<()> {
@@ -313,6 +321,8 @@ impl EventLoop {
         callback: Function<'js>,
         kind: TimerKind,
     ) -> values::Result<TaskId> {
+        ctx.ensure_same_vm(callback.ctx())?;
+
         let state = host::event_loop(ctx)?;
         let host = HostState::get(ctx.vm())?;
         let id = state.next_id()?;
@@ -755,7 +765,7 @@ mod tests {
         _: Option<NonNull<c_void>>,
         payload: ImportedModulePayload,
     ) {
-        let ctx = Ctx::new(vm);
+        let ctx = Ctx::new(vm).unwrap();
         let specifier = Utf16View::of_fly_string(&request.module_specifier).to_utf8();
         let module = HostState::get(vm)
             .ok()
