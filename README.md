@@ -1,63 +1,103 @@
 # Tuki
 
-Tuki is a lightweight JavaScript and TypeScript runtime written in Rust, powered by QuickJS.
+A lightweight, embeddable JavaScript and TypeScript runtime built with Rust and QuickJS.
+
+[![CI](https://github.com/twlite/tuki/actions/workflows/ci.yml/badge.svg)](https://github.com/twlite/tuki/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+Tuki can be used as a standalone runtime or embedded into Rust applications. Its core is independent of standard library implementations, allowing embedders to control which APIs are available in each runtime instance.
+
+## Features
+
+- JavaScript and TypeScript execution
+- ECMAScript modules and CommonJS
+- Node.js-compatible package resolution and selected built-in APIs
+- Native source map support
+- Asynchronous native operations powered by Tokio
+- Configurable runtime extensions
+- No Node.js dependency at build time or runtime
+- Linux, macOS, and Windows support
+
+## Getting started
+
+Build Tuki from source:
 
 ```sh
-cargo build -p tuki-cli --release
-./target/release/tuki application.ts
+git clone https://github.com/twlite/tuki.git
+cd tuki
+cargo build --release -p tuki-cli
 ```
 
-Runtime TypeScript support is enabled by default. Use `--no-default-features` for a
-JavaScript-only executable. Built-ins are compiled from TypeScript by Cargo in either
-configuration. Building Tuki does not require Node.js or a JavaScript package manager.
+Create an `example.ts` file:
 
-For embedding, use the standard runtime builder:
+```ts
+const greet = (name: string) => `Hello, ${name}!`;
+
+console.log(greet('Tuki'));
+```
+
+Run it:
+
+```sh
+./target/release/tuki example.ts
+```
+
+To build without runtime TypeScript support:
+
+```sh
+cargo build --release -p tuki-cli --no-default-features
+```
+
+## Embedding
+
+Use the standard runtime with its built-in extensions:
 
 ```rust
 let mut runtime = tuki_runtime::builder().build()?;
+
+runtime.execute_main_module("example.ts").await?;
 ```
 
-`tuki-core::Tuki::builder()` constructs a minimal engine. Optional API extensions live
-under `extensions/`. See [extensions](docs/extensions.md) for crate boundaries, native
-state, feature selection, and a complete external extension example.
+Alternatively, construct a minimal runtime and register only the extensions your application needs:
 
-ESM packages installed in local `node_modules` directories can be imported by name.
-Package exports, imports, conditions, and pnpm symlinks are supported. JSON modules use
-`with { type: 'json' }`. CommonJS execution and ESM/CommonJS interoperability are not
-implemented. Package resolution is enabled by the standard runtime builder. Minimal core
-runtimes opt in with `.package_resolution(true)`.
+```rust
+use tuki_core::Tuki;
 
-See [module loading and TypeScript](docs/modules.md) for the source pipeline,
-build process, native source maps, supported formats, and compatibility limits.
-
-Use pnpm for JavaScript tooling. The pnpm workspace currently contains only the private
-root package. Rust crates are managed by Cargo.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm format
-pnpm format:check
-pnpm typecheck
+let mut runtime = Tuki::builder()
+    .extension(tuki_timers::init())
+    .build()?;
 ```
 
-`pnpm format` runs Oxfmt and Rust formatting. Oxfmt uses four-space JavaScript indentation,
-single quotes, and a 100-character print width. Logical spacing and embedded JavaScript test
-strings must also follow `AGENTS.md`.
+## Architecture
 
-The root `tsconfig.json` configures editor checking for built-ins and the test extension.
-It maps Tuki module specifiers and Node aliases to their TypeScript implementations and
-includes native operation declarations. Open the repository root in your editor so its
-TypeScript language server uses this project. Restart the language server after adding
-or changing the configuration if diagnostics remain stale.
+Tuki separates the JavaScript engine and execution lifecycle from host API implementations.
 
-`pnpm typecheck` checks the same project without emitting files. These types support
-built-in development and do not provide a complete runtime API declaration package.
-The configuration uses non-strict checking for the existing JavaScript-style implementations
-and standard Web declarations for shared interface types. Available globals still depend
-on installed runtime extensions. Tuki's module loader does not read this configuration.
+| Crate | Responsibility |
+| --- | --- |
+| `tuki-core` | Engine, event loop, module loading and native operations |
+| `tuki-runtime` | Standard runtime and extension composition |
+| `tuki-transpiler` | TypeScript transformation |
+| `tuki-cli` | Standalone executable |
 
-See [runtime testing](docs/runtime-testing.md) for integration coverage, validation
-commands, microtask and rejection behavior, and current limitations.
+Standard APIs are implemented as separate extensions. Applications can also implement their own extensions with synchronous and asynchronous Rust operations, JavaScript modules and per-runtime native state.
 
-See [encoding and binary data](docs/encoding.md) for Web encoding APIs, Buffer,
-filesystem binary behavior, and compatibility boundaries.
+## Compatibility
+
+Tuki implements selected Node.js and Web APIs, including timers, filesystem operations, console, encoding, Buffer and process.
+
+Node.js compatibility is tested against Node.js itself through differential tests and npm package smoke tests.
+
+Tuki is under active development and is not currently a drop-in replacement for Node.js.
+
+## Documentation
+
+- [Runtime extensions](docs/extensions.md)
+- [Module loading and TypeScript](docs/modules.md)
+- [Node.js compatibility](docs/node-compat.md)
+- [Encoding and binary data](docs/encoding.md)
+- [Runtime testing](docs/runtime-testing.md)
+- [Benchmarks](docs/node-compat-benchmarks.md)
+
+## License
+
+[MIT](LICENSE)
