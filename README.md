@@ -72,12 +72,12 @@ let mut runtime = Tuki::builder()
 
 Tuki separates the JavaScript engine and execution lifecycle from host API implementations.
 
-| Crate | Responsibility |
-| --- | --- |
-| `tuki-core` | Engine, event loop, module loading and native operations |
-| `tuki-runtime` | Standard runtime and extension composition |
-| `tuki-transpiler` | TypeScript transformation |
-| `tuki-cli` | Standalone executable |
+| Crate             | Responsibility                                           |
+| ----------------- | -------------------------------------------------------- |
+| `tuki-core`       | Engine, event loop, module loading and native operations |
+| `tuki-runtime`    | Standard runtime and extension composition               |
+| `tuki-transpiler` | TypeScript transformation                                |
+| `tuki-cli`        | Standalone executable                                    |
 
 Standard APIs are implemented as separate extensions. Applications can also implement their own extensions with synchronous and asynchronous Rust operations, JavaScript modules and per-runtime native state.
 
