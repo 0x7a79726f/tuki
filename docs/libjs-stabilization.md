@@ -45,6 +45,9 @@ The build and CI fixes address these problems:
 - The Linux component runner exhausted its disk while building feature combinations.
   CI disables incremental compilation and uses level 1 Rust debug information, retaining
   backtrace source locations while avoiding full type-level debug data in every binary.
+  Component jobs also discard completed package artifacts between feature combinations,
+  while retaining shared engine dependencies. Reduced debug data alone did not keep the
+  final combined-extension build within the runner's disk limit.
 - Python represented native source fingerprints as tuples, which became lists after JSON
   serialization. The comparison always missed the cache. The configuration now survives
   an exact JSON round trip, with regression tests for reuse and changed inputs.

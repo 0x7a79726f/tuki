@@ -126,6 +126,11 @@ jobs:
         run: |
           cargo test -p tuki-core --no-default-features --no-fail-fast
           cargo build -p tuki-core --no-default-features --example minimal
+      # Each test executable links the engine. Keep dependency archives, but discard
+      # completed package artifacts before building the next feature combination.
+      - name: Discard completed core artifacts
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        run: cargo clean -p tuki-core
       - name: Individual extensions
         if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
         shell: bash
@@ -133,6 +138,7 @@ jobs:
           status=0
           for extension in crypto encoding timers node console fs test-extension; do
             cargo test -p "tuki-$extension" --no-fail-fast || status=1
+            cargo clean -p "tuki-$extension" || status=1
           done
           exit "$status"
       - name: Runtime with selected extensions
@@ -142,6 +148,8 @@ jobs:
           status=0
           for features in encoding timers node crypto crypto,node; do
             cargo test -p tuki-runtime --no-default-features --features "$features" --no-fail-fast || status=1
+            cargo clean -p tuki-runtime || status=1
+            df -h .
           done
           exit "$status"
 
