@@ -48,7 +48,7 @@ export function compare(entry, actual, expected) {
                 if (
                     !isDeepStrictEqual(tuki, {
                         name: 'jose JWT claims',
-                        value: { error: 'ReferenceError: structuredClone is not defined' },
+                        value: { error: "ReferenceError: 'structuredClone' is not defined" },
                     })
                 )
                     return 'jose JWT expectation changed. Review structuredClone compatibility';

@@ -7,6 +7,7 @@
     "types": [],
     "noEmit": true,
     "paths": {
+      "tuki:core/dom-exception": ["./crates/tuki-core/src/js/core/dom_exception.ts"],
       "tuki:core/*": ["./crates/tuki-core/src/js/core/*"],
       "tuki:encoding/mod": ["./extensions/encoding/js/encoding.ts"],
       "tuki:encoding/*": ["./extensions/encoding/js/*"],

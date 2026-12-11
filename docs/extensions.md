@@ -25,16 +25,16 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 
 ## Workspace and dependencies
 
-| Crate           | Responsibility                                                                       | Required extensions  |
-| --------------- | ------------------------------------------------------------------------------------ | -------------------- |
-| `tuki-core`     | QuickJS, lifecycle, event loop, modules, state, source maps, primordials, microtasks | None                 |
-| `tuki-runtime`  | Standard builder and feature selection                                               | Selected by features |
-| `tuki-console`  | Console globals and `node:console`                                                   | `node`               |
-| `tuki-crypto`   | Randomness, digests, HMAC, PBKDF2, scrypt, and Web Crypto                            | None                 |
-| `tuki-encoding` | Web encoding, Base64, and shared native codecs                                       | None                 |
-| `tuki-timers`   | Timer globals, `node:timers`, and promise timers                                     | None                 |
-| `tuki-fs`       | Filesystem operations and `node:fs` modules                                          | `node`, `encoding`   |
-| `tuki-node`     | Buffer, `node:util`, and formatting defaults                                         | `encoding`           |
+| Crate           | Responsibility                                                                     | Required extensions  |
+| --------------- | ---------------------------------------------------------------------------------- | -------------------- |
+| `tuki-core`     | LibJS, lifecycle, event loop, modules, state, source maps, primordials, microtasks | None                 |
+| `tuki-runtime`  | Standard builder and feature selection                                             | Selected by features |
+| `tuki-console`  | Console globals and `node:console`                                                 | `node`               |
+| `tuki-crypto`   | Randomness, digests, HMAC, PBKDF2, scrypt, and Web Crypto                          | None                 |
+| `tuki-encoding` | Web encoding, Base64, and shared native codecs                                     | None                 |
+| `tuki-timers`   | Timer globals, `node:timers`, and promise timers                                   | None                 |
+| `tuki-fs`       | Filesystem operations and `node:fs` modules                                        | `node`, `encoding`   |
+| `tuki-node`     | Buffer, `node:util`, and formatting defaults                                       | `encoding`           |
 
 The extensions live in `extensions/{console,crypto,encoding,timers,fs,node}`. Each owns its
 TypeScript sources, build script, and native operations. Their Rust dependencies
@@ -68,7 +68,7 @@ All modules are registered before initialization starts. For each extension, the
 native initializer runs before its bootstrap modules. Bootstrap modules must belong
 to that extension and settle synchronously. Asynchronous application work starts
 when the constructed runtime executes its entrypoint. Modules without a bootstrap
-stay unevaluated until imported. Bootstrap imports use QuickJS's module cache,
+stay unevaluated until imported. Bootstrap imports use the runtime's module records,
 including modules imported earlier by another bootstrap. Installation and unloading after construction are
 not supported.
 
@@ -86,7 +86,7 @@ lists use canonical names. Filesystem-shaped identities and drive-letter namespa
 
 Selecting extensions controls which native APIs and built-in modules are installed.
 It is not a complete security sandbox. Filesystem source loading remains part of
-core, and QuickJS execution/resource limits remain outside this change.
+core, and LibJS execution/resource limits remain outside this change.
 
 ## Lazy built-in modules
 
@@ -113,16 +113,13 @@ Later calls return the same namespace object without resolving the name again. B
 stay live because it is the module namespace, not a copy. Each runtime evaluates the
 module at most once. Evaluation errors are kept and rethrown as the same error object.
 
-The getter uses the synchronous ESM machinery behind `require()`, including QuickJS's
-module cache and the per-runtime settled results. No second cache or evaluator exists, and
-it never runs the event loop. Before linking, Tuki parses the newly loaded built-ins. A
-graph containing top-level await throws `ERR_LAZY_MODULE_ASYNC` before any of its modules
-run. A graph containing a built-in that may still be evaluating throws
-`ERR_LAZY_MODULE_CYCLE`, which covers a getter called from its own target's top level and
-longer cycles through other built-ins. A built-in is treated as possibly evaluating while
-an enclosing load that started from a built-in is still running. User code never runs
-inside such a load, so getters called from user code see only finished or unstarted
-built-ins.
+The getter uses the synchronous ESM machinery behind `require()`, including the
+runtime's module records and the results LibJS keeps for evaluated modules. No second
+cache or evaluator exists, and it never runs the event loop. Before linking, Tuki reads
+the LibJS evaluation status of the loaded graph. A graph containing unevaluated top-level
+await throws `ERR_LAZY_MODULE_ASYNC` before any of its modules run. A graph containing a
+module that is still linking or evaluating throws `ERR_LAZY_MODULE_CYCLE`, which covers a
+getter called from its own target's top level and longer cycles through other built-ins.
 
 Authorization comes from the importing module's identity, never from an argument.
 `tuki:core/lazy` is not a registered module. The resolver gives each private built-in
@@ -132,7 +129,7 @@ fail. The target must be a module the importer could import statically: its own
 extension's modules, public modules, core intrinsics, or a private module whose owner
 grants access to an extension the importer depends on. A denied target throws
 `ERR_ACCESS_DENIED`, and an unknown one throws `ERR_UNKNOWN_BUILTIN_MODULE`. These checks
-use the registry, so a module already in the QuickJS cache is still denied to userland.
+use the registry, so a module that already has a record is still denied to userland.
 
 Public built-ins cannot import `tuki:core/lazy`. A public module could otherwise hand the
 loader to userland by re-exporting it. Keep getters inside private modules, and export
@@ -189,13 +186,13 @@ Create `src/lib.rs`:
 ```rust
 use engine::{
     extension, op,
-    rquickjs::{self, Ctx},
     state::with_state,
+    values::{self, Ctx},
 };
 
 struct Counter(u32);
 
-fn initialize(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     with_state(ctx, |state| {
         state.insert(Counter(0))?;
 
@@ -204,8 +201,8 @@ fn initialize(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
 }
 
 #[op]
-fn next(ctx: Ctx<'_>) -> rquickjs::Result<u32> {
-    with_state(&ctx, |state| {
+fn next(ctx: Ctx<'_>) -> values::Result<u32> {
+    with_state(ctx, |state| {
         let mut counter = state.get_mut::<Counter>()?;
         counter.0 = counter.0.saturating_add(1);
 
@@ -274,18 +271,21 @@ borrows return errors. State does not need to implement `Send` or `Sync`.
 `RuntimeBuilder::state(value)` supplies initial application resources before
 extension initializers run. Each runtime owns independent storage. Retained
 JavaScript values must use `Persistent` and belong to that runtime. Host state is
-destroyed before source-map handles, scheduled handlers, and the QuickJS context,
-including when initialization fails.
+destroyed before source-map handles, scheduled handlers, and the LibJS VM, including
+when initialization fails. Value wrappers root their cells even in Rust containers.
+They implement `Clone` rather than `Copy`. `Persistent::restore` rejects another runtime
+or a dropped runtime, and persistent handles can safely outlive their runtime. Exceptions
+use the same revocable root ownership.
 
 Release state guards before calling JavaScript. For asynchronous work, extract
 owned thread-safe resources before creating the future. A synchronous operation
-can clone an `Arc` from state and call `engine::ops::spawn(&ctx, future)`. The ordinary
+can clone an `Arc` from state and call `engine::ops::spawn(ctx, future)`. The ordinary
 `#[op] async fn` form accepts owned arguments and returns a `Send + 'static` Rust
 future producing `Result`. Context-bound values never enter Tokio tasks. Results
 and failures settle promises on the owning runtime thread.
 
 Generated macros resolve the core package through Cargo metadata, including renamed
-dependencies. They reference core's public `rquickjs` re-export and scheduling entry
+dependencies. They reference core's public `values` module and scheduling entry
 point. Extension authors do not need access to event-loop internals. Timer bindings
 use `tuki_core::scheduling`; the timer mechanism itself remains in core.
 
@@ -309,8 +309,8 @@ Runtime TypeScript can be disabled without affecting TypeScript-authored extensi
 
 Native source mapping remains per runtime and uses canonical module identities.
 Extension maps use the same cached structured-frame mapping as user TypeScript.
-The existing QuickJS frame limit and `Error.prepareStackTrace` override behavior
-still apply. See [module loading](modules.md).
+`Error.stackTraceLimit` and `Error.prepareStackTrace` overrides apply to them too. See
+[module loading](modules.md).
 
 ## Rust embedding changes
 
@@ -338,6 +338,12 @@ still apply. See [module loading](modules.md).
   through the same path as `ts()` built-ins.
 - `tuki_transpiler::build::emit_commit_hash` is the build script helper behind the commit
   metadata.
+
+- The engine is LibJS instead of QuickJS, and the `rquickjs` re-export is gone. Native code
+  uses `tuki_core::values`: `Ctx` is a copyable handle passed by value, values carry the
+  `'js` lifetime of the call that produced them, and `Persistent` holds a value across
+  calls. Extension initializers and built-in module loaders take `Ctx<'_>` by value. See
+  [the JavaScript engine](libjs.md).
 
 There is no dynamic extension loading, runtime unloading, package resolution,
 CommonJS execution, networking API, permission system, or new standard JavaScript API.

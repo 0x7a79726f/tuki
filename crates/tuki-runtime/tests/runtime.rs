@@ -187,6 +187,51 @@ async fn independent_runtimes_keep_globals_modules_and_tasks_separate() {
     b.unwrap();
 }
 
+#[test]
+fn runtimes_on_separate_threads_run_concurrently_and_independently() {
+    let threads: Vec<_> = (0..4)
+        .map(|index| {
+            std::thread::spawn(move || {
+                let scheduler = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+
+                scheduler.block_on(async move {
+                    let mut runtime = tuki_runtime::builder().build().unwrap();
+                    let source = format!(
+                        r#"
+                        globalThis.owner = {index};
+
+                        const digests = await Promise.all(
+                            Array.from({{ length: 8 }}, (_, item) => {{
+                                const data = new Uint8Array(20000).fill(item);
+
+                                return crypto.subtle.digest('SHA-256', data);
+                            }}),
+                        );
+
+                        await new Promise((resolve) => setTimeout(resolve, 5));
+                        equal(digests.length, 8);
+                        equal(globalThis.owner, {index});
+                    "#
+                    );
+
+                    Fixture::new()
+                        .run_entry(&mut runtime, "main.mjs", &source)
+                        .await
+                        .unwrap();
+                    runtime.run_gc();
+                });
+            })
+        })
+        .collect();
+
+    for thread in threads {
+        thread.join().unwrap();
+    }
+}
+
 #[tokio::test]
 async fn throwing_microtasks_report_exceptions_instead_of_promise_rejections() {
     let result = Fixture::new()

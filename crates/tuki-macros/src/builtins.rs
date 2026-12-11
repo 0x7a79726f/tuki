@@ -50,10 +50,7 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
 
                     quote! {
                         |ctx, name| {
-                            #core::rquickjs::Module::declare_def::<#module, _>(
-                                ctx.clone(),
-                                name,
-                            )
+                            #core::module_loader::synthetic::declare_native::<#module>(ctx, name)
                         }
                     }
                 }

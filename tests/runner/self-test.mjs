@@ -4,6 +4,7 @@ import path from 'node:path';
 import { assert, assertStrictEquals } from '../harness/assert.mjs';
 import { execute, parseProtocol, processFailure } from './execute.mjs';
 import { root } from './runtimes.mjs';
+import { applyExpectation } from './expectations.mjs';
 
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-runner-self-'));
 const runner = path.join(root, 'tests/runner/main.mjs');
@@ -17,6 +18,41 @@ const expectedFailures = {
     'malformed-record': 'Malformed test record',
     'duplicate-record': 'Invalid test completion counts',
 };
+
+const upstreamResult = {
+    status: 'fail',
+    failure: 'exit: expected 0, received 1',
+};
+const upstreamSnapshot = {
+    failure: upstreamResult.failure,
+    output: { code: 1, signal: null, stdout: 'assertion 1\n', stderr: 'known error\n' },
+};
+const upstreamExpectation = {
+    reason: 'Pinned engine regression fixture',
+    snapshot: upstreamSnapshot,
+};
+
+assertStrictEquals(
+    applyExpectation(upstreamResult, upstreamSnapshot, upstreamExpectation).status,
+    'xfail',
+);
+for (const output of [
+    { ...upstreamSnapshot.output, code: 101 },
+    { ...upstreamSnapshot.output, signal: 'SIGABRT' },
+    { ...upstreamSnapshot.output, stdout: '' },
+    { ...upstreamSnapshot.output, stderr: 'different error\n' },
+    { ...upstreamSnapshot.output, failure: 'timeout' },
+]) {
+    assertStrictEquals(
+        applyExpectation(upstreamResult, { ...upstreamSnapshot, output }, upstreamExpectation)
+            .status,
+        'fail',
+    );
+}
+assertStrictEquals(
+    applyExpectation({ status: 'pass', failure: null }, {}, upstreamExpectation).status,
+    'xpass',
+);
 
 try {
     for (const { name, status } of cases) {

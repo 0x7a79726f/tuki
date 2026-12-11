@@ -2,8 +2,9 @@
 
 Tuki executes ECMAScript modules and CommonJS modules. JavaScript and TypeScript
 entrypoints, static imports, dynamic imports, and `require()` use the same loading
-pipeline. QuickJS owns ESM linking, evaluation, caching, and promise jobs. Tuki's
-existing custom event loop drives host operations and top-level await.
+pipeline. LibJS owns ESM linking, evaluation, evaluation status, and promise jobs. Tuki
+keeps one module record per canonical identity and its custom event loop drives host
+operations and top-level await.
 
 ## Loading pipeline
 
@@ -21,18 +22,20 @@ The implementation under `crates/tuki-core/src/module_loader` separates these st
    ESM or CommonJS. Package metadata or syntax detection determines `.js` and `.ts`
    formats. `should_transpile()` is derived from the transformation enum.
 4. `source.rs` validates execution support, invokes the optional transpiler when
-   required, registers its map, and declares the resulting module with QuickJS.
+   required, registers its map, and parses the resulting module with LibJS.
    CommonJS sources are declared as synthetic ES modules whose evaluation runs the
    CommonJS loader. `syntax.rs` holds the Oxc parser analysis, `commonjs.rs` the
    CommonJS integration, and `evaluation.rs` the synchronous evaluation guard.
-5. `runtime/tuki.rs` submits filesystem entrypoints through QuickJS's module loader
-   and evaluation cache. Embedded source is declared directly. Evaluation promises
-   run through the existing event loop. QuickJS links and evaluates imported modules.
+5. `loader.rs` implements LibJS's module loading host hook. Static imports, dynamic
+   imports, entrypoints, and synchronous loads all go through it, so every request is
+   resolved with access control and returns the same record for the same identity.
+   `runtime/tuki.rs` evaluates entrypoints, and the evaluation promises run through the
+   existing event loop. LibJS links and evaluates the graph.
 
 Unsupported binary and non-JSON data media types are rejected before reading them as UTF-8.
 Plain JavaScript is never transformed by Oxc. The Oxc parser reads some JavaScript for
 analysis only: untyped `.js` files that contain a CommonJS hint, CommonJS modules imported
-from ESM, and ES modules loaded by `require()`. QuickJS compiles the original text.
+from ESM, and ES modules loaded by `require()`. LibJS compiles the original text.
 
 The embedding API's `execute_main(code, Some(path))` uses the same analysis and
 transformation pipeline. Existing paths are filesystem-canonicalized and converted to file URLs. Nonexistent
@@ -75,7 +78,7 @@ with `Tuki::builder().package_resolution(true)`. Disabling it still permits rela
 absolute, and file URL imports. It does not restrict general filesystem access or provide
 a security sandbox.
 
-`ResolveMode::Import` is used by QuickJS and `import.meta.resolve`. `ResolveMode::Require`
+`ResolveMode::Import` is used by ESM imports and `import.meta.resolve`. `ResolveMode::Require`
 is used by `require()`, `require.resolve()`, and `createRequire()`. Both are available through
 the Rust `Tuki::resolve_module(referrer, specifier, mode)` method. The referrer is a canonical
 module identity. Resolution does not load or evaluate the target.
@@ -122,13 +125,13 @@ Without a package type, Tuki parses the source with Oxc to choose a format:
 
 Rule 5 differs from Node, which treats such local files as CommonJS. It keeps existing
 standalone Tuki scripts running as ES modules. Local files without any wrapper name in
-their text skip the parse. Source the parser rejects is left to QuickJS, which reports
+their text skip the parse. Source the parser rejects is left to LibJS, which reports
 the syntax error.
 
 ## Identity and module metadata
 
 Equivalent relative paths, absolute paths, package requests, aliases, symlinks, and file
-URLs share the same canonical file URL. QuickJS owns the ESM evaluation cache. Queries
+URLs share the same canonical file URL, which maps to one module record. Queries
 and fragments distinguish module instances. `file:///app/value.mjs?one` and
 `file:///app/value.mjs?two` read the same file but evaluate independently.
 
@@ -166,12 +169,18 @@ const module = await import('./config.json', { with: { type: 'json' } });
 console.log(config === module.default);
 ```
 
-JSON imports require `type: 'json'`. Other types, unsupported attribute names, and a JSON
-attribute on JavaScript are rejected with typed errors and Node-style codes. Validation
-runs during normalization before QuickJS cache lookup and again at loading. Cached
-modules cannot bypass it. Empty attribute objects retain ordinary ESM cache identity.
+JSON imports require `type: 'json'`. Other types and a JSON attribute on JavaScript are
+rejected with typed errors and Node-style codes. Validation runs in the loading hook
+before the module record lookup, so cached modules cannot bypass it. Empty attribute
+objects retain ordinary ESM cache identity.
 
-A native module parses the JSON as data through QuickJS's JSON parser and exposes only
+Attribute names other than `type` never reach Tuki. LibJS rejects them before calling the
+host, as the ECMAScript specification requires: a static import fails with a `SyntaxError`
+and `import()` rejects with a `TypeError`. Neither carries Node's
+`ERR_IMPORT_ATTRIBUTE_UNSUPPORTED` code, because the host hook that lists supported
+attributes cannot see the requested names.
+
+A native module parses the JSON as data through LibJS's JSON parser and exposes only
 `default`. It does not generate JavaScript from JSON text or depend on mutable `JSON.parse`.
 UTF-8 BOMs are accepted. Malformed JSON reports a `SyntaxError` with the source identity
 and parser locations. Native module exports hold the parsed value. `require()` of the same
@@ -238,27 +247,27 @@ const namespace = require('./values.mjs');
 returns. When the module has a default export and no `__esModule` export, Tuki returns a
 namespace that also has `__esModule: true`, as Node does.
 
-The module graph must finish synchronously. Before linking, Tuki parses every module in the
-newly loaded graph with Oxc. If one uses top-level await, `require()` throws
-`ERR_REQUIRE_ASYNC_MODULE` and no module in the graph has run. If the graph contains a module
-that is still evaluating, `require()` throws `ERR_REQUIRE_CYCLE_MODULE`. These checks must
-happen first because QuickJS aborts the process when asked to link a module that is
-evaluating, and it has no public API for module status.
+The module graph must finish synchronously. Before linking, Tuki walks the loaded graph
+and reads each module's LibJS evaluation status. Evaluated modules and their dependencies
+are skipped. If an unevaluated module uses top-level await, `require()` throws
+`ERR_REQUIRE_ASYNC_MODULE` and no module in the graph has run. If a module is still linking
+or evaluating, `require()` throws `ERR_REQUIRE_CYCLE_MODULE`. These checks must happen first
+because LibJS fails an internal assertion and aborts the process when asked to link a module
+that is evaluating.
 
-`crates/tuki-core/tests/engine_modules.rs` reproduces that abort in a child process, so the
-engine behavior stays documented without taking down the test runner. The CLI tests run
+A unit test in `module_loader/evaluation.rs` reproduces that abort in a child process, so
+the engine behavior stays documented without taking down the test runner. The CLI tests run
 cycles through evaluating entrypoints, CommonJS requiring an evaluating ES module, mixed
 cycles, re-entrant `require()`, top-level await, failed evaluation, concurrent dynamic
 imports, and repeated loads, each in its own process. These must end with JavaScript errors
 or results, never a signal.
 
-Each first `require()` of an ES module declares a small probe module that re-exports the
-target. QuickJS has no API to look up or unload a module, so probes stay until the runtime is
-dropped. Tuki keeps the settled result of each synchronous load per runtime: the namespace,
-the original evaluation error, or the top-level await rejection. Later loads of the same
-identity, including after `delete require.cache[filename]`, reuse it without another probe.
-A failed evaluation rethrows the same error object, as in Node. Cycle errors are not kept,
-because the graph may finish evaluating later.
+LibJS keeps the result of every evaluated module: its namespace, or the original
+evaluation error. Later loads of the same identity, including after
+`delete require.cache[filename]`, reuse that record, and a failed evaluation rethrows the
+same error object, as in Node. Cycle errors are not kept, because the graph may finish
+evaluating later. When Tuki adds `__esModule` to a namespace, it creates one small facade
+module per identity, which stays until the runtime is dropped.
 
 Trusted built-ins use the same mechanism to load other built-ins on first use. Those loads
 also check built-in graphs and report `ERR_LAZY_MODULE_ASYNC` and `ERR_LAZY_MODULE_CYCLE`.
@@ -297,12 +306,8 @@ the `typescript` feature like other TypeScript.
 
 ### Interop limitations
 
-- A `require()` of an ES module that is part of a graph still being evaluated throws
-  `ERR_REQUIRE_CYCLE_MODULE`, even if that module itself has finished. QuickJS does not
-  expose module status, so Tuki tracks evaluation per root.
-- Each ES module loaded by `require()` leaves one small probe module record in QuickJS
-  until the runtime is dropped, or two when Tuki adds `__esModule` to the namespace. A
-  `require()` that fails with `ERR_REQUIRE_CYCLE_MODULE` declares a probe on every call.
+- LibJS's module status type is not part of its embedding API. Tuki reads the status
+  through its `Debug` name, so a renamed variant upstream needs a matching change here.
 - Node throws `ERR_REQUIRE_ESM_RACE_CONDITION` when `require()` meets a module that a
   concurrent `import()` is still loading. Tuki loads synchronously, so that `require()`
   succeeds and both calls share one evaluation.
@@ -324,7 +329,7 @@ registry. The opt-in npm smoke suite is the exception.
 
 Local untyped files without wrapper references default to ESM for compatibility with
 existing Tuki applications. Node treats them as CommonJS. Format detection uses Oxc's
-grammar, so it can accept syntax QuickJS later rejects. TypeScript
+grammar, so it can accept syntax LibJS later rejects. TypeScript
 under `node_modules` is supported by Tuki when runtime transpilation is enabled; Node's
 own TypeScript loader has different restrictions. JSX and decorator configuration remain
 outside this milestone.
@@ -368,7 +373,7 @@ In ES modules, CommonJS TypeScript constructs (`export =` and value
 export declarations to CommonJS, and it drops the `"use strict"` directive Oxc would
 add unless the source contains one.
 Decorators are rejected explicitly because no decorator semantics have been
-selected and Oxc's default would preserve syntax QuickJS cannot execute.
+selected and Oxc's default would preserve syntax LibJS cannot execute.
 Transforms that would inject the unavailable Oxc helper package are also rejected.
 
 The internal transpiler accepts explicit JSX options, including a tested classic
@@ -428,15 +433,16 @@ graph, while retaining the host compiler for building embedded built-ins. Maps
 remain available in either executable. Generated JavaScript and maps stay in
 Cargo's target directory and must not be committed.
 
-Building Tuki needs Rust/Cargo and the existing native C build toolchain. It does
-not need Node.js, npm, pnpm, or tsc. pnpm/Oxfmt remain development formatting tools.
+Building Tuki needs Rust/Cargo and the LibJS native dependencies described in
+[the JavaScript engine](libjs.md). It does not need Node.js, npm, pnpm, or tsc. pnpm/Oxfmt remain development formatting tools.
 
 ## Native source mapping
 
-QuickJS exposes structured CallSite objects through its existing
-`Error.prepareStackTrace` hook. Tuki installs a Rust formatter before user code
-and captures the original CallSite methods. It does not parse formatted stack
-strings, patch the engine, or add execution-instruction hooks.
+LibJS saves structured frames when an error is created: a function name, a file, and a
+line and column for each frame. Tuki reads them through the embedding API and builds
+`Error.prototype.stack`, `Error.captureStackTrace`, and the CallSite objects passed to
+`Error.prepareStackTrace` in `tuki:core/stack`, which runs before user code. It does not
+parse formatted stack strings, patch the engine, or add execution-instruction hooks.
 
 Each runtime owns its map registry, keyed by canonical module identity. User maps
 are prepared after transpilation. Embedded maps are registered with lazily loaded
@@ -444,24 +450,32 @@ built-ins and decoded only when a stack visits them. Cached token ranges and
 binary searches avoid decoding mappings on every stack. The registry does not
 retain copies of source text or generated user JavaScript.
 
-QuickJS reports one-based UTF-8 byte columns. Source maps use zero-based UTF-16
-columns. Prepared conversion tables for non-ASCII generated lines bridge these
-representations before lookup. Original positions are rendered with one-based
-UTF-16 columns. Unmapped frames keep their engine locations, and native frames,
-function names, and error messages retain their existing behavior.
+LibJS reports one-based lines and one-based columns counted in code points. Source maps
+use zero-based UTF-16 columns. For generated lines that contain characters outside the
+Basic Multilingual Plane, Tuki records where they are and converts columns before lookup.
+Original positions are rendered with one-based UTF-16 columns. Unmapped frames keep
+their engine locations. A stack is formatted once, on first read, and cached.
+
+For `throw new Error()`, LibJS reports the column of `new`, as V8 does. QuickJS reported
+the column of `Error`, so some expectations moved during the engine migration.
 
 This covers `Error.stack`, uncaught exceptions, unhandled promise rejections, and
 `console.trace()` for both user TypeScript and internal built-ins. The formatter
-makes no JavaScript calls while holding a map/state borrow. Its persistent
-intrinsic handles are released before destroying the owning QuickJS runtime.
+makes no JavaScript calls while holding a map/state borrow.
 
 Limitations:
 
-- Overriding `Error.prepareStackTrace` replaces Tuki's automatic formatter.
-- QuickJS currently supplies at most 64 structured frames to this hook. Tuki
-  cannot recover omitted frames or asynchronous ancestry absent from the engine.
-- Source locations retain QuickJS's instruction-level precision and Oxc's mapping
-  precision. A call may point at an argument rather than the start of an expression.
+- `error.stack` contains only the frames, without V8's leading `Error: message` line.
+  This matches Tuki's earlier behavior. Uncaught errors are printed with the heading.
+- Overriding `Error.prepareStackTrace` replaces Tuki's automatic formatter. CallSites
+  provide `getFileName`, `getFunctionName`, `getLineNumber`, `getColumnNumber`, `isNative`,
+  and `toString`. There is no `getFunction` or `getThis`, because LibJS does not save them.
+- Some simple built-ins, such as `JSON.parse`, run without their own execution context
+  in LibJS, so errors they throw have no native frame for them.
+- After an `await` resumes, LibJS can report the async function twice instead of V8's
+  `at async caller` frame. Tuki cannot tell the duplicate apart through the API.
+- Source locations retain LibJS's precision and Oxc's mapping precision. A call may point
+  at an argument rather than the start of an expression.
 - There is no external/inline source-map discovery or chained-map composition yet.
   The registry and prepared-map layer can accommodate these later.
 - There is no TypeScript type checking, persistent transpilation cache, JSX runtime

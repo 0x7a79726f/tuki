@@ -1,6 +1,6 @@
 use encoding_rs::{Decoder, DecoderResult, Encoding as WebEncoding};
-use tuki_core::rquickjs::{Class, Ctx, Exception, JsLifetime, Result, TypedArray, class::Trace};
-use tuki_core::{op, rquickjs};
+use tuki_core::op;
+use tuki_core::values::{Ctx, Error, JsString, NativeObject, Result, Uint8Array};
 
 use crate::encoding::Encoding;
 
@@ -9,35 +9,29 @@ use tuki_core::bytes::with_bytes;
 #[op]
 pub fn node_encode<'js>(
     ctx: Ctx<'js>,
-    value: rquickjs::String<'js>,
+    value: JsString<'js>,
     encoding: String,
-) -> Result<TypedArray<'js, u8>> {
-    let encoding = Encoding::parse(&encoding)
-        .ok_or_else(|| Exception::throw_type(&ctx, "Unknown encoding"))?;
-    let value = value.to_cstring()?.validate()?;
+) -> Result<Uint8Array<'js>> {
+    let encoding =
+        Encoding::parse(&encoding).ok_or_else(|| Error::type_error("Unknown encoding"))?;
     let bytes = encoding
-        .encode(value.as_str())
-        .map_err(|error| Exception::throw_type(&ctx, &error))?;
+        .encode(&value.to_utf8())
+        .map_err(Error::type_error)?;
 
-    TypedArray::new(ctx, bytes)
+    Uint8Array::new(ctx, &bytes)
 }
 
 #[op]
-pub fn node_decode(ctx: Ctx<'_>, bytes: TypedArray<'_, u8>, encoding: String) -> Result<String> {
-    let encoding = Encoding::parse(&encoding)
-        .ok_or_else(|| Exception::throw_type(&ctx, "Unknown encoding"))?;
+pub fn node_decode(bytes: Uint8Array<'_>, encoding: String) -> Result<String> {
+    let encoding =
+        Encoding::parse(&encoding).ok_or_else(|| Error::type_error("Unknown encoding"))?;
 
     // SAFETY: The private wrapper snapshots shared inputs, and decoding runs Rust only.
     unsafe { with_bytes(&bytes, |bytes| encoding.decode(bytes)) }
 }
 
-#[derive(Trace, JsLifetime)]
-#[rquickjs::class(crate = "rquickjs")]
-#[qjs(crate = "rquickjs")]
 pub struct DecoderState {
-    #[qjs(skip_trace)]
     encoding: &'static WebEncoding,
-    #[qjs(skip_trace)]
     decoder: Decoder,
     fatal: bool,
     ignore_bom: bool,
@@ -90,11 +84,11 @@ pub fn create_text_decoder<'js>(
     label: String,
     fatal: bool,
     ignore_bom: bool,
-) -> Result<Class<'js, DecoderState>> {
+) -> Result<NativeObject<'js, DecoderState>> {
     let encoding = WebEncoding::for_label_no_replacement(label.as_bytes())
-        .ok_or_else(|| Exception::throw_range(&ctx, "Unsupported encoding label"))?;
+        .ok_or_else(|| Error::range_error("Unsupported encoding label"))?;
 
-    Class::instance(
+    NativeObject::new(
         ctx,
         DecoderState {
             encoding,
@@ -107,34 +101,33 @@ pub fn create_text_decoder<'js>(
 }
 
 #[op]
-pub fn text_decoder_encoding(state: Class<'_, DecoderState>) -> Result<String> {
-    Ok(state.try_borrow()?.encoding.name().to_ascii_lowercase())
+pub fn text_decoder_encoding(state: NativeObject<'_, DecoderState>) -> Result<String> {
+    Ok(state.borrow()?.encoding.name().to_ascii_lowercase())
 }
 
 #[op]
 pub fn text_decode(
-    ctx: Ctx<'_>,
-    state: Class<'_, DecoderState>,
-    bytes: TypedArray<'_, u8>,
+    state: NativeObject<'_, DecoderState>,
+    bytes: Uint8Array<'_>,
     stream: bool,
 ) -> Result<String> {
     let result = {
-        let mut state = state.try_borrow_mut()?;
+        let mut state = state.borrow_mut()?;
         // SAFETY: Shared views are snapshotted by the wrapper. Decoder work cannot
         // re-enter JavaScript or mutate the backing allocation.
         unsafe { with_bytes(&bytes, |bytes| state.decode(bytes, stream)) }?
     };
 
-    result.map_err(|message| Exception::throw_type(&ctx, message))
+    result.map_err(Error::type_error)
 }
 
 #[op]
-pub fn utf8_byte_length(value: rquickjs::String<'_>) -> Result<usize> {
-    Ok(value.to_cstring()?.len())
+pub fn utf8_byte_length(value: JsString<'_>) -> usize {
+    value.utf8_len()
 }
 
 #[op]
-pub fn validate_bytes(bytes: TypedArray<'_, u8>, utf8: bool) -> Result<bool> {
+pub fn validate_bytes(bytes: Uint8Array<'_>, utf8: bool) -> Result<bool> {
     // SAFETY: Shared views are snapshotted by the wrapper, and validation is Rust only.
     unsafe {
         with_bytes(&bytes, |bytes| {

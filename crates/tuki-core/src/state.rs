@@ -1,38 +1,28 @@
 //! Native state remains on the owning runtime thread, including non-Send values.
 
-use rquickjs::{Ctx, Error, JsLifetime};
 use std::{
     any::{Any, TypeId, type_name},
     cell::{Ref, RefCell, RefMut},
     collections::HashMap,
-    rc::{Rc, Weak},
+};
+
+use crate::{
+    runtime::host,
+    values::{Ctx, Error, Result},
 };
 
 #[derive(Default)]
 pub struct State(RefCell<HashMap<TypeId, Box<dyn Any>>>);
 
-struct StateHandle(Weak<State>);
-
-// SAFETY: The handle does not own JS values. Runtime-owned state is dropped before
-// the context, and with_state cannot return a reference borrowed from that state.
-unsafe impl<'js> JsLifetime<'js> for StateHandle {
-    type Changed<'to> = Self;
-}
-
 fn borrowed() -> Error {
-    Error::new_from_js_message(
-        "runtime state",
-        "native state",
-        "Native state is already borrowed",
-    )
+    Error::message("Native state is already borrowed")
 }
 
 fn missing<T>() -> Error {
-    Error::new_from_js_message(
-        "runtime state",
-        type_name::<T>(),
-        "Required native state is absent",
-    )
+    Error::message(format!(
+        "Required native state is absent: {}",
+        type_name::<T>()
+    ))
 }
 
 impl State {
@@ -40,13 +30,15 @@ impl State {
         self.0.get_mut().insert(TypeId::of::<T>(), Box::new(value));
     }
 
-    pub(crate) fn install(self: &Rc<Self>, ctx: &Ctx<'_>) -> rquickjs::Result<()> {
-        ctx.store_userdata(StateHandle(Rc::downgrade(self)))?;
+    /// Drop every value. Values may hold `Persistent` handles, so the runtime calls this
+    /// before destroying its VM. Destructors run after the borrow ends.
+    pub(crate) fn clear(&self) {
+        let values = std::mem::take(&mut *self.0.borrow_mut());
 
-        Ok(())
+        drop(values);
     }
 
-    pub fn insert<T: 'static>(&self, value: T) -> rquickjs::Result<Option<T>> {
+    pub fn insert<T: 'static>(&self, value: T) -> Result<Option<T>> {
         let old = self
             .0
             .try_borrow_mut()
@@ -62,21 +54,21 @@ impl State {
         .transpose()
     }
 
-    pub fn get<T: 'static>(&self) -> rquickjs::Result<Ref<'_, T>> {
+    pub fn get<T: 'static>(&self) -> Result<Ref<'_, T>> {
         Ref::filter_map(self.0.try_borrow().map_err(|_| borrowed())?, |values| {
             values.get(&TypeId::of::<T>())?.downcast_ref()
         })
         .map_err(|_| missing::<T>())
     }
 
-    pub fn get_mut<T: 'static>(&self) -> rquickjs::Result<RefMut<'_, T>> {
+    pub fn get_mut<T: 'static>(&self) -> Result<RefMut<'_, T>> {
         RefMut::filter_map(self.0.try_borrow_mut().map_err(|_| borrowed())?, |values| {
             values.get_mut(&TypeId::of::<T>())?.downcast_mut()
         })
         .map_err(|_| missing::<T>())
     }
 
-    pub fn remove<T: 'static>(&self) -> rquickjs::Result<Option<T>> {
+    pub fn remove<T: 'static>(&self) -> Result<Option<T>> {
         let value = self
             .0
             .try_borrow_mut()
@@ -96,16 +88,8 @@ impl State {
 
 /// Extract owned resources and release state guards before invoking JavaScript
 /// or creating a future. Borrowed state cannot escape this closure.
-pub fn with_state<R>(
-    ctx: &Ctx<'_>,
-    operation: impl FnOnce(&State) -> rquickjs::Result<R>,
-) -> rquickjs::Result<R> {
-    let state = ctx
-        .userdata::<StateHandle>()
-        .and_then(|handle| handle.0.upgrade())
-        .ok_or_else(|| {
-            Error::new_from_js_message("context", "runtime state", "Native state is unavailable")
-        })?;
+pub fn with_state<R>(ctx: Ctx<'_>, operation: impl FnOnce(&State) -> Result<R>) -> Result<R> {
+    let state = host::state(ctx)?;
 
     operation(&state)
 }

@@ -20,12 +20,17 @@ url = "2.5.9"
 serde_json = "1"
 oxc_sourcemap = "11.0.0"
 tuki-transpiler = { path = "../tuki-transpiler", optional = true }
-rquickjs = { version = "0.15.0", features = ["loader", "macro"] }
+ak = { workspace = true }
+libjs_rust = { workspace = true }
+libgc_rust = { workspace = true }
+libtextcodec_rust = { workspace = true }
+libunicode_rust = { workspace = true, features = ["idna"] }
 thiserror = "2.0.21"
-tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tuki-macros = { path = "../tuki-macros" }
 
 [build-dependencies]
+serde_json = "1"
 tuki-transpiler = { path = "../tuki-transpiler" }
 
 [dev-dependencies]

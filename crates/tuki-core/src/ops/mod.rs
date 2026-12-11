@@ -1,15 +1,18 @@
 use std::{fmt::Display, future::Future};
 
-use rquickjs::{Ctx, IntoJs, Promise};
 use tuki_macros::generate_ops_module;
+
+use crate::values::{Ctx, IntoJs, Promise, Result};
 
 mod microtasks;
 mod modules;
+mod stack;
 use microtasks::enqueue_microtask;
 use modules::{
     builtin_modules, commonjs_builtin, commonjs_identity, commonjs_load, commonjs_lookup_paths,
     commonjs_require_module, commonjs_resolve, is_builtin_module,
 };
+use stack::{capture_stack_frames, map_stack_frames, stack_frames};
 
 generate_ops_module!(
     ops = [
@@ -22,14 +25,18 @@ generate_ops_module!(
         commonjs_lookup_paths,
         builtin_modules,
         is_builtin_module,
+        stack_frames,
+        capture_stack_frames,
+        map_stack_frames,
     ],
     name = CoreOps
 );
 
-/// Schedule an owned native future on the current runtime's host event loop.
-pub fn spawn<'js, F, T, E>(ctx: &Ctx<'js>, future: F) -> rquickjs::Result<Promise<'js>>
+/// Schedule an owned native future on the current runtime's host event loop. The
+/// returned promise settles on the runtime's thread after the future completes.
+pub fn spawn<'js, F, T, E>(ctx: Ctx<'js>, future: F) -> Result<Promise<'js>>
 where
-    F: Future<Output = Result<T, E>> + Send + 'static,
+    F: Future<Output = std::result::Result<T, E>> + Send + 'static,
     T: Send + 'static + for<'a> IntoJs<'a>,
     E: Display + Send + 'static,
 {

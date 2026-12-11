@@ -1,0 +1,92 @@
+{
+  "revision": "6a723286c2e4fe07ae6b2029812530e47e8799e7",
+  "cases": {
+    "modules/esm/mapped-error-stacks-preserve-names-native-frames-and-original-lines": {
+      "reason": "LibJS omits JSON.parse from structured native frames.",
+      "snapshot": {
+        "failure": "exit: expected 0, received 1",
+        "output": {
+          "code": 1,
+          "signal": null,
+          "stdout": "@@TUKI_ASSERT@@1\n@@TUKI_ASSERT@@2\n@@TUKI_ASSERT@@3\n@@TUKI_ASSERT@@4\n",
+          "stderr": "AssertionError:     at file://<fixture>/work/main.js:20:15\n\n    at assert (file://<fixture>/harness/assert.mjs:46:27)\n    at assert (file://<fixture>/harness/scenario.mjs:13:10)\n    at file://<fixture>/work/main.js:25:7\n"
+        }
+      }
+    },
+    "modules/json/attributes-are-checked-before-cached-modules-and-on-static-imports": {
+      "reason": "LibJS rejects unknown import attribute names before the host loading hook.",
+      "snapshot": {
+        "failure": "exit: expected 0, received 1",
+        "output": {
+          "code": 1,
+          "signal": null,
+          "stdout": "@@TUKI_ASSERT@@1\n@@TUKI_ASSERT@@2\n",
+          "stderr": "AssertionError: Expected \"ERR_IMPORT_ATTRIBUTE_UNSUPPORTED\", received undefined\n    at assertStrictEquals (file://<fixture>/harness/assert.mjs:51:15)\n    at assertStrictEquals (file://<fixture>/harness/scenario.mjs:18:10)\n    at file://<fixture>/work/main.js:20:10\n    at file://<fixture>/work/main.js:2:1\n"
+        }
+      }
+    },
+    "modules/json/attributes-are-checked-before-cached-modules-and-on-static-imports-static-2": {
+      "reason": "LibJS rejects unknown import attribute names before the host loading hook.",
+      "snapshot": {
+        "failure": "stderr missing \"ERR_IMPORT_ATTRIBUTE_UNSUPPORTED\"",
+        "output": {
+          "code": 1,
+          "signal": null,
+          "stdout": "",
+          "stderr": "SyntaxError: Every import attribute is not supported\n\n"
+        }
+      }
+    },
+    "runtime/filesystem-callbacks-use-captured-promise-methods": {
+      "reason": "LibJS top-level await settlement reads the replaced Promise.prototype.then.",
+      "snapshot": {
+        "failure": "exit: expected 0, received 1",
+        "output": {
+          "code": 1,
+          "signal": null,
+          "stdout": "",
+          "stderr": "Error: mutated then\n    at file://<fixture>/work/main.js:7:11\n"
+        }
+      }
+    },
+    "tests/node/process/process-timing-and-memory-values-are-well-formed.test.mjs": {
+      "reason": "LibJS exposes no heap statistics; Tuki reports zero for heap fields.",
+      "snapshot": {
+        "failure": "test-failure",
+        "output": {
+          "code": 0,
+          "signal": null,
+          "stdout": "@@TUKI_TEST@@{\"type\":\"start\",\"count\":2}\n@@TUKI_TEST@@{\"type\":\"result\",\"id\":0,\"name\":\"process timing and memory values are well formed\",\"status\":\"pass\"}\n@@TUKI_TEST@@{\"type\":\"result\",\"id\":1,\"name\":\"process heap statistics are available\",\"status\":\"fail\",\"error\":\"    at assert (file://<repository>/tests/harness/assert.mjs:46:27)\\n    at file://<repository>/tests/node/process/process-timing-and-memory-values-are-well-formed.test.mjs:44:11\\n    at run (file://<repository>/tests/harness/test.mjs:126:24)\\n    at run (file://<repository>/tests/harness/test.mjs:126:13)\\n\"}\n@@TUKI_TEST@@{\"type\":\"complete\",\"count\":2,\"selected\":2}\n",
+          "stderr": ""
+        },
+        "records": [
+          {
+            "type": "result",
+            "id": 0,
+            "name": "process timing and memory values are well formed",
+            "status": "pass"
+          },
+          {
+            "type": "result",
+            "id": 1,
+            "name": "process heap statistics are available",
+            "status": "fail",
+            "error": "    at assert (file://<repository>/tests/harness/assert.mjs:46:27)\n    at file://<repository>/tests/node/process/process-timing-and-memory-values-are-well-formed.test.mjs:44:11\n    at run (file://<repository>/tests/harness/test.mjs:126:24)\n    at run (file://<repository>/tests/harness/test.mjs:126:13)\n"
+          }
+        ]
+      }
+    },
+    "differential/node-package-resolution-and-json-behavior-matches": {
+      "reason": "LibJS rejects unknown import attribute names before the host loading hook.",
+      "snapshot": {
+        "failure": "Output record 18 differs\nTuki: TypeError:undefined\nNode: TypeError:ERR_IMPORT_ATTRIBUTE_UNSUPPORTED",
+        "output": {
+          "code": 0,
+          "signal": null,
+          "stdout": "[42,\"pattern\",9,7,7]\nfile://<fixture>/work/node_modules/fixture/value.mjs\nfile://<fixture>/work/node_modules/fixture/features/value.mjs\nfile://<fixture>/work/value.mjs\nfile://<fixture>/work/does-not-exist.mjs\nfile://<fixture>/work/directory\nfile://<fixture>/work/value.mjs?query#fragment\nError:ERR_PACKAGE_PATH_NOT_EXPORTED\nError:ERR_PACKAGE_PATH_NOT_EXPORTED\nError:ERR_MODULE_NOT_FOUND\nTypeError:ERR_PACKAGE_IMPORT_NOT_DEFINED\nError:ERR_MODULE_NOT_FOUND\nTypeError:ERR_PACKAGE_IMPORT_NOT_DEFINED\nError:ERR_MODULE_NOT_FOUND\nError:ERR_UNSUPPORTED_DIR_IMPORT\nTypeError:ERR_IMPORT_ATTRIBUTE_MISSING\nTypeError:ERR_IMPORT_ATTRIBUTE_UNSUPPORTED\nTypeError:undefined\nTypeError:ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE\n[true,true,true,true,true]\n",
+          "stderr": ""
+        }
+      }
+    }
+  }
+}

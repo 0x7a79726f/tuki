@@ -1,118 +1,70 @@
-//! JSON is parsed as data and exported through a native module, never evaluated as source.
+//! JSON is parsed as data and exported through a synthetic module, never evaluated as source.
 
-use rquickjs::{
-    Ctx, Error, Module, Result,
-    module::{Declarations, Declared, Exports, ModuleDef},
+use libjs_rust::api::{self, Gc, JSONObject, Module};
+
+use super::synthetic;
+use crate::{
+    runtime::host::{self, HostState},
+    values::{Ctx, Error, Result, Value, utf16},
 };
 
-use super::resolver::ModuleResolution;
+pub(crate) fn declare(ctx: Ctx<'_>, identity: &str, text: String) -> Result<Gc<Module>> {
+    host::resolution(ctx)?
+        .json_sources
+        .borrow_mut()
+        .insert(identity.into(), text);
 
-struct JsonModule;
-
-impl ModuleDef for JsonModule {
-    fn declare(declarations: &Declarations<'_>) -> Result<()> {
-        declarations.declare("default")?;
-
-        Ok(())
-    }
-
-    fn evaluate<'js>(ctx: &Ctx<'js>, exports: &Exports<'js>) -> Result<()> {
-        let identity: String = exports.module().name()?;
-        let state = ModuleResolution::state(ctx)?;
-        let text = state
+    synthetic::create(ctx, identity, &["default"], |ctx, identity, exports| {
+        let text = host::resolution(ctx)?
             .json_sources
             .borrow_mut()
-            .remove(&identity)
-            .ok_or_else(|| Error::new_loading_message(&identity, "JSON source is unavailable"))?;
+            .remove(identity)
+            .ok_or_else(|| Error::message(format!("{identity}: JSON source is unavailable")))?;
 
         // Node shares one parsed value between require() and JSON imports.
-        let value = match super::commonjs::cached_json(ctx, &identity)? {
+        let value = match super::commonjs::cached_json(ctx, identity)? {
             Some(value) => value,
             None => {
-                let value = parse_json(ctx, &identity, text)?;
+                let value = parse_json(ctx, identity, text)?;
 
-                state.commonjs.store_json(ctx, &identity, value.clone());
+                HostState::get(ctx.vm())?
+                    .json
+                    .borrow_mut(ctx.vm())
+                    .insert(identity.to_owned(), value.raw());
 
                 value
             }
         };
 
-        exports.export("default", value)?;
-
-        Ok(())
-    }
-}
-
-pub fn declare<'js>(ctx: &Ctx<'js>, identity: &str, text: String) -> Result<Module<'js, Declared>> {
-    let state = ModuleResolution::state(ctx)?;
-
-    state
-        .json_sources
-        .borrow_mut()
-        .insert(identity.into(), text);
-
-    let module = Module::declare_def::<JsonModule, _>(ctx.clone(), identity)?;
-
-    state.install_meta(ctx, &module, identity)?;
-
-    Ok(module)
+        exports.set("default", value)
+    })
 }
 
 /// Parse the underlying value independently of the ESM wrapper.
 pub(crate) fn parse_json<'js>(
-    ctx: &Ctx<'js>,
+    ctx: Ctx<'js>,
     identity: &str,
     mut text: String,
-) -> Result<rquickjs::Value<'js>> {
-    use rquickjs::{Value, qjs};
-    use std::ffi::CString;
-
+) -> Result<Value<'js>> {
     if text.starts_with('\u{feff}') {
         text.drain(..3);
     }
 
-    let input = match CString::new(text) {
-        Ok(input) => input,
-        Err(_) => {
-            rquickjs::Exception::throw_syntax(ctx, "JSON input contains a literal NUL byte");
+    let source = utf16(&text);
 
-            let cause = ctx.catch();
+    match JSONObject::parse_json(ctx.vm(), api::Utf16View::of_string(&source), None) {
+        Ok(value) => Ok(Value::from_raw(ctx, value)),
+        Err(thrown) => {
+            let cause = Value::from_raw(ctx, thrown.value());
 
-            if let Some(object) = cause.as_object() {
-                object.set(
-                    "message",
-                    format!("{identity}: JSON input contains a literal NUL byte"),
-                )?;
+            // Prefix the parser's message with the file, as Node does.
+            if let Some(object) = cause.as_object()
+                && let Ok(message) = object.get::<String>("message")
+            {
+                object.set("message", format!("{identity}: {message}"))?;
             }
 
-            return Err(ctx.throw(cause));
+            Err(Error::throw(cause))
         }
-    };
-    let filename = CString::new(identity)?;
-    // SAFETY: Strings are NUL terminated and remain alive for this synchronous
-    // parser call on the owning context. JS_ParseJSON returns an owned value.
-    let raw = unsafe {
-        qjs::JS_ParseJSON(
-            ctx.as_raw().as_ptr(),
-            input.as_ptr(),
-            input.as_bytes().len() as _,
-            filename.as_ptr(),
-        )
-    };
-    // SAFETY: The returned value belongs to this context and is consumed once.
-    let value = unsafe { Value::from_raw(ctx.clone(), raw) };
-
-    if value.is_exception() {
-        let cause = ctx.catch();
-
-        if let Some(object) = cause.as_object() {
-            let message: String = object.get("message")?;
-
-            object.set("message", format!("{identity}: {message}"))?;
-        }
-
-        return Err(ctx.throw(cause));
     }
-
-    Ok(value)
 }

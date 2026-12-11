@@ -1,14 +1,19 @@
 use std::{borrow::Cow, fs, path::Path};
 
-use rquickjs::{Ctx, Module, module::Declared};
+use libjs_rust::api::{Gc, Module, SourceCode, SourceTextModule};
 
 use super::{
     analysis::{MediaType, ModuleAnalysis, ModuleFormat},
+    registry::ModuleRecord,
     resolver::{ModuleResolution, ResolutionError},
     source_map::SourceMaps,
-    syntax::{self, Language, ModuleFacts},
+    syntax::{self, Language},
 };
-use crate::types::Result;
+use crate::{
+    runtime::host,
+    types::Result,
+    values::{self, Ctx, Error, utf16},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceOrigin {
@@ -160,19 +165,17 @@ pub(crate) fn detect_format(identity: &str, analysis: ModuleAnalysis, text: &str
 
 /// Run the TypeScript transform when the media type requires it.
 pub(crate) fn javascript<'a>(
-    ctx: &Ctx<'_>,
+    ctx: Ctx<'_>,
     identity: &str,
     analysis: ModuleAnalysis,
     text: Cow<'a, str>,
     commonjs: bool,
-) -> rquickjs::Result<Cow<'a, str>> {
+) -> values::Result<Cow<'a, str>> {
     if !analysis.should_transpile() {
         return Ok(text);
     }
 
-    let loading_error = |message: String| {
-        rquickjs::Exception::throw_message(ctx, &format!("{identity}: {message}"))
-    };
+    let loading_error = |message: String| Error::message(format!("{identity}: {message}"));
 
     #[cfg(feature = "typescript")]
     {
@@ -183,14 +186,14 @@ pub(crate) fn javascript<'a>(
         let output = tuki_transpiler::transpile(&text, identity, &options)
             .map_err(|error| loading_error(error.to_string()))?;
 
-        SourceMaps::register(ctx, identity, output.source_map, &output.javascript)?;
+        SourceMaps::register(ctx, identity, output.source_map)?;
 
         Ok(Cow::Owned(output.javascript))
     }
 
     #[cfg(not(feature = "typescript"))]
     {
-        let _ = (text, commonjs);
+        let _ = (ctx, text, commonjs);
 
         Err(loading_error(
             "Runtime TypeScript support is disabled; rebuild with the typescript feature".into(),
@@ -198,23 +201,18 @@ pub(crate) fn javascript<'a>(
     }
 }
 
-pub fn declare<'js>(
-    ctx: &Ctx<'js>,
-    source: ModuleSource<'_>,
-) -> rquickjs::Result<Module<'js, Declared>> {
+pub fn declare<'js>(ctx: Ctx<'js>, source: ModuleSource<'_>) -> values::Result<ModuleRecord<'js>> {
+    declare_raw(ctx, source).map(|module| ModuleRecord::new(ctx, module))
+}
+
+fn declare_raw(ctx: Ctx<'_>, source: ModuleSource<'_>) -> values::Result<Gc<Module>> {
     let identity = source.metadata.identity;
-    let resolution = ModuleResolution::state(ctx)?;
-    let analysis = analyze(&resolution, &source.metadata).map_err(|error| error.throw(ctx))?;
+    let resolution = host::resolution(ctx)?;
+    let analysis = analyze(&resolution, &source.metadata)?;
 
     analysis
         .validate()
-        .map_err(|message| validation_error(identity, message).throw(ctx))?;
-
-    if source.metadata.origin == SourceOrigin::Embedded {
-        resolution.evaluation.record_builtin_load(identity);
-    } else {
-        resolution.evaluation.record_load(identity);
-    }
+        .map_err(|message| validation_error(identity, message))?;
 
     if analysis.media_type == MediaType::Json {
         return super::json::declare(ctx, identity, source.text.into_owned());
@@ -265,48 +263,23 @@ pub(crate) fn entry_format(resolution: &ModuleResolution, identity: &str) -> Res
     Ok(detect_format(identity, analysis, &text))
 }
 
-/// Static facts for synchronous `require()` checks. Returns `None` for non-ESM sources.
-pub(crate) fn module_facts(resolution: &ModuleResolution, identity: &str) -> Option<ModuleFacts> {
-    let source = load_file(identity).ok()?;
-    let analysis = analyze(resolution, &source.metadata).ok()?;
-
-    if analysis.media_type == MediaType::Json
-        || detect_format(identity, analysis, &source.text) != ModuleFormat::Esm
-    {
-        return None;
-    }
-
-    let language = if analysis.media_type == MediaType::TypeScript {
-        Language::TypeScript
-    } else {
-        Language::JavaScript
-    };
-
-    syntax::module_facts(&source.text, language)
-}
-
 pub fn declare_builtin<'js>(
-    ctx: &Ctx<'js>,
+    ctx: Ctx<'js>,
     identity: &str,
     javascript: &'static str,
     source_map: &'static str,
-) -> rquickjs::Result<Module<'js, Declared>> {
-    SourceMaps::register_builtin(ctx, identity, source_map, javascript)?;
+) -> values::Result<ModuleRecord<'js>> {
+    SourceMaps::register_builtin(ctx, identity, source_map)?;
 
     declare_builtin_script(ctx, identity, javascript)
 }
 
 /// Declare an embedded JavaScript built-in that has no source map.
 pub fn declare_builtin_script<'js>(
-    ctx: &Ctx<'js>,
+    ctx: Ctx<'js>,
     identity: &str,
     javascript: &'static str,
-) -> rquickjs::Result<Module<'js, Declared>> {
-    // Lazy loading parses this text for its graph checks only when it is needed.
-    ModuleResolution::state(ctx)?
-        .evaluation
-        .record_builtin_source(identity, javascript);
-
+) -> values::Result<ModuleRecord<'js>> {
     declare(
         ctx,
         ModuleSource {
@@ -320,20 +293,18 @@ pub fn declare_builtin_script<'js>(
     )
 }
 
-pub(crate) fn evaluate_bootstrap(ctx: &Ctx<'_>, identity: &str) -> rquickjs::Result<()> {
-    super::evaluation::import_module(ctx, identity, identity)?.finish::<()>()
-}
-
-fn declare_javascript<'js>(
-    ctx: &Ctx<'js>,
+fn declare_javascript(
+    ctx: Ctx<'_>,
     identity: &str,
     javascript: &str,
-) -> rquickjs::Result<Module<'js, Declared>> {
-    let module = Module::declare(ctx.clone(), identity, javascript)?;
+) -> values::Result<Gc<Module>> {
+    SourceMaps::register_source(ctx, identity, javascript)?;
 
-    ModuleResolution::state(ctx)?.install_meta(ctx, &module, identity)?;
+    let code = SourceCode::create(utf16(identity), utf16(javascript));
+    let module = SourceTextModule::parse(ctx.vm(), code, ctx.realm()?, identity)
+        .map_err(|errors| super::evaluation::parse_error(identity, &errors))?;
 
-    Ok(module)
+    Ok(module.upcast())
 }
 
 pub(crate) fn validation_error(identity: &str, message: String) -> ResolutionError {

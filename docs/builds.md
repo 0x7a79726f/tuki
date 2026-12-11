@@ -1,5 +1,9 @@
 # Builds and diagnostics
 
+Building Tuki first needs the LibJS native libraries from `tools/libjs/bootstrap.py`. See
+[the JavaScript engine](libjs.md) for the required tools, supported platforms, and what
+the script builds.
+
 ## Commit metadata
 
 Tuki records the Git commit it was built from. The `tuki-core` build script resolves it once
@@ -99,7 +103,7 @@ JavaScript exceptions, unhandled rejections, resolution errors, TypeScript diagn
 `process.exit()` are not panics and do not produce a report.
 
 The hook only sees Rust panics. It cannot report C assertion failures, segmentation faults,
-stack overflows in native code, or QuickJS calling `abort()`, for example when it is asked
+stack overflows in native code, or a failed LibJS assertion, for example when it is asked
 to link a module that is still evaluating. Those end the process with a signal and no report.
 
 Only the CLI installs the hook. Embedding `tuki-core` or `tuki-runtime` leaves the

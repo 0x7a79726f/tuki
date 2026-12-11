@@ -5,6 +5,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { conformanceCases } from './discover.mjs';
 import { execute, parseProtocol, processFailure } from './execute.mjs';
 import { pinnedNode, root, runtimeAdapter } from './runtimes.mjs';
+import { applyExpectation, failureSnapshot, libjsExpectation } from './expectations.mjs';
 
 function optionsFrom(arguments_) {
     const options = {
@@ -214,6 +215,13 @@ async function runEntry(entry, runtime, options) {
             output,
             command: [runtime.executable, ...arguments_],
         };
+        if (runtime.name === 'tuki') {
+            result = applyExpectation(
+                result,
+                failureSnapshot(result, await fs.realpath(prepared.temporary)),
+                libjsExpectation(entry.id),
+            );
+        }
         if (failure && options.keepFailed) result.retained = prepared.temporary;
     } finally {
         if (!result?.retained) await fs.rm(prepared.temporary, { recursive: true, force: true });
@@ -372,7 +380,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
 
     const counts = { pass: 0, fail: 0, skip: 0, xfail: 0, xpass: 0 };
 
-    const fileCounts = { pass: 0, fail: 0, skip: 0 };
+    const fileCounts = { pass: 0, fail: 0, skip: 0, xfail: 0, xpass: 0 };
 
     for (const result of reportedResults) {
         fileCounts[result.status]++;
@@ -418,7 +426,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
         );
     }
 
-    return fileCounts.fail || counts.fail || counts.xpass ? 1 : 0;
+    return fileCounts.fail || fileCounts.xpass || counts.fail || counts.xpass ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

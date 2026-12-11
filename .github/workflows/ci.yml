@@ -14,30 +14,47 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Feature combinations otherwise accumulate full engine debug data and incremental caches.
+  # Level 1 retains source locations for native backtraces without type-level debug data.
+  CARGO_PROFILE_DEV_DEBUG: '1'
+  CARGO_PROFILE_TEST_DEBUG: '1'
+  CARGO_INCREMENTAL: '0'
   # Differential tests compare against this exact Node.js release.
   NODE_VERSION: 24.22.1
 
 jobs:
   checks:
     name: Formatting, types, and lints
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      # Matches rust-toolchain.toml. The pinned LibJS revision needs this release.
+      - uses: dtolnay/rust-toolchain@1.98.0
         with:
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
-      - run: pnpm typecheck
-      - run: pnpm test:harness
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      - if: ${{ !cancelled() }}
+        run: pnpm format:check
+      - if: ${{ !cancelled() }}
+        run: pnpm typecheck
+      - if: ${{ !cancelled() }}
+        run: pnpm test:harness
+      - if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s tools/libjs -p 'test_*.py'
+      - uses: ./.github/actions/libjs
+        if: ${{ !cancelled() }}
+        id: libjs
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 
   test:
     name: Test (${{ matrix.os }}, ${{ matrix.profile }}, ${{ matrix.features }})
@@ -45,17 +62,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-latest]
         profile: [debug, release]
         features: [default, javascript-only]
     env:
       PROFILE_FLAG: ${{ matrix.profile == 'release' && '--release' || '' }}
       FEATURE_FLAG: ${{ matrix.features == 'javascript-only' && '--no-default-features' || '' }}
       JAVASCRIPT_FLAG: ${{ matrix.features == 'javascript-only' && '--javascript-only' || '' }}
-      TUKI_BINARY: ./target/${{ matrix.profile }}/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+      TUKI_BINARY: ./target/${{ matrix.profile }}/tuki
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt, clippy
+      - uses: ./.github/actions/libjs
+        id: libjs
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.profile }}-${{ matrix.features }}
@@ -65,13 +86,22 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - run: cargo check --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
-      - run: cargo test --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
+      - run: cargo test --workspace --no-fail-fast ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
+      # The standalone CLI has a different feature graph from the workspace tests.
+      # Release completed test binaries before linking another copy of the engine.
+      - name: Discard completed workspace test artifacts
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        run: |
+          cargo clean -p tuki-core -p tuki-runtime -p tuki-cli
+          df -h .
       - name: Build the selected CLI configuration
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
         id: cli
         run: cargo build -p tuki-cli ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
       - name: JavaScript conformance
+        if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: pnpm test:runtime --runtime ${{ env.TUKI_BINARY }} ${{ env.JAVASCRIPT_FLAG }} --report test-results/runtime.json
         shell: bash
       - name: Pinned WPT subset
@@ -90,31 +120,45 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-latest]
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt, clippy
+      - uses: ./.github/actions/libjs
+        id: libjs
       - uses: Swatinem/rust-cache@v2
       - name: Minimal core
         run: |
-          cargo test -p tuki-core --no-default-features
+          cargo test -p tuki-core --no-default-features --no-fail-fast
           cargo build -p tuki-core --no-default-features --example minimal
+      # Each test executable links the engine. Keep dependency archives, but discard
+      # completed package artifacts before building the next feature combination.
+      - name: Discard completed core artifacts
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        run: cargo clean -p tuki-core
       - name: Individual extensions
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        shell: bash
         run: |
-          cargo test -p tuki-crypto
-          cargo test -p tuki-encoding
-          cargo test -p tuki-timers
-          cargo test -p tuki-node
-          cargo test -p tuki-console
-          cargo test -p tuki-fs
-          cargo test -p tuki-test-extension
+          status=0
+          for extension in crypto encoding timers node console fs test-extension; do
+            cargo test -p "tuki-$extension" --no-fail-fast || status=1
+            cargo clean -p "tuki-$extension" || status=1
+          done
+          exit "$status"
       - name: Runtime with selected extensions
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        shell: bash
         run: |
-          cargo test -p tuki-runtime --no-default-features --features encoding
-          cargo test -p tuki-runtime --no-default-features --features timers
-          cargo test -p tuki-runtime --no-default-features --features node
-          cargo test -p tuki-runtime --no-default-features --features crypto
-          cargo test -p tuki-runtime --no-default-features --features crypto,node
+          status=0
+          for features in encoding timers node crypto crypto,node; do
+            cargo test -p tuki-runtime --no-default-features --features "$features" --no-fail-fast || status=1
+            cargo clean -p tuki-runtime || status=1
+            df -h .
+          done
+          exit "$status"
 
   node:
     name: Node.js differential tests (${{ matrix.os }})
@@ -122,10 +166,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-latest]
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt, clippy
+      - uses: ./.github/actions/libjs
+        id: libjs
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -133,10 +181,16 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - run: node --version
       - run: cargo build -p tuki-cli
-      - run: pnpm test:runtime --runtime node --report test-results/node.json
-      - run: pnpm test:differential --runtime ./target/debug/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }} --report test-results/differential.json
-      - run: pnpm test:npm:install
-      - run: pnpm test:npm --runtime ./target/debug/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }} --report test-results/npm.json
+        id: cli
+      - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
+        run: pnpm test:runtime --runtime node --report test-results/node.json
+      - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
+        run: pnpm test:differential --runtime ./target/debug/tuki --report test-results/differential.json
+      - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
+        run: pnpm test:npm:install
+        id: npm
+      - if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        run: pnpm test:npm --runtime ./target/debug/tuki --report test-results/npm.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

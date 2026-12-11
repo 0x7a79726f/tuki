@@ -214,7 +214,7 @@ fn uncaught_typescript_and_rejection_diagnostics_are_source_mapped() {
 
         assert_eq!(output.status.code(), Some(1));
         assert!(stderr.contains("source marker"), "{stderr}");
-        assert!(stderr.contains("main.ts:4:15"), "{stderr}");
+        assert!(stderr.contains("main.ts:4:11"), "{stderr}");
     }
 }
 

@@ -1307,7 +1307,7 @@
     "entry": "error.ts",
     "runtimes": ["tuki"],
     "code": 1,
-    "stderrIncludes": ["mapped marker", "error.ts:6:15", "fail"],
+    "stderrIncludes": ["mapped marker", "error.ts:6:11", "fail"],
     "typescript": true
   },
   {
@@ -1318,7 +1318,7 @@
     "entry": "error.ts",
     "runtimes": ["tuki"],
     "code": 1,
-    "stderrIncludes": ["mapped marker", "error.ts:6:15", "fail"],
+    "stderrIncludes": ["mapped marker", "error.ts:6:11", "fail"],
     "typescript": true
   },
   {
@@ -1329,7 +1329,7 @@
     "entry": "error.ts",
     "runtimes": ["tuki"],
     "code": 1,
-    "stderrIncludes": ["mapped marker", "error.ts:6:15", "fail"],
+    "stderrIncludes": ["mapped marker", "error.ts:6:11", "fail"],
     "typescript": true
   },
   {

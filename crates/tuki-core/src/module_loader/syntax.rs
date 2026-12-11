@@ -47,7 +47,7 @@ pub struct FormatSyntax {
     pub wrapper_reference: bool,
     /// TypeScript `export =` or `import x = require()` declarations.
     pub typescript_commonjs: bool,
-    /// The parser rejected the source. QuickJS reports the final diagnostic.
+    /// The parser rejected the source. LibJS reports the final diagnostic.
     pub invalid: bool,
 }
 
@@ -145,7 +145,7 @@ pub fn needs_module_require(source: &str) -> bool {
     let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
 
     if parsed.fatal_error || !parsed.diagnostics.is_empty() {
-        // QuickJS reports the syntax error when the module is declared.
+        // LibJS reports the syntax error when the module is parsed.
         return false;
     }
 

@@ -3,11 +3,10 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use tuki_core::bytes::{with_bytes, with_bytes_mut};
-use tuki_core::rquickjs::{
-    ArrayBuffer, Class, Ctx, Exception, FromJs, JsLifetime, Promise, Result, TypedArray, Value,
-    class::Trace,
+use tuki_core::op;
+use tuki_core::values::{
+    self, ArrayBuffer, Ctx, Error, FromJs, NativeObject, Promise, Result, Uint8Array, Value,
 };
-use tuki_core::{op, rquickjs};
 use zeroize::Zeroizing;
 
 use crate::digest::{self, Algorithm, Digest};
@@ -15,39 +14,38 @@ use crate::jobs::{self, BufferResult, INLINE_BYTES};
 use crate::kdf::{self, ScryptError};
 use crate::random;
 
-fn algorithm(ctx: &Ctx<'_>, name: &str) -> Result<Algorithm> {
-    Algorithm::parse(name).ok_or_else(|| Exception::throw_type(ctx, "Unsupported digest"))
+fn algorithm(name: &str) -> Result<Algorithm> {
+    Algorithm::parse(name).ok_or_else(|| Error::type_error("Unsupported digest"))
 }
 
-fn copy(array: &TypedArray<'_, u8>) -> Result<Vec<u8>> {
+fn copy(array: &Uint8Array<'_>) -> Result<Vec<u8>> {
     // SAFETY: Callers pass private views of unshared memory, and copying runs Rust only.
     unsafe { with_bytes(array, <[u8]>::to_vec) }
 }
 
-fn secret(array: &TypedArray<'_, u8>) -> Result<Zeroizing<Vec<u8>>> {
+fn secret(array: &Uint8Array<'_>) -> Result<Zeroizing<Vec<u8>>> {
     copy(array).map(Zeroizing::new)
 }
 
-fn bytes<'js>(ctx: &Ctx<'js>, bytes: Vec<u8>) -> Result<TypedArray<'js, u8>> {
-    TypedArray::new(ctx.clone(), bytes)
+fn bytes<'js>(ctx: Ctx<'js>, bytes: Vec<u8>) -> Result<Uint8Array<'js>> {
+    Uint8Array::new(ctx, &bytes)
 }
 
-fn random_error(ctx: &Ctx<'_>, error: random::Error) -> rquickjs::Error {
-    Exception::throw_message(ctx, &format!("Random number generation failed: {error}"))
+fn random_error(error: random::Error) -> values::Error {
+    Error::message(format!("Random number generation failed: {error}"))
 }
 
 #[op]
-pub fn random_fill(ctx: Ctx<'_>, view: TypedArray<'_, u8>) -> Result<()> {
+pub fn random_fill(view: Uint8Array<'_>) -> Result<()> {
     // SAFETY: The wrapper passes views of unshared buffers. Filling runs Rust only.
-    unsafe { with_bytes_mut(&view, random::fill) }?.map_err(|error| random_error(&ctx, error))
+    unsafe { with_bytes_mut(&view, random::fill) }?.map_err(random_error)
 }
 
 #[op]
-pub fn random_bytes(ctx: Ctx<'_>, size: u32) -> Result<TypedArray<'_, u8>> {
-    let output =
-        random::bytes(size as usize).map_err(|message| Exception::throw_range(&ctx, &message))?;
+pub fn random_bytes(ctx: Ctx<'_>, size: u32) -> Result<Uint8Array<'_>> {
+    let output = random::bytes(size as usize).map_err(Error::range_error)?;
 
-    bytes(&ctx, output)
+    bytes(ctx, output)
 }
 
 #[op]
@@ -56,30 +54,30 @@ pub fn random_bytes_async(ctx: Ctx<'_>, size: u32) -> Result<Promise<'_>> {
     let work = move || random::bytes(size).map(tuki_core::bytes::Bytes);
 
     if size <= INLINE_BYTES {
-        return jobs::ready(&ctx, work());
+        return jobs::ready(ctx, work());
     }
 
-    jobs::blocking(&ctx, work)
+    jobs::blocking(ctx, work)
 }
 
 /// A uniform integer in `0..range`. The wrapper validates Node's limits.
 #[op]
-pub fn random_int(ctx: Ctx<'_>, range: f64) -> Result<f64> {
-    let invalid = || Exception::throw_range(&ctx, "Invalid random integer range");
+pub fn random_int(range: f64) -> Result<f64> {
+    let invalid = || Error::range_error("Invalid random integer range");
 
     if !(range >= 1.0 && range <= random::MAX_RANGE as f64) {
         return Err(invalid());
     }
 
     random::int_below(range as u64)
-        .map_err(|error| random_error(&ctx, error))?
+        .map_err(random_error)?
         .map(|value| value as f64)
         .ok_or_else(invalid)
 }
 
 #[op]
-pub fn random_uuid(ctx: Ctx<'_>) -> Result<String> {
-    random::uuid_v4().map_err(|error| random_error(&ctx, error))
+pub fn random_uuid() -> Result<String> {
+    random::uuid_v4().map_err(random_error)
 }
 
 /// The output length in bytes of a named digest, or 0 when it is unsupported.
@@ -88,16 +86,12 @@ pub fn digest_length(name: String) -> usize {
     Algorithm::parse(&name).map_or(0, Algorithm::output_len)
 }
 
-#[derive(Trace, JsLifetime)]
-#[rquickjs::class(crate = "rquickjs")]
-#[qjs(crate = "rquickjs")]
 pub struct DigestState {
-    #[qjs(skip_trace)]
     digest: Option<Digest>,
 }
 
-fn digest_state<'js>(ctx: Ctx<'js>, digest: Digest) -> Result<Class<'js, DigestState>> {
-    Class::instance(
+fn digest_state<'js>(ctx: Ctx<'js>, digest: Digest) -> Result<NativeObject<'js, DigestState>> {
+    NativeObject::new(
         ctx,
         DigestState {
             digest: Some(digest),
@@ -106,8 +100,8 @@ fn digest_state<'js>(ctx: Ctx<'js>, digest: Digest) -> Result<Class<'js, DigestS
 }
 
 #[op]
-pub fn create_hash(ctx: Ctx<'_>, name: String) -> Result<Class<'_, DigestState>> {
-    let algorithm = algorithm(&ctx, &name)?;
+pub fn create_hash(ctx: Ctx<'_>, name: String) -> Result<NativeObject<'_, DigestState>> {
+    let algorithm = algorithm(&name)?;
 
     digest_state(ctx, Digest::hash(algorithm))
 }
@@ -116,36 +110,36 @@ pub fn create_hash(ctx: Ctx<'_>, name: String) -> Result<Class<'_, DigestState>>
 pub fn create_hmac<'js>(
     ctx: Ctx<'js>,
     name: String,
-    key: TypedArray<'js, u8>,
-) -> Result<Class<'js, DigestState>> {
-    let algorithm = algorithm(&ctx, &name)?;
+    key: Uint8Array<'js>,
+) -> Result<NativeObject<'js, DigestState>> {
+    let algorithm = algorithm(&name)?;
     // SAFETY: The wrapper passes views of unshared memory. Keying runs Rust only.
     let digest = unsafe { with_bytes(&key, |key| Digest::hmac(algorithm, key)) }?;
 
     digest_state(ctx, digest)
 }
 
-fn finalized(ctx: &Ctx<'_>) -> rquickjs::Error {
-    Exception::throw_message(ctx, "Digest already called")
+fn finalized() -> values::Error {
+    Error::message("Digest already called")
 }
 
 /// Add a well-formed string as UTF-8, or the bytes of a `Uint8Array`.
 #[op]
 pub fn digest_update<'js>(
     ctx: Ctx<'js>,
-    state: Class<'js, DigestState>,
+    state: NativeObject<'js, DigestState>,
     data: Value<'js>,
 ) -> Result<()> {
-    let mut state = state.try_borrow_mut()?;
-    let digest = state.digest.as_mut().ok_or_else(|| finalized(&ctx))?;
+    let mut state = state.borrow_mut()?;
+    let digest = state.digest.as_mut().ok_or_else(finalized)?;
 
     if let Some(text) = data.as_string() {
-        digest.update(text.clone().to_cstring()?.as_bytes());
+        digest.update(text.as_bytes());
 
         return Ok(());
     }
 
-    let view = TypedArray::<u8>::from_js(&ctx, data)?;
+    let view = Uint8Array::from_js(ctx, data)?;
 
     // SAFETY: The wrapper passes views of unshared memory. Hashing runs Rust only.
     unsafe { with_bytes(&view, |bytes| digest.update(bytes)) }
@@ -154,31 +148,27 @@ pub fn digest_update<'js>(
 #[op]
 pub fn digest_final<'js>(
     ctx: Ctx<'js>,
-    state: Class<'js, DigestState>,
-) -> Result<TypedArray<'js, u8>> {
-    let digest = state.try_borrow_mut()?.digest.take();
-    let digest = digest.ok_or_else(|| finalized(&ctx))?;
+    state: NativeObject<'js, DigestState>,
+) -> Result<Uint8Array<'js>> {
+    let digest = state.borrow_mut()?.digest.take();
+    let digest = digest.ok_or_else(finalized)?;
 
-    bytes(&ctx, digest.finalize())
+    bytes(ctx, digest.finalize())
 }
 
 #[op]
 pub fn digest_copy<'js>(
     ctx: Ctx<'js>,
-    state: Class<'js, DigestState>,
-) -> Result<Class<'js, DigestState>> {
-    let digest = state.try_borrow()?.digest.clone();
-    let digest = digest.ok_or_else(|| finalized(&ctx))?;
+    state: NativeObject<'js, DigestState>,
+) -> Result<NativeObject<'js, DigestState>> {
+    let digest = state.borrow()?.digest.clone();
+    let digest = digest.ok_or_else(finalized)?;
 
     digest_state(ctx, digest)
 }
 
 #[op]
-pub fn timing_safe_equal<'js>(
-    ctx: Ctx<'js>,
-    left: TypedArray<'js, u8>,
-    right: TypedArray<'js, u8>,
-) -> Result<bool> {
+pub fn timing_safe_equal<'js>(left: Uint8Array<'js>, right: Uint8Array<'js>) -> Result<bool> {
     // SAFETY: The wrapper passes views of unshared memory, and comparison runs Rust only.
     let equal = unsafe {
         with_bytes(&left, |left| {
@@ -188,20 +178,19 @@ pub fn timing_safe_equal<'js>(
         })
     }??;
 
-    equal
-        .ok_or_else(|| Exception::throw_range(&ctx, "Input buffers must have the same byte length"))
+    equal.ok_or_else(|| Error::range_error("Input buffers must have the same byte length"))
 }
 
 #[op]
 pub fn pbkdf2_sync<'js>(
     ctx: Ctx<'js>,
     name: String,
-    password: TypedArray<'js, u8>,
-    salt: TypedArray<'js, u8>,
+    password: Uint8Array<'js>,
+    salt: Uint8Array<'js>,
     iterations: u32,
     keylen: u32,
-) -> Result<TypedArray<'js, u8>> {
-    let algorithm = algorithm(&ctx, &name)?;
+) -> Result<Uint8Array<'js>> {
+    let algorithm = algorithm(&name)?;
     // SAFETY: The wrapper passes views of unshared memory. Derivation runs Rust only.
     let output = unsafe {
         with_bytes(&password, |password| {
@@ -210,25 +199,25 @@ pub fn pbkdf2_sync<'js>(
             })
         })
     }??
-    .map_err(|message| Exception::throw_message(&ctx, &message))?;
+    .map_err(Error::message)?;
 
-    bytes(&ctx, output)
+    bytes(ctx, output)
 }
 
 #[op]
 pub fn pbkdf2_async<'js>(
     ctx: Ctx<'js>,
     name: String,
-    password: TypedArray<'js, u8>,
-    salt: TypedArray<'js, u8>,
+    password: Uint8Array<'js>,
+    salt: Uint8Array<'js>,
     iterations: u32,
     keylen: u32,
 ) -> Result<Promise<'js>> {
-    let algorithm = algorithm(&ctx, &name)?;
+    let algorithm = algorithm(&name)?;
     let password = secret(&password)?;
     let salt = copy(&salt)?;
 
-    jobs::blocking(&ctx, move || {
+    jobs::blocking(ctx, move || {
         kdf::pbkdf2(algorithm, &password, &salt, iterations, keylen as usize)
             .map(tuki_core::bytes::Bytes)
     })
@@ -251,8 +240,8 @@ fn scrypt_params(values: &[f64]) -> std::result::Result<kdf::ScryptParams, Scryp
     kdf::scrypt_params(n, r as u32, p as u32, maxmem)
 }
 
-fn checked_scrypt_params(ctx: &Ctx<'_>, values: &[f64]) -> Result<kdf::ScryptParams> {
-    scrypt_params(values).map_err(|_| Exception::throw_range(ctx, "Invalid scrypt params"))
+fn checked_scrypt_params(values: &[f64]) -> Result<kdf::ScryptParams> {
+    scrypt_params(values).map_err(|_| Error::range_error("Invalid scrypt params"))
 }
 
 /// Validate `[N, r, p, maxmem]`. Returns 0 when valid, 1 for invalid parameters, and 2
@@ -269,12 +258,12 @@ pub fn scrypt_check(values: Vec<f64>) -> u32 {
 #[op]
 pub fn scrypt_sync<'js>(
     ctx: Ctx<'js>,
-    password: TypedArray<'js, u8>,
-    salt: TypedArray<'js, u8>,
+    password: Uint8Array<'js>,
+    salt: Uint8Array<'js>,
     params: Vec<f64>,
     keylen: u32,
-) -> Result<TypedArray<'js, u8>> {
-    let params = checked_scrypt_params(&ctx, &params)?;
+) -> Result<Uint8Array<'js>> {
+    let params = checked_scrypt_params(&params)?;
     // SAFETY: The wrapper passes views of unshared memory. Derivation runs Rust only.
     let output = unsafe {
         with_bytes(&password, |password| {
@@ -283,24 +272,24 @@ pub fn scrypt_sync<'js>(
             })
         })
     }??
-    .map_err(|message| Exception::throw_message(&ctx, &message))?;
+    .map_err(Error::message)?;
 
-    bytes(&ctx, output)
+    bytes(ctx, output)
 }
 
 #[op]
 pub fn scrypt_async<'js>(
     ctx: Ctx<'js>,
-    password: TypedArray<'js, u8>,
-    salt: TypedArray<'js, u8>,
+    password: Uint8Array<'js>,
+    salt: Uint8Array<'js>,
     params: Vec<f64>,
     keylen: u32,
 ) -> Result<Promise<'js>> {
-    let params = checked_scrypt_params(&ctx, &params)?;
+    let params = checked_scrypt_params(&params)?;
     let password = secret(&password)?;
     let salt = copy(&salt)?;
 
-    jobs::blocking(&ctx, move || {
+    jobs::blocking(ctx, move || {
         kdf::scrypt(&password, &salt, params, keylen as usize).map(tuki_core::bytes::Bytes)
     })
 }
@@ -310,34 +299,30 @@ pub fn scrypt_async<'js>(
 pub fn digest_async<'js>(
     ctx: Ctx<'js>,
     name: String,
-    data: TypedArray<'js, u8>,
+    data: Uint8Array<'js>,
 ) -> Result<Promise<'js>> {
-    let algorithm = algorithm(&ctx, &name)?;
+    let algorithm = algorithm(&name)?;
 
-    if data.len() <= INLINE_BYTES {
+    if data.byte_length()? <= INLINE_BYTES {
         // SAFETY: The wrapper passes a private copy. Hashing runs Rust only.
         let output = unsafe { with_bytes(&data, |data| algorithm.digest(data)) }?;
 
-        return jobs::ready(&ctx, Ok(BufferResult(output)));
+        return jobs::ready(ctx, Ok(BufferResult(output)));
     }
 
     let data = copy(&data)?;
 
-    jobs::blocking(&ctx, move || Ok(BufferResult(algorithm.digest(&data))))
+    jobs::blocking(ctx, move || Ok(BufferResult(algorithm.digest(&data))))
 }
 
 /// Secret key bytes behind a `CryptoKey`. JavaScript holds this handle only in a
 /// private field, and the bytes are cleared when the last reference is dropped.
-#[derive(Trace, JsLifetime)]
-#[rquickjs::class(crate = "rquickjs")]
-#[qjs(crate = "rquickjs")]
 pub struct KeyMaterial {
-    #[qjs(skip_trace)]
     bytes: Arc<Zeroizing<Vec<u8>>>,
 }
 
-fn key_material(ctx: Ctx<'_>, bytes: Zeroizing<Vec<u8>>) -> Result<Class<'_, KeyMaterial>> {
-    Class::instance(
+fn key_material(ctx: Ctx<'_>, bytes: Zeroizing<Vec<u8>>) -> Result<NativeObject<'_, KeyMaterial>> {
+    NativeObject::new(
         ctx,
         KeyMaterial {
             bytes: Arc::new(bytes),
@@ -348,8 +333,8 @@ fn key_material(ctx: Ctx<'_>, bytes: Zeroizing<Vec<u8>>) -> Result<Class<'_, Key
 #[op]
 pub fn key_from_bytes<'js>(
     ctx: Ctx<'js>,
-    data: TypedArray<'js, u8>,
-) -> Result<Class<'js, KeyMaterial>> {
+    data: Uint8Array<'js>,
+) -> Result<NativeObject<'js, KeyMaterial>> {
     let bytes = secret(&data)?;
 
     key_material(ctx, bytes)
@@ -357,7 +342,10 @@ pub fn key_from_bytes<'js>(
 
 /// Decode a JWK `k` member, which RFC 7518 defines as unpadded base64url.
 #[op]
-pub fn key_from_jwk(ctx: Ctx<'_>, encoded: String) -> Result<Option<Class<'_, KeyMaterial>>> {
+pub fn key_from_jwk(
+    ctx: Ctx<'_>,
+    encoded: String,
+) -> Result<Option<NativeObject<'_, KeyMaterial>>> {
     let mut bytes = Zeroizing::new(Vec::new());
 
     if URL_SAFE_NO_PAD
@@ -371,56 +359,56 @@ pub fn key_from_jwk(ctx: Ctx<'_>, encoded: String) -> Result<Option<Class<'_, Ke
 }
 
 #[op]
-pub fn key_generate(ctx: Ctx<'_>, byte_length: u32) -> Result<Class<'_, KeyMaterial>> {
+pub fn key_generate(ctx: Ctx<'_>, byte_length: u32) -> Result<NativeObject<'_, KeyMaterial>> {
     let bytes = random::bytes(byte_length as usize)
         .map(Zeroizing::new)
-        .map_err(|message| Exception::throw_message(&ctx, &message))?;
+        .map_err(Error::message)?;
 
     key_material(ctx, bytes)
 }
 
 #[op]
-pub fn key_byte_length(key: Class<'_, KeyMaterial>) -> Result<usize> {
-    Ok(key.try_borrow()?.bytes.len())
+pub fn key_byte_length(key: NativeObject<'_, KeyMaterial>) -> Result<usize> {
+    Ok(key.borrow()?.bytes.len())
 }
 
 #[op]
 pub fn key_export_raw<'js>(
     ctx: Ctx<'js>,
-    key: Class<'js, KeyMaterial>,
+    key: NativeObject<'js, KeyMaterial>,
 ) -> Result<ArrayBuffer<'js>> {
-    ArrayBuffer::new_copy(ctx, key.try_borrow()?.bytes.as_slice())
+    ArrayBuffer::new(ctx, key.borrow()?.bytes.as_slice())
 }
 
 #[op]
-pub fn key_export_jwk(key: Class<'_, KeyMaterial>) -> Result<String> {
-    Ok(URL_SAFE_NO_PAD.encode(key.try_borrow()?.bytes.as_slice()))
+pub fn key_export_jwk(key: NativeObject<'_, KeyMaterial>) -> Result<String> {
+    Ok(URL_SAFE_NO_PAD.encode(key.borrow()?.bytes.as_slice()))
 }
 
-fn key_bytes(key: &Class<'_, KeyMaterial>) -> Result<Arc<Zeroizing<Vec<u8>>>> {
-    Ok(key.try_borrow()?.bytes.clone())
+fn key_bytes(key: &NativeObject<'_, KeyMaterial>) -> Result<Arc<Zeroizing<Vec<u8>>>> {
+    Ok(key.borrow()?.bytes.clone())
 }
 
 #[op]
 pub fn hmac_sign<'js>(
     ctx: Ctx<'js>,
     name: String,
-    key: Class<'js, KeyMaterial>,
-    data: TypedArray<'js, u8>,
+    key: NativeObject<'js, KeyMaterial>,
+    data: Uint8Array<'js>,
 ) -> Result<Promise<'js>> {
-    let algorithm = algorithm(&ctx, &name)?;
+    let algorithm = algorithm(&name)?;
     let key = key_bytes(&key)?;
 
-    if data.len() <= INLINE_BYTES {
+    if data.byte_length()? <= INLINE_BYTES {
         // SAFETY: The wrapper passes a private copy. Signing runs Rust only.
         let output = unsafe { with_bytes(&data, |data| digest::hmac(algorithm, &key, data)) }?;
 
-        return jobs::ready(&ctx, Ok(BufferResult(output)));
+        return jobs::ready(ctx, Ok(BufferResult(output)));
     }
 
     let data = copy(&data)?;
 
-    jobs::blocking(&ctx, move || {
+    jobs::blocking(ctx, move || {
         Ok(BufferResult(digest::hmac(algorithm, &key, &data)))
     })
 }
@@ -429,14 +417,14 @@ pub fn hmac_sign<'js>(
 pub fn hmac_verify<'js>(
     ctx: Ctx<'js>,
     name: String,
-    key: Class<'js, KeyMaterial>,
-    signature: TypedArray<'js, u8>,
-    data: TypedArray<'js, u8>,
+    key: NativeObject<'js, KeyMaterial>,
+    signature: Uint8Array<'js>,
+    data: Uint8Array<'js>,
 ) -> Result<Promise<'js>> {
-    let algorithm = algorithm(&ctx, &name)?;
+    let algorithm = algorithm(&name)?;
     let key = key_bytes(&key)?;
 
-    if data.len() <= INLINE_BYTES {
+    if data.byte_length()? <= INLINE_BYTES {
         // SAFETY: The wrapper passes private copies. Verification runs Rust only.
         let valid = unsafe {
             with_bytes(&signature, |signature| {
@@ -446,13 +434,13 @@ pub fn hmac_verify<'js>(
             })
         }??;
 
-        return jobs::ready(&ctx, Ok(valid));
+        return jobs::ready(ctx, Ok(valid));
     }
 
     let signature = copy(&signature)?;
     let data = copy(&data)?;
 
-    jobs::blocking(&ctx, move || {
+    jobs::blocking(ctx, move || {
         Ok(digest::hmac_verify(algorithm, &key, &data, &signature))
     })
 }

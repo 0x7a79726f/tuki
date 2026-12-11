@@ -1,3 +1,5 @@
+import { DOMException } from 'tuki:core/dom-exception';
+
 const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
@@ -41,7 +43,7 @@ const primordials = Object.freeze({
     DataView,
     BigInt,
     Proxy,
-    DOMException: globalThis.DOMException,
+    DOMException,
     Uint8ArrayPrototype: Uint8Array.prototype,
     ArrayBufferIsView: ArrayBuffer.isView,
     ArrayBufferByteLength: uncurryGetter(ArrayBuffer.prototype, 'byteLength'),
@@ -88,6 +90,7 @@ const primordials = Object.freeze({
     ObjectCreate: Object.create,
     ObjectSetPrototypeOf: Object.setPrototypeOf,
     ObjectFreeze: Object.freeze,
+    ObjectIsExtensible: Object.isExtensible,
     ObjectDefineProperty: Object.defineProperty,
     ObjectGetPrototypeOf: Object.getPrototypeOf,
     ObjectGetOwnPropertyDescriptor: getOwnPropertyDescriptor,
@@ -141,6 +144,8 @@ const primordials = Object.freeze({
     // WeakMap
     WeakMapPrototypeGet: uncurryThis(WeakMap.prototype.get),
     WeakMapPrototypeSet: uncurryThis(WeakMap.prototype.set),
+    WeakMapPrototypeHas: uncurryThis(WeakMap.prototype.has),
+    WeakMapPrototypeDelete: uncurryThis(WeakMap.prototype.delete),
 
     // Promise
     PromiseResolve: Promise.resolve.bind(Promise),

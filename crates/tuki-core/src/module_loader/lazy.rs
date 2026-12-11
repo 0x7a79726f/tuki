@@ -6,15 +6,17 @@
 //! registry's ownership metadata and never from a string supplied by JavaScript.
 //! Userland cannot name a provider because unregistered `tuki:` names fail resolution.
 
-use rquickjs::{
-    Ctx, Exception, Function, Module, Object, Result, Value,
-    module::{Declarations, Declared, Exports, ModuleDef},
-};
+use libjs_rust::api::{Gc, Module};
 
 use super::{
     evaluation::{self, SyncLoad},
     registry::Access,
     resolver::{ModuleResolution, ResolutionError},
+    synthetic,
+};
+use crate::{
+    runtime::host,
+    values::{Ctx, Error, Function, Result, Value},
 };
 
 pub(crate) const LAZY_SPECIFIER: &str = "tuki:core/lazy";
@@ -33,77 +35,62 @@ pub(crate) fn resolve(resolution: &ModuleResolution, base: &str) -> Option<Strin
     Some(format!("{LAZY_PREFIX}{}", importer.name))
 }
 
-pub(crate) fn declare<'js>(ctx: &Ctx<'js>, name: &str) -> Result<Module<'js, Declared>> {
-    Module::declare_def::<LazyModule, _>(ctx.clone(), name)
-}
-
-struct LazyModule;
-
-impl ModuleDef for LazyModule {
-    fn declare<'js>(declarations: &Declarations<'js>) -> Result<()> {
-        declarations.declare("lazyModule")?;
-
-        Ok(())
-    }
-
-    fn evaluate<'js>(ctx: &Ctx<'js>, exports: &Exports<'js>) -> Result<()> {
-        let name: String = exports.module().name()?;
-        let resolution = ModuleResolution::state(ctx)?;
+pub(crate) fn declare(ctx: Ctx<'_>, name: &str) -> Result<Gc<Module>> {
+    synthetic::create(ctx, name, &["lazyModule"], |ctx, name, exports| {
+        let resolution = host::resolution(ctx)?;
 
         // The resolver only produces provider names for registered private importers.
         let importer = name
             .strip_prefix(LAZY_PREFIX)
             .and_then(|importer| resolution.registry.get(importer))
             .filter(|importer| importer.access == Access::Private)
-            .ok_or_else(|| Exception::throw_internal(ctx, "Invalid lazy module provider"))?
+            .ok_or_else(|| Error::message("Invalid lazy module provider"))?
             .name;
+        let lazy_module = Function::new(ctx, "lazyModule", 1, move |arguments| {
+            let ctx = arguments.ctx();
+            let specifier = arguments.next();
 
-        let lazy_module =
-            Function::new(ctx.clone(), move |ctx: Ctx<'js>, specifier: Value<'js>| {
-                lazy_module(&ctx, importer, specifier)
-            })?
-            .with_name("lazyModule")?;
+            lazy_module(ctx, importer, specifier).map(|getter| getter.as_value())
+        })?;
 
-        exports.export("lazyModule", lazy_module)?;
-
-        Ok(())
-    }
+        exports.set("lazyModule", lazy_module.as_value())
+    })
 }
 
 /// Authorize `specifier` for `importer` and return a getter for its namespace.
 fn lazy_module<'js>(
-    ctx: &Ctx<'js>,
+    ctx: Ctx<'js>,
     importer: &'static str,
     specifier: Value<'js>,
 ) -> Result<Function<'js>> {
     let Some(specifier) = specifier.as_string() else {
-        return Err(Exception::throw_type(
-            ctx,
+        return Err(Error::type_error(
             "The lazy module specifier must be a string",
         ));
     };
-    let specifier = specifier.to_string()?;
-    let resolution = ModuleResolution::state(ctx)?;
+    let resolution = host::resolution(ctx)?;
 
     let target = match resolution.registry.resolve(importer, &specifier) {
         Some(Ok(target)) => target,
         Some(Err(cause)) => {
             let message = format!("{cause} (requested {specifier:?} from {importer:?})");
 
-            return Err(ResolutionError::new("ERR_ACCESS_DENIED", message).throw_plain(ctx));
+            return Err(ResolutionError::new("ERR_ACCESS_DENIED", message).into_plain_error());
         }
         None => {
             let message = format!("Unknown built-in module {specifier:?}");
 
             return Err(
-                ResolutionError::new("ERR_UNKNOWN_BUILTIN_MODULE", message).throw_plain(ctx)
+                ResolutionError::new("ERR_UNKNOWN_BUILTIN_MODULE", message).into_plain_error()
             );
         }
     };
 
     // The getter captures only static names, so it retains no JavaScript values.
-    Function::new(ctx.clone(), move |ctx: Ctx<'js>| -> Result<Object<'js>> {
-        evaluation::evaluate_sync(&ctx, target, SyncLoad::Lazy { importer })
-    })?
-    .with_name(target)
+    Function::new(ctx, target, 0, move |arguments| {
+        let ctx = arguments.ctx();
+
+        evaluation::evaluate_sync(ctx, target, SyncLoad::Lazy { importer })
+            .map(|namespace| namespace.as_value())
+    })
 }

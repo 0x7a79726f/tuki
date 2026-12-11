@@ -39,11 +39,11 @@ not updated when `process.exitCode` changes.
 | `env`                                     | A per-runtime copy of `ProcessConfig::env`. Empty by default.                  |
 | `platform`, `arch`                        | Node's names for the compile-time target, such as `darwin` and `arm64`.        |
 | `pid`, `ppid`                             | The host process IDs.                                                          |
-| `version`, `versions`, `release`          | Tuki version and commit, QuickJS version. See below.                           |
+| `version`, `versions`, `release`          | Tuki version and commit, LibJS revision. See below.                            |
 | `exitCode`                                | Validated like Node and reported to the embedder after normal completion.      |
 | `cwd()`                                   | The host working directory. Filesystem APIs resolve relative paths against it. |
 | `uptime()`, `hrtime()`, `hrtime.bigint()` | Monotonic time since the runtime was created.                                  |
-| `memoryUsage()`, `memoryUsage.rss()`      | Host RSS and QuickJS allocator totals. See below.                              |
+| `memoryUsage()`, `memoryUsage.rss()`      | Host RSS. Heap fields are 0. See below.                                        |
 | `nextTick(callback, ...args)`             | See [`process.nextTick`](#processnexttick).                                    |
 | `exit(code)`                              | Requests runtime termination. See [exit](#exit).                               |
 
@@ -83,7 +83,8 @@ arguments after the script. `argv0` is the original first argument, and `execArg
 ### Versions
 
 `process.version` is `v` followed by the Tuki version. `process.versions` contains `tuki`,
-`tukiCommitHash`, and `quickjs`, and `process.release.name` is `tuki`. `tukiCommitHash` is
+`tukiCommitHash`, and `libjs`, and `process.release.name` is `tuki`. `libjs` is the
+40-character Ladybird commit that Tuki's LibJS was built from. `tukiCommitHash` is
 the full Git commit hash resolved when Tuki was built. It is absent when the build had no
 repository metadata. See [builds and diagnostics](builds.md). There is no `versions.node` or
 `versions.v8`. Libraries that check `process.versions.node` to detect Node treat Tuki as
@@ -91,22 +92,16 @@ another runtime, which is accurate.
 
 ### Memory usage
 
-QuickJS has no V8 heap, so `memoryUsage()` reports engine statistics under Node's names.
-
-| Field          | Source                                                                  |
-| -------------- | ----------------------------------------------------------------------- |
-| `rss`          | Host resident set size for the whole process, including other runtimes. |
-| `heapTotal`    | Bytes allocated by this runtime's QuickJS allocator (`malloc_size`).    |
-| `heapUsed`     | Bytes QuickJS reports in use (`memory_used_size`).                      |
-| `external`     | QuickJS binary object storage, mainly array buffer backing stores.      |
-| `arrayBuffers` | The same value as `external`.                                           |
+`rss` is the host resident set size for the whole process, including other runtimes.
+LibJS has no public API for heap statistics, so `heapTotal`, `heapUsed`, `external`, and
+`arrayBuffers` are always 0. Tuki does not estimate them.
 
 RSS comes from `/proc/self/status` on Linux, `proc_pidinfo` on macOS, and
 `GetProcessMemoryInfo` on Windows. Other platforms throw an error.
 
 ## `process.nextTick`
 
-Each runtime keeps a FIFO tick queue in its event loop, separate from QuickJS promise jobs
+Each runtime keeps a FIFO tick queue in its event loop, separate from LibJS promise jobs
 and from `setImmediate`. Core exposes it through `tuki_core::scheduling::queue_tick`. The
 Node extension validates the callback, then stores it and any extra arguments.
 
@@ -149,7 +144,7 @@ Differences from Node:
 ## Exit
 
 `process.exit(code)` asks the runtime to stop. It never calls `std::process::exit`. The
-request records the code and throws an uncatchable QuickJS error. `catch` and `finally`
+request records the code and interrupts the LibJS VM. `catch` and `finally`
 blocks do not run, `async` functions cannot intercept it, and the event loop stops before
 running more ticks, promise jobs, or host callbacks. Pending native operations are aborted
 and retained callbacks are released.
@@ -159,8 +154,9 @@ After normal completion, `Tuki::exit_code()` returns the last `process.exitCode`
 both to its OS exit status and uses status 1 for uncaught errors, as Node does. Unix keeps the
 low eight bits of the code. Windows keeps the full 32-bit value.
 
-QuickJS keeps promise jobs that were already queued when the exit was requested. A runtime
-that exited should be dropped instead of reused, as after a fatal exception.
+A LibJS interrupt cannot be cleared, so a runtime that exited runs no more JavaScript. Later
+calls to `execute_main_module` and related methods return `TukiError::Terminated`. Drop the
+runtime and build a new one instead.
 
 ## Terminal colors
 

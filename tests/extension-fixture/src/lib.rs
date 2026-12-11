@@ -2,8 +2,8 @@
 
 use engine::{
     extension, op,
-    rquickjs::{self, Ctx, Function, Persistent},
     state::with_state,
+    values::{self, Ctx, Function, Persistent},
 };
 use std::sync::{
     Arc,
@@ -15,7 +15,7 @@ pub struct DropObserver(pub Arc<AtomicUsize>);
 struct Counter {
     value: u32,
     observer: Arc<AtomicUsize>,
-    retained: Option<Persistent<Function<'static>>>,
+    retained: Option<Persistent>,
 }
 
 impl Drop for Counter {
@@ -24,7 +24,7 @@ impl Drop for Counter {
     }
 }
 
-fn initialize(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     with_state(ctx, |state| {
         let observer = state
             .get::<DropObserver>()
@@ -59,8 +59,8 @@ async fn fail() -> Result<(), String> {
 }
 
 #[op]
-fn increment(ctx: Ctx<'_>) -> rquickjs::Result<u32> {
-    with_state(&ctx, |state| {
+fn increment(ctx: Ctx<'_>) -> values::Result<u32> {
+    with_state(ctx, |state| {
         let mut counter = state.get_mut::<Counter>()?;
         counter.value = counter.value.saturating_add(1);
 
@@ -69,17 +69,17 @@ fn increment(ctx: Ctx<'_>) -> rquickjs::Result<u32> {
 }
 
 #[op]
-fn remember<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> rquickjs::Result<()> {
-    with_state(&ctx, |state| {
-        state.get_mut::<Counter>()?.retained = Some(Persistent::save(&ctx, callback));
+fn remember<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> values::Result<()> {
+    with_state(ctx, |state| {
+        state.get_mut::<Counter>()?.retained = Some(Persistent::save(callback.as_value()));
 
         Ok(())
     })
 }
 
 #[op]
-fn missing_state(ctx: Ctx<'_>) -> rquickjs::Result<()> {
-    with_state(&ctx, |state| {
+fn missing_state(ctx: Ctx<'_>) -> values::Result<()> {
+    with_state(ctx, |state| {
         state.get::<String>()?;
 
         Ok(())

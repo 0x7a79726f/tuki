@@ -16,10 +16,10 @@ use ops::{
     random_bytes_async, random_fill, random_int, random_uuid, scrypt_async, scrypt_check,
     scrypt_sync, timing_safe_equal,
 };
-use tuki_core::rquickjs::{self, Ctx};
+use tuki_core::values::{self, Ctx};
 use tuki_core::{extension, state};
 
-fn initialize(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     state::with_state(ctx, |state| {
         state.insert(jobs::CryptoState::new())?;
 

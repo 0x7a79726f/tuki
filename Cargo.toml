@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "extensions/*", "tests/extension-fixture"]
+# tools/libjs/bootstrap.py checks out the pinned Ladybird sources here. Their crates
+# belong to Ladybird's own workspace.
+exclude = ["third_party"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,3 +12,16 @@ publish = false
 
 [workspace.dependencies]
 tokio = { version = "1.54.1" }
+ak = { path = "third_party/ladybird/AK/Rust" }
+libjs_rust = { path = "third_party/ladybird/Libraries/LibJS/Rust" }
+libgc_rust = { path = "third_party/ladybird/Libraries/LibGC/Rust" }
+libtextcodec_rust = { path = "third_party/ladybird/Libraries/LibTextCodec/Rust" }
+libunicode_rust = { path = "third_party/ladybird/Libraries/LibUnicode/Rust" }
+
+# LibJS generates its bytecode interpreter with flapc at build time. Ladybird builds it
+# optimized in every profile because an unoptimized flapc is very slow.
+[profile.dev.package.flapc]
+opt-level = 3
+
+[profile.release.package.flapc]
+opt-level = 3

@@ -8,15 +8,10 @@ use std::{
     borrow::Cow,
     cell::RefCell,
     collections::{BTreeSet, HashMap, HashSet},
-    ffi::CString,
     rc::Rc,
 };
 
-use rquickjs::{
-    Array, Ctx, Exception, Function, Module, Object, Persistent, Result, Value,
-    module::{Declarations, Declared, Exports, ModuleDef},
-    qjs,
-};
+use libjs_rust::api::{Gc, Module, Script};
 
 use super::{
     analysis::{MediaType, ModuleFormat},
@@ -25,7 +20,11 @@ use super::{
     resolver::{ModuleResolution, ResolutionError, ResolveMode},
     source::{self, SourceMetadata, SourceOrigin},
     source_map::SourceMaps,
-    syntax,
+    syntax, synthetic,
+};
+use crate::{
+    runtime::host::{self, HostState},
+    values::{Ctx, Error, Function, Object, Result, Value, utf16},
 };
 
 /// The specifier appended to ES modules that use `require` without declaring it.
@@ -34,26 +33,22 @@ pub(crate) const REQUIRE_SPECIFIER_LITERAL: &str = "\"tuki:core/require\"";
 /// Per-module require providers are named after the importing module.
 pub(crate) const REQUIRE_PREFIX: &str = "tuki:core/require|";
 pub(crate) const LOADER_MODULE: &str = "tuki:core/commonjs";
-// QuickJS treats a starting line of zero as one, so the header shares the first source
-// line. The stack formatter removes its width from first-line columns.
+// The header shares the first source line, so every other line keeps its number.
+// The stack formatter removes its width from first-line columns.
 const WRAPPER_HEADER: &str = "(function (exports, require, module, __filename, __dirname) {";
 
 #[derive(Default)]
 pub(crate) struct CommonJs {
-    loader: RefCell<Option<Persistent<Object<'static>>>>,
     /// JavaScript prepared while declaring a synthetic module, used by its first execution.
     sources: RefCell<HashMap<String, String>>,
     exports: RefCell<HashMap<String, Rc<Vec<String>>>>,
-    /// JSON values parsed for ESM imports, shared with the first CommonJS require.
-    json: RefCell<HashMap<String, Persistent<Value<'static>>>>,
     /// ES modules that received a module-local `require` binding.
     injected: RefCell<HashSet<String>>,
 }
 
 impl CommonJs {
     pub fn release(&self) {
-        self.loader.borrow_mut().take();
-        self.json.borrow_mut().clear();
+        self.sources.borrow_mut().clear();
     }
 
     pub fn inject(&self, identity: &str) {
@@ -63,42 +58,27 @@ impl CommonJs {
     pub fn is_injected(&self, identity: &str) -> bool {
         self.injected.borrow().contains(identity)
     }
-
-    pub fn store_json<'js>(&self, ctx: &Ctx<'js>, identity: &str, value: Value<'js>) {
-        self.json
-            .borrow_mut()
-            .insert(identity.to_owned(), Persistent::save(ctx, value));
-    }
-
-    pub fn has_loader(&self) -> bool {
-        self.loader.borrow().is_some()
-    }
 }
 
 /// The lazily evaluated `tuki:core/commonjs` namespace.
-fn loader<'js>(ctx: &Ctx<'js>) -> Result<Object<'js>> {
-    let resolution = ModuleResolution::state(ctx)?;
-    let cached = resolution.commonjs.loader.borrow().clone();
+fn loader(ctx: Ctx<'_>) -> Result<Object<'_>> {
+    let host = HostState::get(ctx.vm())?;
 
-    if let Some(namespace) = cached {
-        return namespace.restore(ctx);
+    if let Some(namespace) = host.commonjs_loader.get() {
+        return Ok(Object::from_raw(ctx, namespace));
     }
 
     let namespace = evaluation::evaluate_sync(ctx, LOADER_MODULE, SyncLoad::Internal)?;
 
-    *resolution.commonjs.loader.borrow_mut() = Some(Persistent::save(ctx, namespace.clone()));
+    host.commonjs_loader.set(Some(namespace.raw()));
 
     Ok(namespace)
 }
 
-fn call_loader<'js, A, R>(ctx: &Ctx<'js>, name: &str, arguments: A) -> Result<R>
-where
-    A: rquickjs::function::IntoArgs<'js>,
-    R: rquickjs::FromJs<'js>,
-{
+fn call_loader<'js>(ctx: Ctx<'js>, name: &str, arguments: &[Value<'js>]) -> Result<Value<'js>> {
     let function: Function = loader(ctx)?.get(name)?;
 
-    function.call(arguments)
+    function.call(ctx.undefined(), arguments)
 }
 
 fn filename(identity: &str) -> String {
@@ -109,32 +89,68 @@ fn filename(identity: &str) -> String {
 }
 
 /// Execute a CommonJS entrypoint with `require.main` set to its module.
-pub(crate) fn run_main(ctx: &Ctx<'_>, identity: &str) -> Result<()> {
-    call_loader(ctx, "runMain", (identity, filename(identity)))
+pub(crate) fn run_main(ctx: Ctx<'_>, identity: &str) -> Result<()> {
+    let arguments = [ctx.string(identity), ctx.string(&filename(identity))];
+
+    call_loader(ctx, "runMain", &arguments)?;
+
+    Ok(())
 }
 
 /// Declare the ESM view of a CommonJS module. Its source runs through the CommonJS
 /// cache when the ESM graph evaluates, never during declaration.
-pub(crate) fn declare<'js>(
-    ctx: &Ctx<'js>,
-    identity: &str,
-    javascript: String,
-) -> Result<Module<'js, Declared>> {
-    let resolution = ModuleResolution::state(ctx)?;
+pub(crate) fn declare(ctx: Ctx<'_>, identity: &str, javascript: String) -> Result<Gc<Module>> {
+    let resolution = host::resolution(ctx)?;
     let names = export_names(&resolution, identity, &javascript);
 
     resolution
         .commonjs
         .exports
         .borrow_mut()
-        .insert(identity.to_owned(), names);
+        .insert(identity.to_owned(), names.clone());
     resolution
         .commonjs
         .sources
         .borrow_mut()
         .insert(identity.to_owned(), javascript);
 
-    Module::declare_def::<CommonJsModule, _>(ctx.clone(), identity)
+    let mut declared = vec!["default", "module.exports"];
+
+    declared.extend(names.iter().map(String::as_str));
+
+    synthetic::create(ctx, identity, &declared, |ctx, identity, exports| {
+        let resolution = host::resolution(ctx)?;
+        let names = resolution
+            .commonjs
+            .exports
+            .borrow()
+            .get(identity)
+            .cloned()
+            .unwrap_or_default();
+        let list = crate::values::Array::from_iter(ctx, names.iter().map(String::as_str))?;
+        let arguments = [
+            ctx.string(identity),
+            ctx.string(&filename(identity)),
+            list.as_value(),
+        ];
+
+        // The loader reads named exports after execution. They are snapshots.
+        let values: Object = call_loader(ctx, "importCommonJs", &arguments)?
+            .as_object()
+            .ok_or_else(|| Error::type_error("CommonJS exports must be an array"))?;
+        let value: Value = values.get_index(0)?;
+
+        exports.set("default", value.clone())?;
+        exports.set("module.exports", value)?;
+
+        for (index, name) in names.iter().enumerate() {
+            let value: Value = values.get_index(index as u32 + 1)?;
+
+            exports.set(name, value)?;
+        }
+
+        Ok(())
+    })
 }
 
 /// Named exports detected statically, including CommonJS re-exports of other CommonJS files.
@@ -198,112 +214,40 @@ fn commonjs_text(resolution: &ModuleResolution, identity: &str) -> Option<String
     (source::detect_format(identity, analysis, &text) == ModuleFormat::CommonJs).then_some(text)
 }
 
-struct CommonJsModule;
-
-impl ModuleDef for CommonJsModule {
-    fn declare<'js>(declarations: &Declarations<'js>) -> Result<()> {
-        let module = declarations.module();
-        let identity: String = module.name()?;
-        let resolution = ModuleResolution::state(module.ctx())?;
-        let names = resolution.commonjs.exports.borrow().get(&identity).cloned();
-
-        declarations.declare("default")?;
-        declarations.declare("module.exports")?;
-
-        for name in names.iter().flat_map(|names| names.iter()) {
-            declarations.declare(name.as_str())?;
-        }
-
-        Ok(())
-    }
-
-    fn evaluate<'js>(ctx: &Ctx<'js>, exports: &Exports<'js>) -> Result<()> {
-        let identity: String = exports.module().name()?;
-        let resolution = ModuleResolution::state(ctx)?;
-        let names = resolution
-            .commonjs
-            .exports
-            .borrow()
-            .get(&identity)
-            .cloned()
-            .unwrap_or_default();
-        let list = Array::new(ctx.clone())?;
-
-        for (index, name) in names.iter().enumerate() {
-            list.set(index, name.as_str())?;
-        }
-
-        // The loader reads named exports after execution. They are snapshots.
-        let values: Array = call_loader(
-            ctx,
-            "importCommonJs",
-            (identity.as_str(), filename(&identity), list),
-        )?;
-        let value: Value = values.get(0)?;
-
-        exports.export("default", value.clone())?;
-        exports.export("module.exports", value)?;
-
-        for (index, name) in names.iter().enumerate() {
-            let value: Value = values.get(index + 1)?;
-
-            exports.export(name.as_str(), value)?;
-        }
-
-        Ok(())
-    }
-}
-
 /// Declare the provider of a module-local `require` for an injected ES module.
-pub(crate) fn declare_require<'js>(ctx: &Ctx<'js>, name: &str) -> Result<Module<'js, Declared>> {
-    Module::declare_def::<RequireModule, _>(ctx.clone(), name)
-}
-
-struct RequireModule;
-
-impl ModuleDef for RequireModule {
-    fn declare<'js>(declarations: &Declarations<'js>) -> Result<()> {
-        declarations.declare("default")?;
-
-        Ok(())
-    }
-
-    fn evaluate<'js>(ctx: &Ctx<'js>, exports: &Exports<'js>) -> Result<()> {
-        let name: String = exports.module().name()?;
+pub(crate) fn declare_require(ctx: Ctx<'_>, name: &str) -> Result<Gc<Module>> {
+    synthetic::create(ctx, name, &["default"], |ctx, name, exports| {
         let identity = name.strip_prefix(REQUIRE_PREFIX).unwrap_or_default();
-        let require: Function = call_loader(ctx, "moduleRequire", (identity, filename(identity)))?;
+        let arguments = [ctx.string(identity), ctx.string(&filename(identity))];
+        let require = call_loader(ctx, "moduleRequire", &arguments)?;
 
-        exports.export("default", require)?;
-
-        Ok(())
-    }
+        exports.set("default", require)
+    })
 }
 
-fn throw(ctx: &Ctx<'_>, code: &'static str, message: String) -> rquickjs::Error {
-    ResolutionError::new(code, message).throw_plain(ctx)
+fn error(code: &'static str, message: String) -> Error {
+    ResolutionError::new(code, message).into_plain_error()
 }
 
 /// Resolve a `require()` request. Returns the canonical identity and its filename.
-pub(crate) fn resolve(ctx: &Ctx<'_>, base: &str, specifier: &str) -> Result<(String, String)> {
-    let resolution = ModuleResolution::state(ctx)?;
-    let identity = resolution
-        .resolve(base, specifier, ResolveMode::Require, false)
-        .map_err(|error| error.throw(ctx))?;
+pub(crate) fn resolve(ctx: Ctx<'_>, base: &str, specifier: &str) -> Result<(String, String)> {
+    let resolution = host::resolution(ctx)?;
+    let identity = resolution.resolve(base, specifier, ResolveMode::Require, false)?;
     let filename = filename(&identity);
 
     Ok((identity, filename))
 }
 
 /// Compile or parse a resolved file for `require()`.
-pub(crate) fn load<'js>(ctx: &Ctx<'js>, identity: &str) -> Result<Object<'js>> {
-    let resolution = ModuleResolution::state(ctx)?;
-    let descriptor = Object::new(ctx.clone())?;
+pub(crate) fn load<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Object<'js>> {
+    let resolution = host::resolution(ctx)?;
+    let descriptor = Object::new(ctx)?;
     let metadata = SourceMetadata {
         identity,
         origin: SourceOrigin::File,
         content_type: None,
     };
-    let mut analysis = source::analyze(&resolution, &metadata).map_err(|error| error.throw(ctx))?;
+    let mut analysis = source::analyze(&resolution, &metadata)?;
     let path = identity
         .split(['?', '#'])
         .next()
@@ -312,27 +256,27 @@ pub(crate) fn load<'js>(ctx: &Ctx<'js>, identity: &str) -> Result<Object<'js>> {
 
     match analysis.media_type {
         MediaType::Json => {
-            let cached = resolution.commonjs.json.borrow_mut().remove(identity);
+            let host = HostState::get(ctx.vm())?;
+            let cached = host.json.borrow_mut(ctx.vm()).remove(identity);
             let value = match cached {
-                Some(value) => value.restore(ctx)?,
-                None => super::json::parse_json(ctx, identity, read(ctx, identity)?)?,
+                Some(value) => Value::from_raw(ctx, value),
+                None => super::json::parse_json(ctx, identity, read(identity)?)?,
             };
 
-            descriptor.set("kind", "json")?;
-            descriptor.set("value", value)?;
+            descriptor.define("kind", "json")?;
+            descriptor.define("value", value)?;
 
             return Ok(descriptor);
         }
         MediaType::TypeScriptDeclaration | MediaType::Jsx | MediaType::Tsx => {
             let message = analysis.validate().err().unwrap_or_default();
 
-            return Err(source::validation_error(identity, message).throw(ctx));
+            return Err(source::validation_error(identity, message).into());
         }
         MediaType::JavaScript | MediaType::TypeScript => {}
         // Node runs files with other extensions as CommonJS JavaScript.
         _ if path.ends_with(".node") => {
-            return Err(throw(
-                ctx,
+            return Err(error(
                 "ERR_DLOPEN_DISABLED",
                 format!(
                     "Cannot load native addon {}: native addons are not supported",
@@ -351,10 +295,10 @@ pub(crate) fn load<'js>(ctx: &Ctx<'js>, identity: &str) -> Result<Object<'js>> {
     let javascript = match prepared {
         Some(javascript) => javascript,
         None => {
-            let text = read(ctx, identity)?;
+            let text = read(identity)?;
 
             if source::detect_format(identity, analysis, &text) != ModuleFormat::CommonJs {
-                descriptor.set("kind", "esm")?;
+                descriptor.define("kind", "esm")?;
 
                 return Ok(descriptor);
             }
@@ -363,30 +307,29 @@ pub(crate) fn load<'js>(ctx: &Ctx<'js>, identity: &str) -> Result<Object<'js>> {
         }
     };
 
-    descriptor.set("kind", "commonjs")?;
-    descriptor.set("wrapper", compile_wrapper(ctx, identity, javascript)?)?;
+    descriptor.define("kind", "commonjs")?;
+    descriptor.define("wrapper", compile_wrapper(ctx, identity, javascript)?)?;
 
     Ok(descriptor)
 }
 
-fn read(ctx: &Ctx<'_>, identity: &str) -> Result<String> {
+fn read(identity: &str) -> Result<String> {
     identity::file_path(identity)
         .and_then(std::fs::read_to_string)
-        .map_err(|error| {
-            throw(
-                ctx,
+        .map_err(|cause| {
+            error(
                 "MODULE_NOT_FOUND",
-                format!("{}: {error}", filename(identity)),
+                format!("{}: {cause}", filename(identity)),
             )
         })
 }
 
 /// Compile the Node module wrapper without running module code.
 ///
-/// The header occupies line zero, so every source line and column keeps its original
-/// position in stack traces and source maps.
+/// The header shares the first line, so every source line keeps its original number
+/// in stack traces and source maps.
 fn compile_wrapper<'js>(
-    ctx: &Ctx<'js>,
+    ctx: Ctx<'js>,
     identity: &str,
     mut javascript: String,
 ) -> Result<Function<'js>> {
@@ -395,103 +338,54 @@ fn compile_wrapper<'js>(
         javascript.replace_range(..2, "//");
     }
 
-    let wrapped = CString::new(format!("{WRAPPER_HEADER}{javascript}\n}})"))?;
+    let wrapped = format!("{WRAPPER_HEADER}{javascript}\n}})");
 
     SourceMaps::register_first_line_offset(ctx, identity, WRAPPER_HEADER.len() as u32)?;
+    SourceMaps::register_source(ctx, identity, &wrapped)?;
 
-    let filename = CString::new(identity)?;
-    let mut options = qjs::JSEvalOptions {
-        version: qjs::JS_EVAL_OPTIONS_VERSION as _,
-        eval_flags: qjs::JS_EVAL_TYPE_GLOBAL as _,
-        filename: filename.as_ptr(),
-        line_num: 1,
-    };
-    // SAFETY: The source and filename are NUL terminated and outlive this synchronous
-    // call on the owning context. Evaluating the parenthesized function expression
-    // creates the function without calling it. JS_Eval2 returns an owned value.
-    let raw = unsafe {
-        qjs::JS_Eval2(
-            ctx.as_raw().as_ptr(),
-            wrapped.as_ptr(),
-            wrapped.as_bytes().len() as _,
-            &mut options,
-        )
-    };
-    // SAFETY: The returned value belongs to this context and is consumed once.
-    let value = unsafe { Value::from_raw(ctx.clone(), raw) };
+    let script = Script::parse_with_filename(ctx.vm(), &utf16(&wrapped), ctx.realm()?, identity)
+        .map_err(|errors| evaluation::parse_error(identity, &errors))?;
+    // Evaluating the parenthesized function expression creates the function without
+    // calling it.
+    let value = ctx
+        .vm()
+        .run_script(script, None)
+        .map_err(|error| Error::from_throw(ctx, error))?;
 
-    if value.is_exception() {
-        return Err(rquickjs::Error::Exception);
-    }
-
-    value
-        .into_function()
-        .ok_or_else(|| Exception::throw_type(ctx, "CommonJS wrapper did not produce a function"))
+    Value::from_raw(ctx, value)
+        .as_function()
+        .ok_or_else(|| Error::type_error("CommonJS wrapper did not produce a function"))
 }
 
 /// Synchronously evaluate an ES module for `require()` and return its namespace.
-///
-/// A module with a default export and no `__esModule` export is returned through a
-/// facade namespace that adds `__esModule: true`, as Node does.
 pub(crate) fn require_module<'js>(
-    ctx: &Ctx<'js>,
+    ctx: Ctx<'js>,
     identity: &str,
     parent: &str,
 ) -> Result<Object<'js>> {
-    let namespace = evaluation::evaluate_sync(
-        ctx,
-        identity,
-        SyncLoad::Require {
-            parent,
-            facade: false,
-        },
-    )?;
-
-    if namespace.contains_key("module.exports")? {
-        return Ok(namespace);
-    }
-
-    if namespace.contains_key("default")? && !namespace.contains_key("__esModule")? {
-        return evaluation::evaluate_sync(
-            ctx,
-            identity,
-            SyncLoad::Require {
-                parent,
-                facade: true,
-            },
-        );
-    }
-
-    Ok(namespace)
+    evaluation::require_namespace(ctx, identity, parent)
 }
 
 /// Evaluate a public built-in module for `require()`.
-pub(crate) fn require_builtin<'js>(ctx: &Ctx<'js>, name: &str) -> Result<Object<'js>> {
-    evaluation::evaluate_sync(
-        ctx,
-        name,
-        SyncLoad::Require {
-            parent: name,
-            facade: false,
-        },
-    )
+pub(crate) fn require_builtin<'js>(ctx: Ctx<'js>, name: &str) -> Result<Object<'js>> {
+    evaluation::evaluate_sync(ctx, name, SyncLoad::Require { parent: name })
 }
 
 /// Convert a `createRequire()` path or file URL into an identity and filename.
-pub(crate) fn require_identity(ctx: &Ctx<'_>, input: &str) -> Result<(String, String)> {
+pub(crate) fn require_identity(input: &str) -> Result<(String, String)> {
     let directory = input.ends_with('/') || input.ends_with(std::path::MAIN_SEPARATOR);
     let identity = identity::source_identity(input, false)
-        .map_err(|error| throw(ctx, "ERR_INVALID_ARG_VALUE", format!("{input}: {error}")))?;
+        .map_err(|cause| error("ERR_INVALID_ARG_VALUE", format!("{input}: {cause}")))?;
     let identity = if directory {
         let mut url = url::Url::parse(&identity)
-            .map_err(|error| throw(ctx, "ERR_INVALID_ARG_VALUE", error.to_string()))?;
+            .map_err(|cause| error("ERR_INVALID_ARG_VALUE", cause.to_string()))?;
 
         if !url.path().ends_with('/') {
             url.set_path(&format!("{}/", url.path()));
         }
 
         url.join("noop.js")
-            .map_err(|error| throw(ctx, "ERR_INVALID_ARG_VALUE", error.to_string()))?
+            .map_err(|cause| error("ERR_INVALID_ARG_VALUE", cause.to_string()))?
             .into()
     } else {
         identity
@@ -511,14 +405,14 @@ pub(crate) fn lookup_paths(directory: &str) -> Vec<String> {
 }
 
 /// ESM JSON evaluation shares values already parsed by `require()`.
-pub(crate) fn cached_json<'js>(ctx: &Ctx<'js>, identity: &str) -> Result<Option<Value<'js>>> {
-    let resolution = ModuleResolution::state(ctx)?;
+pub(crate) fn cached_json<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Option<Value<'js>>> {
+    let host = HostState::get(ctx.vm())?;
 
-    if !resolution.commonjs.has_loader() {
+    if host.commonjs_loader.get().is_none() {
         return Ok(None);
     }
 
-    let value: Value = call_loader(ctx, "cachedExports", (filename(identity),))?;
+    let value = call_loader(ctx, "cachedExports", &[ctx.string(&filename(identity))])?;
 
     Ok((!value.is_undefined()).then_some(value))
 }

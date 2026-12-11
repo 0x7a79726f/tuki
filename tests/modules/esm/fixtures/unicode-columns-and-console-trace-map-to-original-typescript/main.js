@@ -5,7 +5,7 @@ import { Console } from 'console';
 try {
     fail();
 } catch (error) {
-    assert(error.stack.includes('unicode.ts:3:48'), error.stack);
+    assert(error.stack.includes('unicode.ts:3:38'), error.stack);
 }
 
 let output;

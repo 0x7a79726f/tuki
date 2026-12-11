@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
 
+use crate::values::{self, Ctx};
 use crate::{
     error::TukiError,
     module_loader::registry::{Access, BuiltinModule},
     types::Result,
 };
-use rquickjs::Ctx;
 
 #[derive(Clone, Copy)]
 pub struct Extension {
@@ -15,7 +15,7 @@ pub struct Extension {
     pub grants: &'static [&'static str],
     pub modules: &'static [BuiltinModule],
     pub bootstrap: &'static [&'static str],
-    pub initialize: Option<for<'js> fn(&Ctx<'js>) -> rquickjs::Result<()>>,
+    pub initialize: Option<for<'js> fn(Ctx<'js>) -> values::Result<()>>,
 }
 
 impl Extension {

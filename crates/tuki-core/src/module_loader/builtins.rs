@@ -8,5 +8,7 @@ builtin_modules! {
         Private "core/bootstrap" => ts("core/bootstrap.ts"),
         Private "core/microtasks" => ts("core/microtasks.ts"),
         Private "core/commonjs" => ts("core/commonjs.ts"),
+        Private "core/stack" => ts("core/stack.ts"),
+        Private "core/dom-exception" => ts("core/dom_exception.ts"),
     }
 }

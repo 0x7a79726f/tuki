@@ -382,18 +382,14 @@ async fn oxc_builtin_redirects_cannot_bypass_strict_registry_namespaces() {
     use tuki_core::{
         extension::Extension,
         module_loader::registry::{Access, BuiltinModule},
-        rquickjs::{Ctx, Module, Result, module::Declared},
+        module_loader::source::declare_builtin_script,
     };
-
-    fn load<'js>(ctx: &Ctx<'js>, name: &str) -> Result<Module<'js, Declared>> {
-        Module::declare(ctx.clone(), name, "export default true;")
-    }
 
     static MODULES: &[BuiltinModule] = &[BuiltinModule::new(
         "node:assert",
         None,
         Access::Strict,
-        load,
+        |ctx, name| declare_builtin_script(ctx, name, "export default true;"),
     )];
 
     let fixture = Fixture::new();

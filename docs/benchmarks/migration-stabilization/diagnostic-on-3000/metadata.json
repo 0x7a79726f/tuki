@@ -1,0 +1,15 @@
+{
+  "runtime": "/private/tmp/tuki-stabilize.hOF9CN/tuki-after",
+  "sha256": "6543754f11f62ca1dc2dd968bc5443ee47349118d9a391d4cfa340f41dd74c71",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "processor_count": 10,
+  "rounds": 3000,
+  "idle_seconds": 20,
+  "environment": {
+    "LIBGC_LOG_LEVEL": "1",
+    "LIBJS_JIT": "on,perf-map"
+  },
+  "git_head": "8caa431326f27b7ad21a2721c2de58eefb80eb3abd41a14c448cd7e838a39ac2",
+  "git_diff_sha256": "16f0125642fdffb7827f3e2ff65045de591ec9b8c5fe163011dbe27c327043f9"
+}

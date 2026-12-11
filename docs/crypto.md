@@ -162,7 +162,7 @@ Callback and promise APIs never block the event loop on large inputs.
   by concurrent scrypt calls.
 
 Arguments are copied into Rust-owned buffers before work starts, so later changes to the
-source buffers do not affect the result. No QuickJS value crosses into a Tokio task.
+source buffers do not affect the result. No JavaScript value crosses into a Tokio task.
 Results return as owned bytes and become `Buffer` or `ArrayBuffer` objects on the runtime
 thread.
 
@@ -184,7 +184,7 @@ The callback order relative to other asynchronous crypto work can therefore diff
   `zeroize` and are cleared when dropped. Digest and HMAC states, including the keyed HMAC
   state, are cleared on drop through the hash crates' `zeroize` features.
 - Secret data that reaches JavaScript cannot be reliably erased. Strings, `Buffer`
-  objects, and exported key material live in the QuickJS heap until the garbage collector
+  objects, and exported key material live in the LibJS heap until the garbage collector
   reclaims them, and the collector does not clear freed memory. Intermediate copies made
   by user code are outside Tuki's control.
 - scrypt parameters are checked against OpenSSL's limits before calling the `scrypt` crate.
@@ -194,7 +194,7 @@ The callback order relative to other asynchronous crypto work can therefore diff
 - Built-ins capture intrinsics before user code runs. Replacing `Promise.prototype.then`,
   typed array accessors, or iterator methods does not change their behavior.
 
-These measures do not make Tuki a hardened cryptographic boundary. QuickJS is not
+These measures do not make Tuki a hardened cryptographic boundary. LibJS is not
 designed for side-channel resistance, and JavaScript code in the same runtime can observe
 or retain any value passed to these APIs.
 

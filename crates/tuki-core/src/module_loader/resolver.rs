@@ -2,14 +2,11 @@ use std::{
     cell::{OnceCell, RefCell},
     collections::HashMap,
     path::{Path, PathBuf},
-    rc::{Rc, Weak},
+    rc::Rc,
 };
 
+use crate::values::{Error, NativeErrorKind};
 use oxc_resolver::{ResolveError, ResolveOptions, Resolver as PackageResolver};
-use rquickjs::{
-    Ctx, Error, Exception, Function, JsLifetime, Module, Result,
-    loader::{ImportAttributes, Resolver},
-};
 
 use super::{
     analysis::{MediaType, PackageType},
@@ -38,49 +35,32 @@ impl ResolutionError {
         }
     }
 
-    /// Throw an `Error` with a Node-style message and a `code` property.
-    pub(crate) fn throw_plain(&self, ctx: &Ctx<'_>) -> Error {
-        let exception = match Exception::from_message(ctx.clone(), &self.message) {
-            Ok(exception) => exception,
-            Err(error) => return error,
-        };
-
-        if let Err(error) = exception.as_object().set("code", self.code) {
-            return error;
-        }
-
-        ctx.throw(exception.into_value())
+    /// An `Error` with a Node-style message and a `code` property.
+    pub(crate) fn into_plain_error(self) -> Error {
+        Error::message(self.message).with_code(self.code)
     }
 
-    pub(crate) fn throw(&self, ctx: &Ctx<'_>) -> Error {
-        let exception = if self.code.starts_with("ERR_IMPORT_ATTRIBUTE")
+    /// The error thrown for a failed import or resolution. Attribute and specifier
+    /// errors are `TypeError`s, as in Node. The message includes the code.
+    pub(crate) fn into_js_error(self) -> Error {
+        let kind = if self.code.starts_with("ERR_IMPORT_ATTRIBUTE")
             || matches!(
                 self.code,
                 "ERR_PACKAGE_IMPORT_NOT_DEFINED"
                     | "ERR_INVALID_MODULE_SPECIFIER"
                     | "ERR_INVALID_FILE_URL_PATH"
             ) {
-            Exception::throw_type(ctx, "Module resolution failed");
-
-            ctx.catch()
+            NativeErrorKind::TypeError
         } else {
-            match Exception::from_message(ctx.clone(), &self.to_string()) {
-                Ok(exception) => exception.into_value(),
-                Err(error) => return error,
-            }
+            NativeErrorKind::Error
         };
-        let Some(object) = exception.as_object() else {
-            return ctx.throw(exception);
-        };
+        let message = self.to_string();
 
-        if let Err(error) = object
-            .set("code", self.code)
-            .and_then(|_| object.set("message", self.to_string()))
-        {
-            return error;
+        Error::Native {
+            kind,
+            message,
+            code: Some(self.code),
         }
-
-        ctx.throw(exception)
     }
 }
 
@@ -141,16 +121,8 @@ pub(crate) struct ModuleResolution {
     resolvers: OnceCell<PackageResolvers>,
     scopes: RefCell<HashMap<PathBuf, std::result::Result<Option<PackageType>, String>>>,
     pub json_sources: RefCell<HashMap<String, String>>,
-    pub evaluation: super::evaluation::Evaluation,
     pub commonjs: super::commonjs::CommonJs,
     cwd: PathBuf,
-}
-
-struct ResolutionHandle(Weak<ModuleResolution>);
-
-// SAFETY: This handle owns only a weak Rust reference and has no context-bound values.
-unsafe impl<'js> JsLifetime<'js> for ResolutionHandle {
-    type Changed<'to> = Self;
 }
 
 impl ModuleResolution {
@@ -161,37 +133,18 @@ impl ModuleResolution {
             resolvers: OnceCell::new(),
             scopes: RefCell::new(HashMap::new()),
             json_sources: RefCell::new(HashMap::new()),
-            evaluation: Default::default(),
             commonjs: Default::default(),
             cwd: std::env::current_dir()?,
         })
     }
 
-    /// Release retained JavaScript values before the QuickJS runtime is destroyed.
+    /// Release prepared sources that were never executed.
     pub fn release(&self) {
-        self.evaluation.release();
         self.commonjs.release();
-    }
-
-    /// Whether `name` is a registered built-in name or alias, without checking access.
-    pub(crate) fn is_builtin(&self, name: &str) -> bool {
-        self.registry.resolve("", name).is_some()
     }
 
     pub fn require_injected(&self, identity: &str) {
         self.commonjs.inject(identity);
-    }
-
-    pub fn install(self: &Rc<Self>, ctx: &Ctx<'_>) -> Result<()> {
-        ctx.store_userdata(ResolutionHandle(Rc::downgrade(self)))?;
-
-        Ok(())
-    }
-
-    pub fn state(ctx: &Ctx<'_>) -> Result<Rc<Self>> {
-        ctx.userdata::<ResolutionHandle>()
-            .and_then(|handle| handle.0.upgrade())
-            .ok_or_else(|| Exception::throw_message(ctx, "Module resolver is unavailable"))
     }
 
     pub fn resolve(
@@ -207,13 +160,6 @@ impl ModuleResolution {
                 format!("{message} (requested {name:?} from {base:?})"),
             )
         };
-
-        // Runtime-owned probes load core modules. User code cannot obtain these names.
-        if base.starts_with(super::evaluation::INTERNAL_PROBE_PREFIX)
-            && let Some(module) = self.registry.get(name)
-        {
-            return Ok(module.name.to_owned());
-        }
 
         if let Some(result) = self.registry.resolve(base, name) {
             return result
@@ -445,70 +391,23 @@ impl ModuleResolution {
 
         result
     }
-
-    pub fn install_meta<'js>(
-        self: &Rc<Self>,
-        ctx: &Ctx<'js>,
-        module: &Module<'js>,
-        identity: &str,
-    ) -> Result<()> {
-        let meta = module.meta()?;
-        let resolver = Rc::downgrade(self);
-        let base = identity.to_owned();
-        let resolve = Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, name: String| -> Result<String> {
-                let state = resolver.upgrade().ok_or_else(|| {
-                    Exception::throw_message(&ctx, "Module resolver is unavailable")
-                })?;
-
-                state
-                    .resolve(&base, &name, ResolveMode::Import, true)
-                    .map_err(|error| error.throw(&ctx))
-            },
-        )?;
-
-        // Node only defines the path properties for file modules.
-        if identity::is_file_url(identity)
-            && let Ok(filename) = identity::file_path(identity)
-        {
-            if let Some(dirname) = filename.parent() {
-                meta.set("dirname", dirname.to_string_lossy().as_ref())?;
-            }
-
-            meta.set("filename", filename.to_string_lossy().as_ref())?;
-        }
-
-        meta.set("url", identity)?;
-        meta.set("resolve", resolve)
-    }
 }
 
 pub(crate) fn validate_attributes(
-    ctx: &Ctx<'_>,
     identity: &str,
-    attributes: Option<&ImportAttributes<'_>>,
-) -> Result<()> {
-    let mut kind = None;
-
-    if let Some(attributes) = attributes {
-        for key in attributes.keys() {
-            let key = key?;
-
-            if key != "type" {
-                return Err(ResolutionError::new(
-                    "ERR_IMPORT_ATTRIBUTE_UNSUPPORTED",
-                    format!("Unsupported import attribute {key:?} for {identity}"),
-                )
-                .throw(ctx));
-            }
-        }
-        kind = attributes.get_type()?;
+    keys: &[String],
+    kind: Option<&str>,
+) -> std::result::Result<(), ResolutionError> {
+    if let Some(key) = keys.iter().find(|key| *key != "type") {
+        return Err(ResolutionError::new(
+            "ERR_IMPORT_ATTRIBUTE_UNSUPPORTED",
+            format!("Unsupported import attribute {key:?} for {identity}"),
+        ));
     }
 
     let path = identity.split(['?', '#']).next().unwrap_or(identity);
     let json = identity.starts_with("file:") && MediaType::from_path(path) == MediaType::Json;
-    let error = match kind.as_deref() {
+    let error = match kind {
         None if json => Some((
             "ERR_IMPORT_ATTRIBUTE_MISSING",
             "JSON modules require type: 'json'",
@@ -525,9 +424,7 @@ pub(crate) fn validate_attributes(
     };
 
     match error {
-        Some((code, message)) => {
-            Err(ResolutionError::new(code, format!("{identity}: {message}")).throw(ctx))
-        }
+        Some((code, message)) => Err(ResolutionError::new(code, format!("{identity}: {message}"))),
         None => Ok(()),
     }
 }
@@ -575,46 +472,5 @@ fn resolve_error_code(error: &ResolveError, mode: ResolveMode) -> &'static str {
         }
         _ if mode == ResolveMode::Require => "MODULE_NOT_FOUND",
         _ => "ERR_MODULE_NOT_FOUND",
-    }
-}
-
-pub struct ModuleResolver(pub(crate) Rc<ModuleResolution>);
-
-impl Resolver for ModuleResolver {
-    fn resolve<'js>(
-        &mut self,
-        ctx: &Ctx<'js>,
-        base: &str,
-        name: &str,
-        attributes: Option<ImportAttributes<'js>>,
-    ) -> Result<String> {
-        if name == super::commonjs::REQUIRE_SPECIFIER && self.0.commonjs.is_injected(base) {
-            return Ok(format!("{}{base}", super::commonjs::REQUIRE_PREFIX));
-        }
-
-        if name == super::lazy::LAZY_SPECIFIER
-            && let Some(provider) = super::lazy::resolve(&self.0, base)
-        {
-            return Ok(provider);
-        }
-
-        let identity = self
-            .0
-            .resolve(base, name, ResolveMode::Import, false)
-            .map_err(|error| error.throw(ctx))?;
-
-        // Normalization runs even for cached modules. Validate before QuickJS cache lookup.
-        validate_attributes(ctx, &identity, attributes.as_ref())?;
-
-        // QuickJS resolves each static import once, when the importing module loads.
-        if let (Some(importer), Some(target)) =
-            (self.0.registry.get(base), self.0.registry.get(&identity))
-        {
-            self.0
-                .evaluation
-                .record_builtin_import(importer.name, target.name);
-        }
-
-        Ok(identity)
     }
 }

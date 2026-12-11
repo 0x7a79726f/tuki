@@ -10,8 +10,8 @@ use std::{
 use tuki_core::{
     extension,
     extension::Extension,
-    rquickjs::{self, Ctx},
     state::with_state,
+    values::{self, Ctx},
 };
 use tuki_runtime::Tuki;
 
@@ -123,7 +123,7 @@ fn registration_validates_names_dependencies_cycles_bootstrap_and_reserved_modul
     }
 }
 
-fn first(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+fn first(ctx: Ctx<'_>) -> values::Result<()> {
     with_state(ctx, |state| {
         state.insert(vec!["first"])?;
 
@@ -131,7 +131,7 @@ fn first(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
     })
 }
 
-fn second(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+fn second(ctx: Ctx<'_>) -> values::Result<()> {
     with_state(ctx, |state| {
         state.get_mut::<Vec<&str>>()?.push("second");
 
@@ -139,10 +139,10 @@ fn second(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
     })
 }
 
-fn last(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+fn last(ctx: Ctx<'_>) -> values::Result<()> {
     let order = with_state(ctx, |state| Ok(state.get::<Vec<&str>>()?.join(",")))?;
 
-    ctx.globals().set("initializationOrder", order)
+    ctx.global()?.set("initializationOrder", order)
 }
 
 #[tokio::test]
@@ -279,7 +279,7 @@ async fn extension_stacks_are_mapped_even_without_runtime_typescript() {
         .to_string();
 
     assert!(
-        error.contains("tests/extension-fixture/js/mod.ts:7:15"),
+        error.contains("tests/extension-fixture/js/mod.ts:7:11"),
         "{error}"
     );
 }
@@ -302,7 +302,7 @@ async fn cancellation_termination_and_reentry_with_external_extensions() {
 
 struct ThreadLocalValue(Rc<u32>);
 
-fn state_access(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+fn state_access(ctx: Ctx<'_>) -> values::Result<()> {
     with_state(ctx, |state| {
         state.insert(ThreadLocalValue(Rc::new(42)))?;
         let value = state.get::<ThreadLocalValue>()?;
@@ -503,7 +503,7 @@ async fn encoding_cargo_feature_does_not_install_node_or_filesystem() {
 }
 
 struct RetainedState {
-    _callback: tuki_core::rquickjs::Persistent<tuki_core::rquickjs::Function<'static>>,
+    _callback: values::Persistent,
     observer: Arc<AtomicUsize>,
 }
 
@@ -513,10 +513,13 @@ impl Drop for RetainedState {
     }
 }
 
-fn failing_initializer(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
-    use tuki_core::rquickjs::{Exception, Function, Persistent};
+fn failing_initializer(ctx: Ctx<'_>) -> values::Result<()> {
+    use tuki_core::values::{Error, Function, Persistent};
 
-    let callback = Persistent::save(ctx, Function::new(ctx.clone(), || 42)?);
+    let function = Function::new(ctx, "callback", 0, |arguments| {
+        Ok(arguments.ctx().number(42.0))
+    })?;
+    let callback = Persistent::save(function.as_value());
 
     with_state(ctx, |state| {
         let observer = state.get::<tuki_test_extension::DropObserver>()?.0.clone();
@@ -529,7 +532,7 @@ fn failing_initializer(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
         Ok(())
     })?;
 
-    Err(Exception::throw_message(ctx, "initializer failure"))
+    Err(Error::message("initializer failure"))
 }
 
 #[test]
@@ -556,14 +559,12 @@ fn initializer_errors_release_retained_javascript_state() {
 #[test]
 fn filesystem_paths_cannot_be_registered_as_trusted_module_identities() {
     use tuki_core::module_loader::registry::{Access, BuiltinModule};
-    use tuki_core::rquickjs::{Module, module::Declared};
-
-    fn declare<'js>(ctx: &Ctx<'js>, name: &str) -> rquickjs::Result<Module<'js, Declared>> {
-        Module::declare(ctx.clone(), name, "export {};")
-    }
+    use tuki_core::module_loader::source::declare_builtin_script;
 
     const fn descriptor(name: &'static str) -> BuiltinModule {
-        BuiltinModule::new(name, None, Access::Private, declare)
+        BuiltinModule::new(name, None, Access::Private, |ctx, name| {
+            declare_builtin_script(ctx, name, "export {};")
+        })
     }
 
     static MODULES: [BuiltinModule; 7] = [

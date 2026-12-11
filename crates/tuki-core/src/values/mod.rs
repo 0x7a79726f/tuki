@@ -1,0 +1,627 @@
+//! JavaScript values for native operations and extensions.
+//!
+//! These types wrap LibJS values with a `'js` lifetime tied to the VM borrow of the
+//! current call, so they cannot be stored in runtime state or moved into futures.
+//!
+//! Every value roots its cell, including when stored in a Rust container.
+//! Use [`Persistent`] when a value must survive the context lifetime. Runtime shutdown
+//! revokes all roots, including handles deliberately leaked with `std::mem::forget`.
+
+mod convert;
+mod error;
+mod function;
+mod native_object;
+pub(crate) mod persistent;
+
+use std::rc::Rc;
+
+use persistent::RootedValue;
+
+use ak::Utf16String;
+use libjs_rust::api::{
+    self, Array as RawArray, ArrayBuffer as RawArrayBuffer, DEFAULT_ATTRIBUTES, Gc, MarkedVec,
+    PrimitiveString, Promise as RawPromise, PromiseState, PropertyKey, Realm, TypedArrayBase,
+    Utf16View, Vm,
+};
+
+pub use convert::{FromArg, FromJs, IntoJs, IntoJsResult, JsString, Opt, Rest, This};
+pub use error::{Error, NativeErrorKind, Result};
+pub use function::{Arguments, Function};
+pub use native_object::NativeObject;
+pub use persistent::Persistent;
+
+/// The VM of the running call. Every value created through it belongs to that VM.
+#[derive(Clone, Copy)]
+pub struct Ctx<'js> {
+    vm: &'js Vm,
+    roots: &'js Rc<persistent::RootRegistry>,
+}
+
+impl<'js> Ctx<'js> {
+    pub(crate) fn new(vm: &'js Vm) -> Result<Self> {
+        Ok(Self::with_roots(
+            vm,
+            &crate::runtime::host::HostState::get(vm)?.roots,
+        ))
+    }
+
+    pub(crate) fn with_roots(vm: &'js Vm, roots: &'js Rc<persistent::RootRegistry>) -> Self {
+        Self { vm, roots }
+    }
+
+    pub(crate) fn roots(&self) -> &'js Rc<persistent::RootRegistry> {
+        self.roots
+    }
+
+    pub(crate) fn ensure_same_vm(&self, other: Ctx<'_>) -> Result<()> {
+        if std::ptr::eq(self.vm, other.vm) {
+            Ok(())
+        } else {
+            Err(Error::type_error(
+                "The JavaScript value belongs to another runtime",
+            ))
+        }
+    }
+
+    pub(crate) fn vm(&self) -> &'js Vm {
+        self.vm
+    }
+
+    pub(crate) fn realm(&self) -> Result<Gc<Realm>> {
+        self.vm
+            .current_realm()
+            .ok_or_else(|| Error::message("No JavaScript realm is active"))
+    }
+
+    pub fn global(&self) -> Result<Object<'js>> {
+        Ok(Object::from_raw(*self, self.realm()?.global_object()))
+    }
+
+    pub fn undefined(&self) -> Value<'js> {
+        Value::from_raw(*self, api::Value::UNDEFINED)
+    }
+
+    pub fn null(&self) -> Value<'js> {
+        Value::from_raw(*self, api::Value::NULL)
+    }
+
+    pub fn string(&self, text: &str) -> Value<'js> {
+        let string = PrimitiveString::create_from_utf8(self.vm, text);
+
+        Value::from_raw(*self, api::Value::from_string(string))
+    }
+
+    pub fn number(&self, number: f64) -> Value<'js> {
+        Value::from_raw(*self, api::Value::from_f64(number))
+    }
+
+    pub fn boolean(&self, value: bool) -> Value<'js> {
+        Value::from_raw(*self, api::Value::from_bool(value))
+    }
+
+    pub(crate) fn key(text: &str) -> PropertyKey {
+        PropertyKey::from_utf8(text)
+    }
+}
+
+/// Any JavaScript value.
+#[derive(Clone)]
+pub struct Value<'js> {
+    ctx: Ctx<'js>,
+    raw: api::Value,
+    _root: Option<RootedValue>,
+}
+
+impl<'js> Value<'js> {
+    pub(crate) fn from_raw(ctx: Ctx<'js>, raw: api::Value) -> Self {
+        let root = raw.is_cell().then(|| RootedValue::new(ctx, raw));
+
+        Self {
+            ctx,
+            raw,
+            _root: root,
+        }
+    }
+
+    fn with_root(ctx: Ctx<'js>, raw: api::Value, root: RootedValue) -> Self {
+        Self {
+            ctx,
+            raw,
+            _root: Some(root),
+        }
+    }
+
+    fn root(&self) -> RootedValue {
+        self._root
+            .clone()
+            .unwrap_or_else(|| RootedValue::new(self.ctx, self.raw))
+    }
+
+    pub(crate) fn raw(&self) -> api::Value {
+        self.raw
+    }
+
+    pub fn ctx(&self) -> Ctx<'js> {
+        self.ctx
+    }
+
+    pub fn is_undefined(&self) -> bool {
+        self.raw.is_undefined()
+    }
+
+    pub fn is_null(&self) -> bool {
+        self.raw.is_null()
+    }
+
+    pub fn is_nullish(&self) -> bool {
+        self.raw.is_nullish()
+    }
+
+    pub fn is_object(&self) -> bool {
+        self.raw.is_object()
+    }
+
+    pub fn is_function(&self) -> bool {
+        self.raw.is_function()
+    }
+
+    pub fn is_string(&self) -> bool {
+        self.raw.is_string()
+    }
+
+    pub fn is_number(&self) -> bool {
+        self.raw.is_number()
+    }
+
+    pub fn as_bool(&self) -> Option<bool> {
+        self.raw.is_boolean().then(|| self.raw.as_bool())
+    }
+
+    pub fn as_number(&self) -> Option<f64> {
+        self.raw.is_number().then(|| self.raw.as_f64())
+    }
+
+    /// The string's contents, converted to UTF-8 with lone surrogates replaced.
+    pub fn as_string(&self) -> Option<String> {
+        self.raw.is_string().then(|| self.raw.as_string().to_utf8())
+    }
+
+    pub fn as_object(&self) -> Option<Object<'js>> {
+        self.raw.is_object().then(|| Object {
+            ctx: self.ctx,
+            raw: self.raw.as_object(),
+            _root: self.root(),
+        })
+    }
+
+    pub fn as_function(&self) -> Option<Function<'js>> {
+        self.as_object()?.as_function()
+    }
+
+    /// Convert with JavaScript's `ToString`, which may run user code.
+    pub fn to_string(&self) -> Result<String> {
+        let string = self
+            .raw
+            .to_utf16_string(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+
+        Ok(Utf16View::of_string(&string).to_utf8())
+    }
+
+    /// Convert with JavaScript's `ToNumber`, which may run user code.
+    pub fn to_number(&self) -> Result<f64> {
+        self.raw
+            .to_double(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn to_boolean(&self) -> bool {
+        self.raw.to_boolean()
+    }
+
+    /// Identity comparison, as JavaScript's `SameValue`.
+    pub fn same_value(&self, other: &Value<'_>) -> bool {
+        std::ptr::eq(self.ctx.vm, other.ctx.vm) && api::same_value(self.raw, other.raw)
+    }
+}
+
+/// A JavaScript object.
+#[derive(Clone)]
+pub struct Object<'js> {
+    ctx: Ctx<'js>,
+    raw: Gc<api::Object>,
+    _root: RootedValue,
+}
+
+impl<'js> Object<'js> {
+    pub(crate) fn from_raw(ctx: Ctx<'js>, raw: Gc<api::Object>) -> Self {
+        Self {
+            ctx,
+            raw,
+            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+        }
+    }
+
+    pub(crate) fn raw(&self) -> Gc<api::Object> {
+        self.raw
+    }
+
+    /// An ordinary object inheriting from `Object.prototype`.
+    pub fn new(ctx: Ctx<'js>) -> Result<Self> {
+        let realm = ctx.realm()?;
+        let object = api::Object::create(ctx.vm, realm, Some(realm.object_prototype()));
+
+        Ok(Self::from_raw(ctx, object))
+    }
+
+    pub fn ctx(&self) -> Ctx<'js> {
+        self.ctx
+    }
+
+    pub fn as_value(&self) -> Value<'js> {
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
+    }
+
+    pub fn get<T: FromJs<'js>>(&self, key: &str) -> Result<T> {
+        let value = self
+            .raw
+            .get(self.ctx.vm, &Ctx::key(key))
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+
+        T::from_js(self.ctx, Value::from_raw(self.ctx, value))
+    }
+
+    pub fn get_index<T: FromJs<'js>>(&self, index: u32) -> Result<T> {
+        let value = self
+            .raw
+            .get(self.ctx.vm, &PropertyKey::from(index))
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+
+        T::from_js(self.ctx, Value::from_raw(self.ctx, value))
+    }
+
+    /// Assign with JavaScript's `Set`, which may run setters.
+    pub fn set<T: IntoJs<'js>>(&self, key: &str, value: T) -> Result<()> {
+        let value = value.into_js(self.ctx)?;
+
+        self.ctx.ensure_same_vm(value.ctx())?;
+
+        self.raw
+            .set(
+                self.ctx.vm,
+                &Ctx::key(key),
+                value.raw,
+                api::ShouldThrowExceptions::Yes,
+            )
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+
+        Ok(())
+    }
+
+    /// Define an own enumerable, writable, configurable data property without
+    /// consulting setters on the prototype chain.
+    pub fn define<T: IntoJs<'js>>(&self, key: &str, value: T) -> Result<()> {
+        let value = value.into_js(self.ctx)?;
+
+        self.ctx.ensure_same_vm(value.ctx())?;
+
+        self.raw
+            .create_data_property_or_throw(self.ctx.vm, &Ctx::key(key), value.raw)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+
+        Ok(())
+    }
+
+    pub fn define_index<T: IntoJs<'js>>(&self, index: u32, value: T) -> Result<()> {
+        let value = value.into_js(self.ctx)?;
+
+        self.ctx.ensure_same_vm(value.ctx())?;
+
+        self.raw
+            .create_data_property_or_throw(self.ctx.vm, &PropertyKey::from(index), value.raw)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+
+        Ok(())
+    }
+
+    /// Define a non-enumerable data property, as built-in methods are.
+    pub fn define_hidden<T: IntoJs<'js>>(&self, key: &str, value: T) -> Result<()> {
+        let value = value.into_js(self.ctx)?;
+
+        self.ctx.ensure_same_vm(value.ctx())?;
+
+        self.raw
+            .define_direct_property(self.ctx.vm, &Ctx::key(key), value.raw, DEFAULT_ATTRIBUTES);
+
+        Ok(())
+    }
+
+    /// JavaScript's `HasProperty`, including inherited properties.
+    pub fn contains_key(&self, key: &str) -> Result<bool> {
+        self.raw
+            .has_property(self.ctx.vm, &Ctx::key(key))
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn is_function(&self) -> bool {
+        self.as_value().is_function()
+    }
+
+    pub fn as_function(&self) -> Option<Function<'js>> {
+        self.is_function().then(|| Function::from_object(self))
+    }
+}
+
+/// A JavaScript array.
+pub struct Array;
+
+impl Array {
+    /// Create an array from values kept alive by the caller.
+    pub fn from_values<'js>(ctx: Ctx<'js>, values: &Values<'js>) -> Result<Object<'js>> {
+        ctx.ensure_same_vm(values.ctx)?;
+
+        let array = RawArray::create_from_list(ctx.vm, ctx.realm()?, &values.raw);
+
+        Ok(Object::from_raw(ctx, array.upcast()))
+    }
+
+    pub fn from_iter<'js, T, I>(ctx: Ctx<'js>, items: I) -> Result<Object<'js>>
+    where
+        T: IntoJs<'js>,
+        I: IntoIterator<Item = T>,
+    {
+        let values = Values::new(ctx);
+
+        for item in items {
+            values.push(item.into_js(ctx)?)?;
+        }
+
+        Self::from_values(ctx, &values)
+    }
+
+    /// The `length` of an array-like object, converted with `ToLength`.
+    pub fn length(object: &Object<'_>) -> Result<u64> {
+        api::length_of_array_like(object.ctx.vm, &object.raw)
+            .map_err(|error| Error::from_throw(object.ctx, error))
+    }
+}
+
+/// A growable list of values that stays visible to the garbage collector.
+pub struct Values<'js> {
+    ctx: Ctx<'js>,
+    raw: MarkedVec<'js, api::Value>,
+}
+
+impl<'js> Values<'js> {
+    pub fn new(ctx: Ctx<'js>) -> Self {
+        Self {
+            ctx,
+            raw: MarkedVec::new(ctx.vm),
+        }
+    }
+
+    pub fn push(&self, value: Value<'js>) -> Result<()> {
+        self.ctx.ensure_same_vm(value.ctx())?;
+        self.raw.push(value.raw);
+
+        Ok(())
+    }
+
+    pub fn get(&self, index: usize) -> Option<Value<'js>> {
+        self.raw
+            .get(index)
+            .map(|value| Value::from_raw(self.ctx, value))
+    }
+
+    pub fn len(&self) -> usize {
+        self.raw.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.raw.is_empty()
+    }
+
+    pub(crate) fn raw(&self) -> &MarkedVec<'js, api::Value> {
+        &self.raw
+    }
+}
+
+/// The settlement state of a promise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromiseStatus {
+    Pending,
+    Fulfilled,
+    Rejected,
+}
+
+/// A JavaScript promise created by native code.
+#[derive(Clone)]
+pub struct Promise<'js> {
+    ctx: Ctx<'js>,
+    raw: Gc<RawPromise>,
+    _root: RootedValue,
+}
+
+impl<'js> Promise<'js> {
+    pub(crate) fn from_raw(ctx: Ctx<'js>, raw: Gc<RawPromise>) -> Self {
+        Self {
+            ctx,
+            raw,
+            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+        }
+    }
+
+    pub(crate) fn raw(&self) -> Gc<RawPromise> {
+        self.raw
+    }
+
+    pub fn new(ctx: Ctx<'js>) -> Result<Self> {
+        Ok(Self::from_raw(
+            ctx,
+            RawPromise::create(ctx.vm, ctx.realm()?),
+        ))
+    }
+
+    /// The promise when `value` is a native promise object.
+    pub fn from_value(value: Value<'js>) -> Option<Self> {
+        let object = value.as_object()?;
+        let promise = object.raw.downcast::<RawPromise>()?;
+
+        Some(Self {
+            ctx: value.ctx,
+            raw: promise,
+            _root: object._root,
+        })
+    }
+
+    pub fn as_value(&self) -> Value<'js> {
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
+    }
+
+    /// Resolve with `value`, adopting the state of a thenable as `resolve()` does.
+    pub fn resolve(&self, value: Value<'js>) -> Result<()> {
+        self.ctx.ensure_same_vm(value.ctx())?;
+        self.raw.resolve(self.ctx.vm, value.raw);
+
+        Ok(())
+    }
+
+    pub fn reject(&self, reason: Value<'js>) -> Result<()> {
+        self.ctx.ensure_same_vm(reason.ctx())?;
+        self.raw.reject(self.ctx.vm, reason.raw);
+
+        Ok(())
+    }
+
+    pub fn status(&self) -> PromiseStatus {
+        match self.raw.state() {
+            PromiseState::Pending => PromiseStatus::Pending,
+            PromiseState::Fulfilled => PromiseStatus::Fulfilled,
+            PromiseState::Rejected => PromiseStatus::Rejected,
+        }
+    }
+
+    /// The fulfillment value or rejection reason. Undefined while pending.
+    pub fn result(&self) -> Value<'js> {
+        Value::from_raw(self.ctx, self.raw.result())
+    }
+
+    /// Mark a rejection as observed, so it is not reported as unhandled.
+    pub fn mark_handled(&self) {
+        self.raw.mark_handled(self.ctx.vm);
+    }
+}
+
+/// A `Uint8Array` or other view of binary data.
+#[derive(Clone)]
+pub struct Uint8Array<'js> {
+    ctx: Ctx<'js>,
+    raw: Gc<TypedArrayBase>,
+    _root: RootedValue,
+}
+
+impl<'js> Uint8Array<'js> {
+    /// Create a `Uint8Array` that owns a copy of `bytes`.
+    pub fn new(ctx: Ctx<'js>, bytes: &[u8]) -> Result<Self> {
+        let realm = ctx.realm()?;
+        let buffer =
+            RawArrayBuffer::create_from_bytes(ctx.vm, realm, bytes, api::ArrayBufferShared::No);
+        let view = api::Uint8Array::create_on_buffer(ctx.vm, realm, bytes.len(), buffer);
+
+        Ok(Self::from_raw(ctx, view.upcast()))
+    }
+
+    pub(crate) fn from_raw(ctx: Ctx<'js>, raw: Gc<TypedArrayBase>) -> Self {
+        Self {
+            ctx,
+            raw,
+            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+        }
+    }
+
+    /// The view when `value` is a `Uint8Array`.
+    pub fn from_value(value: Value<'js>) -> Option<Self> {
+        let object = value.as_object()?;
+        let view = object.raw.downcast::<TypedArrayBase>()?;
+
+        (view.kind() == api::TypedArrayKind::Uint8Array).then(|| Self {
+            ctx: value.ctx,
+            raw: view,
+            _root: object._root,
+        })
+    }
+
+    pub fn as_value(&self) -> Value<'js> {
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
+    }
+
+    /// The number of bytes the view covers. Fails for a detached buffer.
+    pub fn byte_length(&self) -> Result<usize> {
+        if self.raw.viewed_array_buffer().is_detached() {
+            return Err(Error::type_error("Detached ArrayBuffer"));
+        }
+
+        let record = api::make_typed_array_with_buffer_witness_record(
+            &self.raw,
+            api::ArrayBufferOrder::SeqCst,
+        );
+
+        Ok(api::typed_array_byte_length(&record))
+    }
+
+    pub(crate) fn raw(&self) -> Gc<TypedArrayBase> {
+        self.raw
+    }
+}
+
+/// A non-shared `ArrayBuffer`.
+#[derive(Clone)]
+pub struct ArrayBuffer<'js> {
+    ctx: Ctx<'js>,
+    raw: Gc<RawArrayBuffer>,
+    _root: RootedValue,
+}
+
+impl<'js> ArrayBuffer<'js> {
+    pub fn new(ctx: Ctx<'js>, bytes: &[u8]) -> Result<Self> {
+        let buffer = RawArrayBuffer::create_from_bytes(
+            ctx.vm,
+            ctx.realm()?,
+            bytes,
+            api::ArrayBufferShared::No,
+        );
+
+        Ok(Self {
+            ctx,
+            raw: buffer,
+            _root: RootedValue::new(ctx, api::Value::from_object(buffer)),
+        })
+    }
+
+    pub fn as_value(&self) -> Value<'js> {
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
+    }
+}
+
+pub(crate) fn utf16(text: &str) -> Utf16String {
+    Utf16String::from_utf8(text)
+}
+
+#[cfg(test)]
+mod tests;

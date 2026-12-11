@@ -1,25 +1,23 @@
 use std::{
-    cell::RefCell,
-    collections::{HashMap, VecDeque},
-    rc::{Rc, Weak},
-    time::Duration,
-};
-use std::{fmt::Display, future::Future};
-
-use rquickjs::{
-    Array, CatchResultExt, CaughtError, Context, Ctx, Exception, Function, IntoJs, JsLifetime,
-    Persistent, Promise, Runtime, Value,
-    prelude::{Rest, This},
-    qjs,
+    cell::RefCell, collections::HashMap, fmt::Display, future::Future, rc::Rc, time::Duration,
 };
 
+use libjs_rust::api::{self, HeapFunction, Vm};
 use tokio::{
     sync::mpsc,
     task::JoinHandle,
     time::{Instant, sleep_until},
 };
 
-use crate::{error::TukiError, types::Result};
+use super::{
+    engine::Engine,
+    host::{self, HostState, Job, Tick},
+};
+use crate::{
+    error::TukiError,
+    types::Result,
+    values::{self, Ctx, Error, Function, IntoJs, Object, Promise, PromiseStatus, Value},
+};
 
 pub type TaskId = u32;
 
@@ -45,15 +43,8 @@ enum Task {
 }
 
 enum PendingKind {
-    Timer {
-        callback: Persistent<Function<'static>>,
-        kind: TimerKind,
-    },
-
-    Async {
-        resolve: Persistent<Function<'static>>,
-        reject: Persistent<Function<'static>>,
-    },
+    Timer(TimerKind),
+    Async,
 }
 
 struct PendingTask {
@@ -61,97 +52,76 @@ struct PendingTask {
     handle: Option<JoinHandle<()>>,
 }
 
-struct Tick {
-    callback: Persistent<Function<'static>>,
-    arguments: Option<Persistent<Array<'static>>>,
-}
-
-struct State {
+struct Inner {
     next_id: TaskId,
+    /// Referenced host work. JavaScript values for each task live in the host state.
     pending: HashMap<TaskId, PendingTask>,
     tx: mpsc::UnboundedSender<Task>,
-    rejections: Vec<(Persistent<Value<'static>>, Persistent<Value<'static>>)>,
-    /// Callbacks that run before promise jobs at the next checkpoint. Empty unless used.
-    ticks: VecDeque<Tick>,
     /// Set by an exit request. Execution stops at the next host boundary.
     exit: Option<i32>,
     exit_code: Option<i32>,
 }
 
-impl State {
-    fn cancel_all(&mut self) {
-        self.rejections.clear();
-        self.ticks.clear();
+/// Rust-side event loop state shared with native operations.
+pub(crate) struct LoopState(RefCell<Inner>);
 
-        for (_, task) in self.pending.drain() {
+impl LoopState {
+    fn next_id(&self) -> values::Result<TaskId> {
+        let mut inner = self.0.borrow_mut();
+        let id = inner
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| Error::message("Task ID limit reached"))?;
+
+        inner.next_id = id;
+
+        Ok(id)
+    }
+
+    fn cancel_all(&self) {
+        let pending: Vec<_> = self.0.borrow_mut().pending.drain().collect();
+
+        for (_, task) in pending {
             if let Some(handle) = task.handle {
                 handle.abort();
             }
         }
     }
-}
 
-// Dropping the execution future must release callbacks and abort native work too.
-struct RunGuard(Rc<RefCell<State>>);
+    fn exit_requested(&self) -> Option<i32> {
+        self.0.borrow().exit
+    }
 
-impl Drop for RunGuard {
-    fn drop(&mut self) {
-        self.0.borrow_mut().cancel_all();
+    fn has_pending_tasks(&self) -> bool {
+        !self.0.borrow().pending.is_empty()
     }
 }
 
-// Non-owning access to the event loop from native ops.
-struct StateHandle(Weak<RefCell<State>>);
-
-// SAFETY: StateHandle has no context-scoped 'js lifetime.
-// Persistent JS values are owned by the event loop.
-unsafe impl<'js> JsLifetime<'js> for StateHandle {
-    type Changed<'to> = Self;
-}
-
 trait AsyncCompletion: Send {
-    fn settle<'js>(
-        self: Box<Self>,
-        ctx: &Ctx<'js>,
-        resolve: Function<'js>,
-        reject: Function<'js>,
-    ) -> rquickjs::Result<()>;
+    fn settle(self: Box<Self>, ctx: Ctx<'_>, promise: Promise<'_>) -> values::Result<()>;
 }
 
 impl<T> AsyncCompletion for std::result::Result<T, String>
 where
     T: Send + 'static + for<'js> IntoJs<'js>,
 {
-    fn settle<'js>(
-        self: Box<Self>,
-        ctx: &Ctx<'js>,
-        resolve: Function<'js>,
-        reject: Function<'js>,
-    ) -> rquickjs::Result<()> {
-        match *self {
-            Ok(value) => match value.into_js(ctx) {
-                Ok(value) => resolve.call::<_, ()>((value,)),
+    fn settle(self: Box<Self>, ctx: Ctx<'_>, promise: Promise<'_>) -> values::Result<()> {
+        let result = match *self {
+            Ok(value) => value.into_js(ctx),
+            Err(message) => Err(Error::message(message)),
+        };
 
-                Err(rquickjs::Error::Exception) => reject.call::<_, ()>((ctx.catch(),)),
+        match result {
+            Ok(value) => promise.resolve(value),
+            Err(error) => promise.reject(error.into_value(ctx)),
+        }?;
 
-                Err(err) => {
-                    let error = Exception::from_message(ctx.clone(), &err.to_string())?;
-
-                    reject.call::<_, ()>((error,))
-                }
-            },
-
-            Err(message) => {
-                let error = Exception::from_message(ctx.clone(), &message)?;
-
-                reject.call::<_, ()>((error,))
-            }
-        }
+        Ok(())
     }
 }
 
 pub struct EventLoop {
-    state: Rc<RefCell<State>>,
+    state: Rc<LoopState>,
     rx: mpsc::UnboundedReceiver<Task>,
 }
 
@@ -160,223 +130,220 @@ impl EventLoop {
         let (tx, rx) = mpsc::unbounded_channel();
 
         Self {
-            state: Rc::new(RefCell::new(State {
+            state: Rc::new(LoopState(RefCell::new(Inner {
                 next_id: 0,
                 pending: HashMap::new(),
                 tx,
-                rejections: Vec::new(),
-                ticks: VecDeque::new(),
                 exit: None,
                 exit_code: None,
-            })),
+            }))),
             rx,
         }
     }
 
-    pub fn install(&self, ctx: &Ctx<'_>) -> rquickjs::Result<()> {
-        ctx.store_userdata(StateHandle(Rc::downgrade(&self.state)))?;
-
-        Ok(())
-    }
-
-    pub fn install_rejection_tracker(&self, runtime: &Runtime) {
-        let state = Rc::downgrade(&self.state);
-
-        runtime.set_host_promise_rejection_tracker(Some(Box::new(
-            move |ctx, promise, reason, handled| {
-                let Some(state) = state.upgrade() else {
-                    return;
-                };
-
-                let promise = Persistent::save(&ctx, promise);
-                let mut state = state.borrow_mut();
-
-                if handled {
-                    state.rejections.retain(|(pending, _)| *pending != promise);
-                } else {
-                    state
-                        .rejections
-                        .push((promise, Persistent::save(&ctx, reason)));
-                }
-            },
-        )));
-    }
-
-    fn check_rejections(state: &RefCell<State>, ctx: &Ctx<'_>) -> Result<()> {
-        // Formatting an Error can invoke user-defined getters and re-enter native ops.
-        let rejections = std::mem::take(&mut state.borrow_mut().rejections);
-
-        if let Some((_, reason)) = rejections.into_iter().next() {
-            let reason = reason.restore(ctx)?;
-            let error = CaughtError::from_error(ctx, ctx.throw(reason));
-            let message = error.to_string();
-
-            // A throwing message/stack getter must not leave a pending exception behind.
-            ctx.catch();
-
-            return Err(TukiError::UnhandledPromiseRejection(message));
-        }
-
-        Ok(())
-    }
-
-    fn get_state(ctx: &Ctx<'_>) -> rquickjs::Result<Rc<RefCell<State>>> {
-        ctx.userdata::<StateHandle>()
-            .and_then(|handle| handle.0.upgrade())
-            .ok_or_else(|| Exception::throw_message(ctx, "Event loop is unavailable"))
+    pub(crate) fn state(&self) -> &Rc<LoopState> {
+        &self.state
     }
 
     pub fn queue_tick<'js>(
-        ctx: &Ctx<'js>,
+        ctx: Ctx<'js>,
         callback: Function<'js>,
-        arguments: Option<Array<'js>>,
-    ) -> rquickjs::Result<()> {
-        let tick = Tick {
-            callback: Persistent::save(ctx, callback),
-            arguments: arguments.map(|arguments| Persistent::save(ctx, arguments)),
-        };
+        arguments: Option<Object<'js>>,
+    ) -> values::Result<()> {
+        ctx.ensure_same_vm(callback.ctx())?;
 
-        Self::get_state(ctx)?.borrow_mut().ticks.push_back(tick);
+        if let Some(arguments) = &arguments {
+            ctx.ensure_same_vm(arguments.ctx())?;
+        }
+
+        let host = HostState::get(ctx.vm())?;
+
+        host.ticks.borrow_mut(ctx.vm()).push_back(Tick {
+            callback: callback.raw(),
+            arguments: arguments.map(|arguments| arguments.raw()),
+        });
 
         Ok(())
     }
 
-    fn run_ticks(state: &RefCell<State>, ctx: &Ctx<'_>) -> Result<()> {
+    pub(crate) fn enqueue_microtask(ctx: Ctx<'_>, callback: Function<'_>) -> values::Result<()> {
+        ctx.ensure_same_vm(callback.ctx())?;
+
+        let host = HostState::get(ctx.vm())?;
+
+        host.jobs
+            .borrow_mut(ctx.vm())
+            .push_back(Job::Callback(callback.raw()));
+
+        Ok(())
+    }
+
+    fn run_ticks(state: &LoopState, ctx: Ctx<'_>) -> Result<()> {
+        let host = HostState::get(ctx.vm())?;
+
         loop {
-            // Release the borrow before the callback, which may queue more ticks.
-            let tick = {
-                let mut state = state.borrow_mut();
+            if state.exit_requested().is_some() {
+                return Ok(());
+            }
 
-                if state.exit.is_some() {
-                    return Ok(());
-                }
-
-                state.ticks.pop_front()
-            };
+            // Release the queue borrow before the callback, which may queue more ticks.
+            let tick = host.ticks.borrow_mut(ctx.vm()).pop_front();
             let Some(tick) = tick else {
                 return Ok(());
             };
-            let callback = tick.callback.restore(ctx)?;
+            let callback = Function::from_raw(ctx, tick.callback);
+            let this = ctx.undefined();
 
-            match tick.arguments {
-                None => callback.call::<_, ()>(()).catch(ctx)?,
+            let result = match tick.arguments {
+                None => callback.call(this, &[]),
                 Some(arguments) => {
-                    let arguments = arguments
-                        .restore(ctx)?
-                        .iter::<Value>()
-                        .collect::<rquickjs::Result<Vec<_>>>()?;
+                    let arguments = Object::from_raw(ctx, arguments);
+                    let length = values::Array::length(&arguments)?;
+                    let list = values::Values::new(ctx);
 
-                    callback.call::<_, ()>((Rest(arguments),)).catch(ctx)?;
+                    for index in 0..length.min(u64::from(u32::MAX)) as u32 {
+                        list.push(arguments.get_index::<Value>(index)?)?;
+                    }
+
+                    callback.call_values(this, &list)
                 }
+            };
+
+            result.map_err(|error| exception(ctx, error))?;
+        }
+    }
+
+    /// Run queued promise jobs and microtasks until the queue is empty.
+    pub(crate) fn drain_jobs(ctx: Ctx<'_>) -> Result<()> {
+        let vm = ctx.vm();
+        let host = HostState::get(vm)?;
+
+        loop {
+            let job = host.jobs.borrow_mut(vm).pop_front();
+            let Some(job) = job else {
+                break;
+            };
+
+            let result = match job {
+                Job::Engine(job) => HeapFunction::call(job, vm).map(|_| ()),
+                Job::Callback(callback) => api::call(
+                    vm,
+                    api::Value::from_object(callback),
+                    api::Value::UNDEFINED,
+                    &[],
+                )
+                .map(|_| ()),
+            };
+
+            if let Err(thrown) = result {
+                return Err(exception(ctx, Error::from_throw(ctx, thrown)));
             }
         }
+
+        vm.run_queued_finalization_registry_cleanup_jobs();
+
+        Ok(())
     }
 
     /// Run ticks, then promise jobs, until neither queue has work. Promise jobs can
     /// queue ticks, and ticks can queue promise jobs.
-    fn checkpoint(state: &RefCell<State>, ctx: &Ctx<'_>) -> Result<()> {
+    fn checkpoint(state: &LoopState, ctx: Ctx<'_>) -> Result<()> {
+        let host = HostState::get(ctx.vm())?;
+
         loop {
             Self::run_ticks(state, ctx)?;
 
             // Work queued before an exit request must not run after it.
-            if state.borrow().exit.is_some() {
+            if state.exit_requested().is_some() {
                 return Ok(());
             }
 
-            drain_microtasks(ctx)?;
+            Self::drain_jobs(ctx)?;
 
-            let state = state.borrow();
-
-            if state.ticks.is_empty() || state.exit.is_some() {
+            if host.ticks.borrow().is_empty() || state.exit_requested().is_some() {
                 return Ok(());
             }
         }
     }
 
-    /// Stop the current execution with `code`. The returned error is uncatchable, so
-    /// JavaScript `catch` and `finally` blocks cannot intercept it.
-    pub fn request_exit(ctx: &Ctx<'_>, code: i32) -> rquickjs::Error {
-        let state = match Self::get_state(ctx) {
-            Ok(state) => state,
-            Err(error) => return error,
+    fn check_rejections(ctx: Ctx<'_>) -> Result<()> {
+        let host = HostState::get(ctx.vm())?;
+        let rejected = {
+            let mut rejections = host.rejections.borrow_mut(ctx.vm());
+            let first = rejections.first().copied();
+
+            rejections.clear();
+            first
         };
 
-        state.borrow_mut().exit = Some(code);
+        if let Some(promise) = rejected {
+            let reason = Value::from_raw(ctx, promise.result());
 
-        let error = match Exception::from_message(ctx.clone(), "Runtime exit requested") {
-            Ok(error) => error.into_value(),
-            Err(error) => return error,
-        };
-
-        // SAFETY: The error object belongs to this context. QuickJS only reads its
-        // class and sets a flag that excludes it from catch handlers.
-        unsafe {
-            qjs::JS_SetUncatchableError(ctx.as_raw().as_ptr(), error.as_raw());
+            return Err(TukiError::UnhandledPromiseRejection(describe(ctx, reason)));
         }
 
-        ctx.throw(error)
+        Ok(())
     }
 
-    pub fn set_exit_code(ctx: &Ctx<'_>, code: Option<i32>) -> rquickjs::Result<()> {
-        Self::get_state(ctx)?.borrow_mut().exit_code = code;
+    /// Stop the current execution with `code` and return the error to propagate.
+    /// LibJS interrupts are uncatchable and permanent: the VM runs no more JavaScript.
+    pub(crate) fn request_exit(ctx: Ctx<'_>, code: i32) -> Error {
+        if let Ok(state) = host::event_loop(ctx) {
+            state.0.borrow_mut().exit = Some(code);
+        }
+
+        ctx.vm().request_interrupt();
+
+        Error::from_raw(ctx, ctx.vm().interrupt_exception())
+    }
+
+    pub(crate) fn set_exit_code(ctx: Ctx<'_>, code: Option<i32>) -> values::Result<()> {
+        host::event_loop(ctx)?.0.borrow_mut().exit_code = code;
 
         Ok(())
     }
 
     pub fn exit_code(&self) -> Option<i32> {
-        self.state.borrow().exit_code
+        self.state.0.borrow().exit_code
     }
 
-    /// The pending exit request, if any. Clears it so the runtime can execute again.
-    pub(crate) fn take_exit(&self) -> Option<i32> {
-        self.state.borrow_mut().exit.take()
-    }
-
-    fn exit_requested(&self) -> Option<i32> {
-        self.state.borrow().exit
+    /// The exit requested by JavaScript, if any.
+    pub(crate) fn exit_requested(&self) -> Option<i32> {
+        self.state.exit_requested()
     }
 
     pub fn has_pending_tasks(&self) -> bool {
-        !self.state.borrow().pending.is_empty()
+        self.state.has_pending_tasks()
     }
 
-    pub fn schedule_timer<'js>(
-        ctx: &Ctx<'js>,
+    pub(crate) fn schedule_timer<'js>(
+        ctx: Ctx<'js>,
         callback: Function<'js>,
         kind: TimerKind,
-    ) -> rquickjs::Result<TaskId> {
-        let state = Self::get_state(ctx)?;
-        let mut state = state.borrow_mut();
+    ) -> values::Result<TaskId> {
+        ctx.ensure_same_vm(callback.ctx())?;
 
-        let id = state
-            .next_id
-            .checked_add(1)
-            .ok_or_else(|| Exception::throw_message(ctx, "Task ID limit reached"))?;
-
-        state.next_id = id;
-
+        let state = host::event_loop(ctx)?;
+        let host = HostState::get(ctx.vm())?;
+        let id = state.next_id()?;
+        let tx = state.0.borrow().tx.clone();
         let handle = match kind {
             TimerKind::Timeout(delay) | TimerKind::Interval(delay) => {
-                Some(spawn_timer(ctx, state.tx.clone(), id, delay)?)
+                Some(spawn_timer(tx, id, delay)?)
             }
-
             TimerKind::Immediate => {
-                state
-                    .tx
-                    .send(Task::Timer(id))
-                    .map_err(|_| Exception::throw_message(ctx, "Event loop is closed"))?;
+                tx.send(Task::Timer(id))
+                    .map_err(|_| Error::message("Event loop is closed"))?;
 
                 None
             }
         };
 
-        state.pending.insert(
+        host.timers.borrow_mut(ctx.vm()).insert(id, callback.raw());
+        state.0.borrow_mut().pending.insert(
             id,
             PendingTask {
-                kind: PendingKind::Timer {
-                    callback: Persistent::save(ctx, callback),
-                    kind,
-                },
+                kind: PendingKind::Timer(kind),
                 handle,
             },
         );
@@ -384,100 +351,110 @@ impl EventLoop {
         Ok(id)
     }
 
-    pub fn cancel_timer(ctx: &Ctx<'_>, id: TaskId, immediate: bool) -> rquickjs::Result<()> {
-        let state = Self::get_state(ctx)?;
-        let mut state = state.borrow_mut();
+    pub(crate) fn cancel_timer(ctx: Ctx<'_>, id: TaskId, immediate: bool) -> values::Result<()> {
+        let state = host::event_loop(ctx)?;
+        let host = HostState::get(ctx.vm())?;
+        let removed = {
+            let mut inner = state.0.borrow_mut();
+            let matches = match inner.pending.get(&id) {
+                Some(PendingTask {
+                    kind: PendingKind::Timer(kind),
+                    ..
+                }) => matches!(kind, TimerKind::Immediate) == immediate,
+                _ => false,
+            };
 
-        let should_cancel = match state.pending.get(&id) {
-            Some(PendingTask {
-                kind: PendingKind::Timer { kind, .. },
-                ..
-            }) => matches!(kind, TimerKind::Immediate) == immediate,
-
-            _ => false,
+            if matches {
+                inner.pending.remove(&id)
+            } else {
+                None
+            }
         };
 
-        if should_cancel
-            && let Some(task) = state.pending.remove(&id)
-            && let Some(handle) = task.handle
-        {
-            handle.abort();
+        if let Some(task) = removed {
+            if let Some(handle) = task.handle {
+                handle.abort();
+            }
+
+            host.timers.borrow_mut(ctx.vm()).remove(&id);
         }
 
         Ok(())
     }
 
-    pub fn cancel_all(&self) {
-        self.state.borrow_mut().cancel_all();
+    /// Abort pending native work and release every JavaScript value the host retains.
+    pub(crate) fn cancel_all(&self, vm: &Vm) {
+        cancel_all(&self.state, vm);
     }
 
-    fn dispatch(&self, ctx: &Ctx<'_>, task: Task) -> Result<()> {
+    fn dispatch(&self, ctx: Ctx<'_>, task: Task) -> Result<()> {
         let id = match &task {
-            Task::Timer(id) => *id,
-            Task::Async(id, _) => *id,
+            Task::Timer(id) | Task::Async(id, _) => *id,
         };
-
-        let pending = self.state.borrow_mut().pending.remove(&id);
-
+        let host = HostState::get(ctx.vm())?;
+        let pending = self.state.0.borrow_mut().pending.remove(&id);
         let Some(pending) = pending else {
+            // A stale completion from a cancelled task.
             return Ok(());
         };
 
         match (task, pending.kind) {
-            (Task::Timer(_), PendingKind::Timer { callback, kind }) => {
-                if let TimerKind::Interval(delay) = kind {
-                    let mut state = self.state.borrow_mut();
+            (Task::Timer(_), PendingKind::Timer(kind)) => {
+                let callback = match kind {
+                    TimerKind::Interval(delay) => {
+                        // Rearm on dispatch, so blocked JavaScript cannot build a backlog.
+                        let tx = self.state.0.borrow().tx.clone();
+                        let handle = spawn_timer(tx, id, delay)?;
 
-                    let handle = spawn_timer(ctx, state.tx.clone(), id, delay)?;
-
-                    state.pending.insert(
-                        id,
-                        PendingTask {
-                            kind: PendingKind::Timer {
-                                callback: callback.clone(),
-                                kind,
+                        self.state.0.borrow_mut().pending.insert(
+                            id,
+                            PendingTask {
+                                kind: PendingKind::Timer(kind),
+                                handle: Some(handle),
                             },
-                            handle: Some(handle),
-                        },
-                    );
-                }
+                        );
+                        host.timers.borrow().get(&id).copied()
+                    }
+                    _ => host.timers.borrow_mut(ctx.vm()).remove(&id),
+                };
+                let Some(callback) = callback else {
+                    return Ok(());
+                };
+                let callback = Function::from_raw(ctx, callback);
+                let this = ctx.global()?.as_value();
 
-                let callback = callback.restore(ctx)?;
-
-                callback.call::<_, ()>((This(ctx.globals()),)).catch(ctx)?;
+                callback
+                    .call(this, &[])
+                    .map_err(|error| exception(ctx, error))?;
             }
+            (Task::Async(_, completion), PendingKind::Async) => {
+                let promise = host.promises.borrow_mut(ctx.vm()).remove(&id);
+                let Some(promise) = promise else {
+                    return Ok(());
+                };
 
-            (Task::Async(_, completion), PendingKind::Async { resolve, reject }) => {
-                let resolve = resolve.restore(ctx)?;
-                let reject = reject.restore(ctx)?;
-
-                completion.settle(ctx, resolve, reject).catch(ctx)?;
+                completion
+                    .settle(ctx, Promise::from_raw(ctx, promise))
+                    .map_err(|error| exception(ctx, error))?;
             }
-
-            _ => unreachable!("Task kind mismatch"),
+            // Task IDs are unique, so a completion always matches its pending kind.
+            _ => {}
         }
 
         Ok(())
     }
 
-    pub async fn run(
+    /// Drive the entrypoint's evaluation and all host work it schedules.
+    pub(crate) async fn run_entry(
         &mut self,
-        context: &Context,
-        evaluation: Persistent<Promise<'static>>,
-    ) -> Result<()> {
-        self.run_entry(context, evaluation, EntryKind::Module).await
-    }
-
-    pub async fn run_entry(
-        &mut self,
-        context: &Context,
-        evaluation: Persistent<Promise<'static>>,
+        engine: &Engine,
+        evaluation: &values::Persistent,
         entry: EntryKind,
     ) -> Result<()> {
-        let result = self.run_tasks(context, evaluation, entry).await;
+        let result = self.run_tasks(engine, evaluation, entry).await;
 
         // An exit request replaces whichever error unwound the execution.
-        match self.take_exit() {
+        match self.exit_requested() {
             Some(code) => Err(TukiError::Exit(code)),
             None => result,
         }
@@ -485,48 +462,71 @@ impl EventLoop {
 
     async fn run_tasks(
         &mut self,
-        context: &Context,
-        evaluation: Persistent<Promise<'static>>,
+        engine: &Engine,
+        evaluation: &values::Persistent,
         entry: EntryKind,
     ) -> Result<()> {
         const BATCH_SIZE: usize = 256;
 
-        let guard = RunGuard(self.state.clone());
+        let _guard = RunGuard {
+            state: self.state.clone(),
+            vm: engine.vm(),
+        };
         let mut main_completed = false;
-
-        let mut checkpoint = |ctx: &Ctx<'_>| -> Result<()> {
-            Self::checkpoint(&guard.0, ctx)?;
+        let state = self.state.clone();
+        let mut checkpoint = |ctx: Ctx<'_>| -> Result<()> {
+            Self::checkpoint(&state, ctx)?;
 
             if !main_completed {
-                let promise = evaluation.clone().restore(ctx)?;
+                let promise: Promise = evaluation.restore(ctx)?;
 
-                if let Some(result) = promise.result::<()>() {
-                    result.catch(ctx)?;
-                    main_completed = true;
+                match promise.status() {
+                    PromiseStatus::Pending => {}
+                    PromiseStatus::Fulfilled => main_completed = true,
+                    PromiseStatus::Rejected => {
+                        promise.mark_handled();
+
+                        return Err(exception(ctx, Error::throw(promise.result())));
+                    }
                 }
             }
 
-            Self::check_rejections(&guard.0, ctx)
+            Self::check_rejections(ctx)
         };
 
-        context.with(|ctx| {
+        engine.with(|ctx| {
             if entry == EntryKind::Module {
-                drain_microtasks(&ctx)?;
+                Self::drain_jobs(ctx)?;
             }
 
-            checkpoint(&ctx)
+            checkpoint(ctx)
         })?;
 
-        while self.has_pending_tasks() && self.exit_requested().is_none() {
-            let first = self.rx.recv().await.ok_or(TukiError::EventLoopClosed)?;
+        loop {
+            if !self.has_pending_tasks() || self.exit_requested().is_some() {
+                break;
+            }
 
-            let processed = context.with(|ctx| -> Result<usize> {
+            let first = tokio::select! {
+                biased;
+                task = self.rx.recv() => Some(task.ok_or(TukiError::EventLoopClosed)?),
+                _ = engine.adapter().wait() => None,
+            };
+
+            // Collector maintenance runs between host tasks, never inside a callback.
+            engine.adapter().dispatch()?;
+
+            let Some(first) = first else {
+                continue;
+            };
+
+            let processed = engine.with(|ctx| -> Result<usize> {
                 let mut task = first;
                 let mut processed = 0;
 
                 loop {
-                    self.dispatch(&ctx, task)?;
-                    checkpoint(&ctx)?;
+                    self.dispatch(ctx, task)?;
+                    checkpoint(ctx)?;
 
                     processed += 1;
 
@@ -546,6 +546,7 @@ impl EventLoop {
                 Ok(processed)
             })?;
 
+            // A full batch may have starved other Tokio tasks on this thread.
             if processed == BATCH_SIZE {
                 tokio::task::yield_now().await;
             }
@@ -558,47 +559,34 @@ impl EventLoop {
         }
     }
 
-    pub fn spawn_op<'js, F, T, E>(ctx: &Ctx<'js>, future: F) -> rquickjs::Result<Promise<'js>>
+    pub(crate) fn spawn_op<'js, F, T, E>(ctx: Ctx<'js>, future: F) -> values::Result<Promise<'js>>
     where
         F: Future<Output = std::result::Result<T, E>> + Send + 'static,
         T: Send + 'static + for<'a> IntoJs<'a>,
         E: Display + Send + 'static,
     {
         let runtime = tokio::runtime::Handle::try_current()
-            .map_err(|_| Exception::throw_message(ctx, "No active Tokio runtime"))?;
-
-        let state = Self::get_state(ctx)?;
-
-        let (promise, resolve, reject) = Promise::new(ctx)?;
-
-        let mut state = state.borrow_mut();
-
-        let id = state
-            .next_id
-            .checked_add(1)
-            .ok_or_else(|| Exception::throw_message(ctx, "Task ID limit reached"))?;
-
-        state.next_id = id;
-
+            .map_err(|_| Error::message("No active Tokio runtime"))?;
+        let state = host::event_loop(ctx)?;
+        let host = HostState::get(ctx.vm())?;
+        let promise = Promise::new(ctx)?;
+        let id = state.next_id()?;
         let guard = CompletionGuard {
             id,
-            tx: state.tx.clone(),
+            tx: state.0.borrow().tx.clone(),
             completed: false,
         };
-
         let handle = runtime.spawn(async move {
-            let result = future.await.map_err(|err| err.to_string());
+            let result = future.await.map_err(|error| error.to_string());
 
             guard.complete(Box::new(result));
         });
 
-        state.pending.insert(
+        host.promises.borrow_mut(ctx.vm()).insert(id, promise.raw());
+        state.0.borrow_mut().pending.insert(
             id,
             PendingTask {
-                kind: PendingKind::Async {
-                    resolve: Persistent::save(ctx, resolve),
-                    reject: Persistent::save(ctx, reject),
-                },
+                kind: PendingKind::Async,
                 handle: Some(handle),
             },
         );
@@ -614,14 +602,12 @@ impl Default for EventLoop {
 }
 
 fn spawn_timer(
-    ctx: &Ctx<'_>,
     tx: mpsc::UnboundedSender<Task>,
     id: TaskId,
     delay: Duration,
-) -> rquickjs::Result<JoinHandle<()>> {
+) -> values::Result<JoinHandle<()>> {
     let runtime = tokio::runtime::Handle::try_current()
-        .map_err(|_| Exception::throw_message(ctx, "No active Tokio runtime"))?;
-
+        .map_err(|_| Error::message("No active Tokio runtime"))?;
     let deadline = Instant::now() + delay;
 
     Ok(runtime.spawn(async move {
@@ -631,20 +617,60 @@ fn spawn_timer(
     }))
 }
 
-fn drain_microtasks(ctx: &Ctx<'_>) -> Result<()> {
-    if let Err(job_error) = ctx.drain_jobs() {
-        let value = job_error.into_value(ctx)?;
-        let error = ctx.throw(value);
-
-        return Err(CaughtError::from_error(ctx, error).into());
+/// Describe an uncaught exception for embedders, using its stack when it has one.
+pub(crate) fn describe(ctx: Ctx<'_>, value: Value<'_>) -> String {
+    // A terminated VM runs no getters, so formatting would only report the interrupt.
+    if ctx.vm().interrupt_requested() {
+        return "Execution was terminated".into();
     }
 
-    Ok(())
+    let heading = value
+        .to_string()
+        .unwrap_or_else(|_| "Uncaught exception".into());
+
+    if let Some(object) = value.as_object()
+        && let Ok(Some(stack)) = object.get::<Option<String>>("stack")
+    {
+        // Default stacks hold only frames. A custom formatter may include the heading.
+        if stack.starts_with(&heading) {
+            return stack;
+        }
+
+        return format!("{heading}\n{}", stack.trim_end());
+    }
+
+    heading
 }
 
-impl Drop for EventLoop {
+/// Convert an exception that escaped JavaScript into a runtime error.
+pub(crate) fn exception(ctx: Ctx<'_>, error: Error) -> TukiError {
+    if error.is_interrupt(ctx) {
+        return TukiError::Terminated;
+    }
+
+    let value = error.into_value(ctx);
+
+    TukiError::Exception(describe(ctx, value))
+}
+
+/// Cancels host work when an execution ends, including when its future is dropped.
+/// Dropping happens only at an await point, never while JavaScript runs.
+struct RunGuard<'a> {
+    state: Rc<LoopState>,
+    vm: &'a Vm,
+}
+
+impl Drop for RunGuard<'_> {
     fn drop(&mut self) {
-        self.cancel_all();
+        cancel_all(&self.state, self.vm);
+    }
+}
+
+fn cancel_all(state: &LoopState, vm: &Vm) {
+    state.cancel_all();
+
+    if let Ok(host) = HostState::get(vm) {
+        host.clear_tasks(vm);
     }
 }
 
@@ -675,23 +701,299 @@ impl Drop for CompletionGuard {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        ffi::c_void,
+        ptr::NonNull,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+    };
+
+    use libjs_rust::api::{
+        ImportedModulePayload, ImportedModuleReferrer, ModuleRequest, SourceCode, SourceTextModule,
+        Utf16View, finish_loading_imported_module,
+    };
+    use tuki_macros::{generate_ops_module, op};
+
     use super::*;
+    use crate::{
+        module_loader::{evaluation, synthetic},
+        runtime::host::Services,
+        values::{Persistent, utf16},
+    };
+
+    #[op]
+    async fn double(value: u32) -> std::result::Result<u32, String> {
+        Ok(value * 2)
+    }
+
+    #[op]
+    async fn fail() -> std::result::Result<(), String> {
+        Err("native failure".into())
+    }
+
+    struct ConversionFailure;
+
+    impl<'js> IntoJs<'js> for ConversionFailure {
+        fn into_js(self, _: Ctx<'js>) -> values::Result<Value<'js>> {
+            Err(Error::type_error("conversion failure"))
+        }
+    }
+
+    #[op]
+    async fn bad_conversion() -> std::result::Result<ConversionFailure, String> {
+        Ok(ConversionFailure)
+    }
+
+    #[op]
+    async fn task_panic() -> std::result::Result<(), String> {
+        // Simulates an unexpected failure in a third-party native future.
+        panic!("native task panic")
+    }
+
+    generate_ops_module!(
+        ops = [double, fail, bad_conversion, task_panic],
+        name = TestOps
+    );
+
+    /// Resolve imports to modules registered in the host state by identity.
+    fn load_registered(
+        vm: &Vm,
+        referrer: ImportedModuleReferrer,
+        request: &ModuleRequest,
+        _: Option<NonNull<c_void>>,
+        payload: ImportedModulePayload,
+    ) {
+        let ctx = Ctx::new(vm).unwrap();
+        let specifier = Utf16View::of_fly_string(&request.module_specifier).to_utf8();
+        let module = HostState::get(vm)
+            .ok()
+            .and_then(|host| host.modules.borrow().get(&specifier).copied())
+            .ok_or_else(|| Error::message(format!("unknown module {specifier}")).into_throw(ctx));
+
+        finish_loading_imported_module(vm, referrer, request, payload, module);
+    }
+
+    fn setup() -> (Engine, EventLoop) {
+        let engine = Engine::new().unwrap();
+        let event_loop = EventLoop::new();
+
+        HostState::set_services(
+            engine.vm(),
+            Services {
+                event_loop: Rc::downgrade(event_loop.state()),
+                ..Services::default()
+            },
+        )
+        .unwrap();
+        engine.vm().set_host_load_imported_module(load_registered);
+        engine.with(|ctx| {
+            let module = synthetic::declare_native::<TestOps>(ctx, "test:ops")
+                .unwrap()
+                .raw(ctx)
+                .unwrap();
+
+            HostState::get(ctx.vm())
+                .unwrap()
+                .modules
+                .borrow_mut(ctx.vm())
+                .insert("test:ops".into(), module);
+        });
+
+        (engine, event_loop)
+    }
+
+    fn evaluate(engine: &Engine, identity: &str, source: &str) -> Persistent {
+        engine.with(|ctx| {
+            let code = SourceCode::create(utf16(identity), utf16(source));
+            let module = SourceTextModule::parse(ctx.vm(), code, ctx.realm().unwrap(), identity)
+                .unwrap_or_else(|_| panic!("{identity} should parse"));
+            let promise = evaluation::evaluate(ctx, module.upcast()).unwrap();
+
+            Persistent::save(promise.as_value())
+        })
+    }
+
+    async fn run(
+        engine: &Engine,
+        event_loop: &mut EventLoop,
+        evaluation: &Persistent,
+    ) -> Result<()> {
+        event_loop
+            .run_entry(engine, evaluation, EntryKind::Module)
+            .await
+    }
+
+    #[tokio::test]
+    async fn macro_generated_async_operations_resolve_reject_and_convert() {
+        let (engine, mut event_loop) = setup();
+        let evaluation = evaluate(
+            &engine,
+            "file:///main.mjs",
+            r#"
+                const { double, fail, badConversion } = await import('test:ops');
+                const values = await Promise.all([double(10), double(21), double(0)]);
+
+                if (values.join(',') !== '20,42,0') throw new Error('wrong results');
+
+                for (const [operation, message, constructor] of [
+                    [fail, 'native failure', Error],
+                    [badConversion, 'conversion failure', TypeError],
+                ]) {
+                    let rejected = false;
+
+                    try {
+                        await operation();
+                    } catch (error) {
+                        if (!(error instanceof constructor) || !error.message.includes(message))
+                            throw error;
+                        rejected = true;
+                    }
+                    if (!rejected) throw new Error('operation did not reject');
+                }
+
+                let invalid = false;
+
+                try {
+                    double(Symbol());
+                } catch (error) {
+                    invalid = error instanceof TypeError;
+                }
+                if (!invalid) throw new Error('invalid argument was accepted');
+            "#,
+        );
+
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            run(&engine, &mut event_loop, &evaluation),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        assert!(!event_loop.has_pending_tasks());
+    }
+
+    #[tokio::test]
+    async fn panicking_native_tasks_reject_instead_of_hanging() {
+        let (engine, mut event_loop) = setup();
+        let evaluation = evaluate(
+            &engine,
+            "file:///main.mjs",
+            r#"
+                const { taskPanic } = await import('test:ops');
+                let rejected = false;
+
+                try {
+                    await taskPanic();
+                } catch (error) {
+                    if (!error.message.includes('Asynchronous operation terminated')) throw error;
+                    rejected = true;
+                }
+                if (!rejected) throw new Error('panic was not propagated');
+            "#,
+        );
+
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            run(&engine, &mut event_loop, &evaluation),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    }
+
+    struct Dropped(Arc<AtomicBool>);
+
+    impl Drop for Dropped {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    #[tokio::test]
+    async fn cancelling_execution_aborts_native_futures_and_ignores_their_completions() {
+        let (engine, mut event_loop) = setup();
+        let dropped = Arc::new(AtomicBool::new(false));
+        let guard = Dropped(dropped.clone());
+
+        engine.with(|ctx| {
+            let promise = EventLoop::spawn_op(ctx, async move {
+                let _guard = guard;
+
+                std::future::pending::<std::result::Result<(), String>>().await
+            })
+            .unwrap();
+
+            ctx.global()
+                .unwrap()
+                .set("pendingOp", promise.as_value())
+                .unwrap();
+        });
+
+        let evaluation = evaluate(&engine, "file:///main.mjs", "await pendingOp;");
+        let result = tokio::time::timeout(
+            Duration::from_millis(20),
+            run(&engine, &mut event_loop, &evaluation),
+        )
+        .await;
+
+        assert!(result.is_err());
+        assert!(!event_loop.has_pending_tasks());
+
+        tokio::task::yield_now().await;
+
+        assert!(dropped.load(Ordering::SeqCst));
+
+        let evaluation = evaluate(
+            &engine,
+            "file:///next.mjs",
+            r#"
+                const { double } = await import('test:ops');
+
+                if ((await double(21)) !== 42) throw new Error('stale completion');
+            "#,
+        );
+
+        run(&engine, &mut event_loop, &evaluation).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn unhandled_native_failure_is_tracked_without_an_await() {
+        let (engine, mut event_loop) = setup();
+        let evaluation = evaluate(
+            &engine,
+            "file:///main.mjs",
+            r#"
+                const { fail } = await import('test:ops');
+
+                fail();
+            "#,
+        );
+        let result = run(&engine, &mut event_loop, &evaluation).await;
+
+        assert!(
+            matches!(
+                result,
+                Err(TukiError::UnhandledPromiseRejection(ref message))
+                    if message.contains("native failure")
+            ),
+            "{result:?}"
+        );
+    }
 
     #[tokio::test]
     async fn recurring_timers_do_not_accumulate_completions_before_dispatch() {
-        let runtime = Runtime::new().unwrap();
-        let context = Context::full(&runtime).unwrap();
-        let mut event_loop = EventLoop::new();
-        let id = context.with(|ctx| {
-            event_loop.install(&ctx).unwrap();
-            let callback = Function::new(ctx.clone(), || ()).unwrap();
+        let (engine, mut event_loop) = setup();
+        let id = engine.with(|ctx| {
+            let callback = Function::new(ctx, "callback", 0, |arguments| {
+                Ok(arguments.ctx().undefined())
+            })
+            .unwrap();
 
-            EventLoop::schedule_timer(
-                &ctx,
-                callback,
-                TimerKind::Interval(Duration::from_millis(1)),
-            )
-            .unwrap()
+            EventLoop::schedule_timer(ctx, callback, TimerKind::Interval(Duration::from_millis(1)))
+                .unwrap()
         });
         let completion = tokio::time::timeout(Duration::from_secs(5), event_loop.rx.recv())
             .await
@@ -702,9 +1004,9 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert!(event_loop.rx.is_empty());
 
-        context.with(|ctx| {
-            EventLoop::cancel_timer(&ctx, id, false).unwrap();
-            event_loop.dispatch(&ctx, completion).unwrap();
+        engine.with(|ctx| {
+            EventLoop::cancel_timer(ctx, id, false).unwrap();
+            event_loop.dispatch(ctx, completion).unwrap();
         });
         assert!(!event_loop.has_pending_tasks());
     }
