@@ -184,10 +184,10 @@ nanoid, hono, and semver under Node and Tuki and compares the output line by lin
 ESM and CommonJS entrypoints, `require()` of ESM, deep cloning, templates, debouncing
 with timers, zod transforms and async refinements, hono routing, and semver ranges.
 
-lodash now detects the global `Buffer`. nanoid's secure generator still fails, now with
-`ReferenceError: crypto is not defined`. It needs `crypto.getRandomValues()` from Web Crypto,
-which belongs to the crypto milestone. Tuki must not substitute `Math.random()` or another
-insecure source. The non-secure nanoid entry works.
+lodash now detects the global `Buffer`. nanoid's secure generator uses
+`crypto.getRandomValues()` and matches Node. The suite also covers uuid, crypto-js, and jose
+HS256 signatures. jose's JWT helpers call `structuredClone()`, which Tuki does not implement,
+and the suite records them as a known difference. See [cryptography](crypto.md).
 
 ```sh
 pnpm test:npm

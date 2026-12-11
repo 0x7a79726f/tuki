@@ -6,9 +6,10 @@ publish.workspace = true
 
 [features]
 default = ["standard", "typescript"]
-standard = ["console", "encoding", "timers", "fs", "node"]
+standard = ["console", "crypto", "encoding", "timers", "fs", "node"]
 typescript = ["tuki-core/typescript"]
 console = ["dep:tuki-console", "node"]
+crypto = ["dep:tuki-crypto"]
 encoding = ["dep:tuki-encoding"]
 timers = ["dep:tuki-timers"]
 fs = ["dep:tuki-fs", "node", "encoding"]
@@ -17,6 +18,7 @@ node = ["dep:tuki-node", "encoding"]
 [dependencies]
 tuki-core = { path = "../tuki-core", default-features = false }
 tuki-console = { path = "../../extensions/console", optional = true }
+tuki-crypto = { path = "../../extensions/crypto", optional = true }
 tuki-encoding = { path = "../../extensions/encoding", optional = true }
 tuki-timers = { path = "../../extensions/timers", optional = true }
 tuki-fs = { path = "../../extensions/fs", optional = true }

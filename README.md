@@ -83,7 +83,7 @@ Standard APIs are implemented as separate extensions. Applications can also impl
 
 ## Compatibility
 
-Tuki implements selected Node.js and Web APIs, including timers, filesystem operations, console, encoding, Buffer and process.
+Tuki implements selected Node.js and Web APIs, including timers, filesystem operations, console, encoding, Web Crypto, `node:crypto`, Buffer and process.
 
 Node.js compatibility is tested against Node.js itself through differential tests and npm package smoke tests.
 
@@ -95,6 +95,7 @@ Tuki is under active development and is not currently a drop-in replacement for 
 - [Module loading and TypeScript](docs/modules.md)
 - [Node.js compatibility](docs/node-compat.md)
 - [Encoding and binary data](docs/encoding.md)
+- [Cryptography](docs/crypto.md)
 - [Runtime testing](docs/runtime-testing.md)
 - [Benchmarks](docs/node-compat-benchmarks.md)
 

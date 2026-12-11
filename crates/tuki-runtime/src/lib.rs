@@ -20,6 +20,10 @@ pub fn builder() -> RuntimeBuilder {
     let builder = builder.extension(tuki_timers::init());
     #[cfg(feature = "fs")]
     let builder = builder.extension(tuki_fs::init());
+    #[cfg(feature = "crypto")]
+    let builder = builder.extension(tuki_crypto::init());
+    #[cfg(all(feature = "crypto", feature = "node"))]
+    let builder = builder.extension(tuki_node::crypto::init());
 
     builder
 }

@@ -30,12 +30,13 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 | `tuki-core`     | QuickJS, lifecycle, event loop, modules, state, source maps, primordials, microtasks | None                 |
 | `tuki-runtime`  | Standard builder and feature selection                                               | Selected by features |
 | `tuki-console`  | Console globals and `node:console`                                                   | `node`               |
+| `tuki-crypto`   | Randomness, digests, HMAC, PBKDF2, scrypt, and Web Crypto                            | None                 |
 | `tuki-encoding` | Web encoding, Base64, and shared native codecs                                       | None                 |
 | `tuki-timers`   | Timer globals, `node:timers`, and promise timers                                     | None                 |
 | `tuki-fs`       | Filesystem operations and `node:fs` modules                                          | `node`, `encoding`   |
 | `tuki-node`     | Buffer, `node:util`, and formatting defaults                                         | `encoding`           |
 
-The extensions live in `extensions/{console,encoding,timers,fs,node}`. Each owns its
+The extensions live in `extensions/{console,crypto,encoding,timers,fs,node}`. Each owns its
 TypeScript sources, build script, and native operations. Their Rust dependencies
 point toward core. Encoding owns the reusable codecs, including distinct WHATWG
 and Node behavior. Core owns only the binary interop needed to transfer owned
@@ -45,6 +46,11 @@ Console uses the existing Node inspection implementation. Filesystem wrappers us
 Buffer and encoding helpers. Those dependencies are explicit rather than duplicated.
 Node's initializer preserves the `Tuki.noColor` global and environment behavior.
 Timer operations delegate to core scheduling without changing dispatch or checkpoints.
+
+`tuki-node` also exports `tuki_node::crypto::init()`, the `node-crypto` extension. It
+depends on `crypto`, `encoding`, and `node` and provides `node:crypto`. The standard
+runtime installs it when both the `crypto` and `node` Cargo features are enabled, so
+neither `crypto` nor `node` depends on the other. See [cryptography](crypto.md).
 
 ## Registration and access
 

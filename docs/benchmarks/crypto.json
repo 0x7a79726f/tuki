@@ -1,0 +1,558 @@
+{
+  "system": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "node": "v24.22.1",
+  "warmups": 3,
+  "samples": 20,
+  "rss_samples": 5,
+  "results": {
+    "before_typescript": {
+      "binary_bytes": 8947520,
+      "sha256": "12293eefef77daa3a0587960780e40ac6ded14785f243c382dd84876889529ff",
+      "benchmarks": {
+        "startup_javascript": {
+          "samples_ms": [
+            3.963542, 4.266458, 4.071583, 4.01225, 4.290458, 3.751, 4.075792, 4.366084, 4.717209,
+            3.913042, 4.286542, 4.472708, 3.999125, 4.072542, 3.886625, 3.907125, 3.998375,
+            4.461417, 3.978167, 4.274583
+          ],
+          "rss_bytes": [5128192, 5128192, 5095424, 5095424, 5095424],
+          "median_ms": 4.0720625,
+          "max_rss_bytes_median": 5095424
+        },
+        "startup_typescript": {
+          "samples_ms": [
+            4.595208, 4.591875, 4.474875, 3.549417, 4.455583, 4.365375, 3.919292, 4.197167,
+            4.046083, 4.101625, 4.526042, 3.984375, 3.87025, 3.952583, 4.408791, 4.449542, 4.205042,
+            4.585208, 3.877208, 4.189917
+          ],
+          "rss_bytes": [6373376, 6373376, 6373376, 6356992, 6373376],
+          "median_ms": 4.2011045,
+          "max_rss_bytes_median": 6373376
+        },
+        "first_crypto_use": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/first-use.mjs:1:15)\n\n"
+        },
+        "node_crypto_import": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/node-import.mjs\")\n\n"
+        },
+        "random_bytes_small": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/random-small.mjs\")\n\n"
+        },
+        "random_values_large": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/random-large.mjs:4:5)\n\n"
+        },
+        "hash_small": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/hash-small.mjs\")\n\n"
+        },
+        "hash_large": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/hash-large.mjs\")\n\n"
+        },
+        "hash_incremental": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/hash-incremental.mjs\")\n\n"
+        },
+        "hmac_small": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/hmac-small.mjs\")\n\n"
+        },
+        "subtle_digest_small": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/subtle-small.mjs:4:11)\n\n"
+        },
+        "subtle_digest_concurrent": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/subtle-concurrent.mjs:5:18)\n\n"
+        },
+        "subtle_hmac_sign": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/subtle-hmac.mjs:1:19)\n\n"
+        },
+        "kdf_concurrent": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/kdf-concurrent.mjs\")\n\n"
+        }
+      }
+    },
+    "before_javascript": {
+      "binary_bytes": 6188416,
+      "sha256": "2aeb0ad5f96f75a8f00995de2eb06865dd4c671244874fb952fd2c3ea7b16d4e",
+      "benchmarks": {
+        "startup_javascript": {
+          "samples_ms": [
+            3.724542, 4.560333, 3.650584, 4.185833, 3.861209, 4.162, 4.358959, 4.125209, 4.057333,
+            3.482542, 3.942834, 4.254, 3.660417, 4.069083, 3.934167, 3.900833, 3.959291, 4.19075,
+            4.099792, 3.64575
+          ],
+          "rss_bytes": [5046272, 5029888, 5046272, 5046272, 5046272],
+          "median_ms": 4.008312,
+          "max_rss_bytes_median": 5046272
+        },
+        "startup_typescript": {
+          "unsupported": "Error: file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/startup.ts: Runtime TypeScript support is disabled; rebuild with the typescript feature\n\n"
+        },
+        "first_crypto_use": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/first-use.mjs:1:15)\n\n"
+        },
+        "node_crypto_import": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/node-import.mjs\")\n\n"
+        },
+        "random_bytes_small": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/random-small.mjs\")\n\n"
+        },
+        "random_values_large": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/random-large.mjs:4:5)\n\n"
+        },
+        "hash_small": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/hash-small.mjs\")\n\n"
+        },
+        "hash_large": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/hash-large.mjs\")\n\n"
+        },
+        "hash_incremental": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/hash-incremental.mjs\")\n\n"
+        },
+        "hmac_small": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/hmac-small.mjs\")\n\n"
+        },
+        "subtle_digest_small": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/subtle-small.mjs:4:11)\n\n"
+        },
+        "subtle_digest_concurrent": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/subtle-concurrent.mjs:5:18)\n\n"
+        },
+        "subtle_hmac_sign": {
+          "unsupported": "Error: crypto is not defined\n    at <anonymous> (file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/subtle-hmac.mjs:1:19)\n\n"
+        },
+        "kdf_concurrent": {
+          "unsupported": "Error: ERR_UNKNOWN_BUILTIN_MODULE: Unknown reserved module (requested \"node:crypto\" from \"file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/kdf-concurrent.mjs\")\n\n"
+        }
+      }
+    },
+    "after_typescript": {
+      "binary_bytes": 9629648,
+      "sha256": "7c67b593e10f6f2d7f20bea7e89d042b8f83ceedbb251208fd9874d710f9886e",
+      "benchmarks": {
+        "startup_javascript": {
+          "samples_ms": [
+            4.1845, 4.507667, 4.818208, 4.480209, 4.673708, 4.68275, 4.158709, 4.521375, 4.353584,
+            4.337208, 5.00675, 4.710916, 4.3985, 4.688292, 3.897041, 4.187833, 4.587041, 4.64025,
+            4.183833, 4.298375
+          ],
+          "rss_bytes": [5537792, 5554176, 5586944, 5586944, 5668864],
+          "median_ms": 4.493938,
+          "max_rss_bytes_median": 5586944
+        },
+        "startup_typescript": {
+          "samples_ms": [
+            4.80475, 4.649791, 4.094875, 4.403292, 4.892041, 4.516417, 4.540375, 4.877, 4.87525,
+            4.188458, 4.741291, 4.593333, 4.181917, 5.189959, 4.577625, 4.267833, 4.860958,
+            4.487209, 4.600042, 5.217958
+          ],
+          "rss_bytes": [6881280, 6832128, 6848512, 6848512, 6864896],
+          "median_ms": 4.5966875,
+          "max_rss_bytes_median": 6848512
+        },
+        "first_crypto_use": {
+          "samples_ms": [
+            5.108, 4.542041, 4.938583, 4.389083, 5.305209, 4.961917, 4.429125, 4.729042, 6.285125,
+            5.819292, 5.096292, 5.493125, 4.735834, 4.945167, 4.964375, 4.285792, 4.740291,
+            4.724708, 4.145791, 4.681959
+          ],
+          "rss_bytes": [5980160, 5914624, 5980160, 5980160, 5980160],
+          "median_ms": 4.839437,
+          "max_rss_bytes_median": 5980160
+        },
+        "node_crypto_import": {
+          "samples_ms": [
+            5.78625, 5.928042, 5.65225, 5.844833, 6.246208, 6.184542, 6.210541, 5.767, 5.748666,
+            5.649917, 5.786583, 6.233583, 5.594792, 5.758958, 5.732667, 4.969208, 5.808125, 6.565,
+            5.569125, 6.060333
+          ],
+          "rss_bytes": [6127616, 6094848, 6209536, 6111232, 6127616],
+          "median_ms": 5.7864165,
+          "max_rss_bytes_median": 6127616
+        },
+        "random_bytes_small": {
+          "samples_ms": [
+            59.240208, 58.654292, 59.139041, 58.791458, 59.376625, 58.596792, 59.490625, 58.603375,
+            57.902167, 59.385083, 58.5615, 58.688042, 58.944084, 59.2635, 58.070166, 59.104791,
+            59.994291, 59.542125, 60.579, 58.748208
+          ],
+          "rss_bytes": [6062080, 6258688, 6078464, 6160384, 6258688],
+          "median_ms": 59.0244375,
+          "max_rss_bytes_median": 6160384
+        },
+        "random_values_large": {
+          "samples_ms": [
+            40.984167, 42.503875, 65.089458, 42.278375, 41.747042, 41.457959, 41.626, 41.073208,
+            40.937792, 41.308875, 41.276417, 43.754125, 40.920833, 41.074375, 40.979583, 41.327416,
+            41.338042, 41.457667, 41.358292, 42.551458
+          ],
+          "rss_bytes": [6193152, 6193152, 6291456, 6275072, 6111232],
+          "median_ms": 41.348167000000004,
+          "max_rss_bytes_median": 6193152
+        },
+        "hash_small": {
+          "samples_ms": [
+            228.79875, 227.161666, 229.52175, 229.881416, 230.901167, 231.753458, 228.762291,
+            230.059916, 232.070792, 230.19625, 231.867875, 231.288292, 228.256, 230.208417,
+            229.412041, 236.694166, 229.935041, 231.012417, 233.133334, 230.027541
+          ],
+          "rss_bytes": [6144000, 6258688, 6209536, 6225920, 6242304],
+          "median_ms": 230.128083,
+          "max_rss_bytes_median": 6225920
+        },
+        "hash_large": {
+          "samples_ms": [
+            29.517959, 30.416667, 29.842291, 30.173083, 30.100875, 30.814334, 30.900084, 29.596959,
+            29.918042, 30.154208, 30.13825, 30.37525, 29.004, 30.105208, 30.40075, 30.05525,
+            29.722833, 30.534666, 29.771834, 30.244833
+          ],
+          "rss_bytes": [73416704, 73236480, 73318400, 73400320, 73334784],
+          "median_ms": 30.121729000000002,
+          "max_rss_bytes_median": 73334784
+        },
+        "hash_incremental": {
+          "samples_ms": [
+            99.6935, 97.879, 99.207542, 98.744167, 97.251083, 97.85325, 97.986458, 98.467375,
+            97.489542, 97.829375, 98.690667, 97.420291, 98.125167, 98.678834, 97.105208, 98.371875,
+            99.038667, 97.627875, 97.519292, 97.525667
+          ],
+          "rss_bytes": [6160384, 6193152, 6176768, 6160384, 6176768],
+          "median_ms": 97.932729,
+          "max_rss_bytes_median": 6176768
+        },
+        "hmac_small": {
+          "samples_ms": [
+            283.638875, 280.706125, 280.532417, 282.399416, 280.11, 280.369458, 279.654125,
+            280.076458, 280.934167, 279.322958, 281.567833, 279.877375, 282.524792, 283.744417,
+            284.569417, 282.11625, 281.381833, 280.246833, 283.413125, 283.246042
+          ],
+          "rss_bytes": [6225920, 6275072, 6160384, 6176768, 6176768],
+          "median_ms": 281.158,
+          "max_rss_bytes_median": 6176768
+        },
+        "subtle_digest_small": {
+          "samples_ms": [
+            245.086916, 232.259917, 232.975458, 228.711875, 227.597333, 226.041292, 227.337833,
+            228.833166, 224.311417, 233.819334, 228.983334, 226.422042, 229.18175, 226.00775,
+            227.399125, 235.356333, 228.1745, 227.322083, 239.595, 227.996667
+          ],
+          "rss_bytes": [6324224, 6209536, 6225920, 6324224, 6225920],
+          "median_ms": 228.4431875,
+          "max_rss_bytes_median": 6225920
+        },
+        "subtle_digest_concurrent": {
+          "samples_ms": [
+            55.057791, 57.085542, 53.256584, 53.53325, 51.376542, 50.341125, 50.446708, 49.841125,
+            70.043708, 60.186167, 58.516958, 51.585791, 51.624333, 54.609292, 55.15575, 52.904583,
+            57.795459, 58.555709, 54.54825, 49.637625
+          ],
+          "rss_bytes": [277708800, 277659648, 277692416, 277692416, 277692416],
+          "median_ms": 54.04075,
+          "max_rss_bytes_median": 277692416
+        },
+        "subtle_hmac_sign": {
+          "samples_ms": [
+            201.716959, 194.747583, 196.459916, 199.912125, 193.891042, 192.959875, 206.572209,
+            201.70775, 200.551541, 214.522792, 212.440042, 225.890167, 208.941125, 204.009084,
+            206.848833, 199.634875, 203.761209, 194.405375, 220.294, 206.381709
+          ],
+          "rss_bytes": [6291456, 6258688, 6356992, 6275072, 6209536],
+          "median_ms": 202.739084,
+          "max_rss_bytes_median": 6275072
+        },
+        "kdf_concurrent": {
+          "samples_ms": [
+            64.195875, 69.193084, 72.909542, 69.28375, 72.292541, 75.032334, 75.178417, 68.273458,
+            67.279541, 66.695666, 66.15575, 66.378834, 68.191709, 66.51525, 69.608625, 66.750917,
+            70.332291, 69.615208, 67.357209, 68.398458
+          ],
+          "rss_bytes": [73662464, 73695232, 73793536, 73793536, 73711616],
+          "median_ms": 68.335958,
+          "max_rss_bytes_median": 73711616
+        }
+      }
+    },
+    "after_javascript": {
+      "binary_bytes": 6870672,
+      "sha256": "2ac3a50b51da8e3705635181f5c6e3c85307e16917fc93a28c7e3a92282c92ad",
+      "benchmarks": {
+        "startup_javascript": {
+          "samples_ms": [
+            4.493834, 4.199292, 4.421917, 4.30575, 4.410542, 4.300791, 4.49025, 4.823791, 4.450708,
+            4.342792, 4.769334, 4.368583, 4.177292, 4.360041, 4.194708, 4.257, 4.472416, 4.089375,
+            4.676166, 4.1525
+          ],
+          "rss_bytes": [5603328, 5619712, 5586944, 5603328, 5619712],
+          "median_ms": 4.364312,
+          "max_rss_bytes_median": 5603328
+        },
+        "startup_typescript": {
+          "unsupported": "Error: file:///private/var/folders/78/453_0k4117z84mry5581t5f40000gn/T/tuki-crypto-benchmark-w26ccm5x/startup.ts: Runtime TypeScript support is disabled; rebuild with the typescript feature\n\n"
+        },
+        "first_crypto_use": {
+          "samples_ms": [
+            4.584083, 5.139667, 4.554958, 4.191875, 4.917, 4.588792, 4.718958, 5.209084, 6.177625,
+            5.419166, 5.233125, 4.814667, 4.603708, 4.519125, 4.711167, 4.430417, 4.784458,
+            4.520958, 4.280042, 4.770792
+          ],
+          "rss_bytes": [5963776, 5963776, 5963776, 5963776, 5963776],
+          "median_ms": 4.7150625,
+          "max_rss_bytes_median": 5963776
+        },
+        "node_crypto_import": {
+          "samples_ms": [
+            5.475708, 5.8295, 5.801667, 6.098708, 5.61775, 5.895333, 5.8305, 5.7315, 5.545584,
+            5.568625, 5.660833, 5.826541, 5.815709, 6.029167, 5.348416, 5.450625, 5.577875,
+            5.824208, 5.404083, 6.084791
+          ],
+          "rss_bytes": [6078464, 6144000, 6160384, 6160384, 6094848],
+          "median_ms": 5.766583499999999,
+          "max_rss_bytes_median": 6144000
+        },
+        "random_bytes_small": {
+          "samples_ms": [
+            59.431042, 58.797125, 58.943041, 59.198708, 58.7865, 58.621209, 59.33225, 58.801834,
+            59.24225, 58.6365, 58.426667, 58.590958, 57.696166, 58.5565, 58.913542, 59.311084,
+            58.497333, 60.160167, 62.316166, 58.633042
+          ],
+          "rss_bytes": [6209536, 6209536, 6127616, 6144000, 6127616],
+          "median_ms": 58.799479500000004,
+          "max_rss_bytes_median": 6144000
+        },
+        "random_values_large": {
+          "samples_ms": [
+            42.218667, 41.42975, 42.139959, 41.188084, 41.362667, 41.565125, 40.895209, 40.676417,
+            43.874375, 40.6725, 41.166334, 41.28975, 41.643583, 41.880417, 41.977792, 40.752,
+            41.182875, 40.74925, 41.104667, 41.138125
+          ],
+          "rss_bytes": [6291456, 6258688, 6275072, 6225920, 6291456],
+          "median_ms": 41.238917,
+          "max_rss_bytes_median": 6275072
+        },
+        "hash_small": {
+          "samples_ms": [
+            229.672292, 230.699834, 230.223625, 231.284333, 228.680959, 231.714125, 229.729459,
+            231.536584, 230.622416, 229.436916, 229.343583, 229.614167, 232.05025, 231.563709,
+            229.0605, 230.252208, 230.706666, 229.052834, 233.039333, 231.702958
+          ],
+          "rss_bytes": [6193152, 6193152, 6258688, 6275072, 6094848],
+          "median_ms": 230.437312,
+          "max_rss_bytes_median": 6193152
+        },
+        "hash_large": {
+          "samples_ms": [
+            30.527625, 30.915291, 30.220708, 29.205458, 29.208334, 30.096, 29.962333, 29.093792,
+            31.04625, 30.008292, 29.865417, 29.641666, 29.181958, 29.310166, 30.631625, 29.557166,
+            29.284708, 30.262833, 30.05925, 30.241875
+          ],
+          "rss_bytes": [73203712, 73170944, 73285632, 73367552, 73302016],
+          "median_ms": 29.9853125,
+          "max_rss_bytes_median": 73285632
+        },
+        "hash_incremental": {
+          "samples_ms": [
+            98.009833, 98.2645, 97.797916, 97.133792, 98.098042, 97.613541, 97.142542, 99.069541,
+            98.670459, 98.247166, 98.447417, 98.48725, 97.104583, 97.335916, 98.242167, 97.013667,
+            97.842916, 97.343667, 97.935875, 97.969667
+          ],
+          "rss_bytes": [6209536, 6127616, 6160384, 6209536, 6144000],
+          "median_ms": 97.952771,
+          "max_rss_bytes_median": 6160384
+        },
+        "hmac_small": {
+          "samples_ms": [
+            283.225542, 278.858792, 280.246041, 283.36275, 282.429541, 278.736875, 283.4045,
+            281.24725, 282.70875, 282.084417, 279.77875, 279.147417, 277.588417, 279.790625,
+            279.797417, 284.36925, 283.205083, 280.710959, 281.479417, 279.194666
+          ],
+          "rss_bytes": [6242304, 6242304, 6209536, 6193152, 6275072],
+          "median_ms": 280.9791045,
+          "max_rss_bytes_median": 6242304
+        },
+        "subtle_digest_small": {
+          "samples_ms": [
+            248.322584, 242.149833, 228.025958, 228.280167, 235.459791, 227.87775, 228.425833,
+            235.246042, 229.933375, 231.273833, 227.358583, 230.944625, 227.466333, 227.284041,
+            227.419625, 236.306833, 227.590542, 245.608917, 232.726208, 229.374583
+          ],
+          "rss_bytes": [6340608, 6340608, 6324224, 6324224, 6340608],
+          "median_ms": 229.653979,
+          "max_rss_bytes_median": 6340608
+        },
+        "subtle_digest_concurrent": {
+          "samples_ms": [
+            55.6445, 55.677959, 54.002917, 54.371208, 52.017, 50.419208, 49.699, 49.932708,
+            63.915958, 56.662084, 59.171875, 52.23275, 51.5915, 57.363167, 54.910333, 52.087417,
+            56.737666, 57.021875, 52.159, 50.851458
+          ],
+          "rss_bytes": [277807104, 277790720, 277790720, 277807104, 277676032],
+          "median_ms": 54.187062499999996,
+          "max_rss_bytes_median": 277790720
+        },
+        "subtle_hmac_sign": {
+          "samples_ms": [
+            201.504, 192.489667, 198.14975, 204.308417, 196.336583, 199.809458, 214.716084, 198.776,
+            218.132042, 213.224416, 221.398083, 217.128291, 207.212042, 205.777, 213.718709,
+            212.397958, 203.978708, 193.73025, 201.080792, 202.6035
+          ],
+          "rss_bytes": [6242304, 6356992, 6242304, 6389760, 6324224],
+          "median_ms": 204.1435625,
+          "max_rss_bytes_median": 6324224
+        },
+        "kdf_concurrent": {
+          "samples_ms": [
+            64.545708, 69.198709, 71.266083, 70.908833, 71.896417, 70.234167, 70.173708, 73.365084,
+            67.433416, 66.6995, 66.8365, 65.868042, 69.392458, 68.611042, 67.623375, 68.405959,
+            75.480083, 69.033875, 70.052792, 67.293834
+          ],
+          "rss_bytes": [73613312, 73613312, 73678848, 73646080, 73613312],
+          "median_ms": 69.11629199999999,
+          "max_rss_bytes_median": 73613312
+        }
+      }
+    },
+    "node": {
+      "binary_bytes": 5957208,
+      "sha256": "75b39f5e8c7aa3dc2c3633d4154aa719dcbfbe41586793ad7fc1df8a7195ba4d",
+      "benchmarks": {
+        "startup_javascript": {
+          "samples_ms": [
+            25.646167, 26.081917, 25.2015, 27.471, 25.018959, 24.625042, 25.780042, 27.878125,
+            25.395667, 26.408208, 24.812583, 25.09975, 26.057666, 24.5925, 25.262209, 24.072584,
+            26.754667, 27.158833, 25.77525, 24.790042
+          ],
+          "rss_bytes": [46530560, 46481408, 46530560, 46530560, 46465024],
+          "median_ms": 25.520916999999997,
+          "max_rss_bytes_median": 46530560
+        },
+        "startup_typescript": {
+          "samples_ms": [
+            41.712083, 40.45475, 39.231417, 40.545875, 42.137584, 40.203958, 41.549166, 40.930417,
+            39.41625, 39.99425, 41.409333, 40.752291, 38.892542, 41.144, 39.400958, 40.359708,
+            43.090833, 41.148875, 40.299, 41.5235
+          ],
+          "rss_bytes": [72384512, 72384512, 72318976, 72548352, 72318976],
+          "median_ms": 40.649083000000005,
+          "max_rss_bytes_median": 72384512
+        },
+        "first_crypto_use": {
+          "samples_ms": [
+            28.66025, 27.869584, 27.810875, 29.426541, 29.822458, 27.889958, 27.640917, 30.108959,
+            27.605, 30.524583, 29.209583, 28.804416, 29.224959, 30.1695, 27.205916, 29.912708,
+            28.229041, 26.119541, 26.642334, 26.898084
+          ],
+          "rss_bytes": [49577984, 49577984, 49659904, 49627136, 49692672],
+          "median_ms": 28.4446455,
+          "max_rss_bytes_median": 49627136
+        },
+        "node_crypto_import": {
+          "samples_ms": [
+            27.258333, 27.490375, 27.986417, 28.268417, 29.976417, 28.853042, 30.173667, 28.287292,
+            28.478542, 28.229958, 28.403791, 29.185917, 29.181542, 27.682166, 28.817583, 27.993958,
+            27.770125, 27.850042, 28.821417, 30.108083
+          ],
+          "rss_bytes": [50118656, 50167808, 50085888, 50200576, 50266112],
+          "median_ms": 28.3455415,
+          "max_rss_bytes_median": 50167808
+        },
+        "random_bytes_small": {
+          "samples_ms": [
+            83.715666, 83.48825, 84.599458, 81.723333, 82.243209, 80.767167, 82.454667, 82.9405,
+            81.970833, 81.045084, 81.285917, 80.686584, 89.766458, 89.694375, 82.118792, 80.796708,
+            81.943791, 84.627834, 85.800791, 82.7915
+          ],
+          "rss_bytes": [58556416, 58687488, 58540032, 58703872, 58851328],
+          "median_ms": 82.348938,
+          "max_rss_bytes_median": 58687488
+        },
+        "random_values_large": {
+          "samples_ms": [
+            37.591333, 38.73325, 38.530875, 38.173375, 38.68375, 40.106875, 37.406084, 40.611458,
+            38.194875, 39.104083, 39.727375, 37.871125, 37.338583, 39.340667, 40.024, 37.638167,
+            38.15175, 37.983625, 39.406292, 40.041667
+          ],
+          "rss_bytes": [52019200, 51970048, 52002816, 52035584, 52068352],
+          "median_ms": 38.607312500000006,
+          "max_rss_bytes_median": 52019200
+        },
+        "hash_small": {
+          "samples_ms": [
+            57.472125, 60.3365, 60.331292, 58.315458, 56.72975, 56.832, 58.663208, 57.070875,
+            58.142375, 57.325875, 57.868083, 57.690375, 59.075875, 57.057, 57.861375, 58.732917,
+            58.455292, 57.619208, 57.32425, 58.719792
+          ],
+          "rss_bytes": [60014592, 60014592, 59981824, 59981824, 59883520],
+          "median_ms": 57.864729,
+          "max_rss_bytes_median": 59981824
+        },
+        "hash_large": {
+          "samples_ms": [
+            53.693333, 53.330084, 54.428958, 52.247791, 52.165583, 52.432125, 53.3005, 50.436292,
+            53.268875, 54.124916, 54.614167, 54.426125, 52.718458, 52.662875, 54.540125, 50.905708,
+            51.930208, 52.651292, 53.990209, 52.643292
+          ],
+          "rss_bytes": [118308864, 118358016, 118325248, 118341632, 118472704],
+          "median_ms": 52.9936665,
+          "max_rss_bytes_median": 118341632
+        },
+        "hash_incremental": {
+          "samples_ms": [
+            83.609084, 83.277667, 83.262167, 83.222875, 84.448875, 81.409166, 83.389208, 83.529833,
+            82.580042, 82.56025, 83.077125, 83.735625, 81.680292, 82.857917, 82.942, 81.447833,
+            83.5135, 83.396208, 82.920584, 81.913083
+          ],
+          "rss_bytes": [54525952, 54607872, 54575104, 54607872, 54607872],
+          "median_ms": 83.15,
+          "max_rss_bytes_median": 54607872
+        },
+        "hmac_small": {
+          "samples_ms": [
+            112.235416, 113.053833, 112.905708, 114.296542, 113.967833, 115.243667, 112.703958,
+            113.447083, 114.4255, 112.600084, 113.034417, 113.340667, 113.03025, 113.610292,
+            111.648375, 109.644709, 111.451208, 116.497875, 112.212291, 111.2535
+          ],
+          "rss_bytes": [59424768, 59146240, 59129856, 59277312, 59408384],
+          "median_ms": 113.0323335,
+          "max_rss_bytes_median": 59277312
+        },
+        "subtle_digest_small": {
+          "samples_ms": [
+            182.057917, 176.071333, 174.262042, 179.157875, 174.559417, 173.046375, 173.464,
+            170.327, 175.402666, 172.789666, 173.078792, 174.867875, 174.57625, 172.237625,
+            174.611667, 175.186625, 175.546708, 174.672291, 174.064667, 174.62875
+          ],
+          "rss_bytes": [57376768, 57688064, 57655296, 57491456, 57081856],
+          "median_ms": 174.59395849999999,
+          "max_rss_bytes_median": 57491456
+        },
+        "subtle_digest_concurrent": {
+          "samples_ms": [
+            69.820666, 70.958042, 70.606541, 63.597792, 67.069083, 63.539708, 58.768459, 60.708209,
+            67.725959, 70.873125, 74.224417, 65.555958, 67.078459, 68.952584, 70.7825, 70.238,
+            75.107833, 72.290541, 61.55075, 61.465417
+          ],
+          "rss_bytes": [321437696, 321503232, 321552384, 321404928, 321536000],
+          "median_ms": 68.3392715,
+          "max_rss_bytes_median": 321503232
+        },
+        "subtle_hmac_sign": {
+          "samples_ms": [
+            190.489292, 195.997959, 197.427542, 192.077667, 196.991709, 190.46475, 197.162417,
+            198.004042, 196.757292, 205.372375, 202.167167, 216.208291, 219.335709, 196.615667,
+            199.794542, 191.590167, 191.222292, 187.265875, 194.237042, 195.763125
+          ],
+          "rss_bytes": [58359808, 58327040, 58392576, 58310656, 58179584],
+          "median_ms": 196.68647950000002,
+          "max_rss_bytes_median": 58327040
+        },
+        "kdf_concurrent": {
+          "samples_ms": [
+            95.474209, 99.389458, 95.54625, 102.039667, 101.960209, 104.677458, 104.450875,
+            101.948709, 102.547292, 98.020958, 98.327542, 95.024792, 96.452334, 100.779542,
+            93.990458, 108.84775, 101.494625, 101.692166, 98.351542, 95.632083
+          ],
+          "rss_bytes": [101023744, 100925440, 100941824, 100925440, 100974592],
+          "median_ms": 100.0845,
+          "max_rss_bytes_median": 100941824
+        }
+      }
+    }
+  }
+}

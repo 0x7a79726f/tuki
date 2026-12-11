@@ -259,6 +259,26 @@ fn node_encoding_and_buffer_behavior_matches() {
     }
 }
 
+#[test]
+#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
+fn node_crypto_behavior_matches() {
+    let script = Script::new(include_str!(
+        "../../tuki-runtime/tests/fixtures/crypto-differential.mjs"
+    ));
+    let node = execute("node", &script.0);
+    let tuki = script.run();
+
+    assert!(node.status.success(), "Node: {node:?}");
+    assert!(tuki.status.success(), "Tuki: {tuki:?}");
+    let node = String::from_utf8(node.stdout).unwrap();
+    let tuki = String::from_utf8(tuki.stdout).unwrap();
+
+    assert_eq!(node.lines().count(), tuki.lines().count());
+    for (expected, actual) in node.lines().zip(tuki.lines()) {
+        assert_eq!(actual, expected);
+    }
+}
+
 fn copy_directory(source: &Path, target: &Path) {
     fs::create_dir_all(target).unwrap();
 
@@ -542,9 +562,8 @@ fn javascript_only_cli_does_not_link_the_typescript_transformer() {
 
 /// Checks whose results depend on runtime APIs outside the module system.
 const NPM_KNOWN_DIFFERENCES: [&str; 1] = [
-    // nanoid's secure generator calls crypto.getRandomValues(). Web Crypto is not
-    // implemented yet, and the generator must not fall back to an insecure source.
-    "nanoid secure length",
+    // jose clones JWT claims with structuredClone(), which is not implemented.
+    "jose JWT claims",
 ];
 
 #[test]

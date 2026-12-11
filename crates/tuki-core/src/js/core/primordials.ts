@@ -46,6 +46,7 @@ const primordials = Object.freeze({
     ArrayBufferIsView: ArrayBuffer.isView,
     ArrayBufferByteLength: uncurryGetter(ArrayBuffer.prototype, 'byteLength'),
     ArrayBufferDetached: uncurryGetter(ArrayBuffer.prototype, 'detached'),
+    ArrayBufferResizable: uncurryGetter(ArrayBuffer.prototype, 'resizable'),
     SharedArrayBufferByteLength: globalThis.SharedArrayBuffer
         ? uncurryGetter(SharedArrayBuffer.prototype, 'byteLength')
         : undefined,
@@ -63,6 +64,7 @@ const primordials = Object.freeze({
     StringPrototypeToLowerCase: uncurryThis(String.prototype.toLowerCase),
     StringPrototypeToUpperCase: uncurryThis(String.prototype.toUpperCase),
     StringPrototypeToWellFormed: uncurryThis(String.prototype.toWellFormed),
+    SymbolIterator: Symbol.iterator,
     SymbolToPrimitive: Symbol.toPrimitive,
     SymbolToStringTag: Symbol.toStringTag,
     SymbolSpecies: Symbol.species,
@@ -101,6 +103,7 @@ const primordials = Object.freeze({
     StringPrototypeEndsWith: uncurryThis(String.prototype.endsWith),
     StringPrototypeLastIndexOf: uncurryThis(String.prototype.lastIndexOf),
     StringPrototypeCharCodeAt: uncurryThis(String.prototype.charCodeAt),
+    StringPrototypeIndexOf: uncurryThis(String.prototype.indexOf),
 
     // Function
     FunctionPrototypeSymbolHasInstance: uncurryThis(Function.prototype[Symbol.hasInstance]),
@@ -155,6 +158,8 @@ const primordials = Object.freeze({
     ReflectHas: Reflect.has,
     JSONStringify: JSON.stringify,
     JSONParse: JSON.parse,
+    MathAbs: Math.abs,
+    MathCeil: Math.ceil,
     MathMin: Math.min,
     MathMax: Math.max,
     MathTrunc: Math.trunc,

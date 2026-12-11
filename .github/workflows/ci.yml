@@ -78,6 +78,7 @@ jobs:
           cargo build -p tuki-core --no-default-features --example minimal
       - name: Individual extensions
         run: |
+          cargo test -p tuki-crypto
           cargo test -p tuki-encoding
           cargo test -p tuki-timers
           cargo test -p tuki-node
@@ -89,6 +90,8 @@ jobs:
           cargo test -p tuki-runtime --no-default-features --features encoding
           cargo test -p tuki-runtime --no-default-features --features timers
           cargo test -p tuki-runtime --no-default-features --features node
+          cargo test -p tuki-runtime --no-default-features --features crypto
+          cargo test -p tuki-runtime --no-default-features --features crypto,node
 
   node:
     name: Node.js differential tests (${{ matrix.os }})

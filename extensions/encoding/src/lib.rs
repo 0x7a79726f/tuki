@@ -10,7 +10,7 @@ use tuki_core::extension;
 
 extension! {
     name = "encoding",
-    grants = ["node", "fs"],
+    grants = ["fs", "node", "node-crypto"],
     ops = [node_encode, node_decode, create_text_decoder, text_decode,
         text_decoder_encoding, utf8_byte_length, validate_bytes],
     modules = {

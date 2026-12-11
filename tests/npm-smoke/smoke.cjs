@@ -17,6 +17,9 @@ check('nanoid require esm', () => require('nanoid/non-secure').customAlphabet('b
 check('hono require', () => new (require('hono').Hono)().routes.length);
 check('semver require', () => require('semver').compare('2.0.0', '1.9.9'));
 check('semver subpath', () => require('semver/functions/major')('3.1.4'));
+check('uuid require', () => require('uuid').v5('tuki', require('uuid').v5.URL));
+check('crypto-js require', () => require('crypto-js/sha1')('abc').toString());
+check('crypto-js random', () => require('crypto-js').lib.WordArray.random(8).sigBytes);
 
 import('zod').then((namespace) => {
     report('zod dynamic import', typeof namespace.z.number);

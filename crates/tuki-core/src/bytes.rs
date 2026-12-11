@@ -16,6 +16,28 @@ pub unsafe fn with_bytes<T>(array: &TypedArray<'_, u8>, f: impl FnOnce(&[u8]) ->
     Ok(f(bytes))
 }
 
+/// Mutably borrow a rooted view without copying its backing bytes. Only the bytes
+/// inside the view's offset and length are reachable through the slice.
+///
+/// # Safety
+///
+/// The same requirements as [`with_bytes`] apply. The view must also not be backed
+/// by a `SharedArrayBuffer`, because another agent could access the memory while Rust
+/// holds a mutable reference to it. Fill a private copy in JavaScript instead.
+pub unsafe fn with_bytes_mut<T>(
+    array: &TypedArray<'_, u8>,
+    f: impl FnOnce(&mut [u8]) -> T,
+) -> Result<T> {
+    let mut bytes = array
+        .as_raw()
+        .ok_or_else(|| Exception::throw_type(array.as_value().ctx(), "Detached ArrayBuffer"))?;
+
+    // SAFETY: The view roots its backing allocation, and `as_raw` bounds the slice by
+    // the view's offset and length. No JS runs while the slice exists, and the caller
+    // guarantees that no other agent shares the memory, so this is the only reference.
+    Ok(f(unsafe { bytes.as_mut() }))
+}
+
 pub struct Bytes(pub Vec<u8>);
 
 impl<'js> IntoJs<'js> for Bytes {

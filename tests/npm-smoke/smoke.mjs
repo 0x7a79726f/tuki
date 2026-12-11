@@ -7,6 +7,9 @@ import { Hono } from 'hono';
 import { RegExpRouter } from 'hono/router/reg-exp-router';
 import { nanoid as insecureNanoid } from 'nanoid/non-secure';
 import semver, { satisfies } from 'semver';
+import { v4 as uuidv4, v5 as uuidv5, v7 as uuidv7, validate, version } from 'uuid';
+import { CompactSign, SignJWT, compactVerify, jwtVerify } from 'jose';
+import CryptoJS from 'crypto-js';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -86,6 +89,7 @@ await check('zod discriminated union', () => {
 await check('nanoid non-secure', () => customAlphabet('a', 6)());
 await check('nanoid non-secure default', () => insecureNanoid().length);
 await check('nanoid secure length', () => nanoid().length);
+await check('nanoid secure alphabet', () => /^[A-Za-z0-9_-]{21}$/.test(nanoid()));
 
 await check('hono routes', () => {
     const app = new Hono();
@@ -116,3 +120,56 @@ await check('semver ranges and sorting', () => [
     semver.intersects('^1.2.0', '>=1.5.0 <2.0.0'),
     semver.maxSatisfying(['1.0.0', '1.4.2', '2.0.0'], '~1.4.0'),
 ]);
+
+await check('uuid random versions', () => {
+    const random = uuidv4();
+    const ordered = uuidv7();
+
+    return [validate(random), version(random), validate(ordered), version(ordered)];
+});
+await check('uuid name based', () => uuidv5('tuki', uuidv5.DNS));
+await check('uuid require identity', () => require('uuid').validate === validate);
+
+const joseSecret = new TextEncoder().encode('a-string-secret-at-least-256-bits-long');
+
+await check('jose HS256 compact sign and verify', async () => {
+    const payload = new TextEncoder().encode('{"sub":"tuki"}');
+    const token = await new CompactSign(payload)
+        .setProtectedHeader({ alg: 'HS256' })
+        .sign(joseSecret);
+    const verified = await compactVerify(token, joseSecret);
+
+    return [token, new TextDecoder().decode(verified.payload), verified.protectedHeader];
+});
+await check('jose rejects a modified signature', async () => {
+    const payload = new TextEncoder().encode('{}');
+    const token = await new CompactSign(payload)
+        .setProtectedHeader({ alg: 'HS256' })
+        .sign(joseSecret);
+
+    await compactVerify(`${token.slice(0, -2)}AA`, joseSecret);
+});
+await check('jose JWT claims', async () => {
+    const token = await new SignJWT({ sub: 'tuki' })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setIssuedAt(1700000000)
+        .sign(joseSecret);
+    const { payload } = await jwtVerify(token, joseSecret, {
+        currentDate: new Date(1700000001000),
+    });
+
+    return [token, payload];
+});
+
+await check('crypto-js digests', () => [
+    CryptoJS.MD5('abc').toString(),
+    CryptoJS.SHA256('abc').toString(),
+    CryptoJS.HmacSHA512('message', 'key').toString(CryptoJS.enc.Base64),
+    CryptoJS.PBKDF2('password', 'salt', { keySize: 4, iterations: 2 }).toString(),
+]);
+await check('crypto-js secure random', () => CryptoJS.lib.WordArray.random(16).sigBytes);
+await check('crypto-js AES round trip', () => {
+    const encrypted = CryptoJS.AES.encrypt('message', 'passphrase').toString();
+
+    return CryptoJS.AES.decrypt(encrypted, 'passphrase').toString(CryptoJS.enc.Utf8);
+});

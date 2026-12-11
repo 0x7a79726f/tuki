@@ -1,0 +1,23 @@
+[package]
+name = "tuki-crypto"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tuki-core = { path = "../../crates/tuki-core", default-features = false }
+base64 = "0.23.1"
+getrandom = "0.4.4"
+hmac = { version = "0.13.0", features = ["zeroize"] }
+md-5 = { version = "0.11.0", default-features = false, features = ["zeroize"] }
+pbkdf2 = { version = "0.13.0", default-features = false, features = ["hmac"] }
+scrypt = { version = "0.12.0", default-features = false }
+sha1 = { version = "0.11.0", default-features = false, features = ["zeroize"] }
+sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
+subtle = { version = "2.6.1", default-features = false }
+tokio = { workspace = true, features = ["rt", "sync"] }
+uuid = { version = "1.29.3", default-features = false }
+zeroize = "1.9.2"
+
+[build-dependencies]
+tuki-transpiler = { path = "../../crates/tuki-transpiler" }

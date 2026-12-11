@@ -8,7 +8,7 @@ The project prioritizes low startup latency, low memory consumption, predictable
 
 - `crates/tuki-core`: Engine lifecycle, event loop, module pipeline, extension registry, native state, source maps, primordials, and microtasks.
 - `crates/tuki-runtime`: Standard runtime builder and Cargo feature selection.
-- `extensions/{console,encoding,timers,fs,node}`: Statically linked API implementations and their TypeScript sources.
+- `extensions/{console,crypto,encoding,timers,fs,node}`: Statically linked API implementations and their TypeScript sources.
 - `tests/extension-fixture`: External extension using a renamed core dependency.
 - `crates/tuki-cli`: Standalone command-line interface.
 - `crates/tuki-macros`: Procedural macros for native operations and built-in module registration.
@@ -267,6 +267,24 @@ the event loop stops before more ticks, jobs, or host callbacks run. Embedders r
 `TukiError::Exit`. Only the CLI calls `std::process::exit`. `process.version` and
 `process.versions` report Tuki and QuickJS. Never claim Node or V8 versions or V8 heap
 statistics. See `docs/node-compat.md`.
+
+## Cryptography
+
+The `crypto` extension owns native crypto operations, Web IDL conversions, and Web Crypto.
+It must not depend on `node`. `node:crypto` is the separate `node-crypto` extension in
+`tuki-node`, which uses the private crypto operations through a grant. The standard runtime
+installs it only when both features are enabled. Keep Web IDL conversion code in
+`tuki:crypto/webidl`, free of algorithm logic.
+
+Use maintained RustCrypto crates and the operating system CSPRNG through `getrandom`. Do not
+implement algorithms manually or fall back to weaker randomness. Compare secrets in
+constant time. Wrap native secret copies in `zeroize` types. Validate KDF parameters
+before calling crates that can panic or allocate infallibly.
+
+Inputs up to 16 KiB are processed inline and settle from the event loop. Larger inputs and
+all KDF work run on the blocking pool behind the per-runtime job limit. Copy inputs into
+owned buffers before spawning. Match Node 24 validation order, error classes, and codes.
+Do not claim FIPS compliance or OpenSSL behavior. See `docs/crypto.md`.
 
 ## Error handling
 

@@ -3,6 +3,7 @@ use std::io::{self, IsTerminal};
 use tuki_core::rquickjs::{self, Ctx, Object};
 use tuki_core::{extension, state};
 
+pub mod crypto;
 mod process;
 
 pub use process::ProcessConfig;
@@ -162,7 +163,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding"],
-    grants = ["fs"],
+    grants = ["fs", "node-crypto"],
     ops = [
         process_config,
         process_cwd,
@@ -178,6 +179,7 @@ extension! {
         tuki {
             Private "node/buffer" => ts("buffer.ts"),
             Private "node/bootstrap" => ts("bootstrap.ts"),
+            Private "node/errors" => ts("errors.ts"),
         }
         node {
             "buffer" => ts("buffer_module.ts"),
