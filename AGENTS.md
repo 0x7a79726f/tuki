@@ -387,6 +387,18 @@ Do not claim general superiority over another runtime based on a narrow microben
 
 ## Testing
 
+New public JavaScript API behavior should be tested through standalone JavaScript
+conformance tests by default. Use Rust tests when verifying native implementation
+details, engine integration, embedding contracts, or behavior that cannot be exercised
+through a standalone runtime process. Tests should specify Tuki's observable behavior
+rather than depend on QuickJS implementation details.
+
+Run `pnpm test:runtime` for public behavior, `pnpm test:harness` for runner reliability,
+and `cargo test --workspace` for Rust contracts. Use `pnpm test:differential` for the
+pinned Node comparison and `pnpm test:wpt` for the separate upstream subset. Install
+the pinned npm fixtures with `pnpm test:npm:install` before `pnpm test:npm`.
+See `docs/runtime-testing.md` and `tests/migration-inventory.json`.
+
 Every new feature or bug fix should include regression tests.
 
 Test normal behavior, invalid inputs, cancellation, error propagation, and relevant edge cases.

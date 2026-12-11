@@ -89,6 +89,28 @@ Node.js compatibility is tested against Node.js itself through differential test
 
 Tuki is under active development and is not currently a drop-in replacement for Node.js.
 
+## Testing
+
+Public runtime behavior uses standalone JavaScript tests. Rust tests cover engine,
+extension, embedding, and CLI contracts.
+
+```sh
+cargo test --workspace
+pnpm test:runtime
+pnpm test:runtime --filter crypto
+pnpm test:runtime --runtime ./target/release/tuki
+pnpm test:differential
+pnpm test:npm:install
+pnpm test:npm
+pnpm test:wpt
+```
+
+Without `--runtime`, JavaScript test commands build a debug CLI once. An explicit
+executable is used without rebuilding. Differential and npm tests require Node.js
+24.22.1. npm installation is separate and uses the existing frozen lockfile.
+See [runtime testing](docs/runtime-testing.md) for feature configurations, harness
+self-checks, offline execution, and migration coverage.
+
 ## Documentation
 
 - [Runtime extensions](docs/extensions.md)

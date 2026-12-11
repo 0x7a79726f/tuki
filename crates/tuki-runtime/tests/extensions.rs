@@ -39,25 +39,7 @@ async fn minimal_runtime_has_intrinsics_and_microtasks_without_standard_apis() {
 
     execute(
         &mut runtime,
-        r#"
-        for (const name of ['console', 'setTimeout', 'TextEncoder', 'Buffer']) {
-            assert(!(name in globalThis), name);
-        }
-
-        await new Promise((resolve) => queueMicrotask(resolve));
-
-        for (const name of ['node:fs', 'fs', 'node:buffer', 'tuki:fs/ops', 'tuki:core/ops']) {
-            let denied = false;
-
-            try {
-                await import(name);
-            } catch {
-                denied = true;
-            }
-
-            assert(denied, name);
-        }
-    "#,
+        include_str!("fixtures/embedding/extensions/minimal-runtime-has-intrinsics-and-microtasks-without-standard-apis-1.mjs"),
     )
     .await;
 }
@@ -73,15 +55,7 @@ async fn independent_extension_selection_and_instance_registries() {
 
     execute(
         &mut timers,
-        r#"
-        assert(typeof setImmediate === 'function');
-        assert(!('TextEncoder' in globalThis));
-        assert(!('console' in globalThis));
-
-        const { setImmediate: immediate } = await import('timers/promises');
-
-        assert(await immediate(42) === 42);
-    "#,
+        include_str!("fixtures/embedding/extensions/independent-extension-selection-and-instance-registries-1.mjs"),
     )
     .await;
     execute(&mut minimal, "assert(!('setImmediate' in globalThis));").await;
@@ -94,17 +68,7 @@ async fn standard_builder_retains_default_apis() {
 
     execute(
         &mut runtime,
-        r#"
-        assert(typeof console.log === 'function');
-        assert(typeof TextEncoder === 'function');
-        assert(typeof setTimeout === 'function');
-
-        const { Buffer } = await import('buffer');
-        const fs = await import('node:fs');
-
-        assert(Buffer.from('standard').toString() === 'standard');
-        assert(typeof fs.readFile === 'function');
-    "#,
+        include_str!("fixtures/embedding/extensions/standard-builder-retains-default-apis-1.mjs"),
     )
     .await;
 }
@@ -241,54 +205,7 @@ async fn external_ops_state_lazy_modules_bootstrap_order_and_granted_access() {
 
     execute(
         &mut runtime,
-        r#"
-        assert(probeBoot === 42);
-        assert(consumerSecret === 42);
-        assert(!('probeLoads' in globalThis));
-
-        const probe = await import('probe');
-
-        assert(probe === await import('probe:api'));
-        assert(probeLoads === 1);
-        assert(probe.answer === 42);
-        assert(probe.double(21) === 42);
-        assert(await probe.later(41) === 42);
-        assert(probe.increment() === 1);
-        assert(probe.increment() === 2);
-        probe.remember(() => 42);
-
-        let rejected = false;
-
-        try {
-            await probe.fail();
-        } catch (error) {
-            rejected = error.message.includes('fixture native rejection');
-        }
-
-        assert(rejected);
-
-        for (const name of ['tuki:probe/ops', 'probe-private', 'tuki:probe/private']) {
-            let denied = false;
-
-            try {
-                await import(name);
-            } catch {
-                denied = true;
-            }
-
-            assert(denied, name);
-        }
-
-        let missing = false;
-
-        try {
-            probe.missingState();
-        } catch (error) {
-            missing = error.message.includes('Required native state is absent');
-        }
-
-        assert(missing);
-    "#,
+        include_str!("fixtures/embedding/extensions/external-ops-state-lazy-modules-bootstrap-order-and-granted-access-1.mjs"),
     )
     .await;
 
@@ -378,21 +295,7 @@ async fn cancellation_termination_and_reentry_with_external_extensions() {
 
     execute(
         &mut runtime,
-        r#"
-        const probe = await import('probe');
-        const cancelled = setTimeout(() => {
-            throw new Error('cancelled callback');
-        }, 60000);
-
-        clearTimeout(cancelled);
-        await new Promise((resolve) => {
-            setImmediate(async () => {
-                assert(await probe.later(41) === 42);
-                queueMicrotask(resolve);
-            });
-        });
-        probe.later(1);
-    "#,
+        include_str!("fixtures/embedding/extensions/cancellation-termination-and-reentry-with-external-extensions-1.mjs"),
     )
     .await;
 }
@@ -594,21 +497,7 @@ async fn encoding_cargo_feature_does_not_install_node_or_filesystem() {
 
     execute(
         &mut runtime,
-        r#"
-        assert(new TextEncoder().encode('A')[0] === 65);
-        assert(!('console' in globalThis));
-        assert(!('setTimeout' in globalThis));
-
-        let unavailable = false;
-
-        try {
-            await import('node:buffer');
-        } catch {
-            unavailable = true;
-        }
-
-        assert(unavailable);
-    "#,
+        include_str!("fixtures/embedding/extensions/encoding-cargo-feature-does-not-install-node-or-filesystem-1.mjs"),
     )
     .await;
 }

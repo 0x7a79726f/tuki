@@ -1,0 +1,10 @@
+{
+  "name": "application",
+  "type": "module",
+  "imports": {
+    "#value": "./value.mjs"
+  },
+  "exports": {
+    "./value": "./value.mjs"
+  }
+}

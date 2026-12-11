@@ -1,0 +1,12 @@
+{
+  "name": "self",
+  "type": "module",
+  "imports": {
+    "#value": "./lib/value.mjs",
+    "#pattern/*": "./lib/*.mjs",
+    "#buffer": "node:buffer"
+  },
+  "exports": {
+    "./*": "./lib/*.mjs"
+  }
+}

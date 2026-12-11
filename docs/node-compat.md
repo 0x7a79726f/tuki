@@ -192,6 +192,7 @@ HS256 signatures. jose's JWT helpers call `structuredClone()`, which Tuki does n
 and the suite records them as a known difference. See [cryptography](crypto.md).
 
 ```sh
+pnpm test:npm:install
 pnpm test:npm
 ```
 

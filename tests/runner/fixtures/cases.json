@@ -1,0 +1,86 @@
+[
+  {
+    "name": "pass",
+    "status": 0
+  },
+  {
+    "name": "assertion",
+    "status": 1
+  },
+  {
+    "name": "async-assertion",
+    "status": 1
+  },
+  {
+    "name": "expected-failure",
+    "status": 0
+  },
+  {
+    "name": "unexpected-pass",
+    "status": 1
+  },
+  {
+    "name": "skip",
+    "status": 0
+  },
+  {
+    "name": "cleanup",
+    "status": 1
+  },
+  {
+    "name": "xfail-cleanup",
+    "status": 1
+  },
+  {
+    "name": "all-cleanups",
+    "status": 1
+  },
+  {
+    "name": "registration",
+    "status": 1
+  },
+  {
+    "name": "early-exit",
+    "status": 1
+  },
+  {
+    "name": "missing-record",
+    "status": 1
+  },
+  {
+    "name": "malformed-record",
+    "status": 1
+  },
+  {
+    "name": "duplicate-record",
+    "status": 1
+  },
+  {
+    "name": "unsettled",
+    "status": 1
+  },
+  {
+    "name": "unhandled",
+    "status": 1
+  },
+  {
+    "name": "uncaught",
+    "status": 1
+  },
+  {
+    "name": "timeout",
+    "status": 1
+  },
+  {
+    "name": "late-registration",
+    "status": 1
+  },
+  {
+    "name": "mutation",
+    "status": 0
+  },
+  {
+    "name": "xfail-setup",
+    "status": 1
+  }
+]

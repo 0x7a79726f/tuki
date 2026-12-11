@@ -1,163 +1,263 @@
-# Runtime integration tests
+# Runtime testing
 
-Run the checks from the workspace root:
+Public JavaScript behavior runs in standalone files under `tests`, through a small
+JavaScript harness and a Node.js subprocess runner. Cargo tests cover embedding,
+native extensions, engine integration, build tooling, and CLI contracts. Node.js
+and pnpm are development tools. Building, embedding, and running Tuki do not require them.
+
+## Commands
+
+Install the root development tools with `pnpm install --frozen-lockfile`. This can
+access the package registry. Conformance, differential, and WPT execution is offline.
 
 ```sh
-cargo fmt --all --check
-cargo check --workspace
+# Rust integration and implementation tests. Does not invoke Node or pnpm.
 cargo test --workspace
-cargo test --workspace --no-default-features
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --release
-cargo test --workspace --release --no-default-features
-cargo build -p tuki-cli --release
-```
 
-The optional Node.js differential tests require `node` on `PATH`:
+# Build a debug CLI once, then run the JavaScript suite.
+pnpm test:runtime
+pnpm test:runtime --filter crypto
+pnpm test:runtime --filter encoding
+pnpm test:runtime --suite modules
+pnpm test:runtime --test-name 'utf8'
+pnpm test:runtime tests/web/encoding/base64-globals-are-strict-binary-strings.test.mjs
 
-```sh
-cargo test -p tuki-cli --test cli -- --ignored
-cargo test -p tuki-cli --release --test cli -- --ignored
+# Build and test other configurations.
+pnpm test:runtime --release
+pnpm test:runtime --javascript-only
+pnpm test:runtime --release --javascript-only
+
+# Execute a prebuilt binary without invoking Cargo.
+pnpm test:runtime --runtime ./target/release/tuki
+pnpm test:runtime --runtime ./target/debug/tuki --javascript-only
+pnpm test:runtime --runtime ./target/release/tuki --jobs 4 --timeout 15000
+
+# Shared standards tests and harness checks under Node.
+pnpm test:runtime --runtime node
+
+# Compare with exactly Node.js 24.22.1.
+pnpm test:differential
+pnpm test:differential --runtime ./target/release/tuki
+
+# Install the existing pinned smoke packages separately. This can access the registry.
+pnpm test:npm:install
 pnpm test:npm
+
+# Official, pinned WPT subset and harness reliability tests.
+pnpm test:wpt
+pnpm test:harness
+
+# Aggregate local harness checks and JavaScript conformance.
+pnpm test
 ```
 
-It compares callback validation, microtask ordering, callback arguments and `this`,
-immediate cancellation, and checkpoints between host callbacks. It is excluded
-from the default suite so that building Tuki does not require another runtime.
+Commands that select Tuki without `--runtime` build it once per invocation. Default
+and JavaScript-only builds use separate `target/conformance` and
+`target/conformance-javascript` directories. `--release` selects their release
+profiles. Passing `--runtime` always uses that executable as supplied. Add `.exe`
+on Windows when selecting a prebuilt Tuki binary.
 
-## Coverage
+`--javascript-only` declares the expected feature configuration. It selects tests
+that require TypeScript rejection as well as the ordinary JavaScript suite. Omitting
+it selects TypeScript execution tests. Passing the wrong binary fails these tests.
+The harness itself is always JavaScript.
 
-- `crates/tuki-runtime/tests/runtime.rs` exercises the public embedding API with real
-  JavaScript modules and temporary filesystem fixtures: built-in aliases,
-  canonical filesystem paths, cycles, static and dynamic imports, cached private
-  modules, reserved entrypoint names, and attempted trust impersonation.
-- The same suite covers asynchronous filesystem work, concurrent and unawaited
-  operations, callback re-entry, error propagation, imported top-level await,
-  unresolved awaits, timers, cancellation, microtasks across dispatch batches,
-  execution-future cancellation, garbage collection, and independent instances.
-- `crates/tuki-core/tests/native_ops.rs` registers test operations through the
-  existing `#[op]` and `generate_ops_module!` macros. It tests successful values,
-  argument and result conversion failures, rejected operations, panicking Tokio
-  tasks, aborted futures, and stale native completions.
-- An event-loop unit test verifies that an interval cannot accumulate completion
-  messages while JavaScript dispatch is blocked.
-- `crates/tuki-cli/tests/cli.rs` runs actual child processes and checks exit codes,
-  diagnostics, private-module restrictions, host-work liveness, and termination.
-- `crates/tuki-core/tests/module_analysis.rs` and `crates/tuki-runtime/tests/modules.rs` cover source metadata,
-  media/format separation, TypeScript graphs, compiled built-ins, mapped stacks,
-  private access, and JavaScript-only builds. See [module loading](modules.md) and
-  [module benchmarks](module-benchmarks.md) for module-loading measurements. See
-  [extensions](extensions.md) and [extension benchmarks](extension-benchmarks.md) for
-  the current architecture and migration measurements.
+`--filter` selects file or scenario names and suite paths. `--test-name` selects
+registered test names within harness files. `--suite` selects a directory family.
+No matching files or test names is an error. Discovery resolves from the repository,
+independently of the caller's working directory. Relative executable paths resolve
+from the caller's working directory.
 
-The extension suite in `crates/tuki-runtime/tests/extensions.rs` verifies minimal
-construction, selection, ordering, invalid registrations, private access, state,
-bootstrap failures, cancellation, and mapped extension stacks. The external fixture
-in `tests/extension-fixture` imports core as `engine` and compiles its own TypeScript.
-The existing standard runtime tests retain their coverage after moving from core.
+Use `--adapter generic --runtime /path/to/runtime` for an additional executable
+that runs the shared suites. Use the `tuki` adapter for another implementation of
+Tuki's complete CLI behavior. Repeat `--runtime-arg VALUE` for executable arguments.
+Invocation details belong in `tests/runner/runtimes.mjs`, not in assertions.
 
-- `crates/tuki-runtime/tests/process.rs` covers the `Buffer` and `process` globals and
-  their descriptors, module identity across ESM and CommonJS, embedder configuration,
-  per-runtime environments, validation errors, `nextTick` ordering and failure, and exit
-  requests. CLI tests check script arguments, exit statuses, and Node differential output for
-  `nextTick` ordering and `process.exit()`. See [Node.js process support](node-compat.md).
-- Module interop scenarios that could reach QuickJS's evaluating-module assertion run in
-  separate CLI processes. `crates/tuki-core/tests/engine_modules.rs` reproduces the abort
-  itself in a child test process. A memory test checks that repeated `require()` of ES
-  modules does not retain a probe module per call.
-- Console color tests cover pipes on every platform and a pseudo-terminal on Unix,
-  with Node's `FORCE_COLOR`, `NO_COLOR`, `NODE_DISABLE_COLORS`, and `TERM` precedence.
+## Layout
 
-Tests use isolated temporary directories. The Unix pseudo-terminal test uses `libc` as a
-development dependency.
-Asynchronous tests have deadlines; CLI tests also have a process watchdog.
-Symlink and colon-containing filename tests run on Unix only.
-
-## Microtasks and rejection policy
-
-`queueMicrotask(callback)` validates its callback synchronously, returns
-`undefined`, and enqueues the callback with `rquickjs::Function::defer`. This uses
-the same QuickJS FIFO job queue as promise reactions, without creating a promise
-or depending on mutable promise methods. Callbacks receive no arguments and an
-undefined `this` value (ordinary non-strict functions apply JavaScript's usual
-`this` conversion). The global is writable, configurable, and non-enumerable.
-
-The [HTML microtask algorithm](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#microtask-queuing)
-defines the callback behavior. Tuki reports thrown microtask exceptions through
-its existing runtime error result; execution stops on such an exception.
-
-QuickJS's host promise rejection tracker retains the promise identity and reason
-until the next microtask checkpoint. Attaching a rejection handler within that
-checkpoint removes the entry. After draining jobs and inspecting the main module
-evaluation promise, the first remaining rejection returns
-`TukiError::UnhandledPromiseRejection`. Error messages and stacks are retained
-where available. Error getters run without a scheduler-state borrow, and throwing
-getters cannot leave a pending exception in the context.
-
-This follows the checkpoint boundary used by
-[HTML rejection tracking](https://html.spec.whatwg.org/multipage/webappapis.html#unhandled-promise-rejections),
-with a fatal runtime-result policy. A handler scheduled in a later host callback
-is too late. The CLI prints the error and exits with status 1. There are no browser
-`unhandledrejection`/`rejectionhandled` events or Node.js `process` listeners.
-
-Pending host tasks and retained rejection records are released when execution
-fails, its Rust future is dropped, or the runtime is destroyed. The tracker holds
-only weak access to event-loop state, avoiding a runtime ownership cycle.
-
-## Continuous integration
-
-`.github/workflows/ci.yml` runs on Linux, macOS, and Windows for pushes to `main` and pull
-requests:
-
-- Formatting, types, and lints on Linux: `pnpm format:check`, `pnpm typecheck`, and Clippy
-  with warnings denied for default and JavaScript-only features.
-- `cargo check` and `cargo test --workspace` on each platform in debug and release, with
-  and without runtime TypeScript.
-- The minimal core, each extension crate, the external extension fixture, and
-  `tuki-runtime` with single extension features.
-- Node.js differential tests and the npm smoke suite with Node.js 24.22.1 and the pnpm
-  lockfiles.
-
-The workflow skips no tests by platform. Tests that need Unix APIs, such as symlinks,
-colons in file names, and the pseudo-terminal, use `cfg(unix)` and say why. Benchmarks are
-not part of CI because shared runners are too noisy for pass or fail decisions. The workflow
-does not publish anything.
-
-## Validation and benchmarks
-
-Validation was performed on macOS arm64 with Rust 1.99.1 and Node.js 24.22.1.
-Linux and Windows execution have not been verified in this change.
-
-The existing immediate benchmarks were run directly against optimized binaries:
-
-```sh
-./target/release/tuki examples/bench/immediate.js
-./target/release/tuki examples/bench/immediate-batch.js
+```text
+tests/
+  harness/              Assertions, registration, hooks, reporting, and self-checks
+  runner/               Discovery, runtime adapters, subprocesses, and fixture setup
+  runtime/              Scheduling, microtasks, promises, and timers
+  web/encoding/         Encoding and Base64 behavior
+  web/crypto/           Web Crypto behavior and published vectors
+  node/buffer/          Buffer behavior
+  node/crypto/          Node crypto behavior and callback lifecycle
+  node/fs/              Filesystem binary and unawaited-write behavior
+  node/process/         Process globals, identity, validation, and ordering
+  modules/              ESM, CommonJS, JSON, TypeScript, and package fixtures
+  differential/         Existing Node comparison fixtures and package graphs
+  wpt/                  Pinned upstream files and a separate official-harness adapter
+  scenarios.json        Entrypoint and subprocess expectations
+  migration-inventory.json
+  extension-fixture/    Rust extension with a renamed core dependency
+  npm-smoke/            Existing pinned packages, lockfile, and smoke programs
+  types/                TypeScript declaration tests
 ```
 
-For the December 10, 2026 measurement, the unmodified binary from
-`a31201bdf42a6196e58dafe13bedcdf9a11f8cd3b54055a04267b9ee29b84e7a` was retained
-before editing. Both binaries received five warmup runs per benchmark, followed
-by 30 measurements each in alternating order. Median wall times, including
-process startup, were:
+Fixtures live next to their consumers. Module-stability fixtures remain under
+`crates/tuki-runtime/tests/fixtures/module-stability` because both Cargo's engine
+safety tests and the JavaScript differential runner use them. Rust extension and
+lazy-loader scripts live under that directory's `embedding` subtree. Cargo includes
+those files directly and does not load the JavaScript conformance harness.
 
-| Benchmark                  | Baseline |  Updated |
-| -------------------------- | -------: | -------: |
-| 100,000 chained immediates | 25.46 ms | 25.70 ms |
-| 100,000 queued immediates  | 44.89 ms | 42.42 ms |
+## Writing a test
 
-These narrow measurements do not establish general runtime performance. They
-do not measure sustained rejection-heavy workloads or memory consumption.
+```js
+import { describe, test, assertEquals, assertThrows } from '../../harness/mod.mjs';
 
-## Remaining boundaries
+describe('TextEncoder', () => {
+    test('encodes UTF-8', () => {
+        assertEquals(new TextEncoder().encode('hello'), new Uint8Array([104, 101, 108, 108, 111]));
+    });
 
-- Cancellation aborts Tokio futures and releases JavaScript handlers. Filesystem
-  work already submitted to a blocking worker may still finish; completed side
-  effects are not rolled back.
-- After a fatal JavaScript exception, embedders should discard the runtime.
-  QuickJS owns already-queued jobs, and global/module state is not rolled back.
-- Deadlines cannot interrupt infinite synchronous JavaScript or an endlessly
-  replenished microtask queue. Execution and resource limits remain unimplemented.
-- This suite verifies the existing API subset. Package resolution, `file:` URL
-  imports, `import.meta.url` initialization, timer handles with `ref`/`unref`,
-  AbortSignal APIs, and full Node.js compatibility remain outside that subset.
+    test('rejects symbols', () => {
+        assertThrows(() => new TextEncoder().encode(Symbol()), TypeError);
+    });
+});
+```
+
+Save the file as `*.test.mjs`. The runner imports it and explicitly calls `run()`.
+A manually written driver can do the same under another compatible runtime.
+Registration is synchronous. Test callbacks and hooks may be asynchronous. Tests
+run sequentially, with outer setup hooks before inner hooks and cleanup in reverse
+order. All cleanup hooks run after a failure. Registration and cleanup errors fail
+the file. Expected failures cannot hide hook failures.
+
+Tests default to the shared runtime set. Narrow applicability with a first-line
+comment such as `// META: {"runtimes":["tuki"]}`. Many migrated tests deliberately
+assert Tuki's supported subset, descriptors, or access policy. Their metadata keeps
+them distinct from shared Web Standard tests. An absent required API is a failure.
+No capability is inferred by catching a failure.
+
+Use `test(name, callback, { skip: 'reason' })` for an explicit skip, or
+`{ xfail: 'reason' }` for an expected failure. Reasons must be nonempty. An
+unexpected pass fails. These options apply to individual tests. WPT expectations
+are separate and also match the specific failure diagnostic.
+
+The harness captures its required intrinsics before callbacks execute. It does not
+use filesystem access, timers, `process.nextTick`, Node assertion modules,
+`structuredClone`, or optional Web APIs. Invasive intrinsic changes get a separate
+process by placing them in a separate file.
+
+### Assertions
+
+- `assert(value, message)` checks truthiness.
+- `assertStrictEquals` and `assertSame` use `Object.is`, including `NaN` and signed zero.
+- `assertEquals` compares structure without JSON serialization. Prototypes must
+  match. It compares enumerable own string and symbol keys without depending on
+  key order. Sparse array holes differ from explicit `undefined`. Cycles and shared
+  references must have the same topology. Accessors compare getter and setter
+  identity without invocation. Property writability and configurability are ignored.
+- Typed arrays require the same prototype and equal visible bytes. ArrayBuffer,
+  SharedArrayBuffer, and DataView compare byte contents, including view offsets.
+  Dates compare timestamps. Regular expressions compare source, flags, and lastIndex.
+  Errors compare prototypes, name, message, code, and enumerable fields. Other opaque
+  objects, including Map, Set, and Promise, require reference identity.
+- `assertThrows` and `assertRejects` accept an error constructor or an object of
+  exact expected fields such as `{ name, message, code }`. They return the caught
+  value. `assertRejects` accepts a promise or an operation returning one.
+
+## Entrypoints and subprocesses
+
+Some tests must execute at module top level. Wrapping a CommonJS entrypoint or a
+microtask-ordering scenario in an asynchronous test callback would change its
+semantics. `tests/scenarios.json` specifies their fixture tree, entrypoint, feature
+configuration, exit status, output checks, and completion expectations.
+
+The Node runner copies each fixture tree into a fresh temporary directory and
+sets that as the working directory. Setup modules create symlinks externally.
+Tests never modify committed fixtures. Successful entrypoint scenarios emit a
+completion record. Their assertion helpers also emit execution records, checked
+against explicit expected counts. A lost host callback therefore cannot pass just
+because execution reached the end of the entry script. Unawaited filesystem writes
+have an external file-content check after process termination.
+
+Fatal scenarios have explicit exit and diagnostic expectations instead of a success
+completion record. Engine aborts and signals always fail conformance. Cargo retains
+the separate child-process probe that intentionally reproduces the QuickJS abort.
+
+Each process has a Node-enforced deadline, two concurrent files by default, and a
+combined stdout/stderr limit of 1 MiB. `serial: true` drains other work before a
+scenario runs. POSIX termination kills the process group. Windows uses `taskkill /T /F`
+with direct-child termination as a fallback. The runner waits for process closure
+and cleans up temporary files. `--keep-failed` retains failed executable fixtures.
+
+Failures distinguish assertion records, uncaught exceptions, rejection diagnostics,
+nonzero exits, Rust panic diagnostics, signals, deadlines, output limits, and invalid
+or missing completion records. Harness result counts must match registration counts
+unless an explicit name filter is active. Reports are deterministic in discovery
+order. `--report target/test-results/runtime.json` writes machine-readable results,
+separate captured streams, statuses, and invocation arguments. Exit status is 0 for
+success, 1 for test failures, and 2 for invalid invocation or infrastructure setup.
+
+## Differential and npm tests
+
+The runner executes identical fixtures under Tuki and Node.js 24.22.1. It compares
+exact output records and exit statuses, with explicit output counts to detect early
+termination. Existing encoding, Buffer, binary filesystem, crypto, CommonJS,
+nextTick, package resolution, and process exit scenarios are preserved. Paths do
+not need normalization because both runtimes execute the same disposable tree.
+
+All nine module-stability scenarios run independently. The concurrent-dynamic case
+expects Tuki's exact identity result and Node's specific `ERR_REQUIRE_ESM_RACE_CONDITION`
+termination. It was previously omitted from the Node comparison. Other scenarios
+have no compatibility exemption.
+
+The npm suite still has 44 named checks across `smoke.mjs` and `smoke.cjs`, using
+unchanged dependency versions and lockfile. It covers lodash, lodash-es, zod,
+nanoid, hono, semver, uuid, jose, and crypto-js. The sole difference is the exact
+`jose JWT claims` ReferenceError caused by missing `structuredClone`. Other jose
+checks compare normally. A changed failure or an improvement fails the expectation
+and requires review. Installation is a separate, explicit pnpm command.
+
+## Web Platform Tests
+
+The integration vendors the official `testharness.js`, its license, and three
+unmodified test files at revision `a9601abb550f8b0bd4175a9f0931323e1e038f66`.
+`tests/wpt/manifest.json` pins SHA-256 hashes. Normal runs verify those hashes and
+never fetch upstream files. Git preserves the vendored bytes without line-ending
+conversion on Windows.
+
+The official harness provides a shell environment. The adapter supplies `self`,
+explicit completion, and result reporting. It implements no WPT assertions.
+The selected files have no META scripts, server substitutions, DOM, Worker,
+EventTarget, or cross-global requirements. Their algorithms run once in a shell.
+This does not count as running their browser or dedicated-worker variants.
+Browser environment and META-script integration remains outside this subset.
+See the upstream [testharness guide](https://web-platform-tests.org/writing-tests/testharness.html)
+and [harness API](https://web-platform-tests.org/writing-tests/testharness-api.html).
+
+The subset contains 53 subtests: 14 Encoding tests and 39 Web Crypto random-value
+tests. Nine exact quota-error subtests are expected failures because Tuki's
+DOMException lacks `QuotaExceededError.requested`. Each expectation also matches
+the diagnostic. Timeouts, unrelated failures, and unexpected passes fail the suite.
+No production API was added to satisfy WPT.
+A minimal reproduction is `tests/wpt/repro/quota-requested.mjs`. It currently exits
+with an error because the requested property is absent.
+
+## Cargo and CI
+
+Keep Rust tests for construction, extension registration and selection, native ops,
+state ownership and destruction, cancellation, repeated embedded execution, Rust
+termination results, native primitives, engine evaluation and abort probes,
+retained memory, source-map internals, build metadata, panic hooks, Cargo dependency
+checks, transpiler internals, and pseudo-terminal behavior. The external extension
+fixture and declaration checks retain their existing configuration coverage.
+
+CI retains Linux, macOS, and Windows, debug and release, with and without runtime
+TypeScript. Each matrix cell runs Cargo checks/tests, explicitly builds its selected
+CLI configuration, and runs conformance and WPT against that precise executable.
+Separate jobs retain minimal core, individual extensions, selected runtime features,
+formatting, type checking, and strict Clippy in both feature configurations. The
+pinned Node job runs shared tests, differentials, and npm smoke. JSON reports are
+uploaded as artifacts. Benchmarks remain separate.
+
+`pnpm format` and `pnpm format:check` include JavaScript and package fixture trees,
+including committed `node_modules` fixtures. Only deliberately malformed inputs,
+the Unicode fixture's significant original column layout, and unmodified upstream
+WPT files are excluded. Installed npm dependencies are also excluded.
+
+See [the migration inventory](test-migration.md) for before/after coverage and the
+per-test mapping.

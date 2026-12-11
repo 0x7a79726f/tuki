@@ -5,7 +5,21 @@
   "singleQuote": true,
   "trailingComma": "all",
   "sortImports": false,
-  "ignorePatterns": ["AGENTS.md", "**/Cargo.toml", "**/Cargo.lock", "pnpm-lock.yaml"],
+  "ignorePatterns": [
+    "AGENTS.md",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "pnpm-lock.yaml",
+    "tests/wpt/vendor/**",
+    "tests/npm-smoke/node_modules/**",
+    "tests/modules/esm/fixtures/unsupported-*/unsupported.*",
+    "tests/modules/packages/fixtures/malformed-json-remains-a-syntax-error-with-modified-global-json/nul.json",
+    "tests/modules/packages/fixtures/package-failures-retain-node-error-codes/node_modules/invalid/package.json",
+    "tests/modules/packages/fixtures/json-modules-are-data-with-one-default-export-and-stable-identity/malformed.json",
+    "tests/modules/packages/fixtures/package-types-explicit-extensions-and-ambiguous-dependencies-explicit-cjs/node_modules/explicit-cjs/index.cjs",
+    "tests/modules/typescript/fixtures/parser-diagnostics-*/broken.ts",
+    "tests/modules/esm/fixtures/unicode-columns-and-console-trace-map-to-original-typescript/unicode.ts"
+  ],
   "overrides": [
     {
       "files": ["**/*.json", "**/*.yaml", "**/*.yml"],

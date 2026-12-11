@@ -2,10 +2,16 @@
   "name": "tuki",
   "private": true,
   "scripts": {
-    "format": "oxfmt --write . && cargo fmt --all",
-    "format:check": "oxfmt --check . && cargo fmt --all --check",
+    "format": "oxfmt --with-node-modules --write . && cargo fmt --all",
+    "format:check": "oxfmt --with-node-modules --check . && cargo fmt --all --check",
     "typecheck": "tsc --project tsconfig.json",
-    "test:npm": "pnpm --dir tests/npm-smoke install --frozen-lockfile --ignore-workspace && cargo test -p tuki-cli --test cli npm_packages_behave_like_node -- --ignored"
+    "test:npm": "node tests/runner/main.mjs --mode npm",
+    "test:runtime": "node tests/runner/main.mjs",
+    "test:differential": "node tests/runner/main.mjs --mode differential",
+    "test:npm:install": "pnpm --dir tests/npm-smoke install --frozen-lockfile --ignore-workspace",
+    "test:wpt": "node tests/runner/main.mjs --mode wpt",
+    "test:harness": "node tests/runner/self-test.mjs",
+    "test": "pnpm test:harness && pnpm test:runtime"
   },
   "devDependencies": {
     "oxfmt": "0.82.0",

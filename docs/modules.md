@@ -487,25 +487,28 @@ cargo test --workspace --release
 cargo test --workspace --release --no-default-features
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy --workspace --no-default-features --all-targets -- -D warnings
-cargo test -p tuki-cli --test cli -- --ignored
-cargo test -p tuki-cli --release --test cli -- --ignored
+pnpm test:differential
+pnpm test:differential --release
+pnpm test:npm:install
 pnpm test:npm
 ```
 
-`pnpm test:npm` installs the pinned packages in `tests/npm-smoke` from its lockfile and
+`pnpm test:npm:install` installs the pinned packages from the smoke lockfile.
+`pnpm test:npm`
 compares Tuki's output with Node's for lodash, lodash-es, zod, nanoid, hono, and semver.
-The secure `nanoid()` generator needs the global `Buffer`, which Tuki does not provide.
-The test lists it as a known difference and fails if that difference disappears.
+The suite also compares uuid, crypto-js, and jose. Its single known difference is
+jose JWT claims requiring `structuredClone()`. A changed expectation fails the suite.
 
 The core `builtin_build` integration test exercises compilation, maps, declaration-file
 exclusion, diagnostics, and removal of stale generated files using the build script
 itself. Runtime tests cover media analysis, mixed graphs and canonical identity, top-level await,
 source-located diagnostics, mapped stacks and console traces, isolated runtime
 maps, compiled built-ins, cached private access, and disabled runtime TypeScript.
-`crates/tuki-runtime/tests/commonjs.rs` covers CommonJS execution and interop, and
+`tests/modules/commonjs` covers public CommonJS execution and interop. Rust tests
+retain independent caches and native memory-retention checks, and
 `crates/tuki-core/tests/module_syntax.rs` covers format detection and export analysis.
 The optional Node comparisons exercise runtime, encoding, package resolution, JSON, and
-CommonJS interop through `fixtures/commonjs-differential`.
+CommonJS interop through `tests/differential/fixtures/commonjs-differential`.
 See [package benchmarks](package-benchmarks.md) and [CommonJS benchmarks](commonjs-benchmarks.md).
 See [module benchmarks](module-benchmarks.md) for measured size, startup, memory,
 and immediate scheduling results and methodology.

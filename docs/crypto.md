@@ -232,17 +232,17 @@ and format text, because `Uuid::new_v4()` panics when the RNG fails.
 
 ## Testing
 
-`crates/tuki-runtime/tests/crypto.rs` covers published vectors (FIPS 180, RFC 1321,
-RFC 2202, RFC 4231, RFC 6070, and RFC 7914), Node error behavior, Web Crypto validation and
-key handling, mutated intrinsics, unawaited callbacks, cancelled executions with pending
-jobs, independent runtimes, and a runtime with only the `crypto` extension. The crate's
-unit tests cover the same vectors and parameter limits in Rust.
+Standalone tests in `tests/node/crypto` and `tests/web/crypto` cover published
+vectors (FIPS 180, RFC 1321, RFC 2202, RFC 4231, RFC 6070, and RFC 7914), validation,
+key handling, and modified intrinsics. Rust tests retain extension selection,
+cancellation, independent runtimes, module declaration, and native primitive checks.
 
-The differential fixture `crates/tuki-runtime/tests/fixtures/crypto-differential.mjs`
-compares deterministic results and errors with Node:
+The differential fixture `tests/differential/fixtures/crypto/main.mjs` compares
+deterministic results and errors with Node.js 24.22.1:
 
 ```sh
-cargo test -p tuki-cli --test cli node_crypto_behavior_matches -- --ignored
+pnpm test:runtime --filter crypto
+pnpm test:differential --filter crypto
 ```
 
 The npm smoke suite runs nanoid's secure generator, uuid, jose HS256 compact signatures,

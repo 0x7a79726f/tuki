@@ -35,6 +35,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm typecheck
+      - run: pnpm test:harness
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
 
@@ -50,16 +51,38 @@ jobs:
     env:
       PROFILE_FLAG: ${{ matrix.profile == 'release' && '--release' || '' }}
       FEATURE_FLAG: ${{ matrix.features == 'javascript-only' && '--no-default-features' || '' }}
+      JAVASCRIPT_FLAG: ${{ matrix.features == 'javascript-only' && '--javascript-only' || '' }}
+      TUKI_BINARY: ./target/${{ matrix.profile }}/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.profile }}-${{ matrix.features }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - run: cargo check --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
       - run: cargo test --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
+      - name: Build the selected CLI configuration
+        id: cli
+        run: cargo build -p tuki-cli ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
+        shell: bash
+      - name: JavaScript conformance
+        run: pnpm test:runtime --runtime ${{ env.TUKI_BINARY }} ${{ env.JAVASCRIPT_FLAG }} --report test-results/runtime.json
+        shell: bash
+      - name: Pinned WPT subset
+        if: always() && steps.cli.outcome == 'success'
+        run: pnpm test:wpt --runtime ${{ env.TUKI_BINARY }} --report test-results/wpt.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-${{ matrix.os }}-${{ matrix.profile }}-${{ matrix.features }}
+          path: test-results/*.json
 
   components:
     name: Minimal core and extensions (${{ matrix.os }})
@@ -109,6 +132,13 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: node --version
-      # Installs the pinned smoke packages from their lockfile and runs the npm suite.
-      - run: pnpm test:npm
-      - run: cargo test --workspace -- --ignored
+      - run: cargo build -p tuki-cli
+      - run: pnpm test:runtime --runtime node --report test-results/node.json
+      - run: pnpm test:differential --runtime ./target/debug/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }} --report test-results/differential.json
+      - run: pnpm test:npm:install
+      - run: pnpm test:npm --runtime ./target/debug/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }} --report test-results/npm.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compatibility-${{ matrix.os }}
+          path: test-results/*.json

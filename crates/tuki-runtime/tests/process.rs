@@ -2,7 +2,15 @@
 
 mod support;
 
-use support::{Fixture, js_path, run};
+use support::Fixture;
+
+#[path = "support/paths.rs"]
+mod paths;
+use paths::js_path;
+
+#[path = "support/execute.rs"]
+mod execute;
+use execute::run;
 use tuki_runtime::{ProcessConfig, Tuki, error::TukiError};
 
 fn configured(config: ProcessConfig) -> Tuki {
@@ -11,61 +19,6 @@ fn configured(config: ProcessConfig) -> Tuki {
 
 async fn entry(runtime: &mut Tuki, name: &str, source: &str) -> Result<(), TukiError> {
     Fixture::new().run_entry(runtime, name, source).await
-}
-
-#[tokio::test]
-async fn buffer_global_matches_node_descriptors_and_module_identity() {
-    let fixture = Fixture::new();
-
-    fixture.write(
-        "identity.cjs",
-        "module.exports = [require('buffer').Buffer, require('node:buffer').Buffer];",
-    );
-
-    let result = fixture
-        .run_entry(
-            &mut tuki_runtime::builder().build().unwrap(),
-            "main.mjs",
-            r#"
-            import { Buffer as NodeBuffer } from 'node:buffer';
-            import buffer from 'buffer';
-            import { createRequire } from 'node:module';
-
-            const require = createRequire(import.meta.url);
-            const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'Buffer');
-
-            equal(typeof descriptor.get, 'function');
-            equal(typeof descriptor.set, 'function');
-            equal(descriptor.get.name, 'get');
-            equal(descriptor.set.name, 'set');
-            equal(descriptor.enumerable, false);
-            equal(descriptor.configurable, true);
-
-            const [bare, prefixed] = require('./identity.cjs');
-
-            assert(Buffer === NodeBuffer, 'ESM named import');
-            assert(Buffer === buffer.Buffer, 'ESM default import');
-            assert(Buffer === bare, 'bare require');
-            assert(Buffer === prefixed, 'prefixed require');
-
-            const zeroed = Buffer.alloc(4);
-
-            equal(zeroed.join(','), '0,0,0,0');
-            equal(Buffer.allocUnsafe(3).length, 3);
-            equal(Buffer.from('hi').toString('hex'), '6869');
-
-            globalThis.Buffer = 1;
-
-            const replaced = Object.getOwnPropertyDescriptor(globalThis, 'Buffer');
-
-            equal(Buffer, 1);
-            equal(typeof replaced.get, 'function');
-            assert(require('node:buffer').Buffer === NodeBuffer, 'module keeps its export');
-        "#,
-        )
-        .await;
-
-    result.unwrap();
 }
 
 #[tokio::test]
@@ -83,48 +36,6 @@ async fn minimal_runtimes_do_not_define_node_globals() {
         )
         .await
         .unwrap();
-}
-
-#[tokio::test]
-async fn process_is_shared_by_the_global_imports_and_require() {
-    let fixture = Fixture::new();
-
-    fixture.write(
-        "identity.cjs",
-        "module.exports = [require('process'), require('node:process'), process];",
-    );
-
-    let result = fixture
-        .run_entry(
-            &mut tuki_runtime::builder().build().unwrap(),
-            "main.mjs",
-            r#"
-            import processDefault, { env, nextTick, version } from 'node:process';
-            import bare from 'process';
-            import { createRequire } from 'node:module';
-
-            const require = createRequire(import.meta.url);
-            const [required, prefixed, commonjsGlobal] = require('./identity.cjs');
-            const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'process');
-
-            assert(process === processDefault, 'default import');
-            assert(process === bare, 'bare import');
-            assert(process === required, 'bare require');
-            assert(process === prefixed, 'prefixed require');
-            assert(process === commonjsGlobal, 'CommonJS global');
-            assert(env === process.env, 'named env');
-            assert(nextTick === process.nextTick, 'named nextTick');
-            equal(version, process.version);
-
-            equal(typeof descriptor.get, 'function');
-            equal(descriptor.enumerable, false);
-            equal(descriptor.configurable, true);
-            equal(Object.prototype.toString.call(process), '[object process]');
-        "#,
-        )
-        .await;
-
-    result.unwrap();
 }
 
 #[tokio::test]
@@ -190,62 +101,6 @@ async fn embedded_process_defaults_are_empty_and_isolated() {
 }
 
 #[tokio::test]
-async fn process_env_coerces_and_validates_like_node() {
-    run(r#"
-        process.env.OBJECT = {};
-        process.env.UNDEFINED = undefined;
-
-        equal(process.env.OBJECT, '[object Object]');
-        equal(process.env.UNDEFINED, 'undefined');
-
-        const descriptor = Object.getOwnPropertyDescriptor(process.env, 'OBJECT');
-
-        assert(descriptor.writable && descriptor.enumerable && descriptor.configurable);
-
-        assert(delete process.env.OBJECT, 'delete existing');
-        assert(delete process.env.ABSENT, 'delete absent');
-        assert(!('OBJECT' in process.env), 'deleted');
-
-        let symbolError;
-
-        try {
-            process.env[Symbol('name')] = 1;
-        } catch (error) {
-            symbolError = error;
-        }
-
-        equal(symbolError.name, 'TypeError');
-
-        let accessorError;
-
-        try {
-            Object.defineProperty(process.env, 'GETTER', {
-                get() {
-                    return 1;
-                },
-                enumerable: true,
-                configurable: true,
-            });
-        } catch (error) {
-            accessorError = error;
-        }
-
-        equal(accessorError.code, 'ERR_INVALID_OBJECT_DEFINE_PROPERTY');
-
-        let readOnlyError;
-
-        try {
-            Object.defineProperty(process.env, 'READ_ONLY', { value: 1 });
-        } catch (error) {
-            readOnlyError = error;
-        }
-
-        equal(readOnlyError.code, 'ERR_INVALID_OBJECT_DEFINE_PROPERTY');
-    "#)
-    .await;
-}
-
-#[tokio::test]
 async fn process_versions_describe_tuki_and_quickjs() {
     run(r#"
         equal(process.version, `v${process.versions.tuki}`);
@@ -258,95 +113,6 @@ async fn process_versions_describe_tuki_and_quickjs() {
 
         equal(descriptor.writable, false);
         equal(descriptor.enumerable, true);
-    "#)
-    .await;
-}
-
-#[tokio::test]
-async fn process_timing_and_memory_values_are_well_formed() {
-    run(r#"
-        const start = process.hrtime();
-        const startBigint = process.hrtime.bigint();
-
-        equal(start.length, 2);
-        assert(Number.isInteger(start[0]) && Number.isInteger(start[1]), 'integer hrtime');
-        assert(start[1] < 1e9, 'nanoseconds below one second');
-        equal(typeof startBigint, 'bigint');
-
-        const difference = process.hrtime(start);
-
-        assert(difference[0] >= 0 && difference[1] >= 0, 'monotonic difference');
-        assert(process.hrtime.bigint() >= startBigint, 'monotonic bigint');
-        assert(process.uptime() >= 0, 'uptime');
-
-        const usage = process.memoryUsage();
-
-        equal(Object.keys(usage).join(','), 'rss,heapTotal,heapUsed,external,arrayBuffers');
-        assert(usage.rss > 0, 'host resident set size');
-        assert(usage.heapUsed > 0 && usage.heapUsed <= usage.heapTotal, 'engine usage');
-        assert(process.memoryUsage.rss() > 0, 'rss shortcut');
-        equal(typeof process.cwd(), 'string');
-        equal(typeof process.pid, 'number');
-        equal(typeof process.ppid, 'number');
-
-        const failures = [];
-
-        for (const value of [1, [1], [1, 2, 3]]) {
-            try {
-                process.hrtime(value);
-            } catch (error) {
-                failures.push(error.code);
-            }
-        }
-
-        equal(failures.join(','), 'ERR_INVALID_ARG_TYPE,ERR_OUT_OF_RANGE,ERR_OUT_OF_RANGE');
-    "#)
-    .await;
-}
-
-#[tokio::test]
-async fn next_tick_validates_and_runs_callbacks_in_fifo_order() {
-    // An ESM entry drains promise jobs before the first tick, as in Node.
-    run(r#"
-        const order = [];
-
-        let invalid;
-
-        try {
-            process.nextTick(1);
-        } catch (error) {
-            invalid = error;
-        }
-
-        equal(invalid.code, 'ERR_INVALID_ARG_TYPE');
-        equal(
-            invalid.message,
-            'The "callback" argument must be of type function. Received type number (1)',
-        );
-
-        process.nextTick(function (...values) {
-            order.push(`first:${values.join('+')}:${this === undefined}`);
-            process.nextTick(() => order.push('recursive'));
-        }, 'a', 'b');
-        process.nextTick(() => order.push('second'));
-        Promise.resolve().then(() => order.push('promise'));
-
-        let depth = 0;
-
-        function recurse() {
-            depth += 1;
-
-            if (depth < 10000) {
-                process.nextTick(recurse);
-            }
-        }
-
-        process.nextTick(recurse);
-
-        setTimeout(() => {
-            equal(order.join(','), 'promise,first:a+b:true,second,recursive');
-            equal(depth, 10000);
-        }, 0);
     "#)
     .await;
 }
@@ -379,35 +145,6 @@ async fn next_tick_exceptions_fail_the_runtime_and_release_pending_ticks() {
     )
     .await
     .unwrap();
-}
-
-#[tokio::test]
-async fn next_tick_keeps_the_runtime_alive_and_orders_against_host_callbacks() {
-    run(r#"
-        import { readFile } from 'node:fs/promises';
-
-        const order = [];
-
-        setImmediate(() => {
-            order.push('immediate');
-            Promise.resolve().then(() => order.push('immediate-promise'));
-            process.nextTick(() => order.push('immediate-tick'));
-        });
-
-        await readFile(import.meta.filename);
-
-        order.push('native');
-        process.nextTick(() => order.push('native-tick'));
-        Promise.resolve().then(() => order.push('native-promise'));
-
-        await new Promise((resolve) => setTimeout(resolve, 5));
-
-        equal(
-            order.join(','),
-            'immediate,immediate-tick,immediate-promise,native,native-promise,native-tick',
-        );
-    "#)
-    .await;
 }
 
 #[tokio::test]

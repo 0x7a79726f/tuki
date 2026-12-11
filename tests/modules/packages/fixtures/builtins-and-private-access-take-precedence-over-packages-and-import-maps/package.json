@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "#private": "tuki:encoding/ops",
+    "#node-private": "node:fs"
+  }
+}

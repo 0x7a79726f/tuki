@@ -1,0 +1,2703 @@
+[
+  {
+    "original": "crates/tuki-transpiler/src/build/git.rs::overrides_accept_full_hashes_and_reject_other_values",
+    "line": 276,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/src/build/git.rs::branches_resolve_through_loose_and_packed_refs",
+    "line": 294,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/src/build/git.rs::detached_heads_and_linked_worktrees_are_supported",
+    "line": 336,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/src/build/git.rs::missing_or_unreadable_metadata_yields_no_commit",
+    "line": 364,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/src/build/git.rs::real_repositories_match_git_when_it_is_installed",
+    "line": 383,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::typescript_codegen_preserves_esm_and_emits_runtime_constructs",
+    "line": 3,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 9,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::diagnostics_use_original_identity_and_location",
+    "line": 34,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::semantic_syntax_errors_are_reported_without_type_checking",
+    "line": 49,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::jsx_never_chooses_a_runtime_implicitly",
+    "line": 58,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::decorators_fail_with_original_locations_instead_of_preserving_unsupported_syntax",
+    "line": 75,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::commonjs_typescript_constructs_produce_original_transform_diagnostics",
+    "line": 87,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::commonjs_mode_transforms_export_assignment_and_import_equals",
+    "line": 99,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::commonjs_mode_keeps_sloppy_mode_unless_the_source_opts_in",
+    "line": 126,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::explicit_classic_jsx_options_can_use_a_non_react_factory",
+    "line": 158,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::require_imports_are_rejected_but_namespace_aliases_are_transformed",
+    "line": 183,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-transpiler/tests/transpile.rs::diagnostic_locations_count_ecmascript_line_terminators_and_utf16_columns",
+    "line": 207,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-macros/src/builtins.rs::typescript_embeds_build_outputs_and_preserves_registry_metadata",
+    "line": 187,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 8,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-macros/src/builtins.rs::typescript_paths_must_stay_within_build_output",
+    "line": 212,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-macros/src/builtins.rs::duplicate_identities_remain_rejected",
+    "line": 222,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "extensions/node/src/lib.rs::console_size_names_follow_node_pattern",
+    "line": 198,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "extensions/node/src/lib.rs::teamcity_versions_follow_node_pattern",
+    "line": 206,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::hashes_and_hmacs_match_published_vectors",
+    "line": 84,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(feature = \"node\")]"],
+    "originalAssertionSites": 32,
+    "disposition": "migrated",
+    "destination": "tests/node/crypto/hashes-and-hmacs-match-published-vectors.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::random_apis_validate_ranges_and_fill_view_bounds",
+    "line": 205,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(feature = \"node\")]"],
+    "originalAssertionSites": 26,
+    "disposition": "migrated",
+    "destination": "tests/node/crypto/random-apis-validate-ranges-and-fill-view-bounds.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::timing_safe_equal_requires_equal_lengths",
+    "line": 308,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(feature = \"node\")]"],
+    "originalAssertionSites": 5,
+    "disposition": "migrated",
+    "destination": "tests/node/crypto/timing-safe-equal-requires-equal-lengths.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::key_derivation_matches_vectors_and_runs_concurrently",
+    "line": 332,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(feature = \"node\")]"],
+    "originalAssertionSites": 21,
+    "disposition": "migrated",
+    "destination": "tests/node/crypto/key-derivation-matches-vectors-and-runs-concurrently.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::unawaited_callbacks_keep_the_runtime_alive",
+    "line": 436,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(feature = \"node\")]"],
+    "originalAssertionSites": 4,
+    "disposition": "shared",
+    "destination": "tests/node/crypto/fixtures/unawaited-callbacks-keep-the-runtime-alive/main.mjs",
+    "scenarios": ["node/crypto/unawaited-callbacks-keep-the-runtime-alive"],
+    "reason": "Retains the Rust configuration, resolver, module-declaration, or repeated-execution contract. The public assertions also run independently."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::global_crypto_matches_node_descriptors_and_identities",
+    "line": 475,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(feature = \"node\")]"],
+    "originalAssertionSites": 16,
+    "disposition": "migrated",
+    "destination": "tests/node/crypto/global-crypto-matches-node-descriptors-and-identities.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::web_crypto_random_values_follow_the_specification",
+    "line": 514,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 12,
+    "disposition": "migrated",
+    "destination": "tests/web/crypto/web-crypto-random-values-follow-the-specification.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::subtle_digest_and_hmac_keys_follow_the_specification",
+    "line": 556,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 32,
+    "disposition": "migrated",
+    "destination": "tests/web/crypto/subtle-digest-and-hmac-keys-follow-the-specification.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::web_crypto_ignores_mutated_intrinsics",
+    "line": 697,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/web/crypto/web-crypto-ignores-mutated-intrinsics.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::runtimes_keep_independent_crypto_objects",
+    "line": 741,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::cancelled_execution_ignores_pending_key_derivation",
+    "line": 782,
+    "category": "Rust embedding behavior",
+    "configuration": ["#[cfg(feature = \"node\")]"],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::web_crypto_works_without_node_extensions",
+    "line": 852,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::web_crypto_compiles_its_implementation_on_first_use",
+    "line": 915,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 12,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::importing_node_crypto_does_not_compile_web_crypto_algorithms",
+    "line": 957,
+    "category": "Rust embedding behavior",
+    "configuration": ["#[cfg(feature = \"node\")]"],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::first_calls_keep_exceptions_and_rejections",
+    "line": 977,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "shared",
+    "destination": "tests/web/crypto/first-calls-keep-exceptions-and-rejections.test.mjs",
+    "reason": "Retains the Rust configuration, resolver, module-declaration, or repeated-execution contract. The public assertions also run independently."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::first_calls_read_dictionaries_in_the_same_order_as_later_calls",
+    "line": 1007,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "shared",
+    "destination": "tests/web/crypto/first-calls-read-dictionaries-in-the-same-order-as-later-calls.test.mjs",
+    "reason": "Retains the Rust configuration, resolver, module-declaration, or repeated-execution contract. The public assertions also run independently."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/crypto.rs::lazily_loaded_web_crypto_ignores_intrinsics_mutated_before_first_use",
+    "line": 1056,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "shared",
+    "destination": "tests/web/crypto/lazily-loaded-web-crypto-ignores-intrinsics-mutated-before-first-use.test.mjs",
+    "reason": "Retains the Rust configuration, resolver, module-declaration, or repeated-execution contract. The public assertions also run independently."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/panic_hook.rs::building_and_running_a_runtime_keeps_the_embedder_panic_hook",
+    "line": 9,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::minimal_runtime_has_intrinsics_and_microtasks_without_standard_apis",
+    "line": 36,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::independent_extension_selection_and_instance_registries",
+    "line": 66,
+    "category": "Native extension integration",
+    "configuration": ["#[cfg(feature = \"timers\")]"],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::standard_builder_retains_default_apis",
+    "line": 91,
+    "category": "Native extension integration",
+    "configuration": ["#[cfg(feature = \"standard\")]"],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::registration_validates_names_dependencies_cycles_bootstrap_and_reserved_modules",
+    "line": 112,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::state_initialization_follows_dependencies_and_deterministic_order",
+    "line": 184,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::external_ops_state_lazy_modules_bootstrap_order_and_granted_access",
+    "line": 234,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 14,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::extension_state_isolated_and_retained_javascript_released_on_destruction",
+    "line": 306,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::extension_stacks_are_mapped_even_without_runtime_typescript",
+    "line": 345,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::cancellation_termination_and_reentry_with_external_extensions",
+    "line": 371,
+    "category": "Native extension integration",
+    "configuration": ["#[cfg(feature = \"timers\")]"],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::state_supports_non_send_values_mutation_removal_and_borrow_errors",
+    "line": 417,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::conflicting_module_names_aliases_and_reserved_names_are_rejected",
+    "line": 464,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::cached_private_aliases_reject_static_user_imports_and_impersonation",
+    "line": 493,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::failed_bootstrap_releases_extension_state_before_engine_destruction",
+    "line": 525,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::dropped_execution_future_cancels_extension_host_work",
+    "line": 539,
+    "category": "Native extension integration",
+    "configuration": ["#[cfg(feature = \"timers\")]"],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::private_grants_also_require_a_declared_dependency",
+    "line": 573,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::encoding_cargo_feature_does_not_install_node_or_filesystem",
+    "line": 591,
+    "category": "Native extension integration",
+    "configuration": ["#[cfg(all(feature = \"encoding\", not(feature = \"node\")))]"],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::initializer_errors_release_retained_javascript_state",
+    "line": 646,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::filesystem_paths_cannot_be_registered_as_trusted_module_identities",
+    "line": 667,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/extensions.rs::bootstraps_reuse_modules_already_imported_during_initialization",
+    "line": 725,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::buffer_global_matches_node_descriptors_and_module_identity",
+    "line": 16,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 16,
+    "disposition": "migrated",
+    "destination": "tests/node/process/fixtures/buffer-global-matches-node-descriptors-and-module-identity/main.mjs",
+    "scenarios": ["node/process/buffer-global-matches-node-descriptors-and-module-identity"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::minimal_runtimes_do_not_define_node_globals",
+    "line": 71,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::process_is_shared_by_the_global_imports_and_require",
+    "line": 88,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 12,
+    "disposition": "migrated",
+    "destination": "tests/node/process/fixtures/process-is-shared-by-the-global-imports-and-require/main.mjs",
+    "scenarios": ["node/process/process-is-shared-by-the-global-imports-and-require"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::process_metadata_comes_from_the_embedder",
+    "line": 130,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::embedded_process_defaults_are_empty_and_isolated",
+    "line": 159,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::process_env_coerces_and_validates_like_node",
+    "line": 192,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 9,
+    "disposition": "migrated",
+    "destination": "tests/node/process/process-env-coerces-and-validates-like-node.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::process_versions_describe_tuki_and_quickjs",
+    "line": 248,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::process_timing_and_memory_values_are_well_formed",
+    "line": 265,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 15,
+    "disposition": "migrated",
+    "destination": "tests/node/process/process-timing-and-memory-values-are-well-formed.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::next_tick_validates_and_runs_callbacks_in_fifo_order",
+    "line": 307,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/node/process/next-tick-validates-and-runs-callbacks-in-fifo-order.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::next_tick_exceptions_fail_the_runtime_and_release_pending_ticks",
+    "line": 354,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::next_tick_keeps_the_runtime_alive_and_orders_against_host_callbacks",
+    "line": 384,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/node/process/next-tick-keeps-the-runtime-alive-and-orders-against-host-callbacks.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::exit_is_uncatchable_and_cancels_pending_work",
+    "line": 413,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::exit_escapes_async_functions_ticks_and_commonjs",
+    "line": 456,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::exit_code_is_validated_and_reported_on_normal_completion",
+    "line": 492,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::process_cwd_reports_the_host_working_directory",
+    "line": 533,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/process.rs::process_versions_report_the_build_commit_from_rust_metadata",
+    "line": 540,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "extensions/crypto/src/kdf.rs::pbkdf2_matches_rfc_6070",
+    "line": 147,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/kdf.rs::pbkdf2_sha256_matches_rfc_7914",
+    "line": 177,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/kdf.rs::pbkdf2_rejects_empty_output_and_zero_iterations",
+    "line": 188,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/kdf.rs::scrypt_matches_rfc_7914",
+    "line": 204,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/kdf.rs::scrypt_parameters_follow_openssl_limits",
+    "line": 244,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 8,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/kdf.rs::scrypt_allows_empty_output",
+    "line": 279,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/digest.rs::digests_match_published_vectors",
+    "line": 202,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/digest.rs::incremental_and_copied_states_match_one_shot",
+    "line": 242,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/digest.rs::hmac_matches_published_vectors",
+    "line": 257,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/digest.rs::hmac_verification_rejects_modified_and_truncated_tags",
+    "line": 299,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/digest.rs::names_follow_node_aliases",
+    "line": 312,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/digest.rs::constant_time_comparison_requires_equal_lengths",
+    "line": 325,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/random.rs::uuid_sets_version_and_variant_bits",
+    "line": 70,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/random.rs::integers_stay_below_the_range",
+    "line": 88,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/random.rs::small_ranges_produce_every_value",
+    "line": 100,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "extensions/crypto/src/random.rs::allocated_bytes_have_the_requested_length",
+    "line": 111,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Native cryptographic primitives and parameter validation."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::first_access_evaluates_once_and_returns_the_same_live_namespace",
+    "line": 35,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 9,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::independent_runtimes_evaluate_their_own_modules",
+    "line": 64,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::cross_extension_access_requires_a_dependency_and_a_grant",
+    "line": 82,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 9,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::userland_cannot_reach_the_loader_or_lazily_loaded_modules",
+    "line": 120,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::top_level_await_is_rejected_before_any_side_effect",
+    "line": 164,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::reentrant_and_cyclic_loads_fail_without_relinking",
+    "line": 187,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::evaluation_errors_are_rethrown_with_mapped_stacks",
+    "line": 217,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::runtimes_with_lazily_loaded_modules_are_destroyed_cleanly",
+    "line": 242,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/lazy.rs::getters_work_while_a_user_root_that_imports_the_built_in_is_evaluating",
+    "line": 264,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::unsupported_entrypoints_and_imports_share_analysis",
+    "line": 7,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/fixtures",
+    "scenarios": [
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-d.ts-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-d.ts-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-d.mts-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-d.mts-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-d.cts-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-d.cts-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-jsx-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-jsx-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-tsx-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-tsx-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-yaml-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-yaml-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-yml-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-yml-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-txt-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-txt-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-wasm-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-wasm-import",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-unknown-entry",
+      "modules/esm/unsupported-entrypoints-and-imports-share-analysis-unknown-import"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::compiled_builtins_work_without_runtime_transpilation_and_keep_private_access",
+    "line": 57,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/compiled-builtins-work-without-runtime-transpilation-and-keep-private-access.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::compiled_builtin_stacks_map_back_to_typescript",
+    "line": 82,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/compiled-builtin-stacks-map-back-to-typescript.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::entrypoints_and_mixed_graphs_transform_typescript_and_preserve_identity",
+    "line": 118,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "migrated",
+    "destination": "tests/modules/typescript/fixtures/entrypoints-and-mixed-graphs-transform-typescript-and-preserve-identity/main.ts",
+    "scenarios": [
+      "modules/typescript/entrypoints-and-mixed-graphs-transform-typescript-and-preserve-identity"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::javascript_entrypoint_can_dynamically_import_typescript",
+    "line": 179,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/fixtures/javascript-entrypoint-can-dynamically-import-typescript/main.js",
+    "scenarios": ["modules/esm/javascript-entrypoint-can-dynamically-import-typescript"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::in_memory_typescript_uses_the_file_pipeline_and_relative_imports",
+    "line": 197,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::parser_diagnostics_retain_original_source_locations",
+    "line": 222,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/typescript/fixtures/parser-diagnostics-retain-original-source-locations/main.js",
+    "scenarios": [
+      "modules/typescript/parser-diagnostics-retain-original-source-locations",
+      "modules/typescript/parser-diagnostics-retain-original-source-locations-entry"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::typescript_cannot_import_private_modules_even_after_builtin_loading",
+    "line": 255,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/modules/typescript/fixtures/typescript-cannot-import-private-modules-even-after-builtin-loading/private.ts",
+    "scenarios": [
+      "modules/typescript/typescript-cannot-import-private-modules-even-after-builtin-loading"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::mapped_error_stacks_preserve_names_native_frames_and_original_lines",
+    "line": 280,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/fixtures/mapped-error-stacks-preserve-names-native-frames-and-original-lines/main.js",
+    "scenarios": ["modules/esm/mapped-error-stacks-preserve-names-native-frames-and-original-lines"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::mapped_stacks_cover_uncaught_errors_rejections_and_microtasks",
+    "line": 319,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/typescript/fixtures",
+    "scenarios": [
+      "modules/typescript/mapped-stacks-cover-uncaught-errors-rejections-and-microtasks-0",
+      "modules/typescript/mapped-stacks-cover-uncaught-errors-rejections-and-microtasks-1",
+      "modules/typescript/mapped-stacks-cover-uncaught-errors-rejections-and-microtasks-2"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::source_maps_belong_to_the_owning_runtime",
+    "line": 345,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::typescript_entrypoints_and_imports_report_disabled_feature",
+    "line": 366,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(not(feature = \"typescript\"))]"],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/typescript/fixtures/typescript-entrypoints-and-imports-report-disabled-feature/main.js",
+    "scenarios": [
+      "modules/typescript/typescript-entrypoints-and-imports-report-disabled-feature",
+      "modules/typescript/typescript-entrypoints-and-imports-report-disabled-feature-entry"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::stack_mapping_uses_captured_callsite_methods",
+    "line": 402,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/stack-mapping-uses-captured-callsite-methods.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::unicode_columns_and_console_trace_map_to_original_typescript",
+    "line": 427,
+    "category": "Module resolution and interoperability",
+    "configuration": ["#[cfg(feature = \"typescript\")]"],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/fixtures/unicode-columns-and-console-trace-map-to-original-typescript/main.js",
+    "scenarios": ["modules/esm/unicode-columns-and-console-trace-map-to-original-typescript"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/modules.rs::unsupported_binary_media_is_rejected_before_utf8_decoding",
+    "line": 469,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/fixtures/unsupported-binary-media-is-rejected-before-utf8-decoding/binary.wasm",
+    "scenarios": ["modules/esm/unsupported-binary-media-is-rejected-before-utf8-decoding"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::untyped_local_files_using_wrapper_variables_run_as_commonjs",
+    "line": 14,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/untyped-local-files-using-wrapper-variables-run-as-commonjs/main.js",
+    "scenarios": ["modules/commonjs/untyped-local-files-using-wrapper-variables-run-as-commonjs"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::create_require_accepts_absolute_paths",
+    "line": 24,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/create-require-accepts-absolute-paths/main.mjs",
+    "scenarios": ["modules/commonjs/create-require-accepts-absolute-paths"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::commonjs_entry_receives_node_wrapper_values",
+    "line": 48,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 10,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/commonjs-entry-receives-node-wrapper-values/main.cjs",
+    "scenarios": ["modules/commonjs/commonjs-entry-receives-node-wrapper-values"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::require_caches_modules_and_releases_failed_entries",
+    "line": 74,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/require-caches-modules-and-releases-failed-entries/main.cjs",
+    "scenarios": ["modules/commonjs/require-caches-modules-and-releases-failed-entries"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::esm_imports_commonjs_default_named_and_namespace_exports",
+    "line": 129,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 11,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/esm-imports-commonjs-default-named-and-namespace-exports/main.mjs",
+    "scenarios": ["modules/commonjs/esm-imports-commonjs-default-named-and-namespace-exports"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::require_of_esm_returns_the_module_namespace",
+    "line": 216,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/require-of-esm-returns-the-module-namespace/main.cjs",
+    "scenarios": ["modules/commonjs/require-of-esm-returns-the-module-namespace"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::require_rejects_top_level_await_before_running_side_effects",
+    "line": 264,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/require-rejects-top-level-await-before-running-side-effects/main.cjs",
+    "scenarios": ["modules/commonjs/require-rejects-top-level-await-before-running-side-effects"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::require_rejects_esm_that_is_still_evaluating",
+    "line": 314,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/require-rejects-esm-that-is-still-evaluating/main.mjs",
+    "scenarios": ["modules/commonjs/require-rejects-esm-that-is-still-evaluating"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::commonjs_cycles_observe_partial_exports",
+    "line": 345,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/commonjs-cycles-observe-partial-exports/main.cjs",
+    "scenarios": ["modules/commonjs/commonjs-cycles-observe-partial-exports"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::esm_can_use_a_module_local_require",
+    "line": 382,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/esm-can-use-a-module-local-require/main.mjs",
+    "scenarios": ["modules/commonjs/esm-can-use-a-module-local-require"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::commonjs_can_import_dynamically",
+    "line": 420,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/commonjs-can-import-dynamically/main.cjs",
+    "scenarios": ["modules/commonjs/commonjs-can-import-dynamically"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::json_modules_share_one_parsed_value",
+    "line": 438,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/json-modules-share-one-parsed-value/main.mjs",
+    "scenarios": ["modules/commonjs/json-modules-share-one-parsed-value"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::node_module_exposes_create_require_and_builtin_queries",
+    "line": 459,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 10,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/node-module-exposes-create-require-and-builtin-queries/main.mjs",
+    "scenarios": ["modules/commonjs/node-module-exposes-create-require-and-builtin-queries"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::require_reports_node_error_codes",
+    "line": 491,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/require-reports-node-error-codes/main.cjs",
+    "scenarios": ["modules/commonjs/require-reports-node-error-codes"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::runtimes_keep_independent_commonjs_caches",
+    "line": 524,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::commonjs_stack_positions_match_the_original_source",
+    "line": 546,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures",
+    "scenarios": [
+      "modules/commonjs/commonjs-stack-positions-match-the-original-source-1",
+      "modules/commonjs/commonjs-stack-positions-match-the-original-source-4"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::typescript_commonjs_supports_import_equals_and_export_assignment",
+    "line": 578,
+    "category": "Module resolution and interoperability",
+    "configuration": ["#[cfg(feature = \"typescript\")]"],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/typescript-commonjs-supports-import-equals-and-export-assignment/main.mjs",
+    "scenarios": [
+      "modules/commonjs/typescript-commonjs-supports-import-equals-and-export-assignment"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::javascript_only_builds_reject_typescript_commonjs_clearly",
+    "line": 619,
+    "category": "Module resolution and interoperability",
+    "configuration": ["#[cfg(not(feature = \"typescript\"))]"],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/javascript-only-builds-reject-typescript-commonjs-clearly/main.cjs",
+    "scenarios": ["modules/commonjs/javascript-only-builds-reject-typescript-commonjs-clearly"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::repeated_require_of_esm_does_not_retain_a_probe_per_call",
+    "line": 643,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/commonjs.rs::stacks_hide_commonjs_loader_frames_but_custom_hooks_receive_them",
+    "line": 712,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 10,
+    "disposition": "migrated",
+    "destination": "tests/modules/commonjs/fixtures/stacks-hide-commonjs-loader-frames-but-custom-hooks-receive-them/main.cjs",
+    "scenarios": [
+      "modules/commonjs/stacks-hide-commonjs-loader-frames-but-custom-hooks-receive-them"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::utf8_encoder_handles_surrogates_and_complete_scalars",
+    "line": 7,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 10,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/utf8-encoder-handles-surrogates-and-complete-scalars.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::decoder_labels_views_and_whatwg_latin1_are_distinct_from_node",
+    "line": 54,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 12,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/decoder-labels-views-and-whatwg-latin1-are-distinct-from-node.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::decoder_streams_bom_fatal_and_reset_state",
+    "line": 105,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 15,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/decoder-streams-bom-fatal-and-reset-state.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::web_encoding_validates_brands_and_arguments",
+    "line": 148,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/web-encoding-validates-brands-and-arguments.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::base64_globals_are_strict_binary_strings",
+    "line": 182,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/base64-globals-are-strict-binary-strings.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::buffer_construction_sharing_and_binary_encodings",
+    "line": 241,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 22,
+    "disposition": "migrated",
+    "destination": "tests/node/buffer/buffer-construction-sharing-and-binary-encodings.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::buffer_methods_validate_and_preserve_memory_semantics",
+    "line": 288,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 17,
+    "disposition": "migrated",
+    "destination": "tests/node/buffer/buffer-methods-validate-and-preserve-memory-semantics.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::buffer_numeric_methods_respect_offsets_endianness_and_ranges",
+    "line": 343,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 11,
+    "disposition": "migrated",
+    "destination": "tests/node/buffer/buffer-numeric-methods-respect-offsets-endianness-and-ranges.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::filesystem_uses_buffers_and_snapshots_async_writes",
+    "line": 395,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 11,
+    "disposition": "migrated",
+    "destination": "tests/node/fs/fixtures/filesystem-uses-buffers-and-snapshots-async-writes/main.js",
+    "scenarios": ["node/fs/filesystem-uses-buffers-and-snapshots-async-writes"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::encoding_uses_captured_intrinsics_and_private_ops_stay_private",
+    "line": 478,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/encoding-uses-captured-intrinsics-and-private-ops-stay-private.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::fatal_stream_errors_reset_bom_and_decoder_state",
+    "line": 531,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/fatal-stream-errors-reset-bom-and-decoder-state.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::legacy_decoders_follow_whatwg_even_where_node_icu_differs",
+    "line": 550,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/legacy-decoders-follow-whatwg-even-where-node-icu-differs.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::lazily_loaded_buffer_does_not_use_mutable_array_iteration",
+    "line": 565,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/node/buffer/lazily-loaded-buffer-does-not-use-mutable-array-iteration.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::detached_web_buffers_are_empty_and_buffer_construction_rejects_detachment",
+    "line": 580,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "migrated",
+    "destination": "tests/web/encoding/detached-web-buffers-are-empty-and-buffer-construction-rejects-detachment.test.mjs"
+  },
+  {
+    "original": "crates/tuki-runtime/tests/encoding.rs::decoder_state_is_independent_across_instances_and_runtimes",
+    "line": 612,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::builtin_aliases_have_one_identity",
+    "line": 10,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/builtin-aliases-have-one-identity/main.mjs",
+    "scenarios": ["runtime/builtin-aliases-have-one-identity"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::filesystem_resolution_caching_cycles_and_dynamic_imports",
+    "line": 25,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/filesystem-resolution-caching-cycles-and-dynamic-imports/main.js",
+    "scenarios": ["runtime/filesystem-resolution-caching-cycles-and-dynamic-imports"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::unsupported_and_missing_modules_reject",
+    "line": 77,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/unsupported-and-missing-modules-reject/main.mjs",
+    "scenarios": ["runtime/unsupported-and-missing-modules-reject"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::private_modules_are_denied_even_when_cached",
+    "line": 103,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/fixtures/private-modules-are-denied-even-when-cached/main.mjs",
+    "scenarios": [
+      "modules/esm/private-modules-are-denied-even-when-cached",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-0",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-1",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-2",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-3",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-4",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-5",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-6",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-7",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-8",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-9",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-10",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-11",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-12",
+      "modules/esm/private-modules-are-denied-even-when-cached-static-13"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::entrypoint_cannot_impersonate_a_builtin",
+    "line": 171,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::imported_top_level_await_drives_native_work",
+    "line": 198,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/imported-top-level-await-drives-native-work/main.js",
+    "scenarios": ["runtime/imported-top-level-await-drives-native-work"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::asynchronous_fs_concurrency_errors_and_unawaited_work",
+    "line": 223,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "migrated",
+    "destination": "tests/node/fs/fixtures/asynchronous-fs-concurrency-errors-and-unawaited-work/main.mjs",
+    "scenarios": ["node/fs/asynchronous-fs-concurrency-errors-and-unawaited-work"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::native_callbacks_can_reenter_the_scheduler",
+    "line": 273,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/native-callbacks-can-reenter-the-scheduler/main.js",
+    "scenarios": ["runtime/native-callbacks-can-reenter-the-scheduler"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::timers_arguments_cancellation_and_reentry",
+    "line": 305,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/timers-arguments-cancellation-and-reentry/main.mjs",
+    "scenarios": ["runtime/timers-arguments-cancellation-and-reentry"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::timers_validate_callbacks_and_normalize_delays",
+    "line": 357,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/timers-validate-callbacks-and-normalize-delays/main.mjs",
+    "scenarios": ["runtime/timers-validate-callbacks-and-normalize-delays"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::promise_timers_and_interval_cleanup",
+    "line": 396,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/promise-timers-and-interval-cleanup/main.mjs",
+    "scenarios": ["runtime/promise-timers-and-interval-cleanup"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::promise_jobs_drain_initially_and_between_every_host_callback",
+    "line": 423,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/promise-jobs-drain-initially-and-between-every-host-callback/main.mjs",
+    "scenarios": ["runtime/promise-jobs-drain-initially-and-between-every-host-callback"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::microtask_checkpoints_survive_multiple_dispatch_batches",
+    "line": 449,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/microtask-checkpoints-survive-multiple-dispatch-batches/main.mjs",
+    "scenarios": ["runtime/microtask-checkpoints-survive-multiple-dispatch-batches"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::unresolved_top_level_await_terminates",
+    "line": 467,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::rejected_top_level_await_and_callback_errors_are_preserved",
+    "line": 490,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::errors_cancel_host_work_and_stale_completions_are_ignored",
+    "line": 509,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::cancelling_execution_releases_host_work",
+    "line": 542,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::independent_runtimes_keep_globals_modules_and_tasks_separate",
+    "line": 571,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::idle_promises_do_not_keep_runtime_alive",
+    "line": 602,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/idle-promises-do-not-keep-runtime-alive/main.mjs",
+    "scenarios": ["runtime/idle-promises-do-not-keep-runtime-alive"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::queue_microtask_uses_the_engine_job_queue",
+    "line": 611,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/queue-microtask-uses-the-engine-job-queue/main.mjs",
+    "scenarios": ["runtime/queue-microtask-uses-the-engine-job-queue"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::queue_microtask_validates_callbacks_synchronously",
+    "line": 641,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/queue-microtask-validates-callbacks-synchronously/main.mjs",
+    "scenarios": ["runtime/queue-microtask-validates-callbacks-synchronously"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::queue_microtask_does_not_depend_on_mutable_promise_intrinsics",
+    "line": 672,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/queue-microtask-does-not-depend-on-mutable-promise-intrinsics/main.mjs",
+    "scenarios": ["runtime/queue-microtask-does-not-depend-on-mutable-promise-intrinsics"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::queue_microtask_can_resolve_top_level_await_and_schedule_host_work",
+    "line": 708,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/queue-microtask-can-resolve-top-level-await-and-schedule-host-work/main.mjs",
+    "scenarios": ["runtime/queue-microtask-can-resolve-top-level-await-and-schedule-host-work"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::throwing_microtasks_report_exceptions_instead_of_promise_rejections",
+    "line": 722,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::unhandled_rejections_are_reported_at_microtask_checkpoints",
+    "line": 743,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::handlers_attached_within_the_checkpoint_suppress_reporting",
+    "line": 776,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/handlers-attached-within-the-checkpoint-suppress-reporting/main.mjs",
+    "scenarios": ["runtime/handlers-attached-within-the-checkpoint-suppress-reporting"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::a_handler_on_another_promise_does_not_hide_a_rejection",
+    "line": 798,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::a_later_host_callback_is_too_late_to_handle_a_rejection",
+    "line": 817,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::rejection_tracking_preserves_non_error_reasons_and_error_stacks",
+    "line": 836,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::unhandled_native_failures_are_reported",
+    "line": 878,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::rejection_cleanup_allows_reuse_and_keeps_instances_independent",
+    "line": 900,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::rejection_formatting_can_reenter_native_operations",
+    "line": 936,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::throwing_error_getters_do_not_poison_the_context",
+    "line": 972,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::filesystem_callbacks_use_captured_promise_methods",
+    "line": 1009,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/filesystem-callbacks-use-captured-promise-methods/main.js",
+    "scenarios": ["runtime/filesystem-callbacks-use-captured-promise-methods"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::filesystem_callback_validation_precedes_native_work",
+    "line": 1039,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/filesystem-callback-validation-precedes-native-work/main.mjs",
+    "scenarios": ["runtime/filesystem-callback-validation-precedes-native-work"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::lazily_loaded_promise_timers_use_captured_intrinsics",
+    "line": 1064,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/lazily-loaded-promise-timers-use-captured-intrinsics/main.mjs",
+    "scenarios": ["runtime/lazily-loaded-promise-timers-use-captured-intrinsics"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::repeated_embedded_execution_runs_each_source",
+    "line": 1079,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::user_eval_cannot_inherit_builtin_trust",
+    "line": 1102,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/user-eval-cannot-inherit-builtin-trust/main.mjs",
+    "scenarios": ["runtime/user-eval-cannot-inherit-builtin-trust"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::user_files_cannot_inherit_builtin_trust",
+    "line": 1123,
+    "category": "Module resolution and interoperability",
+    "configuration": ["#[cfg(unix)]"],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/user-files-cannot-inherit-builtin-trust/main.js",
+    "scenarios": ["runtime/user-files-cannot-inherit-builtin-trust"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::syntax_and_imported_evaluation_errors_are_preserved",
+    "line": 1148,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::interval_cancellation_from_a_microtask_precedes_next_tick",
+    "line": 1184,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/interval-cancellation-from-a-microtask-precedes-next-tick/main.mjs",
+    "scenarios": ["runtime/interval-cancellation-from-a-microtask-precedes-next-tick"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::symlinked_modules_share_canonical_identity",
+    "line": 1207,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(unix)]"],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/fixtures/symlinked-modules-share-canonical-identity/main.mjs",
+    "scenarios": ["modules/esm/symlinked-modules-share-canonical-identity"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::caught_dynamic_module_evaluation_errors_do_not_report_false_rejections",
+    "line": 1227,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/runtime/fixtures/caught-dynamic-module-evaluation-errors-do-not-report-false-rejections/main.js",
+    "scenarios": ["runtime/caught-dynamic-module-evaluation-errors-do-not-report-false-rejections"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/runtime.rs::the_first_remaining_rejection_is_reported",
+    "line": 1258,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::packages_scopes_nested_dependencies_subpaths_and_conditions",
+    "line": 13,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "shared",
+    "destination": "tests/modules/packages/fixtures/packages-scopes-nested-dependencies-subpaths-and-conditions/main.js",
+    "scenarios": ["modules/packages/packages-scopes-nested-dependencies-subpaths-and-conditions"],
+    "reason": "Retains the Rust configuration, resolver, module-declaration, or repeated-execution contract. The public assertions also run independently."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::self_references_imports_patterns_and_ordered_conditions",
+    "line": 102,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 5,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/self-references-imports-patterns-and-ordered-conditions/main.js",
+    "scenarios": ["modules/packages/self-references-imports-patterns-and-ordered-conditions"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::legacy_main_and_require_extension_and_directory_rules",
+    "line": 158,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "shared",
+    "destination": "tests/modules/packages/fixtures/legacy-main-and-require-extension-and-directory-rules/main.js",
+    "scenarios": ["modules/packages/legacy-main-and-require-extension-and-directory-rules"],
+    "reason": "Retains the Rust configuration, resolver, module-declaration, or repeated-execution contract. The public assertions also run independently."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::package_failures_retain_node_error_codes",
+    "line": 218,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/package-failures-retain-node-error-codes/main.js",
+    "scenarios": ["modules/packages/package-failures-retain-node-error-codes"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::package_types_explicit_extensions_and_ambiguous_dependencies",
+    "line": 269,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/package-types-explicit-extensions-and-ambiguous-dependencies-module",
+    "scenarios": [
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-module",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-commonjs",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-typed-commonjs",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-explicit-esm",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-explicit-cjs",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-detected-esm",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-detected-cjs",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-detected-await",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-detected-meta",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-detected-wrapper",
+      "modules/packages/package-types-explicit-extensions-and-ambiguous-dependencies-dynamic-cjs"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::nearest_package_boundary_overrides_ancestor_type",
+    "line": 401,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/nearest-package-boundary-overrides-ancestor-type/main.mjs",
+    "scenarios": ["modules/packages/nearest-package-boundary-overrides-ancestor-type"]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::json_modules_are_data_with_one_default_export_and_stable_identity",
+    "line": 425,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 10,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/json-modules-are-data-with-one-default-export-and-stable-identity/main.js",
+    "scenarios": [
+      "modules/packages/json-modules-are-data-with-one-default-export-and-stable-identity"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::attributes_are_checked_before_cached_modules_and_on_static_imports",
+    "line": 484,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/modules/json/fixtures/attributes-are-checked-before-cached-modules-and-on-static-imports/main.js",
+    "scenarios": [
+      "modules/json/attributes-are-checked-before-cached-modules-and-on-static-imports",
+      "modules/json/attributes-are-checked-before-cached-modules-and-on-static-imports-static-0",
+      "modules/json/attributes-are-checked-before-cached-modules-and-on-static-imports-static-1",
+      "modules/json/attributes-are-checked-before-cached-modules-and-on-static-imports-static-2"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::file_urls_queries_fragments_and_encoded_filenames_keep_correct_identities",
+    "line": 535,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 8,
+    "disposition": "migrated",
+    "destination": "tests/modules/esm/fixtures/file-urls-queries-fragments-and-encoded-filenames-keep-correct-identities/main.js",
+    "scenarios": [
+      "modules/esm/file-urls-queries-fragments-and-encoded-filenames-keep-correct-identities"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::metadata_resolution_is_relative_does_not_evaluate_and_accepts_missing_files",
+    "line": 588,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/metadata-resolution-is-relative-does-not-evaluate-and-accepts-missing-files/main.js",
+    "scenarios": [
+      "modules/packages/metadata-resolution-is-relative-does-not-evaluate-and-accepts-missing-files"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::entrypoint_identity_and_in_memory_filesystem_origins_share_resolution",
+    "line": 628,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::builtins_and_private_access_take_precedence_over_packages_and_import_maps",
+    "line": 679,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/builtins-and-private-access-take-precedence-over-packages-and-import-maps/main.js",
+    "scenarios": [
+      "modules/packages/builtins-and-private-access-take-precedence-over-packages-and-import-maps"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::package_configuration_and_modules_are_independent_between_runtimes",
+    "line": 739,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::pnpm_symlinks_use_real_paths_for_identity_and_dependency_lookup",
+    "line": 787,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(unix)]"],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/pnpm-symlinks-use-real-paths-for-identity-and-dependency-lookup/main.js",
+    "scenarios": [
+      "modules/packages/pnpm-symlinks-use-real-paths-for-identity-and-dependency-lookup"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::typescript_packages_preserve_import_attributes_formats_and_source_maps",
+    "line": 845,
+    "category": "Public JavaScript API behavior",
+    "configuration": ["#[cfg(feature = \"typescript\")]"],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/typescript/fixtures/typescript-packages-preserve-import-attributes-formats-and-source-maps/main.js",
+    "additional": [
+      "tests/modules/typescript/fixtures/typescript-packages-preserve-import-attributes-formats-and-source-maps/entry.ts"
+    ],
+    "scenarios": [
+      "modules/typescript/typescript-packages-preserve-import-attributes-formats-and-source-maps",
+      "modules/typescript/typescript-packages-preserve-import-attributes-formats-and-source-maps-entry"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::anonymous_memory_metadata_has_an_explicit_non_file_identity",
+    "line": 912,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::package_subpaths_and_export_targets_do_not_search_extensions_or_indexes",
+    "line": 933,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/package-subpaths-and-export-targets-do-not-search-extensions-or-indexes/main.js",
+    "scenarios": [
+      "modules/packages/package-subpaths-and-export-targets-do-not-search-extensions-or-indexes"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::require_resolution_matches_node_without_executing_commonjs",
+    "line": 1003,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "shared",
+    "destination": "tests/differential/fixtures/require-resolution-matches-node-without-executing-commonjs/main.mjs",
+    "scenarios": ["differential/require-resolution-matches-node-without-executing-commonjs"],
+    "reason": "Retains the Rust configuration, resolver, module-declaration, or repeated-execution contract. The public assertions also run independently."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::ambiguous_format_detection_does_not_read_mutable_error_properties",
+    "line": 1086,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/ambiguous-format-detection-does-not-read-mutable-error-properties/main.js",
+    "scenarios": [
+      "modules/packages/ambiguous-format-detection-does-not-read-mutable-error-properties"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::malformed_json_remains_a_syntax_error_with_modified_global_json",
+    "line": 1109,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/modules/packages/fixtures/malformed-json-remains-a-syntax-error-with-modified-global-json/main.js",
+    "scenarios": [
+      "modules/packages/malformed-json-remains-a-syntax-error-with-modified-global-json"
+    ]
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::file_entrypoints_reuse_the_engine_cache_across_host_requests",
+    "line": 1144,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-runtime/tests/packages.rs::oxc_builtin_redirects_cannot_bypass_strict_registry_namespaces",
+    "line": 1165,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-core/src/module_loader/source_map.rs::lookup_converts_engine_byte_columns_to_source_map_utf16_columns",
+    "line": 384,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Source-map implementation and owning-runtime state."
+  },
+  {
+    "original": "crates/tuki-core/src/module_loader/source_map.rs::unmapped_segments_do_not_inherit_the_previous_source_location",
+    "line": 401,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Source-map implementation and owning-runtime state."
+  },
+  {
+    "original": "crates/tuki-core/src/runtime/event_loop.rs::recurring_timers_do_not_accumulate_completions_before_dispatch",
+    "line": 680,
+    "category": "Runtime scheduling and language behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust error variants, embedding configuration, independent instances, cancellation, reuse, or resource lifecycle."
+  },
+  {
+    "original": "crates/tuki-core/tests/builtin_build.rs::build_compiles_nested_sources_and_maps_and_removes_stale_outputs",
+    "line": 4,
+    "category": "Build-time behavior",
+    "configuration": [],
+    "originalAssertionSites": 9,
+    "disposition": "retained",
+    "reason": "Build artifacts, compiler internals, diagnostics, or macro expansion."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::format_syntax_separates_module_syntax_from_wrapper_references",
+    "line": 9,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::format_syntax_reports_typescript_commonjs_and_invalid_sources",
+    "line": 32,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::module_facts_find_top_level_await_and_value_requests",
+    "line": 43,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::module_require_is_injected_only_for_free_references",
+    "line": 66,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 7,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::commonjs_exports_follow_member_assignment_rules",
+    "line": 89,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::commonjs_exports_accept_only_supported_define_property_forms",
+    "line": 109,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::unsupported_getters_remove_only_defined_names",
+    "line": 140,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::commonjs_object_literals_stop_where_node_stops",
+    "line": 161,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::commonjs_reexports_use_top_level_helpers_and_the_last_assignment",
+    "line": 210,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_syntax.rs::babel_reexport_loops_require_a_default_filter",
+    "line": 235,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/native_ops.rs::macro_generated_async_operations_resolve_reject_and_convert",
+    "line": 73,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-core/tests/native_ops.rs::panicking_native_tasks_reject_instead_of_hanging",
+    "line": 119,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-core/tests/native_ops.rs::cancelling_execution_aborts_native_futures_and_ignores_their_completions",
+    "line": 152,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-core/tests/native_ops.rs::unhandled_native_failure_is_tracked_without_an_await",
+    "line": 197,
+    "category": "Native extension integration",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Native registration, extension selection, retained state, or engine integration."
+  },
+  {
+    "original": "crates/tuki-core/tests/engine_modules.rs::synchronous_module_evaluation_does_not_drain_unrelated_jobs",
+    "line": 5,
+    "category": "Engine-specific behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Direct QuickJS evaluation and controlled engine-abort probes."
+  },
+  {
+    "original": "crates/tuki-core/tests/engine_modules.rs::evaluating_top_level_await_already_runs_side_effects_before_pending_result",
+    "line": 53,
+    "category": "Engine-specific behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Direct QuickJS evaluation and controlled engine-abort probes."
+  },
+  {
+    "original": "crates/tuki-core/tests/engine_modules.rs::rejected_evaluation_retains_original_exception_without_running_jobs",
+    "line": 76,
+    "category": "Engine-specific behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Direct QuickJS evaluation and controlled engine-abort probes."
+  },
+  {
+    "original": "crates/tuki-core/tests/engine_modules.rs::synthetic_modules_preserve_default_identity_and_named_export_snapshots",
+    "line": 99,
+    "category": "Engine-specific behavior",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Direct QuickJS evaluation and controlled engine-abort probes."
+  },
+  {
+    "original": "crates/tuki-core/tests/engine_modules.rs::dynamic_import_in_a_script_wrapper_uses_its_compilation_filename",
+    "line": 166,
+    "category": "Engine-specific behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Direct QuickJS evaluation and controlled engine-abort probes."
+  },
+  {
+    "original": "crates/tuki-core/tests/engine_modules.rs::linking_an_evaluating_module_aborts_the_engine",
+    "line": 303,
+    "category": "Engine-specific behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "Direct QuickJS evaluation and controlled engine-abort probes."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_analysis.rs::extensions_identify_source_language_independently_of_execution_format",
+    "line": 6,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_analysis.rs::mime_metadata_does_not_conflate_language_with_format",
+    "line": 144,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_analysis.rs::recognized_unsupported_modules_are_rejected_explicitly",
+    "line": 168,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_analysis.rs::commonjs_sources_are_accepted",
+    "line": 185,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_analysis.rs::default_embedded_entrypoint_is_javascript_but_explicit_unknown_media_is_not",
+    "line": 195,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-core/tests/module_analysis.rs::package_type_changes_format_without_changing_media_or_transformation",
+    "line": 211,
+    "category": "Module resolution and interoperability",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "Rust analysis, resolver syntax, and source transformation contracts."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::runs_modules_and_waits_for_unawaited_host_work",
+    "line": 97,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::unresolved_top_level_await_exits_with_failure",
+    "line": 117,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::unhandled_rejections_exit_with_diagnostics_and_cancel_host_work",
+    "line": 125,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::throwing_microtasks_exit_with_exception_diagnostics",
+    "line": 142,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::caught_rejections_exit_successfully",
+    "line": 159,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::cached_private_modules_remain_inaccessible_from_cli",
+    "line": 175,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_microtask_and_timer_behavior_matches",
+    "line": 183,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/differential/fixtures/microtasks/main.mjs",
+    "scenarios": ["differential/microtasks"]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_encoding_and_buffer_behavior_matches",
+    "line": 242,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/differential/fixtures/encoding/main.mjs",
+    "scenarios": ["differential/encoding"]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_crypto_behavior_matches",
+    "line": 262,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/differential/fixtures/crypto/main.mjs",
+    "scenarios": ["differential/crypto"]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_commonjs_interop_behavior_matches",
+    "line": 297,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/differential/fixtures",
+    "scenarios": ["differential/commonjs/main.mjs", "differential/commonjs/main.cjs"]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_filesystem_binary_behavior_matches",
+    "line": 326,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "migrated",
+    "destination": "tests/differential/fixtures/filesystem/main.mjs",
+    "scenarios": ["differential/filesystem"]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::typescript_entrypoints_run_without_a_separate_cli_pipeline",
+    "line": 359,
+    "category": "Rust embedding behavior",
+    "configuration": ["#[cfg(feature = \"typescript\")]"],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::uncaught_typescript_and_rejection_diagnostics_are_source_mapped",
+    "line": 381,
+    "category": "Rust embedding behavior",
+    "configuration": ["#[cfg(feature = \"typescript\")]"],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::javascript_only_cli_reports_disabled_runtime_typescript",
+    "line": 397,
+    "category": "Rust embedding behavior",
+    "configuration": ["#[cfg(not(feature = \"typescript\"))]"],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_package_resolution_and_json_behavior_matches",
+    "line": 409,
+    "category": "Public JavaScript API behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/differential/fixtures/node-package-resolution-and-json-behavior-matches/main.mjs",
+    "scenarios": ["differential/node-package-resolution-and-json-behavior-matches"]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::javascript_only_cli_does_not_link_the_typescript_transformer",
+    "line": 529,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::npm_packages_behave_like_node",
+    "line": 569,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 6,
+    "disposition": "migrated",
+    "destination": "tests/npm-smoke",
+    "scenarios": ["npm/smoke.mjs", "npm/smoke.cjs"]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::console_colors_follow_the_color_environment_when_piped",
+    "line": 690,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::console_colors_follow_the_color_environment_in_a_terminal",
+    "line": 780,
+    "category": "Rust embedding behavior",
+    "configuration": ["#[cfg(unix)]"],
+    "originalAssertionSites": 1,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_next_tick_ordering_matches",
+    "line": 791,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "tests/differential/fixtures",
+    "scenarios": ["differential/next-tick/main.mjs", "differential/next-tick/main.cjs"]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::process_exit_and_exit_code_set_the_cli_status",
+    "line": 877,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_process_exit_behavior_matches",
+    "line": 908,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "migrated",
+    "destination": "tests/differential/fixtures",
+    "scenarios": [
+      "differential/exit/none",
+      "differential/exit/exit-code",
+      "differential/exit/exit",
+      "differential/exit/async",
+      "differential/exit/tick",
+      "differential/exit/throw",
+      "differential/exit/negative",
+      "differential/exit/wide"
+    ]
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::cli_passes_script_arguments_and_host_environment_to_process",
+    "line": 922,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::module_interop_edge_cases_fail_with_javascript_errors_instead_of_aborting",
+    "line": 1003,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/cli.rs::node_module_interop_edge_cases_match",
+    "line": 1018,
+    "category": "Differential compatibility",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "migrated",
+    "destination": "crates/tuki-runtime/tests/fixtures/module-stability",
+    "scenarios": [
+      "differential/module-stability/evaluating-entry",
+      "differential/module-stability/cjs-requires-evaluating",
+      "differential/module-stability/mixed-cycle",
+      "differential/module-stability/reentrant-require",
+      "differential/module-stability/top-level-await",
+      "differential/module-stability/rejected-evaluation",
+      "differential/module-stability/previously-evaluated",
+      "differential/module-stability/repeated",
+      "differential/module-stability/concurrent-dynamic"
+    ]
+  },
+  {
+    "original": "crates/tuki-cli/tests/panic.rs::child",
+    "line": 21,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 0,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/panic.rs::reports_are_readable_and_contain_build_and_panic_details",
+    "line": 66,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/panic.rs::unknown_commits_and_locations_are_reported_as_unknown",
+    "line": 112,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/panic.rs::main_thread_panics_print_one_report_and_exit_with_failure",
+    "line": 134,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 12,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/panic.rs::worker_thread_panics_terminate_the_process",
+    "line": 167,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 4,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/panic.rs::javascript_failures_and_exits_do_not_trigger_the_hook",
+    "line": 217,
+    "category": "Rust embedding behavior",
+    "configuration": [],
+    "originalAssertionSites": 3,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  },
+  {
+    "original": "crates/tuki-cli/tests/panic.rs::typescript_diagnostics_do_not_trigger_the_hook",
+    "line": 244,
+    "category": "Rust embedding behavior",
+    "configuration": ["#[cfg(feature = \"typescript\")]"],
+    "originalAssertionSites": 2,
+    "disposition": "retained",
+    "reason": "CLI subprocess policy, panic isolation, binary feature dependencies, or pseudo-terminal behavior."
+  }
+]

@@ -2,7 +2,11 @@
 
 mod support;
 
-use support::{Fixture, js_path, run};
+use support::Fixture;
+
+#[path = "support/execute.rs"]
+mod execute;
+use execute::run;
 use tuki_core::module_loader::{identity::source_identity, resolver::ResolveMode};
 
 fn package(fixture: &Fixture, name: &str, config: &str, source: &str) {
@@ -73,8 +77,9 @@ async fn packages_scopes_nested_dependencies_subpaths_and_conditions() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
 
     fixture
-        .run(
+        .run_entry(
             &mut runtime,
+            "main.js",
             r###"
         import { value } from 'basic';
         import { scoped } from '@scope/pkg/feature';
@@ -100,62 +105,6 @@ async fn packages_scopes_nested_dependencies_subpaths_and_conditions() {
 }
 
 #[tokio::test]
-async fn self_references_imports_patterns_and_ordered_conditions() {
-    let fixture = Fixture::new();
-
-    fixture.write(
-        "package.json",
-        r###"
-        {
-            "name": "self",
-            "type": "module",
-            "exports": { "./*": "./lib/*.mjs" },
-            "imports": {
-                "#value": "./lib/value.mjs",
-                "#pattern/*": "./lib/*.mjs",
-                "#buffer": "node:buffer"
-            }
-        }
-    "###,
-    );
-    fixture.write("lib/value.mjs", "export default 7;");
-    package(
-        &fixture,
-        "ordered",
-        r###"
-        {
-            "type": "module",
-            "exports": {
-                "default": "./index.js",
-                "import": "./unused.js"
-            }
-        }
-    "###,
-        "export default 'first';",
-    );
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r###"
-        import self from 'self/value';
-        import value from '#value';
-        import patterned from '#pattern/value';
-        import first from 'ordered';
-        import { Buffer } from '#buffer';
-
-        equal(self, 7);
-        equal(value, self);
-        equal(patterned, self);
-        equal(first, 'first');
-        equal(Buffer.from('ok').toString(), 'ok');
-    "###,
-        )
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
 async fn legacy_main_and_require_extension_and_directory_rules() {
     let fixture = Fixture::new();
 
@@ -175,8 +124,9 @@ async fn legacy_main_and_require_extension_and_directory_rules() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
 
     fixture
-        .run(
+        .run_entry(
             &mut runtime,
+            "main.js",
             r###"
         import legacy from 'legacy';
 
@@ -213,416 +163,6 @@ async fn legacy_main_and_require_extension_and_directory_rules() {
 
         assert!(resolved.ends_with(suffix), "{resolved}");
     }
-}
-
-#[tokio::test]
-async fn package_failures_retain_node_error_codes() {
-    let fixture = Fixture::new();
-
-    package(
-        &fixture,
-        "restricted",
-        r###"{ "exports": "./index.js", "type": "module" }"###,
-        "export default 1;",
-    );
-    fixture.write("node_modules/invalid/package.json", "{ invalid JSON");
-    fixture.write(
-        "node_modules/target/package.json",
-        r###"{ "exports": "../escape.js" }"###,
-    );
-    fixture.write(
-        "package.json",
-        r###"{ "imports": { "#known": "./known.mjs" } }"###,
-    );
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r###"
-        for (const [specifier, code] of [
-            ['not-installed', 'ERR_MODULE_NOT_FOUND'],
-            ['restricted/index.js', 'ERR_PACKAGE_PATH_NOT_EXPORTED'],
-            ['invalid', 'ERR_INVALID_PACKAGE_CONFIG'],
-            ['target', 'ERR_INVALID_PACKAGE_TARGET'],
-            ['#absent', 'ERR_PACKAGE_IMPORT_NOT_DEFINED'],
-            ['#', 'ERR_INVALID_MODULE_SPECIFIER'],
-        ]) {
-            let caught;
-
-            try {
-                await import(specifier);
-            } catch (error) {
-                caught = error;
-            }
-
-            assert(caught, specifier);
-            equal(caught.code, code);
-            assert(caught.message.includes(specifier), caught.message);
-            assert(caught.message.includes('main.js'), caught.message);
-        }
-    "###,
-        )
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn package_types_explicit_extensions_and_ambiguous_dependencies() {
-    #[derive(Clone, Copy, Debug)]
-    enum Expected {
-        Esm,
-        CommonJs,
-        SyntaxError,
-    }
-
-    for (name, extension, config, source, expected) in [
-        (
-            "module",
-            "js",
-            r###"{ "type": "module" }"###,
-            "export default 1;",
-            Expected::Esm,
-        ),
-        (
-            "commonjs",
-            "js",
-            r###"{ "type": "commonjs" }"###,
-            "export default 1;",
-            Expected::SyntaxError,
-        ),
-        (
-            "typed-commonjs",
-            "js",
-            r###"{ "type": "commonjs" }"###,
-            "module.exports = 1;",
-            Expected::CommonJs,
-        ),
-        (
-            "explicit-esm",
-            "mjs",
-            r###"{ "type": "commonjs" }"###,
-            "export default 1;",
-            Expected::Esm,
-        ),
-        (
-            "explicit-cjs",
-            "cjs",
-            r###"{ "type": "module" }"###,
-            "export default 1;",
-            Expected::SyntaxError,
-        ),
-        (
-            "detected-esm",
-            "js",
-            "{}",
-            "export default 1;",
-            Expected::Esm,
-        ),
-        (
-            "detected-cjs",
-            "js",
-            "{}",
-            "globalThis.detectedCommonJs = true;",
-            Expected::CommonJs,
-        ),
-        (
-            "detected-await",
-            "js",
-            "{}",
-            "await Promise.resolve();",
-            Expected::Esm,
-        ),
-        (
-            "detected-meta",
-            "js",
-            "{}",
-            "void import.meta.url;",
-            Expected::Esm,
-        ),
-        (
-            "detected-wrapper",
-            "js",
-            "{}",
-            "const require = 1;",
-            Expected::Esm,
-        ),
-        (
-            "dynamic-cjs",
-            "js",
-            "{}",
-            "module.exports = () => import('./side-effect.mjs');",
-            Expected::CommonJs,
-        ),
-    ] {
-        let fixture = Fixture::new();
-
-        fixture.write(&format!("node_modules/{name}/package.json"), config);
-        fixture.write(&format!("node_modules/{name}/index.{extension}"), source);
-
-        let specifier = format!("{name}/index.{extension}");
-        let source = match expected {
-            Expected::Esm | Expected::CommonJs => {
-                let expected_format = match expected {
-                    Expected::Esm => "esm",
-                    _ => "commonjs",
-                };
-
-                format!(
-                    r#"
-                        const namespace = await import('{specifier}');
-                        const format = 'module.exports' in namespace ? 'commonjs' : 'esm';
-
-                        assert(format === '{expected_format}', format);
-                    "#
-                )
-            }
-            Expected::SyntaxError => format!(
-                r#"
-                    let error;
-
-                    try {{
-                        await import('{specifier}');
-                    }} catch (caught) {{
-                        error = caught;
-                    }}
-
-                    assert(error instanceof SyntaxError, String(error));
-                "#
-            ),
-        };
-
-        fixture
-            .run(&mut tuki_runtime::builder().build().unwrap(), &source)
-            .await
-            .unwrap_or_else(|error| panic!("{name}: {error}"));
-    }
-}
-
-#[tokio::test]
-async fn nearest_package_boundary_overrides_ancestor_type() {
-    let fixture = Fixture::new();
-
-    fixture.write("package.json", r###"{ "type": "commonjs" }"###);
-    fixture.write("nested/package.json", r###"{ "type": "module" }"###);
-    fixture.write("nested/module.js", "export default 42;");
-    let main = fixture.write(
-        "main.mjs",
-        r###"
-        import value from './nested/module.js';
-
-        if (value !== 42) throw new Error('Wrong package scope');
-    "###,
-    );
-
-    tuki_runtime::builder()
-        .build()
-        .unwrap()
-        .execute_main_module(main.to_str().unwrap())
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn json_modules_are_data_with_one_default_export_and_stable_identity() {
-    let fixture = Fixture::new();
-
-    fixture.write(
-        "config.json",
-        "\u{feff}{ \"answer\": 42, \"__proto__\": { \"data\": true } }",
-    );
-    package(
-        &fixture,
-        "json",
-        r###"{ "exports": { "./config": "./config.json" } }"###,
-        "",
-    );
-    fixture.write(
-        "node_modules/json/config.json",
-        r###"{ "package": true }"###,
-    );
-    fixture.write("malformed.json", "{ invalid JSON");
-    fixture.write(
-        "not-code.json",
-        r###"{ "text": "globalThis.executed = true;" }"###,
-    );
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r###"
-        import config from './config.json' with { type: 'json' };
-        import packageConfig from 'json/config' with { type: 'json' };
-
-        const namespace = await import('./config.json', { with: { type: 'json' } });
-        const data = await import('./not-code.json', { with: { type: 'json' } });
-
-        equal(namespace.default, config);
-        equal(Object.keys(namespace).join(','), 'default');
-        equal(config.answer, 42);
-        equal(config.__proto__.data, true);
-        equal(Object.getPrototypeOf(config), Object.prototype);
-        equal(packageConfig.package, true);
-        equal(globalThis.executed, undefined);
-        equal(typeof data.default.text, 'string');
-
-        let malformed;
-
-        try {
-            await import('./malformed.json', { with: { type: 'json' } });
-        } catch (error) {
-            malformed = error;
-        }
-
-        assert(malformed instanceof SyntaxError);
-        assert(malformed.message.includes('malformed.json'), malformed.message);
-    "###,
-        )
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn attributes_are_checked_before_cached_modules_and_on_static_imports() {
-    let fixture = Fixture::new();
-
-    fixture.write("config.json", "{}");
-    fixture.write("module.mjs", "export default true;");
-
-    fixture.run(&mut tuki_runtime::builder().build().unwrap(), r###"
-        await import('./config.json', { with: { type: 'json' } });
-        await import('./module.mjs');
-
-        for (const [specifier, options, code] of [
-            ['./config.json', undefined, 'ERR_IMPORT_ATTRIBUTE_MISSING'],
-            ['./config.json', { with: { type: 'text' } }, 'ERR_IMPORT_ATTRIBUTE_UNSUPPORTED'],
-            ['./config.json', { with: { type: 'json', extra: 'x' } }, 'ERR_IMPORT_ATTRIBUTE_UNSUPPORTED'],
-            ['./module.mjs', { with: { type: 'json' } }, 'ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE'],
-            ['./module.mjs', { with: { extra: 'x' } }, 'ERR_IMPORT_ATTRIBUTE_UNSUPPORTED'],
-        ]) {
-            let caught;
-
-            try {
-                await import(specifier, options);
-            } catch (error) {
-                caught = error;
-            }
-
-            equal(caught.code, code);
-        }
-    "###).await.unwrap();
-
-    for (source, code) in [
-        ("import './config.json';", "ERR_IMPORT_ATTRIBUTE_MISSING"),
-        (
-            "import './module.mjs' with { type: 'json' };",
-            "ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE",
-        ),
-        (
-            "import './config.json' with { type: 'json', extra: 'x' };",
-            "ERR_IMPORT_ATTRIBUTE_UNSUPPORTED",
-        ),
-    ] {
-        let error = fixture
-            .run(&mut tuki_runtime::builder().build().unwrap(), source)
-            .await
-            .unwrap_err()
-            .to_string();
-
-        assert!(error.contains(code), "{error}");
-    }
-}
-
-#[tokio::test]
-async fn file_urls_queries_fragments_and_encoded_filenames_keep_correct_identities() {
-    let fixture = Fixture::new();
-    let file = fixture.write(
-        "space ü #?.mjs",
-        r###"
-        globalThis.evaluations = (globalThis.evaluations || 0) + 1;
-
-        export const instance = {};
-        export const url = import.meta.url;
-    "###,
-    );
-    let url = source_identity(file.to_str().unwrap(), true).unwrap();
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            &format!(
-                r###"
-        const url = {};
-        const first = await import(url);
-        const same = await import('./space%20%C3%BC%20%23%3F.mjs');
-        const queried = await import(url + '?version=1');
-        const queriedAgain = await import(url + '?version=1');
-        const fragmented = await import(url + '#fragment');
-
-        equal(first.instance, same.instance);
-        equal(queried.instance, queriedAgain.instance);
-        assert(first.instance !== queried.instance);
-        assert(first.instance !== fragmented.instance);
-        equal(globalThis.evaluations, 3);
-        equal(first.url, url);
-        equal(queried.url, url + '?version=1');
-
-        for (const invalid of ['file:///tmp/encoded%2fpath.js', 'file://wrong-host/x.mjs']) {{
-            let caught;
-
-            try {{
-                await import(invalid);
-            }} catch (error) {{
-                caught = error;
-            }}
-
-            assert(caught instanceof Error);
-        }}
-    "###,
-                js_path(std::path::Path::new(&url))
-            ),
-        )
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn metadata_resolution_is_relative_does_not_evaluate_and_accepts_missing_files() {
-    let fixture = Fixture::new();
-
-    package(
-        &fixture,
-        "metadata",
-        r###"{ "exports": "./index.js", "type": "module" }"###,
-        "throw new Error('Must not evaluate');",
-    );
-    fixture.write(
-        "nested/module.mjs",
-        r###"
-        export const url = import.meta.url;
-        export const missing = import.meta.resolve('./absent.mjs');
-        export const directory = import.meta.resolve('./directory');
-        export const trailing = import.meta.resolve('./directory/');
-        export const dependency = import.meta.resolve('metadata');
-        export const builtin = import.meta.resolve('buffer');
-    "###,
-    );
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r###"
-        import { url, missing, directory, trailing, dependency, builtin } from './nested/module.mjs';
-
-        assert(url.endsWith('/nested/module.mjs'), url);
-        equal(missing, url.replace('module.mjs', 'absent.mjs'));
-        equal(directory, url.replace('module.mjs', 'directory'));
-        equal(trailing, directory + '/');
-        assert(dependency.endsWith('/node_modules/metadata/index.js'), dependency);
-        equal(builtin, 'node:buffer');
-    "###,
-        )
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -677,66 +217,6 @@ async fn entrypoint_identity_and_in_memory_filesystem_origins_share_resolution()
 }
 
 #[tokio::test]
-async fn builtins_and_private_access_take_precedence_over_packages_and_import_maps() {
-    let fixture = Fixture::new();
-
-    package(
-        &fixture,
-        "buffer",
-        r###"{ "type": "module" }"###,
-        "throw new Error('Wrong buffer');",
-    );
-    fixture.write(
-        "package.json",
-        r###"
-        {
-            "imports": {
-                "#private": "tuki:encoding/ops",
-                "#node-private": "node:fs"
-            }
-        }
-    "###,
-    );
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r###"
-        import { Buffer } from 'buffer';
-
-        equal(Buffer.from('ok').toString(), 'ok');
-
-        for (const specifier of [
-            'tuki:core/primordials',
-            'tuki:encoding/ops',
-            '#private',
-            'tuki:missing',
-            'node:missing',
-        ]) {
-            let failed = false;
-
-            try {
-                await import(specifier);
-            } catch {
-                failed = true;
-            }
-
-            assert(failed, specifier);
-
-            try {
-                import.meta.resolve(specifier);
-                throw new Error('Private metadata resolution succeeded');
-            } catch (error) {
-                assert(error.message !== 'Private metadata resolution succeeded');
-            }
-        }
-    "###,
-        )
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
 async fn package_configuration_and_modules_are_independent_between_runtimes() {
     let fixture = Fixture::new();
 
@@ -753,8 +233,9 @@ async fn package_configuration_and_modules_are_independent_between_runtimes() {
 
     for _ in 0..2 {
         fixture
-            .run(
+            .run_entry(
                 &mut tuki_runtime::builder().build().unwrap(),
+                "main.js",
                 r###"
             import count from 'isolated';
 
@@ -783,131 +264,6 @@ async fn package_configuration_and_modules_are_independent_between_runtimes() {
 }
 
 // Creating symlinks on Windows requires developer mode or elevated privileges.
-#[cfg(unix)]
-#[tokio::test]
-async fn pnpm_symlinks_use_real_paths_for_identity_and_dependency_lookup() {
-    use std::os::unix::fs::symlink;
-
-    let fixture = Fixture::new();
-
-    fixture.write(
-        "node_modules/.pnpm/a@1/node_modules/a/package.json",
-        r###"{ "type": "module" }"###,
-    );
-    fixture.write(
-        "node_modules/.pnpm/a@1/node_modules/a/index.js",
-        r###"
-        import value from 'b';
-
-        export { value };
-        export const identity = {};
-    "###,
-    );
-    fixture.write(
-        "node_modules/.pnpm/b@1/node_modules/b/package.json",
-        r###"{ "type": "module" }"###,
-    );
-    fixture.write(
-        "node_modules/.pnpm/b@1/node_modules/b/index.js",
-        "export default 123;",
-    );
-    symlink(".pnpm/a@1/node_modules/a", fixture.path("node_modules/a")).unwrap();
-    symlink(
-        "../../b@1/node_modules/b",
-        fixture.path("node_modules/.pnpm/a@1/node_modules/b"),
-    )
-    .unwrap();
-    symlink(
-        ".pnpm/a@1/node_modules/a",
-        fixture.path("node_modules/alias"),
-    )
-    .unwrap();
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r###"
-        import { value, identity } from 'a';
-        import { identity as alias } from 'alias';
-        import { identity as path } from './node_modules/a/index.js';
-
-        equal(value, 123);
-        equal(identity, alias);
-        equal(identity, path);
-        equal((await import('a')).identity, identity);
-    "###,
-        )
-        .await
-        .unwrap();
-}
-
-#[cfg(feature = "typescript")]
-#[tokio::test]
-async fn typescript_packages_preserve_import_attributes_formats_and_source_maps() {
-    let fixture = Fixture::new();
-
-    fixture.write(
-        "node_modules/typed/package.json",
-        r###"{ "type": "module", "exports": "./index.ts" }"###,
-    );
-    fixture.write("node_modules/typed/config.json", r###"{ "value": 42 }"###);
-    fixture.write(
-        "node_modules/typed/index.ts",
-        r###"
-        import config from './config.json' with { type: 'json' };
-
-        export const value: number = config.value;
-
-        export function fail(): never {
-            throw new Error('mapped package error');
-        }
-    "###,
-    );
-    let main = fixture.write(
-        "entry.ts",
-        r###"
-        import { value, fail } from 'typed';
-
-        if (value !== 42) throw new Error('Wrong TypeScript value');
-
-        try {
-            fail();
-        } catch (error) {
-            if (!error.stack.includes('typed/index.ts:7:')) throw error;
-        }
-    "###,
-    );
-
-    tuki_runtime::builder()
-        .build()
-        .unwrap()
-        .execute_main_module(main.to_str().unwrap())
-        .await
-        .unwrap();
-
-    fixture.write(
-        "node_modules/common/package.json",
-        r###"{ "type": "commonjs", "exports": "./index.ts" }"###,
-    );
-    fixture.write(
-        "node_modules/common/index.ts",
-        "const value: number = 1;\n\nexport = { value };",
-    );
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r###"
-        const common = await import('common');
-
-        equal(common.default.value, 1);
-        equal(common.value, 1);
-        equal(common['module.exports'], common.default);
-    "###,
-        )
-        .await
-        .unwrap();
-}
 
 #[tokio::test]
 async fn anonymous_memory_metadata_has_an_explicit_non_file_identity() {
@@ -930,81 +286,8 @@ async fn anonymous_memory_metadata_has_an_explicit_non_file_identity() {
         .unwrap();
 }
 
-#[tokio::test]
-async fn package_subpaths_and_export_targets_do_not_search_extensions_or_indexes() {
-    let fixture = Fixture::new();
-
-    package(
-        &fixture,
-        "legacy-subpaths",
-        r#"{ "type": "module" }"#,
-        "export default true;",
-    );
-    fixture.write(
-        "node_modules/legacy-subpaths/feature.js",
-        "export default true;",
-    );
-    fixture.write(
-        "node_modules/legacy-subpaths/directory/index.js",
-        "export default true;",
-    );
-    fixture.write(
-        "node_modules/exports/package.json",
-        r#"
-        {
-            "exports": {
-                "./missing-extension": "./feature",
-                "./directory": "./directory"
-            }
-        }
-    "#,
-    );
-    fixture.write(
-        "node_modules/root-export/package.json",
-        r#"{ "exports": "./feature" }"#,
-    );
-    fixture.write(
-        "node_modules/root-export/feature.js",
-        "export default true;",
-    );
-    fixture.write("node_modules/exports/feature.js", "export default true;");
-    fixture.write(
-        "node_modules/exports/directory/index.js",
-        "export default true;",
-    );
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r#"
-        for (const specifier of [
-            'legacy-subpaths/feature',
-            'legacy-subpaths/directory',
-            'root-export',
-            'exports/missing-extension',
-            'exports/directory',
-        ]) {
-            let caught;
-
-            try {
-                await import(specifier);
-            } catch (error) {
-                caught = error;
-            }
-
-            assert(caught, specifier + ' incorrectly searched extensions or indexes');
-        }
-    "#,
-        )
-        .await
-        .unwrap();
-}
-
 #[test]
-#[ignore = "requires Node.js on PATH; run explicitly for differential compatibility checks"]
 fn require_resolution_matches_node_without_executing_commonjs() {
-    use std::process::Command;
-
     let fixture = Fixture::new();
 
     package(
@@ -1046,27 +329,6 @@ fn require_resolution_matches_node_without_executing_commonjs() {
                 .unwrap()
         })
         .collect();
-    let expected = Command::new("node")
-        .args([
-            "--input-type=module",
-            "--eval",
-            r#"
-        import { createRequire } from 'node:module';
-        import { pathToFileURL } from 'node:url';
-
-        const require = createRequire(process.argv[1]);
-
-        for (const specifier of ['dual', './plain', './directory', 'buffer', 'node:fs']) {
-            const path = require.resolve(specifier);
-            const resolved = path === 'buffer' ? 'node:buffer' : path;
-
-            console.log(resolved.startsWith('node:') ? resolved : pathToFileURL(resolved).href);
-        }
-    "#,
-            &base,
-        ])
-        .output()
-        .unwrap();
 
     assert_eq!(
         runtime
@@ -1076,69 +338,22 @@ fn require_resolution_matches_node_without_executing_commonjs() {
         "MODULE_NOT_FOUND"
     );
 
-    assert!(expected.status.success(), "{expected:?}");
-    assert_eq!(
-        actual.join("\n") + "\n",
-        String::from_utf8(expected.stdout).unwrap()
-    );
-}
-
-#[tokio::test]
-async fn ambiguous_format_detection_does_not_read_mutable_error_properties() {
-    let fixture = Fixture::new();
-
-    package(&fixture, "probe", "{}", "export default 42;");
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r#"
-        Object.defineProperty(SyntaxError.prototype, 'name', {
-            get() {
-                throw new Error('Format detection read user-modified error properties');
-            },
-        });
-
-        equal((await import('probe')).default, 42);
-    "#,
+    let expected = [
+        source_identity(
+            fixture
+                .path("node_modules/dual/require.cjs")
+                .to_str()
+                .unwrap(),
+            true,
         )
-        .await
-        .unwrap();
-}
+        .unwrap(),
+        source_identity(fixture.path("plain.js").to_str().unwrap(), true).unwrap(),
+        source_identity(fixture.path("directory/index.json").to_str().unwrap(), true).unwrap(),
+        "node:buffer".to_owned(),
+        "node:fs".to_owned(),
+    ];
 
-#[tokio::test]
-async fn malformed_json_remains_a_syntax_error_with_modified_global_json() {
-    let fixture = Fixture::new();
-
-    fixture.write("nul.json", "{\"value\":\u{0}}");
-    fixture.write("data.json", r#"{ "answer": 42 }"#);
-
-    fixture
-        .run(
-            &mut tuki_runtime::builder().build().unwrap(),
-            r#"
-        JSON.parse = () => {
-            throw new Error('Mutable JSON.parse was used');
-        };
-
-        const data = await import('./data.json', { with: { type: 'json' } });
-
-        equal(data.default.answer, 42);
-
-        let caught;
-
-        try {
-            await import('./nul.json', { with: { type: 'json' } });
-        } catch (error) {
-            caught = error;
-        }
-
-        assert(caught instanceof SyntaxError);
-        assert(caught.message.includes('nul.json'), caught.message);
-    "#,
-        )
-        .await
-        .unwrap();
+    assert_eq!(actual, expected);
 }
 
 #[tokio::test]
@@ -1205,8 +420,9 @@ async fn oxc_builtin_redirects_cannot_bypass_strict_registry_namespaces() {
         .unwrap();
 
     fixture
-        .run(
+        .run_entry(
             &mut runtime,
+            "main.js",
             r#"
         import explicit from 'node:assert';
         import mapped from '#explicit';

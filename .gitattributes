@@ -1,0 +1,2 @@
+# Preserve the bytes verified by the pinned WPT manifest on every platform.
+tests/wpt/vendor/** -text

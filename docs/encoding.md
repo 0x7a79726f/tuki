@@ -111,7 +111,7 @@ when writing portable code. The scheduler and operation macros are unchanged.
 
 ## Validation and boundaries
 
-The core integration suite covers malformed Unicode, legacy labels, invalid
+The standalone JavaScript suite covers malformed Unicode, legacy labels, invalid
 encodings, BOMs, streaming, fatal recovery, coercion, descriptors, detached and
 shared buffers, binary filesystem I/O, view offsets, aliasing, overlapping copies,
 mutable intrinsics, and independent decoder/runtime state.
@@ -121,13 +121,13 @@ cases and synchronous, callback, and promise filesystem results:
 
 ```sh
 cargo test --workspace
-cargo test -p tuki-cli --test cli -- --ignored
+pnpm test:differential --filter encoding
 cargo test --workspace --release
-cargo test -p tuki-cli --release --test cli -- --ignored
+pnpm test:differential --release --filter filesystem
 ```
 
 Node's ICU decoders differ from WHATWG on some malformed legacy bytes. These are
-checked against WHATWG in dedicated core tests instead of changing TextDecoder
+checked against WHATWG in standalone Web Encoding tests instead of changing TextDecoder
 to match ICU. For example, WHATWG Shift_JIS maps byte 0x80 to U+0080, whereas the
 Node.js 24.22.1 reference used here reports a decoding error. `x-user-defined` is
 supported according to WHATWG even though that Node reference rejects its label.

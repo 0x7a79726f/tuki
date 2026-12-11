@@ -1,0 +1,65 @@
+{
+  "revision": "a9601abb550f8b0bd4175a9f0931323e1e038f66",
+  "upstream": "https://github.com/web-platform-tests/wpt",
+  "files": {
+    "resources/testharness.js": "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa",
+    "encoding/api-surrogates-utf8.any.js": "66c441e9f6718f6e38c8bffeb52e25de785e8c4e1bc76d57b3cf1da98730b873",
+    "encoding/textdecoder-fatal-streaming.any.js": "48ae50b8c625e1cb3d117dbb1c1c89b4a769f3586abf82602e525395b82c0ef2",
+    "WebCryptoAPI/getRandomValues.any.js": "e74df8320534db600e4a22c7238f80f9d7d6eb5bb86e0cced15559eeb9d67526",
+    "LICENSE.md": "5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570"
+  },
+  "tests": [
+    {
+      "file": "encoding/api-surrogates-utf8.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/textdecoder-fatal-streaming.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "WebCryptoAPI/getRandomValues.any.js",
+      "environment": "shell",
+      "expectedFailures": {
+        "Large length: Int8Array": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        },
+        "Large length: Int16Array": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        },
+        "Large length: Int32Array": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        },
+        "Large length: BigInt64Array": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        },
+        "Large length: Uint8Array": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        },
+        "Large length: Uint8ClampedArray": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        },
+        "Large length: Uint16Array": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        },
+        "Large length: Uint32Array": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        },
+        "Large length: BigUint64Array": {
+          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
+          "includes": "property \"requested\" is equal to undefined, expected null"
+        }
+      }
+    }
+  ]
+}
