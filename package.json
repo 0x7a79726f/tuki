@@ -1,6 +1,7 @@
 {
   "name": "tuki",
   "private": true,
+  "type": "module",
   "scripts": {
     "format": "oxfmt --with-node-modules --write . && cargo fmt --all",
     "format:check": "oxfmt --with-node-modules --check . && cargo fmt --all --check",
