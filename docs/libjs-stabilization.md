@@ -42,6 +42,9 @@ The build and CI fixes address these problems:
 - Git's Cargo-output ignore rule excluded the resolver fixture's package named `target`.
   Its manifest is now tracked, with a narrow ignore exception. The unchanged error-code
   assertions pass from a checkout containing only tracked test files.
+- The Linux component runner exhausted its disk while building feature combinations.
+  CI disables incremental compilation and uses level 1 Rust debug information, retaining
+  backtrace source locations while avoiding full type-level debug data in every binary.
 - Python represented native source fingerprints as tuples, which became lists after JSON
   serialization. The comparison always missed the cache. The configuration now survives
   an exact JSON round trip, with regression tests for reuse and changed inputs.
