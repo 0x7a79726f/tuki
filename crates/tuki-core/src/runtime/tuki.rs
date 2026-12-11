@@ -197,7 +197,7 @@ impl Tuki {
 
         let evaluation = self.engine.with(|ctx: Ctx<'_>| {
             let result = (|| -> values::Result<Persistent> {
-                let module = source::declare(ctx, source)?;
+                let module = source::declare(ctx, source)?.raw(ctx)?;
                 let promise = evaluation::evaluate(ctx, module)?;
 
                 Ok(Persistent::save(promise.as_value()))

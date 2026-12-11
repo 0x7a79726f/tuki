@@ -20,7 +20,7 @@ env:
 jobs:
   checks:
     name: Formatting, types, and lints
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       # Matches rust-toolchain.toml. The pinned LibJS revision needs this release.
@@ -39,6 +39,8 @@ jobs:
         run: pnpm typecheck
       - if: ${{ !cancelled() }}
         run: pnpm test:harness
+      - if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s tools/libjs -p 'test_*.py'
       - uses: ./.github/actions/libjs
         if: ${{ !cancelled() }}
         id: libjs
@@ -62,10 +64,12 @@ jobs:
       PROFILE_FLAG: ${{ matrix.profile == 'release' && '--release' || '' }}
       FEATURE_FLAG: ${{ matrix.features == 'javascript-only' && '--no-default-features' || '' }}
       JAVASCRIPT_FLAG: ${{ matrix.features == 'javascript-only' && '--javascript-only' || '' }}
-      TUKI_BINARY: ./target/${{ matrix.profile }}/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+      TUKI_BINARY: ./target/${{ matrix.profile }}/tuki
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt, clippy
       - uses: ./.github/actions/libjs
         id: libjs
       - uses: Swatinem/rust-cache@v2
@@ -108,6 +112,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt, clippy
       - uses: ./.github/actions/libjs
         id: libjs
       - uses: Swatinem/rust-cache@v2
@@ -144,6 +150,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          components: rustfmt, clippy
       - uses: ./.github/actions/libjs
         id: libjs
       - uses: Swatinem/rust-cache@v2
@@ -157,12 +165,12 @@ jobs:
       - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: pnpm test:runtime --runtime node --report test-results/node.json
       - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
-        run: pnpm test:differential --runtime ./target/debug/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }} --report test-results/differential.json
+        run: pnpm test:differential --runtime ./target/debug/tuki --report test-results/differential.json
       - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: pnpm test:npm:install
         id: npm
       - if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: pnpm test:npm --runtime ./target/debug/tuki${{ matrix.os == 'windows-latest' && '.exe' || '' }} --report test-results/npm.json
+        run: pnpm test:npm --runtime ./target/debug/tuki --report test-results/npm.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

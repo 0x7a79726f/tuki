@@ -6,7 +6,6 @@
 use std::{
     env, fs,
     path::{Path, PathBuf},
-    time::SystemTime,
 };
 
 type BuildResult<T> = Result<T, Box<dyn std::error::Error>>;
@@ -151,22 +150,11 @@ fn check_configuration(repository: &Path, native: &Path, target: &str) -> BuildR
 
     println!("cargo:rustc-env=TUKI_LIBJS_REVISION={revision}");
 
-    let built_at = fs::metadata(&stamp)?.modified()?;
+    let inputs = native.join("inputs.json");
 
-    for entry in fs::read_dir(&native_sources)? {
-        let path = entry?.path();
-        let modified = fs::metadata(&path)?
-            .modified()
-            .unwrap_or(SystemTime::UNIX_EPOCH);
-
-        if modified > built_at {
-            return Err(format!(
-                "{} changed after the native build; {BOOTSTRAP_HINT}",
-                path.display()
-            )
-            .into());
-        }
-    }
+    println!("cargo:rerun-if-changed={}", inputs.display());
+    crate::libjs_inputs::validate(&native_sources, &inputs)
+        .map_err(|error| format!("{error}; {BOOTSTRAP_HINT}"))?;
 
     Ok(())
 }

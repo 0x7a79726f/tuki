@@ -29,7 +29,10 @@ includes. It then builds ICU and the C++ libraries that LibJS's Rust crates call
 LibCore, LibThreading, LibGC, LibTextCodec, and LibUnicode) as static archives in
 `target/libjs-native/<target>`. Set `TUKI_LIBJS_NATIVE_DIR` to put them elsewhere, for
 example in a CI cache. Every download is pinned by revision or checksum. A finished build
-records its configuration and is reused while that configuration still matches.
+records its configuration and is reused while that configuration still matches. Source
+validation compares file contents, so a fresh checkout can reuse restored archives even
+when its file timestamps are newer. CI keys native caches by the complete configuration,
+including the compiler, CMake, Rust toolchain, target, revisions, and source hashes.
 
 Cargo builds LibJS itself and every Rust crate in the normal Cargo graph. The `tuki-core`
 build script links the native archives statically and fails with a hint to run the
@@ -46,7 +49,7 @@ IOSurface, which Ladybird's native libraries require.
 | ---------------------- | --------------------------------------------------------------------------------------------- |
 | macOS, Apple silicon   | Built and tested. macOS 14.4 or newer.                                                        |
 | Linux, aarch64 (glibc) | Native libraries build with Clang 22 on Ubuntu 24.04. Cargo build and tests not yet verified. |
-| Linux, x86_64 (glibc)  | Configured the same way as aarch64. Not verified locally.                                     |
+| Linux, x86_64 (glibc)  | Debug build and suites pass under Rosetta emulation. Native CI validation is pending.         |
 | macOS, Intel           | Configured. Not verified.                                                                     |
 | Windows                | Not supported. The bootstrap script stops with an error.                                      |
 
@@ -77,6 +80,8 @@ values, so collector threads never touch them.
 Every public value handle roots its cell, including when the handle is stored in a Rust
 `Vec` or `Box`. Handles implement `Clone`, not `Copy`. Their context lifetime prevents
 access after the VM is dropped, and conversions and calls reject values from another VM.
+Module factories return opaque, rooted `ModuleRecord` handles with the same context
+lifetime and ownership checks, rather than exposing engine pointers.
 
 Use `Persistent::save(value)` to retain a value across context calls.
 `persistent.restore::<Object>(ctx)` returns an error if the original runtime was dropped

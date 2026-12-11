@@ -8,8 +8,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// A JavaScript exception, or a description of one that native code throws.
 ///
-/// Native operations return this error to throw. A thrown JavaScript value stays
-/// rooted while the error exists, so the error may be stored or returned freely.
+/// Native operations return this error to throw. A thrown value stays rooted until
+/// the error is dropped or its runtime shuts down. Restoring a stale exception or
+/// one from another runtime produces a TypeError in the target context.
 pub enum Error {
     /// A value thrown by JavaScript or by the engine.
     Exception(Exception),
@@ -76,7 +77,7 @@ impl Error {
 
     /// Throw an existing JavaScript value.
     pub fn throw(value: Value<'_>) -> Self {
-        Self::Exception(Exception(RootedValue::new(value.ctx(), value.raw())))
+        Self::Exception(Exception(value.root()))
     }
 
     pub(crate) fn from_raw(ctx: Ctx<'_>, value: api::Value) -> Self {

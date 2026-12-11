@@ -1,9 +1,36 @@
+use std::rc::Rc;
+
 use libjs_rust::api::{Gc, Module};
 
-use crate::values::{Ctx, Result};
+use crate::values::{Ctx, Result, persistent::ModuleRoot};
 
 /// Creates the module record of a built-in. Called once per runtime and module.
-pub type ModuleLoader = for<'js> fn(Ctx<'js>, &str) -> Result<Gc<Module>>;
+pub type ModuleLoader = for<'js> fn(Ctx<'js>, &str) -> Result<ModuleRecord<'js>>;
+
+/// An opaque, rooted module record returned by built-in module factories.
+/// It belongs to its creating VM and cannot escape its context lifetime.
+#[derive(Clone)]
+pub struct ModuleRecord<'js> {
+    ctx: Ctx<'js>,
+    raw: Gc<Module>,
+    _root: Rc<ModuleRoot>,
+}
+
+impl<'js> ModuleRecord<'js> {
+    pub(crate) fn new(ctx: Ctx<'js>, raw: Gc<Module>) -> Self {
+        Self {
+            ctx,
+            raw,
+            _root: ModuleRoot::new(ctx, raw),
+        }
+    }
+
+    pub(crate) fn raw(&self, ctx: Ctx<'_>) -> Result<Gc<Module>> {
+        ctx.ensure_same_vm(self.ctx)?;
+
+        Ok(self.raw)
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -39,6 +66,6 @@ impl BuiltinModule {
     }
 
     pub(crate) fn load(&self, ctx: Ctx<'_>) -> Result<Gc<Module>> {
-        (self.loader)(ctx, self.name)
+        (self.loader)(ctx, self.name)?.raw(ctx)
     }
 }

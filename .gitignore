@@ -12,3 +12,5 @@ tools/*-probe
 !tests/differential/fixtures/**/node_modules/
 # Pinned LibJS sources fetched by tools/libjs/bootstrap.py.
 /third_party/
+# This resolver fixture is an npm package named target, not Cargo output.
+!tests/modules/packages/fixtures/package-failures-retain-node-error-codes/node_modules/target/

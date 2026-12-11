@@ -4,15 +4,16 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use libjs_rust::api::{self, CellHeader, CellRoot};
+use libjs_rust::api::{self, CellHeader, CellRoot, Gc, Module};
 
 use super::{Ctx, Error, FromJs, Result, Value};
 
-/// Roots that may escape a context are revoked before their VM is destroyed.
+/// VM-owned roots are revoked before destruction, including forgotten public handles.
 #[derive(Default)]
 pub(crate) struct RootRegistry {
     revoked: Cell<bool>,
     slots: RefCell<HashMap<usize, Weak<RootSlot>>>,
+    modules: RefCell<HashMap<usize, Weak<ModuleRoot>>>,
 }
 
 impl RootRegistry {
@@ -22,6 +23,45 @@ impl RootRegistry {
 
         for slot in slots.into_values().filter_map(|slot| slot.upgrade()) {
             slot.root.borrow_mut().take();
+        }
+
+        let modules = std::mem::take(&mut *self.modules.borrow_mut());
+
+        for slot in modules.into_values().filter_map(|slot| slot.upgrade()) {
+            slot.root.borrow_mut().take();
+        }
+    }
+}
+
+pub(crate) struct ModuleRoot {
+    root: RefCell<Option<CellRoot<Module>>>,
+    registry: Weak<RootRegistry>,
+}
+
+impl ModuleRoot {
+    pub(crate) fn new(ctx: Ctx<'_>, module: Gc<Module>) -> Rc<Self> {
+        let registry = ctx.roots();
+        let slot = Rc::new(Self {
+            root: RefCell::new(Some(CellRoot::new(module))),
+            registry: Rc::downgrade(registry),
+        });
+
+        registry
+            .modules
+            .borrow_mut()
+            .insert(Rc::as_ptr(&slot) as usize, Rc::downgrade(&slot));
+
+        slot
+    }
+}
+
+impl Drop for ModuleRoot {
+    fn drop(&mut self) {
+        if let Some(registry) = self.registry.upgrade() {
+            registry
+                .modules
+                .borrow_mut()
+                .remove(&(std::ptr::from_ref(self) as usize));
         }
     }
 }
@@ -92,7 +132,7 @@ pub struct Persistent(RootedValue);
 
 impl Persistent {
     pub fn save(value: Value<'_>) -> Self {
-        Self(RootedValue::new(value.ctx(), value.raw()))
+        Self(value.root())
     }
 
     pub fn restore<'js, T: FromJs<'js>>(&self, ctx: Ctx<'js>) -> Result<T> {

@@ -123,6 +123,20 @@ impl<'js> Value<'js> {
         }
     }
 
+    fn with_root(ctx: Ctx<'js>, raw: api::Value, root: RootedValue) -> Self {
+        Self {
+            ctx,
+            raw,
+            _root: Some(root),
+        }
+    }
+
+    fn root(&self) -> RootedValue {
+        self._root
+            .clone()
+            .unwrap_or_else(|| RootedValue::new(self.ctx, self.raw))
+    }
+
     pub(crate) fn raw(&self) -> api::Value {
         self.raw
     }
@@ -173,15 +187,15 @@ impl<'js> Value<'js> {
     }
 
     pub fn as_object(&self) -> Option<Object<'js>> {
-        self.raw
-            .is_object()
-            .then(|| Object::from_raw(self.ctx, self.raw.as_object()))
+        self.raw.is_object().then(|| Object {
+            ctx: self.ctx,
+            raw: self.raw.as_object(),
+            _root: self.root(),
+        })
     }
 
     pub fn as_function(&self) -> Option<Function<'js>> {
-        self.raw
-            .is_function()
-            .then(|| Function::from_raw(self.ctx, self.raw.as_object()))
+        self.as_object()?.as_function()
     }
 
     /// Convert with JavaScript's `ToString`, which may run user code.
@@ -245,7 +259,11 @@ impl<'js> Object<'js> {
     }
 
     pub fn as_value(&self) -> Value<'js> {
-        Value::from_raw(self.ctx, api::Value::from_object(self.raw))
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
     }
 
     pub fn get<T: FromJs<'js>>(&self, key: &str) -> Result<T> {
@@ -334,8 +352,7 @@ impl<'js> Object<'js> {
     }
 
     pub fn as_function(&self) -> Option<Function<'js>> {
-        self.is_function()
-            .then(|| Function::from_raw(self.ctx, self.raw))
+        self.is_function().then(|| Function::from_object(self))
     }
 }
 
@@ -454,11 +471,19 @@ impl<'js> Promise<'js> {
         let object = value.as_object()?;
         let promise = object.raw.downcast::<RawPromise>()?;
 
-        Some(Self::from_raw(value.ctx, promise))
+        Some(Self {
+            ctx: value.ctx,
+            raw: promise,
+            _root: object._root,
+        })
     }
 
     pub fn as_value(&self) -> Value<'js> {
-        Value::from_raw(self.ctx, api::Value::from_object(self.raw))
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
     }
 
     /// Resolve with `value`, adopting the state of a thenable as `resolve()` does.
@@ -527,11 +552,19 @@ impl<'js> Uint8Array<'js> {
         let object = value.as_object()?;
         let view = object.raw.downcast::<TypedArrayBase>()?;
 
-        (view.kind() == api::TypedArrayKind::Uint8Array).then(|| Self::from_raw(value.ctx, view))
+        (view.kind() == api::TypedArrayKind::Uint8Array).then(|| Self {
+            ctx: value.ctx,
+            raw: view,
+            _root: object._root,
+        })
     }
 
     pub fn as_value(&self) -> Value<'js> {
-        Value::from_raw(self.ctx, api::Value::from_object(self.raw))
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
     }
 
     /// The number of bytes the view covers. Fails for a detached buffer.
@@ -578,7 +611,11 @@ impl<'js> ArrayBuffer<'js> {
     }
 
     pub fn as_value(&self) -> Value<'js> {
-        Value::from_raw(self.ctx, api::Value::from_object(self.raw))
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
     }
 }
 

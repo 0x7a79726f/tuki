@@ -4,6 +4,7 @@ use libjs_rust::api::{Gc, Module, SourceCode, SourceTextModule};
 
 use super::{
     analysis::{MediaType, ModuleAnalysis, ModuleFormat},
+    registry::ModuleRecord,
     resolver::{ModuleResolution, ResolutionError},
     source_map::SourceMaps,
     syntax::{self, Language},
@@ -200,7 +201,11 @@ pub(crate) fn javascript<'a>(
     }
 }
 
-pub fn declare(ctx: Ctx<'_>, source: ModuleSource<'_>) -> values::Result<Gc<Module>> {
+pub fn declare<'js>(ctx: Ctx<'js>, source: ModuleSource<'_>) -> values::Result<ModuleRecord<'js>> {
+    declare_raw(ctx, source).map(|module| ModuleRecord::new(ctx, module))
+}
+
+fn declare_raw(ctx: Ctx<'_>, source: ModuleSource<'_>) -> values::Result<Gc<Module>> {
     let identity = source.metadata.identity;
     let resolution = host::resolution(ctx)?;
     let analysis = analyze(&resolution, &source.metadata)?;
@@ -258,23 +263,23 @@ pub(crate) fn entry_format(resolution: &ModuleResolution, identity: &str) -> Res
     Ok(detect_format(identity, analysis, &text))
 }
 
-pub fn declare_builtin(
-    ctx: Ctx<'_>,
+pub fn declare_builtin<'js>(
+    ctx: Ctx<'js>,
     identity: &str,
     javascript: &'static str,
     source_map: &'static str,
-) -> values::Result<Gc<Module>> {
+) -> values::Result<ModuleRecord<'js>> {
     SourceMaps::register_builtin(ctx, identity, source_map)?;
 
     declare_builtin_script(ctx, identity, javascript)
 }
 
 /// Declare an embedded JavaScript built-in that has no source map.
-pub fn declare_builtin_script(
-    ctx: Ctx<'_>,
+pub fn declare_builtin_script<'js>(
+    ctx: Ctx<'js>,
     identity: &str,
     javascript: &'static str,
-) -> values::Result<Gc<Module>> {
+) -> values::Result<ModuleRecord<'js>> {
     declare(
         ctx,
         ModuleSource {

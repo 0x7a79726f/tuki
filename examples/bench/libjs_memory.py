@@ -14,6 +14,7 @@ import shutil
 import statistics
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 SOURCE = """
@@ -40,7 +41,7 @@ for (let second = 1; second <= IDLE_SECONDS; second++) {
 
 def snapshot(pid, destination):
     if platform.system() == "Darwin":
-        command = ["vmmap", "-summary", str(pid)]
+        command = ["vmmap", "-w", str(pid)]
     else:
         source = Path(f"/proc/{pid}/smaps_rollup")
         destination.write_text(source.read_text())
@@ -95,6 +96,7 @@ def main():
         script.write_text(source)
 
         with (args.output / "gc.log").open("w") as diagnostics:
+            started = time.time()
             process = subprocess.Popen(
                 [str(runtime), str(script)],
                 env=environment,
@@ -103,6 +105,13 @@ def main():
                 text=True,
             )
             perf_map = Path(f"/tmp/perf-{process.pid}.map")
+
+            def owns_perf_map():
+                return (
+                    args.jit == "on"
+                    and perf_map.exists()
+                    and perf_map.stat().st_mtime >= started
+                )
 
             try:
                 for line in process.stdout:
@@ -113,9 +122,13 @@ def main():
                         0, args.rounds - 1
                     }:
                         snapshot(process.pid, args.output / f"work-{observation['round']}.txt")
-                    if observation.get("phase") == "idle" and observation["second"] == 1:
-                        snapshot(process.pid, args.output / "idle.txt")
-                    if perf_map.exists():
+                    if (
+                        observation.get("phase") == "idle"
+                        and observation["second"] in {1, args.idle_seconds - 1}
+                        and observation["second"] < args.idle_seconds
+                    ):
+                        snapshot(process.pid, args.output / f"idle-{observation['second']}.txt")
+                    if owns_perf_map():
                         shutil.copyfile(perf_map, args.output / "jit.map")
 
                 code = process.wait(timeout=30)
@@ -126,7 +139,8 @@ def main():
                 if process.poll() is None:
                     process.kill()
                     process.wait()
-                perf_map.unlink(missing_ok=True)
+                if owns_perf_map():
+                    perf_map.unlink()
 
     (args.output / "observations.json").write_text(json.dumps(observations, indent=2) + "\n")
     samples = next(item["samples"] for item in observations if "samples" in item)

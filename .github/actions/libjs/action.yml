@@ -45,14 +45,26 @@ runs:
           target/libjs-downloads
         key: libjs-sources-${{ hashFiles('tools/libjs/bootstrap.py') }}
 
+    - name: Identify native build configuration
+      id: configuration
+      shell: bash
+      run: |
+        python3 tools/libjs/bootstrap.py --print-configuration > "$RUNNER_TEMP/libjs-configuration.json"
+        python3 - "$RUNNER_TEMP/libjs-configuration.json" >> "$GITHUB_OUTPUT" <<'PY'
+        import hashlib
+        from pathlib import Path
+        import sys
+
+        digest = hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest()
+        print(f"key=libjs-native-{digest}")
+        PY
+
     - name: Restore native libraries
       id: native
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/libjs-native
-        key: >-
-          libjs-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/libjs/bootstrap.py',
-          'crates/tuki-core/native/**', 'rust-toolchain.toml') }}
+        key: ${{ steps.configuration.outputs.key }}
 
     # Reuses a restored build when its recorded configuration matches.
     - name: Build native libraries

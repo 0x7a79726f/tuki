@@ -55,7 +55,7 @@ LADYBIRD_PATHS = [
 ]
 
 # Bump when the native build's inputs change in a way the recorded configuration misses.
-NATIVE_BUILD_VERSION = 1
+NATIVE_BUILD_VERSION = 2
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 THIRD_PARTY = REPOSITORY / "third_party"
@@ -271,7 +271,7 @@ def rust_toolchain():
 
 def configuration(target, tools):
     sources = sorted(
-        (path.relative_to(REPOSITORY).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest())
+        [path.relative_to(REPOSITORY).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()]
         for path in NATIVE_SOURCE.iterdir()
         if path.is_file()
     )
@@ -284,6 +284,7 @@ def configuration(target, tools):
         "icu": ICU_VERSION,
         "rust": rust_toolchain(),
         "compiler": output([tools["CXX"], "--version"]).splitlines()[0],
+        "cmake": output(["cmake", "--version"]).splitlines()[0],
         "flags": tools["CXXFLAGS"],
         "macos_deployment_target": (
             MACOS_DEPLOYMENT_TARGET if target.endswith("apple-darwin") else None
@@ -299,9 +300,8 @@ def main():
     parser.add_argument("--print-configuration", action="store_true")
     args = parser.parse_args()
 
-    fetch_sources()
-
     if args.fetch_only:
+        fetch_sources()
         return
 
     target = host_target()
@@ -312,10 +312,24 @@ def main():
         print(json.dumps(expected, indent=2))
         return
 
+    fetch_sources()
+
     root = Path(os.environ.get("TUKI_LIBJS_NATIVE_DIR", REPOSITORY / "target/libjs-native")) / target
     stamp = root / "configuration.json"
 
-    if stamp.exists() and json.loads(stamp.read_text()) == expected:
+    inputs = root / "inputs.json"
+    source_contents = {
+        path.name: path.read_text()
+        for path in sorted(NATIVE_SOURCE.iterdir())
+        if path.is_file()
+    }
+
+    if (
+        stamp.exists()
+        and json.loads(stamp.read_text()) == expected
+        and inputs.exists()
+        and json.loads(inputs.read_text()) == source_contents
+    ):
         print(f"Native LibJS dependencies are up to date in {root}")
         return
 
@@ -323,6 +337,7 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     icu = build_icu(root, target, tools, args.jobs)
     build_native(root, target, tools, icu, args.jobs)
+    inputs.write_text(json.dumps(source_contents, indent=2) + "\n")
     stamp.write_text(json.dumps(expected, indent=2) + "\n")
     print(f"Native LibJS dependencies are ready in {root}")
 

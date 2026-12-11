@@ -136,7 +136,7 @@ pub(crate) fn module_for_identity(
                 error => Error::message(error.to_string()),
             })?;
 
-            return source::declare(ctx, source);
+            return source::declare(ctx, source)?.raw(ctx);
         }
 
         Err(ResolutionError::new(

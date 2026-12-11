@@ -63,8 +63,8 @@ impl<'js> Arguments<'js> {
 struct Closure<F>(F);
 
 // SAFETY: The closure is 'static, so it cannot hold the lifetime-bound values of this
-// module. It may hold Persistent values, which LibGC roots on its own, and plain Rust
-// data. It therefore reaches no cell that tracing would have to visit.
+// module. Persistent values and owned exceptions have independent, revocable roots.
+// Tracing therefore needs to visit no cells and reads none of the closure's Rust state.
 unsafe impl<F: 'static> Trace for Closure<F> {
     fn trace<'c>(&'c self, _: &mut Visitor<'c>) {}
 }
@@ -101,6 +101,14 @@ impl<'js> Function<'js> {
         }
     }
 
+    pub(super) fn from_object(object: &Object<'js>) -> Self {
+        Self {
+            ctx: object.ctx,
+            raw: object.raw,
+            _root: object._root.clone(),
+        }
+    }
+
     pub(crate) fn raw(&self) -> Gc<api::Object> {
         self.raw
     }
@@ -134,11 +142,19 @@ impl<'js> Function<'js> {
     }
 
     pub fn as_value(&self) -> Value<'js> {
-        Value::from_raw(self.ctx, api::Value::from_object(self.raw))
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
     }
 
     pub fn as_object(&self) -> Object<'js> {
-        Object::from_raw(self.ctx, self.raw)
+        Object {
+            ctx: self.ctx,
+            raw: self.raw,
+            _root: self._root.clone(),
+        }
     }
 
     /// Call with `this` and the given arguments.

@@ -37,7 +37,8 @@ impl<T> Clone for NativeObject<'_, T> {
 struct Slot<T>(RefCell<T>);
 
 // SAFETY: The data is 'static, so it cannot hold the lifetime-bound JavaScript values
-// of this module. Persistent values root themselves, so no cell needs tracing.
+// of this module. Persistent values and owned exceptions root themselves, so tracing
+// reads no user state and needs to visit no cells.
 unsafe impl<T: 'static> Trace for Slot<T> {
     fn trace<'c>(&'c self, _: &mut Visitor<'c>) {}
 }
@@ -88,7 +89,11 @@ impl<'js, T: 'static> NativeObject<'js, T> {
     }
 
     pub fn as_value(&self) -> Value<'js> {
-        Value::from_raw(self.ctx, api::Value::from_object(self.raw))
+        Value::with_root(
+            self.ctx,
+            api::Value::from_object(self.raw),
+            self._root.clone(),
+        )
     }
 }
 
@@ -106,7 +111,7 @@ impl<'js, T: 'static> FromJs<'js> for NativeObject<'js, T> {
         Ok(Self {
             ctx,
             raw: object.raw(),
-            _root: RootedValue::new(ctx, object.as_value().raw()),
+            _root: object._root.clone(),
             _data: PhantomData,
         })
     }

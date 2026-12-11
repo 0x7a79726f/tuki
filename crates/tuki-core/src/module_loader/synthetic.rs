@@ -6,6 +6,8 @@ use std::cell::Cell;
 use ak::Utf16FlyString;
 use libjs_rust::api::{self, Gc, GcRefCell, Module, SyntheticModule, Trace, Visitor};
 
+use super::registry::ModuleRecord;
+
 use crate::values::{Ctx, Error, Result, Value};
 
 /// A Rust module of native operations, declared with `generate_ops_module!`.
@@ -133,7 +135,10 @@ pub(crate) fn create(
 }
 
 /// Declare the module of a native operations type.
-pub fn declare_native<T: NativeModule>(ctx: Ctx<'_>, identity: &str) -> Result<Gc<Module>> {
+pub fn declare_native<'js, T: NativeModule>(
+    ctx: Ctx<'js>,
+    identity: &str,
+) -> Result<ModuleRecord<'js>> {
     create(ctx, identity, T::export_names(), |ctx, _, exports| {
         for name in T::export_names() {
             exports.set(name, T::export(ctx, name)?)?;
@@ -141,4 +146,5 @@ pub fn declare_native<T: NativeModule>(ctx: Ctx<'_>, identity: &str) -> Result<G
 
         Ok(())
     })
+    .map(|module| ModuleRecord::new(ctx, module))
 }

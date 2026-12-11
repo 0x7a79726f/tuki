@@ -789,7 +789,10 @@ mod tests {
         .unwrap();
         engine.vm().set_host_load_imported_module(load_registered);
         engine.with(|ctx| {
-            let module = synthetic::declare_native::<TestOps>(ctx, "test:ops").unwrap();
+            let module = synthetic::declare_native::<TestOps>(ctx, "test:ops")
+                .unwrap()
+                .raw(ctx)
+                .unwrap();
 
             HostState::get(ctx.vm())
                 .unwrap()
