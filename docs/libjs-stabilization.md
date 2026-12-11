@@ -48,6 +48,8 @@ The build and CI fixes address these problems:
   Component jobs also discard completed package artifacts between feature combinations,
   while retaining shared engine dependencies. Reduced debug data alone did not keep the
   final combined-extension build within the runner's disk limit.
+  Workspace jobs likewise release core, runtime, and CLI test artifacts before building
+  the standalone CLI, whose feature graph differs from the workspace test graph.
 - Python represented native source fingerprints as tuples, which became lists after JSON
   serialization. The comparison always missed the cache. The configuration now survives
   an exact JSON round trip, with regression tests for reuse and changed inputs.

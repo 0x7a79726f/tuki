@@ -88,6 +88,13 @@ jobs:
         shell: bash
       - run: cargo test --workspace --no-fail-fast ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
+      # The standalone CLI has a different feature graph from the workspace tests.
+      # Release completed test binaries before linking another copy of the engine.
+      - name: Discard completed workspace test artifacts
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        run: |
+          cargo clean -p tuki-core -p tuki-runtime -p tuki-cli
+          df -h .
       - name: Build the selected CLI configuration
         if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
         id: cli
