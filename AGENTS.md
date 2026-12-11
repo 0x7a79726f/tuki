@@ -15,21 +15,6 @@ The project prioritizes low startup latency, low memory consumption, predictable
 - `crates/tuki-transpiler`: Internal Oxc integration shared by runtime TypeScript and Cargo build-time compilation.
 - `examples`: Executable examples and benchmarks.
 
-Inspect the existing implementation before making architectural changes.
-
-## General principles
-
-- Keep implementations simple, explicit, and maintainable.
-- Prefer standard library functionality over additional dependencies.
-- Do not introduce abstractions without a concrete need.
-- Do not introduce unnecessary allocations, cloning, locking, or dynamic dispatch.
-- Do not implement speculative features outside the requested scope.
-- Do not perform unrelated refactors.
-- Avoid placeholder implementations, unnecessary TODO comments, and incomplete APIs.
-- Comments should explain why something is necessary, not restate what the code does.
-- Preserve existing naming conventions and project structure.
-- Do not publish packages or crates without explicit authorization.
-
 ## API compatibility
 
 Implement APIs in the following order of preference:
@@ -38,13 +23,9 @@ Implement APIs in the following order of preference:
 2. Node.js compatibility APIs.
 3. Tuki-specific APIs where no suitable standard exists.
 
-When implementing a standard API, consult its actual specification or reference implementation. Do not invent behavior based on assumptions.
-
 For Node.js compatibility, compare behavior against Node.js itself, including argument validation, return types, error handling, and edge cases.
 
 Do not claim full compatibility when only a subset of an API is implemented.
-
-Avoid introducing Tuki-specific public APIs when an equivalent standard API exists.
 
 ## Runtime architecture
 
@@ -353,7 +334,7 @@ Node-API support, unrestricted native extensions, and other privileged functiona
 
 Startup latency and memory consumption are important project characteristics.
 
-Avoid sacrificing these characteristics by eagerly initializing APIs that may never be used.
+Avoid eagerly initializing APIs that may never be used. Avoid unnecessary allocations, cloning, locking, and dynamic dispatch.
 
 Pay particular attention to:
 
@@ -399,10 +380,6 @@ pinned Node comparison and `pnpm test:wpt` for the separate upstream subset. Ins
 the pinned npm fixtures with `pnpm test:npm:install` before `pnpm test:npm`.
 See `docs/runtime-testing.md` and `tests/migration-inventory.json`.
 
-Every new feature or bug fix should include regression tests.
-
-Test normal behavior, invalid inputs, cancellation, error propagation, and relevant edge cases.
-
 For asynchronous APIs, also test:
 
 - Concurrent operations.
@@ -413,8 +390,6 @@ For asynchronous APIs, also test:
 - Cancellation during execution.
 - Microtask ordering.
 - Multiple independent runtime instances where applicable.
-
-Examples are useful for manual verification but do not replace automated tests.
 
 When implementing Node.js compatibility, use differential tests against Node.js where practical.
 
@@ -434,130 +409,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 For performance-sensitive changes, also build and test the release binary.
 
-Do not suppress compiler warnings or Clippy diagnostics simply to make checks pass.
+## Dependencies and platform support
 
-## Dependencies
-
-Before adding a dependency, check whether:
-
-- The standard library already provides the functionality.
-- An existing dependency can provide it.
-- The dependency materially reduces implementation complexity.
-- Its impact on binary size, startup latency, security, and maintenance is acceptable.
+When adding dependencies, consider their impact on executable size and startup latency.
 
 Keep platform-specific functionality isolated. Preserve compatibility across macOS, Linux, and Windows where practical.
 
-## Working on this repository
-
-Before making changes:
-
-1. Read the relevant source files.
-2. Understand the existing architecture and invariants.
-3. Identify the smallest complete implementation.
-4. Implement the feature and regression tests.
-5. Run the relevant validation commands.
-
-When reporting completed work, include:
-
-- What changed.
-- Any relevant architectural decisions.
-- Tests and benchmarks actually executed.
-- Known limitations or compatibility differences.
-
-Do not claim that tests pass unless they were executed successfully.
-
-Do not commit, push, publish, or create releases unless explicitly requested.
-
-Preserve the user's architectural decisions. When a requested implementation conflicts with runtime safety, correctness, or existing architecture, explain the conflict rather than silently changing the design.
-
-## Code readability and formatting
-
-Write code for humans to read and maintain. Conciseness must not come at the expense of readability.
-
-These requirements apply to all source files, including tests, fixtures, examples, benchmarks, scripts, and build tooling.
-
-- Use consistent indentation and conventional formatting.
-- Include spaces around operators, assignments, and arrow functions.
-- Include spaces after commas and between named imports.
-- Use blank lines to separate logically distinct operations.
-- Keep one statement per line.
-- Prefer a maximum line length of 100 characters. Wrap longer expressions naturally.
-- Expand complex callbacks, conditional expressions, object literals, arrays, and function calls across multiple lines.
-- Use descriptive variable and function names.
-- Extract repeated or complicated operations into named helper functions where appropriate.
-- Avoid deeply nested inline callbacks and chained ternary expressions.
-- Do not compress code to reduce line count or token usage.
-- Do not manually minify source code, including test fixtures.
-- Do not sacrifice readability merely because a file is used exclusively for automated testing.
-
-### JavaScript and TypeScript
-
-Avoid compressed implementations such as:
-
-```ts
-async function record(name, operation) {
-  let result;
-  try {
-    result = { value: snapshot(await operation()) };
-  } catch (error) {
-    result = { error: error.name };
-  }
-  console.log(JSON.stringify({ name, result }));
-}
-```
-
-Instead, write:
-
-```ts
-async function record(name, operation) {
-  let result;
-
-  try {
-    result = { value: snapshot(await operation()) };
-  } catch (error) {
-    result = { error: error.name };
-  }
-
-  console.log(JSON.stringify({ name, result }));
-}
-```
-
-Short, simple expressions may remain on a single line. Function bodies containing multiple statements must use multiline formatting.
-
-Prefer:
-
-```ts
-await record(`promise-write:${encoding}:${text}`, async () => {
-  await write(filename, text, { encoding });
-
-  return read(filename);
-});
-```
-
-Over:
-
-```ts
-await record(`promise-write:${encoding}:${text}`, async () => {
-  await write(filename, text, { encoding });
-  return read(filename);
-});
-```
-
-Format imports, argument lists, and object literals consistently. Use trailing commas in multiline structures.
-
-### Test readability
-
-Tests are first-class source code and must follow the same readability standards as production code.
-
-- Separate test setup, execution, and assertions with blank lines.
-- Prefer named test cases over unexplained sequences of values.
-- Extract complex test inputs into descriptive variables.
-- Keep test failures easy to diagnose.
-- Avoid large inline expressions that obscure the behavior being tested.
-- Preserve meaningful test coverage when refactoring fixtures.
-- Do not duplicate complex setup logic unnecessarily.
-
-### Formatting tools
+## Tooling and formatting
 
 Use pnpm for JavaScript tooling and dependency management. Keep workspace configuration in
 `pnpm-workspace.yaml`, even while the root tooling package is the only package.
@@ -571,94 +429,10 @@ configuration does not change runtime resolution or private module access.
 Oxfmt configuration lives in `.oxfmtrc.json`. Do not introduce another formatting dependency
 without authorization.
 
-JavaScript embedded in Rust test strings still needs manual formatting and logical spacing;
+Use multiline formatting for JavaScript and TypeScript function bodies containing multiple statements. Use trailing commas in multiline structures.
+
+JavaScript embedded in Rust test strings still needs manual formatting and logical spacing.
 Oxfmt does not discover those snippets. Preserve intentionally malformed parser inputs.
 
-`AGENTS.md` is excluded from automatic formatting to preserve its contrasting code examples.
-Cargo manifests and generated lockfiles are also outside Oxfmt's scope.
-
-Formatting tools establish a minimum standard. Passing a formatter does not excuse poorly structured or unnecessarily complicated code.
-
-Generated artifacts and intentionally malformed parser test inputs are exempt from these requirements.
-
-## Writing style and documentation
-
-Write natural, concise prose that resembles documentation maintained by software engineers.
-
-These rules apply to documentation, README files, code comments, docstrings, error messages, commit messages, and pull request descriptions.
-
-### Punctuation and sentence structure
-
-- Do not use em dashes or en dashes as sentence punctuation.
-- Do not replace em dashes with semicolons, colons, parentheses, or standalone hyphens.
-- Prefer separate sentences when communicating distinct ideas.
-- Use semicolons sparingly and only when they genuinely improve readability.
-- Avoid long sentences containing multiple independent clauses.
-- Use straight quotation marks and apostrophes.
-
-Rewrite the sentence rather than mechanically replacing its punctuation.
-
-Bad:
-
-> Use pnpm for JavaScript development tooling. The pnpm workspace currently contains only the private root tooling package; the Rust crates remain in the Cargo workspace.
-
-Good:
-
-> Use pnpm for JavaScript tooling. The pnpm workspace currently contains only the private root package. Rust crates are managed by Cargo.
-
-### Language
-
-- Use plain, direct language.
-- Prefer familiar technical terminology over elaborate descriptions.
-- Avoid promotional language, exaggerated claims, and unnecessary adjectives.
-- Avoid generic AI-associated vocabulary such as "leverage", "seamless", "robust", "streamline", "comprehensive", and "facilitate" when simpler words communicate the same meaning.
-- Avoid phrases such as "It is important to note", "This ensures that", and "In order to".
-- Do not use repetitive sentence structures or forced groups of three.
-- Prefer active voice.
-- Do not repeat information that is already apparent from the surrounding context.
-- Explain actual behavior rather than describing it with vague positive adjectives.
-
-### Code comments
-
-Comments should explain intent, constraints, trade-offs, or behavior that is not immediately apparent from the implementation.
-
-Bad:
-
-```rust
-// Retrieve the runtime state to facilitate asynchronous execution.
-let state = Self::get_state(ctx)?;
-```
-
-Good:
-
-```rust
-// Release the state borrow before invoking JavaScript.
-```
-
-Do not add comments that merely translate code into English. Avoid decorative section separators, excessive headings, and tutorial-style explanations inside implementation files.
-
-Keep safety comments precise. Explain the invariants that make an unsafe operation sound.
-
-### Documentation
-
-Write documentation for developers who already understand programming.
-
-- Lead with the relevant information.
-- Use sentence case for headings.
-- Prefer short paragraphs over unnecessarily nested lists.
-- Use code examples when they communicate behavior better than prose.
-- Avoid excessive bold formatting, decorative emojis, badges, and callouts.
-- Do not append generic summaries that repeat the preceding content.
-- Describe limitations directly without defensive or promotional wording.
-
-Documentation should feel like part of a maintained open-source project, not a generated technical report.
-
-### Final review
-
-Before completing a change, review newly written prose.
-
-Remove unnecessary punctuation, awkward phrasing, redundant explanations, and formulaic language. Read sentences as complete thoughts rather than treating punctuation restrictions as character replacement rules.
-
-Preserve accuracy and technical detail while making the writing natural.
-
-Do not rewrite unrelated existing documentation unless requested.
+`AGENTS.md`, Cargo manifests, and generated lockfiles are outside Oxfmt's scope.
+Generated artifacts and intentionally malformed parser test inputs are exempt from source readability requirements.
