@@ -12,7 +12,7 @@ test('compiled builtin stacks map back to typescript', async () => {
         equal(error.name, 'TypeError');
     }
 
-    assert(stack.includes('crates/tuki-core/src/js/core/microtasks.ts:8:19'), stack);
+    assert(stack.includes('crates/tuki-core/src/js/core/microtasks.ts:8:15'), stack);
     assert(stack.includes('queueMicrotask'), stack);
     assert(!stack.includes('OUT_DIR'), stack);
 

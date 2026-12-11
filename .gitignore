@@ -5,6 +5,10 @@ __pycache__
 dist
 .env.*
 .env
+docs/benchmarks/libjs-*
+tools/*-probe
 # Package fixtures are source, independent of installed npm smoke dependencies.
 !tests/modules/**/fixtures/**/node_modules/
 !tests/differential/fixtures/**/node_modules/
+# Pinned LibJS sources fetched by tools/libjs/bootstrap.py.
+/third_party/

@@ -1,15 +1,15 @@
-use tuki_core::rquickjs::{Ctx, Result, TypedArray};
-use tuki_core::{op, rquickjs};
+use tuki_core::op;
+use tuki_core::values::{Ctx, IntoJs, Result, Uint8Array, Value};
 
 use tuki_core::bytes::{Bytes, with_bytes};
 
 #[op]
-pub fn read_file_sync(ctx: Ctx<'_>, path: String) -> Result<rquickjs::Value<'_>> {
-    rquickjs::IntoJs::into_js(Bytes(std::fs::read(path)?), &ctx)
+pub fn read_file_sync(ctx: Ctx<'_>, path: String) -> Result<Value<'_>> {
+    Bytes(std::fs::read(path)?).into_js(ctx)
 }
 
 #[op]
-pub fn write_file_sync(path: String, bytes: TypedArray<'_, u8>) -> Result<()> {
+pub fn write_file_sync(path: String, bytes: Uint8Array<'_>) -> Result<()> {
     // SAFETY: The private wrapper snapshots shared inputs. Only Rust filesystem
     // work runs while the rooted bytes are borrowed.
     unsafe { with_bytes(&bytes, |bytes| std::fs::write(path, bytes)) }??;

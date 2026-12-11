@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use tokio::sync::Semaphore;
-use tuki_core::rquickjs::{self, ArrayBuffer, Ctx, IntoJs, Promise, Value};
+use tuki_core::values::{self, ArrayBuffer, Ctx, IntoJs, Promise, Value};
 use tuki_core::{ops, state};
 
 /// Inputs up to this size are processed on the JavaScript thread before the promise
@@ -34,14 +34,14 @@ impl CryptoState {
 pub struct BufferResult(pub Vec<u8>);
 
 impl<'js> IntoJs<'js> for BufferResult {
-    fn into_js(self, ctx: &Ctx<'js>) -> rquickjs::Result<Value<'js>> {
-        Ok(ArrayBuffer::new(ctx.clone(), self.0)?.into_value())
+    fn into_js(self, ctx: Ctx<'js>) -> values::Result<Value<'js>> {
+        Ok(ArrayBuffer::new(ctx, &self.0)?.as_value())
     }
 }
 
 /// Settle a promise from the event loop with a result computed synchronously. The
 /// promise never settles before the calling JavaScript returns.
-pub fn ready<'js, T>(ctx: &Ctx<'js>, result: Result<T, String>) -> rquickjs::Result<Promise<'js>>
+pub fn ready<'js, T>(ctx: Ctx<'js>, result: Result<T, String>) -> values::Result<Promise<'js>>
 where
     T: Send + 'static + for<'a> IntoJs<'a>,
 {
@@ -50,7 +50,7 @@ where
 
 /// Run `work` on Tokio's blocking pool once a job permit is available. Cancelling the
 /// runtime drops the pending promise, but work that has started runs to completion.
-pub fn blocking<'js, T, F>(ctx: &Ctx<'js>, work: F) -> rquickjs::Result<Promise<'js>>
+pub fn blocking<'js, T, F>(ctx: Ctx<'js>, work: F) -> values::Result<Promise<'js>>
 where
     F: FnOnce() -> Result<T, String> + Send + 'static,
     T: Send + 'static + for<'a> IntoJs<'a>,

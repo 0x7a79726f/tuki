@@ -1,6 +1,6 @@
 # Tuki
 
-Tuki is a lightweight, embeddable JavaScript and TypeScript runtime written in Rust, powered by QuickJS through `rquickjs` and Tokio.
+Tuki is a lightweight, embeddable JavaScript and TypeScript runtime written in Rust, powered by LibJS (Ladybird's JavaScript engine) through `libjs_rust::api` and Tokio.
 
 The project prioritizes low startup latency, low memory consumption, predictable execution, embeddability, and standards compliance.
 
@@ -27,9 +27,30 @@ For Node.js compatibility, compare behavior against Node.js itself, including ar
 
 Do not claim full compatibility when only a subset of an API is implemented.
 
+## JavaScript engine
+
+LibJS comes from a pinned Ladybird revision, fetched and prepared by
+`tools/libjs/bootstrap.py`. Do not fork or patch Ladybird. Change the pin deliberately and
+update `docs/libjs.md` with it.
+
+Use only `libjs_rust::api` to embed LibJS. The LibCore event-loop adapter in
+`crates/tuki-core/native` is the only C++ in Tuki. Do not add other C++ engine bindings.
+Keep engine types behind `tuki_core::values` and core internals. There is one engine: do
+not add a second backend or a generic engine abstraction.
+
+LibJS may use its own threads. Do not disable parallel marking or asynchronous JIT
+compilation. JavaScript execution, native operations, and non-thread-safe extension state
+stay on the VM's thread. Host state cells must be traced only on that thread. Tokio stays
+the only host scheduler, and LibCore work must never keep a runtime alive. Dropping a
+runtime cancels host work and releases roots before the VM is destroyed. Keep the design
+compatible with a future LibWeb integration, but do not add browser APIs.
+
+Upstream limitations are documented in `docs/libjs.md`. Keep their tests failing rather
+than weakening them, so a newer LibJS revision shows the fix.
+
 ## Runtime architecture
 
-- QuickJS is responsible for JavaScript execution and promise jobs.
+- LibJS is responsible for JavaScript execution and promise jobs.
 - Tokio is responsible for asynchronous native work.
 - Tuki owns host task scheduling, callback dispatch, runtime liveness, and microtask checkpoints.
 - Preserve the custom event loop. Do not replace it with `AsyncRuntime` or introduce a competing event loop.
@@ -48,9 +69,9 @@ The event loop must:
 - Terminate when no referenced work remains.
 - Detect unresolved top-level await when no remaining work can resolve it.
 - Ignore stale completion messages from cancelled operations.
-- Release retained callbacks and promise handlers before destroying the QuickJS runtime.
+- Release retained callbacks and promise handlers before destroying the LibJS VM.
 
-Do not hold a QuickJS context, runtime lock, or mutable state borrow across a Rust await point.
+Do not hold a `Ctx`, a JavaScript value, or a mutable state borrow across a Rust await point.
 
 Do not hold a `RefCell` borrow while invoking JavaScript. JavaScript callbacks may re-enter native operations.
 
@@ -66,7 +87,7 @@ Changes to scheduling behavior require correctness tests and benchmarks.
 
 Use the existing `#[op]` procedural macro for native operations.
 
-Synchronous operations may access the QuickJS context and JavaScript values directly.
+Synchronous operations may access the `Ctx` and JavaScript values directly.
 
 Asynchronous operations must:
 
@@ -161,13 +182,13 @@ JS values use Persistent and must be released before engine destruction, includi
 initialization. State itself need not be Send or Sync. See `docs/extensions.md`.
 
 Keep resolution/canonical identity, source loading, media analysis, transformation,
-and QuickJS declaration/evaluation separate. Media type is a source language or data
+and LibJS parsing/evaluation separate. Media type is a source language or data
 type. Module format describes execution semantics. Derive transpilation needs from
 the transformation enum. Recognizing a format must not implicitly enable execution.
 CLI entrypoints, embedded source, and imports must share source analysis and transformation.
 
 Ordinary JavaScript must bypass Oxc's transformer. The Oxc parser may read JavaScript only
-for format detection, ESM graph checks, and CommonJS export analysis. QuickJS always compiles
+for format detection, ESM graph checks, and CommonJS export analysis. LibJS always compiles
 the original text. Runtime TypeScript is controlled by the default-enabled `typescript` Cargo
 feature in core and CLI. Check both default and `--no-default-features` builds when changing
 the loader. JavaScript-only executables must not depend on the Oxc transformer, code
@@ -181,10 +202,10 @@ call `tuki_transpiler::build::compile_directory` to compile into their own
 requirement to the Cargo build. Private native operation declarations belong in `.d.ts`
 files and are not executable modules.
 
-Source maps belong to the owning runtime and use canonical module identity. Preserve
-structured QuickJS CallSite remapping through the native `Error.prepareStackTrace` hook,
-cached mapping lookups, original/unmapped/native frames, and correct byte/UTF-16 and
-zero/one-based positions. Do not add per-instruction instrumentation. Release persistent
+Source maps belong to the owning runtime and use canonical module identity. Build stacks
+from the structured frames LibJS saves on errors, never by parsing stack strings. Preserve
+`Error.prepareStackTrace` CallSites, cached mapping lookups, original/unmapped/native
+frames, and correct code point/UTF-16 and zero/one-based positions. Do not add per-instruction instrumentation. Release persistent
 mapping intrinsics before destroying the runtime. See `docs/modules.md` for hook limits.
 
 Package resolution uses `oxc_resolver` with separate import and require configurations.
@@ -201,7 +222,7 @@ formats take precedence. Untyped sources use Oxc syntax detection. ESM syntax se
 Otherwise, untyped `node_modules` files and local files that reference CommonJS wrapper
 names are CommonJS. Other untyped local sources keep standalone ESM behavior.
 
-Validate JSON import attributes in the resolver before QuickJS cache lookup. Parse JSON
+Validate JSON import attributes in the loading hook before module record lookup. Parse JSON
 with the native JSON parser and expose only its default export. Keep module metadata and
 `import.meta.resolve` on the same resolution/access-control path. Standard runtime builders
 enable package resolution. Core builders require `.package_resolution(true)` to opt in.
@@ -210,14 +231,15 @@ This option is not a filesystem sandbox.
 CommonJS modules are declared as synthetic ES modules whose evaluation runs the private
 `tuki:core/commonjs` loader. Keep `require.cache` and CommonJS state per runtime. Named
 exports follow Node's `cjs-module-lexer` rules and are found without executing code.
-`require()` of ESM must check the new graph for top-level await and evaluating modules
-before linking. QuickJS aborts the process when it links an evaluating module. ES modules
+`require()` of ESM must check the graph's LibJS module status for top-level await and
+linking or evaluating modules before linking. LibJS aborts the process when it links an
+evaluating module. ES modules
 that use a free `require` get a module-local one through an appended hidden import, never
 a global. See `docs/modules.md` for interop rules and limitations.
 
-Each first synchronous `require()` of ESM declares a probe module that QuickJS keeps until
-the runtime is dropped. Keep settled namespaces, evaluation errors, and top-level await
-rejections per runtime so repeated loads reuse them. Do not cache cycle errors. Keep the
+Keep one module record per canonical identity. LibJS keeps evaluated namespaces and
+evaluation errors on those records, so repeated loads reuse them. Do not add probe
+modules or a separate result cache, and do not cache cycle errors. Keep the
 subprocess tests for evaluating-module graphs. An engine abort must fail only its child.
 
 Private built-ins load other built-ins on first use with `lazyModule()` from
@@ -254,10 +276,11 @@ owns its `process.env`. Color decisions also use this environment.
 checkpoint runs ticks and promise jobs until both are empty. CommonJS entrypoints run ticks
 first. ESM entrypoints drain promise jobs first. Compare ordering changes with Node 24.
 
-`process.exit()` uses `termination::request_exit`. It throws an uncatchable QuickJS error and
-the event loop stops before more ticks, jobs, or host callbacks run. Embedders receive
+`process.exit()` uses `termination::request_exit`. It interrupts the LibJS VM and the event
+loop stops before more ticks, jobs, or host callbacks run. LibJS interrupts are permanent,
+so later executions return `TukiError::Terminated`. Embedders receive
 `TukiError::Exit`. Only the CLI calls `std::process::exit`. `process.version` and
-`process.versions` report Tuki, its build commit as `tukiCommitHash`, and QuickJS. Never
+`process.versions` report Tuki, its build commit as `tukiCommitHash`, and the LibJS revision. Never
 claim Node or V8 versions or V8 heap statistics. See `docs/node-compat.md`.
 
 ## Build metadata and diagnostics
@@ -301,7 +324,7 @@ Do not claim FIPS compliance or OpenSSL behavior. See `docs/crypto.md`.
 
 ## Error handling
 
-Use `TukiError` for runtime-level errors and `rquickjs::Result` where required by QuickJS interfaces.
+Use `TukiError` for runtime-level errors and `tuki_core::values::Result` for native operations and other JavaScript-facing code.
 
 Retrieve JavaScript exceptions before leaving their owning context.
 
@@ -325,7 +348,7 @@ Treat JavaScript code as potentially untrusted.
 - Validate inputs before performing native operations.
 - Avoid unsafe Rust unless necessary for engine integration.
 - Document safety invariants for every unsafe implementation.
-- Do not treat QuickJS alone as a hardened security boundary.
+- Do not treat LibJS alone as a hardened security boundary.
 - Design new APIs so permissions, execution limits, and resource limits can be introduced without major architectural changes.
 
 Node-API support, unrestricted native extensions, and other privileged functionality must remain explicit opt-in features if implemented.
@@ -372,7 +395,7 @@ New public JavaScript API behavior should be tested through standalone JavaScrip
 conformance tests by default. Use Rust tests when verifying native implementation
 details, engine integration, embedding contracts, or behavior that cannot be exercised
 through a standalone runtime process. Tests should specify Tuki's observable behavior
-rather than depend on QuickJS implementation details.
+rather than depend on LibJS implementation details.
 
 Run `pnpm test:runtime` for public behavior, `pnpm test:harness` for runner reliability,
 and `cargo test --workspace` for Rust contracts. Use `pnpm test:differential` for the
@@ -395,7 +418,8 @@ When implementing Node.js compatibility, use differential tests against Node.js 
 
 `.github/workflows/ci.yml` runs these checks on Linux, macOS, and Windows in debug and
 release, with and without TypeScript, plus the minimal core, single extensions, Node
-differential tests, and the npm suite. Keep benchmarks out of CI. Gate platform-specific
+differential tests, and the npm suite. Every job prepares LibJS through
+`.github/actions/libjs`. Windows jobs may fail until the LibJS build supports Windows. Keep benchmarks out of CI. Gate platform-specific
 tests with `cfg` and a comment explaining why.
 
 Run the relevant checks before completing changes:

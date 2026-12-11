@@ -15,4 +15,17 @@ declare module 'tuki:core/ops' {
     export function commonjsLookupPaths(directory: string): string[];
     export function builtinModules(): string[];
     export function isBuiltinModule(name: unknown): boolean;
+
+    /** A saved stack frame. Positions are one-based and count UTF-16 code units. */
+    export interface StackFrame {
+        file: string | null;
+        name: string | null;
+        line: number | null;
+        column: number | null;
+        native: boolean;
+    }
+
+    export function stackFrames(error: object): StackFrame[] | undefined;
+    export function captureStackFrames(constructorOpt: unknown, limit: number): StackFrame[];
+    export function mapStackFrames(frames: StackFrame[]): StackFrame[];
 }

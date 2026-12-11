@@ -1,6 +1,9 @@
-use rquickjs::{Ctx, Module, Result, module::Declared};
+use libjs_rust::api::{Gc, Module};
 
-type ModuleLoader = for<'js> fn(&Ctx<'js>, &str) -> Result<Module<'js, Declared>>;
+use crate::values::{Ctx, Result};
+
+/// Creates the module record of a built-in. Called once per runtime and module.
+pub type ModuleLoader = for<'js> fn(Ctx<'js>, &str) -> Result<Gc<Module>>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -35,7 +38,7 @@ impl BuiltinModule {
         self.access == Access::Private
     }
 
-    pub fn load<'js>(&self, ctx: &Ctx<'js>) -> Result<Module<'js, Declared>> {
+    pub(crate) fn load(&self, ctx: Ctx<'_>) -> Result<Gc<Module>> {
         (self.loader)(ctx, self.name)
     }
 }

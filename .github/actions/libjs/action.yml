@@ -1,0 +1,46 @@
+name: Prepare LibJS
+description: >
+  Install the toolchain that the pinned LibJS revision needs, restore or build its native
+  libraries with tools/libjs/bootstrap.py, and point Cargo at them.
+
+runs:
+  using: composite
+  steps:
+    # Ladybird's CI builds with Clang 22. Cargo links through `clang`, so it must be the same
+    # compiler that built the native archives.
+    - name: Install Clang 22 and LLD
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        curl -sSfL https://apt.llvm.org/llvm.sh -o "$RUNNER_TEMP/llvm.sh"
+        sudo bash "$RUNNER_TEMP/llvm.sh" 22
+        sudo ln -sf /usr/bin/clang-22 /usr/local/bin/clang
+        sudo ln -sf /usr/bin/clang++-22 /usr/local/bin/clang++
+        sudo ln -sf /usr/bin/ld.lld-22 /usr/local/bin/ld.lld
+        clang --version
+        cmake --version
+
+    - name: Locate native libraries
+      shell: bash
+      run: echo "TUKI_LIBJS_NATIVE_DIR=$RUNNER_TEMP/libjs-native" >> "$GITHUB_ENV"
+
+    - name: Restore pinned sources
+      uses: actions/cache@v4
+      with:
+        path: |
+          third_party
+          target/libjs-downloads
+        key: libjs-sources-${{ hashFiles('tools/libjs/bootstrap.py') }}
+
+    - name: Restore native libraries
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/libjs-native
+        key: >-
+          libjs-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/libjs/bootstrap.py',
+          'crates/tuki-core/native/**', 'rust-toolchain.toml') }}
+
+    # Reuses a restored build when its recorded configuration matches.
+    - name: Build native libraries
+      shell: bash
+      run: python3 tools/libjs/bootstrap.py

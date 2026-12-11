@@ -176,7 +176,7 @@ have an external file-content check after process termination.
 
 Fatal scenarios have explicit exit and diagnostic expectations instead of a success
 completion record. Engine aborts and signals always fail conformance. Cargo retains
-the separate child-process probe that intentionally reproduces the QuickJS abort.
+the separate child-process probe that intentionally reproduces the LibJS abort.
 
 Each process has a Node-enforced deadline, two concurrent files by default, and a
 combined stdout/stderr limit of 1 MiB. `serial: true` drains other work before a
@@ -247,7 +247,10 @@ checks, transpiler internals, and pseudo-terminal behavior. The external extensi
 fixture and declaration checks retain their existing configuration coverage.
 
 CI retains Linux, macOS, and Windows, debug and release, with and without runtime
-TypeScript. Each matrix cell runs Cargo checks/tests, explicitly builds its selected
+TypeScript. Windows jobs are allowed to fail because the LibJS build does not support
+Windows yet. Every job restores or builds the LibJS native libraries through
+`.github/actions/libjs`, which caches them by the bootstrap script, the adapter sources,
+and the Rust toolchain. Each matrix cell runs Cargo checks/tests, explicitly builds its selected
 CLI configuration, and runs conformance and WPT against that precise executable.
 Separate jobs retain minimal core, individual extensions, selected runtime features,
 formatting, type checking, and strict Clippy in both feature configurations. The

@@ -233,7 +233,7 @@ if (config.tukiCommitHash !== undefined) {
     versions.tukiCommitHash = config.tukiCommitHash;
 }
 
-versions.quickjs = config.quickjsVersion;
+versions.libjs = config.libjsVersion;
 export const release = {
     name: 'tuki',
 };
@@ -281,8 +281,7 @@ hrtime.bigint = function bigint(): bigint {
     return BigInt(now[0]) * 1_000_000_000n + BigInt(now[1]);
 };
 
-// `heapTotal` and `heapUsed` are QuickJS allocator totals, not V8 heap statistics.
-// `external` and `arrayBuffers` report QuickJS binary object storage.
+// LibJS has no public heap statistics, so every field except `rss` is 0.
 export function memoryUsage() {
     const usage = processMemoryUsage();
 

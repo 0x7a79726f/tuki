@@ -1,6 +1,6 @@
 # Tuki
 
-A lightweight, embeddable JavaScript and TypeScript runtime built with Rust and QuickJS.
+A lightweight, embeddable JavaScript and TypeScript runtime built with Rust and LibJS, the JavaScript engine of the Ladybird browser.
 
 [![CI](https://github.com/twlite/tuki/actions/workflows/ci.yml/badge.svg)](https://github.com/twlite/tuki/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -16,17 +16,23 @@ Tuki can be used as a standalone runtime or embedded into Rust applications. Its
 - Asynchronous native operations powered by Tokio
 - Configurable runtime extensions
 - No Node.js dependency at build time or runtime
-- Linux, macOS, and Windows support
+- Linux and macOS support. Windows is not supported yet.
 
 ## Getting started
 
-Build Tuki from source:
+Building needs Rust, Clang, CMake 3.30 or newer, and Python 3. See
+[the JavaScript engine](docs/libjs.md) for the exact requirements. Build Tuki from source:
 
 ```sh
 git clone https://github.com/twlite/tuki.git
 cd tuki
+python3 tools/libjs/bootstrap.py
 cargo build --release -p tuki-cli
 ```
+
+The bootstrap script fetches the pinned LibJS sources and builds the native libraries
+they need. Run it again when the pinned revisions change. The resulting executable
+needs none of these tools.
 
 Create an `example.ts` file:
 
@@ -113,6 +119,7 @@ self-checks, offline execution, and migration coverage.
 
 ## Documentation
 
+- [The JavaScript engine](docs/libjs.md)
 - [Runtime extensions](docs/extensions.md)
 - [Module loading and TypeScript](docs/modules.md)
 - [Node.js compatibility](docs/node-compat.md)
@@ -124,4 +131,5 @@ self-checks, offline execution, and migration coverage.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Tuki executables include third-party code under other licenses. See
+[third-party notices](THIRD_PARTY_NOTICES.md).

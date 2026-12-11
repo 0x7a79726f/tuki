@@ -1,33 +1,36 @@
-use crate::module_loader::{
-    analysis::ModuleFormat,
-    builtins::BUILTIN_MODULES,
-    commonjs,
-    evaluation::{self, RootOutcome},
-    source::{self, ModuleSource, SourceMetadata, SourceOrigin},
-    source_map::SourceMaps,
+use std::{borrow::Cow, rc::Rc};
+
+use super::{
+    engine::Engine,
+    event_loop::{self, EntryKind, EventLoop},
+    host::{HostState, Services},
 };
 use crate::{
     error::TukiError,
-    module_loader::{loader::ModuleLoader, resolver::ModuleResolver},
-};
-use crate::{
     extension::{Extension, Registry},
+    module_loader::{
+        analysis::ModuleFormat,
+        builtins::BUILTIN_MODULES,
+        commonjs,
+        evaluation::{self, SyncLoad},
+        loader,
+        resolver::{ModuleResolution, ResolutionError, ResolveMode},
+        source::{self, ModuleSource, SourceMetadata, SourceOrigin},
+        source_map::{self, SourceMapState},
+    },
     state::State,
+    types::Result,
+    values::{self, Ctx, Persistent, Promise},
 };
-use rquickjs::{CatchResultExt, Context, Persistent, Promise, Runtime};
-use std::{borrow::Cow, rc::Rc};
-
-use super::event_loop::{EntryKind, EventLoop};
-
-use crate::types::Result;
 
 pub struct Tuki {
-    _state: Rc<State>,
-    resolution: Rc<crate::module_loader::resolver::ModuleResolution>,
-    _source_maps: SourceMaps,
+    // Rust services drop before the engine. Drop releases every JavaScript value they or
+    // the host state retain while the VM still exists.
+    state: Rc<State>,
+    resolution: Rc<ModuleResolution>,
+    _source_maps: Rc<SourceMapState>,
     event_loop: EventLoop,
-    runtime: Runtime,
-    context: Context,
+    engine: Engine,
 }
 
 impl Tuki {
@@ -50,56 +53,58 @@ impl Tuki {
             ..Extension::new("core")
         };
         let registry = Rc::new(Registry::new(core, extensions)?);
-        let runtime = Runtime::new()?;
-        let context = Context::full(&runtime)?;
-        let resolution = Rc::new(crate::module_loader::resolver::ModuleResolution::new(
-            registry.clone(),
-            package_resolution,
-        )?);
-        let resolver = ModuleResolver(resolution.clone());
-        let loader = ModuleLoader(resolution.clone());
+        let engine = Engine::new()?;
+        let resolution = Rc::new(ModuleResolution::new(registry, package_resolution)?);
         let event_loop = EventLoop::new();
-        let source_maps = SourceMaps::default();
+        let source_maps = source_map::new_state();
         let state = Rc::new(initial_state);
 
-        runtime.set_loader(resolver, loader);
-        event_loop.install_rejection_tracker(&runtime);
+        HostState::set_services(
+            engine.vm(),
+            Services {
+                event_loop: Rc::downgrade(event_loop.state()),
+                state: Rc::downgrade(&state),
+                resolution: Rc::downgrade(&resolution),
+                source_maps: Rc::downgrade(&source_maps),
+            },
+        )
+        .map_err(|error| TukiError::Engine(error.to_string()))?;
+        loader::install(engine.vm());
 
-        context.with(|ctx| -> crate::types::Result<()> {
-            let result = (|| -> rquickjs::Result<()> {
-                state.install(&ctx)?;
-                resolution.install(&ctx)?;
-                source_maps.install(&ctx)?;
-                event_loop.install(&ctx)?;
-                evaluation::install_dynamic_import(&ctx);
+        // From here on, Drop releases whatever a failed initialization retained.
+        let runtime = Self {
+            state,
+            resolution,
+            _source_maps: source_maps,
+            event_loop,
+            engine,
+        };
 
-                for extension in &registry.extensions {
+        runtime.initialize()?;
+
+        Ok(runtime)
+    }
+
+    fn initialize(&self) -> Result<()> {
+        self.engine.with(|ctx| {
+            let result = (|| -> values::Result<()> {
+                for extension in &self.resolution.registry.extensions {
                     if let Some(initialize) = extension.initialize {
-                        initialize(&ctx)?;
+                        initialize(ctx)?;
                     }
 
                     for bootstrap in extension.bootstrap {
-                        source::evaluate_bootstrap(&ctx, bootstrap)?;
+                        evaluation::evaluate_sync(ctx, bootstrap, SyncLoad::Internal)?;
                     }
                 }
 
                 Ok(())
             })();
 
-            result
-                .catch(&ctx)
-                .map_err(|err| TukiError::Exception(err.to_string()))?;
+            result.map_err(|error| event_loop::exception(ctx, error))?;
 
-            Ok(())
-        })?;
-
-        Ok(Self {
-            _state: state,
-            resolution,
-            _source_maps: source_maps,
-            runtime,
-            context,
-            event_loop,
+            // Promise jobs queued by bootstrap code run before any user code.
+            EventLoop::drain_jobs(ctx)
         })
     }
 
@@ -108,8 +113,8 @@ impl Tuki {
         &self,
         referrer: &str,
         specifier: &str,
-        mode: crate::module_loader::resolver::ResolveMode,
-    ) -> std::result::Result<String, crate::module_loader::resolver::ResolutionError> {
+        mode: ResolveMode,
+    ) -> std::result::Result<String, ResolutionError> {
         self.resolution.resolve(referrer, specifier, mode, true)
     }
 
@@ -117,20 +122,23 @@ impl Tuki {
     /// check that lazily loaded modules stay unloaded. It is not a stable interface.
     #[doc(hidden)]
     pub fn builtin_declared(&self, name: &str) -> bool {
-        self.resolution.evaluation.builtin_declared(name)
+        loader::is_declared(self.engine.vm(), name)
     }
 
+    /// Run a full garbage collection.
     pub fn run_gc(&self) {
-        self.runtime.run_gc();
+        self.engine.collect_garbage();
     }
 
     pub async fn execute_main_module(&mut self, path: &str) -> Result<()> {
+        self.ensure_usable()?;
+
         let identity = self
             .resolution
             .resolve(
                 "tuki:main",
                 &source::canonical_source_identity(path)?,
-                crate::module_loader::resolver::ResolveMode::Import,
+                ResolveMode::Import,
                 false,
             )
             .map_err(TukiError::from)?;
@@ -140,24 +148,25 @@ impl Tuki {
         } else {
             EntryKind::Module
         };
-        let evaluation = self
-            .context
-            .with(|ctx| -> Result<Persistent<Promise<'static>>> {
+        let evaluation = self.engine.with(|ctx| {
+            let result = (|| -> values::Result<Persistent> {
                 if format == ModuleFormat::CommonJs {
-                    commonjs::run_main(&ctx, &identity).catch(&ctx)?;
+                    commonjs::run_main(ctx, &identity)?;
 
-                    let (promise, resolve, _) = Promise::new(&ctx)?;
+                    let promise = Promise::new(ctx)?;
 
-                    resolve.call::<_, ()>(())?;
+                    promise.resolve(ctx.undefined());
 
-                    return Ok(Persistent::save(&ctx, promise));
+                    return Ok(Persistent::save(promise.as_value()));
                 }
 
-                let promise =
-                    evaluation::import_module(&ctx, "tuki:main", &identity).catch(&ctx)?;
+                let promise = evaluation::import_module(ctx, "tuki:main", &identity)?;
 
-                Ok(Persistent::save(&ctx, promise))
-            });
+                Ok(Persistent::save(promise.as_value()))
+            })();
+
+            result.map_err(|error| event_loop::exception(ctx, error))
+        });
 
         self.run_evaluation(evaluation, entry).await
     }
@@ -184,53 +193,51 @@ impl Tuki {
     }
 
     async fn execute_source(&mut self, source: ModuleSource<'_>) -> Result<()> {
-        let evaluation = self
-            .context
-            .with(|ctx| -> Result<Persistent<Promise<'static>>> {
-                let roots = &self.resolution.evaluation;
+        self.ensure_usable()?;
 
-                roots.begin(false);
+        let evaluation = self.engine.with(|ctx: Ctx<'_>| {
+            let result = (|| -> values::Result<Persistent> {
+                let module = source::declare(ctx, source)?;
+                let promise = evaluation::evaluate(ctx, module)?;
 
-                let evaluated = source::declare(&ctx, source)
-                    .and_then(|module| module.eval())
-                    .catch(&ctx);
-                let (_, promise) = match evaluated {
-                    Ok(evaluated) => evaluated,
-                    Err(error) => {
-                        roots.end(RootOutcome::Failed);
+                Ok(Persistent::save(promise.as_value()))
+            })();
 
-                        return Err(error.into());
-                    }
-                };
-
-                roots.end(RootOutcome::Evaluated(&promise));
-
-                Ok(Persistent::save(&ctx, promise))
-            });
+            result.map_err(|error| event_loop::exception(ctx, error))
+        });
 
         self.run_evaluation(evaluation, EntryKind::Module).await
     }
 
+    /// LibJS interrupts cannot be cleared, so an exited runtime runs no more code.
+    fn ensure_usable(&self) -> Result<()> {
+        if self.engine.vm().interrupt_requested() {
+            return Err(TukiError::Terminated);
+        }
+
+        Ok(())
+    }
+
     async fn run_evaluation(
         &mut self,
-        evaluation: Result<Persistent<Promise<'static>>>,
+        evaluation: Result<Persistent>,
         entry: EntryKind,
     ) -> Result<()> {
         let result = match evaluation {
             Ok(evaluation) => {
                 self.event_loop
-                    .run_entry(&self.context, evaluation, entry)
+                    .run_entry(&self.engine, &evaluation, entry)
                     .await
             }
             // A synchronous entrypoint can request an exit before the loop starts.
-            Err(err) => match self.event_loop.take_exit() {
+            Err(error) => match self.event_loop.exit_requested() {
                 Some(code) => Err(TukiError::Exit(code)),
-                None => Err(err),
+                None => Err(error),
             },
         };
 
         if result.is_err() {
-            self.event_loop.cancel_all();
+            self.event_loop.cancel_all(self.engine.vm());
         }
 
         result
@@ -245,8 +252,18 @@ impl Tuki {
 
 impl Drop for Tuki {
     fn drop(&mut self) {
-        // The loader keeps this state alive until the runtime itself is destroyed.
+        let vm = self.engine.vm();
+
+        // Abort native futures first so none completes into a VM that is going away.
+        self.event_loop.cancel_all(vm);
         self.resolution.release();
+
+        // Extension state may hold Persistent values, which must go before the VM.
+        self.state.clear();
+
+        if let Ok(host) = HostState::get(vm) {
+            host.release(vm);
+        }
     }
 }
 

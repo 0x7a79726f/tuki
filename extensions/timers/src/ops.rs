@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use tuki_core::op;
-use tuki_core::rquickjs::{Ctx, Function, Result};
+use tuki_core::values::{Ctx, Function, Result};
 
 use tuki_core::scheduling::{self, TaskId, TimerKind};
 
@@ -20,15 +20,15 @@ pub fn schedule_timer<'js>(
         TimerKind::Timeout(delay)
     };
 
-    scheduling::schedule_timer(&ctx, callback, kind)
+    scheduling::schedule_timer(ctx, callback, kind)
 }
 
 #[op]
 pub fn schedule_immediate<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> Result<TaskId> {
-    scheduling::schedule_timer(&ctx, callback, TimerKind::Immediate)
+    scheduling::schedule_timer(ctx, callback, TimerKind::Immediate)
 }
 
 #[op]
 pub fn cancel_timer<'js>(ctx: Ctx<'js>, id: TaskId, immediate: bool) -> Result<()> {
-    scheduling::cancel_timer(&ctx, id, immediate)
+    scheduling::cancel_timer(ctx, id, immediate)
 }

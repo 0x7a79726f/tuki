@@ -11,7 +11,7 @@ try {
 }
 
 assert(stack.includes('at fail ('), stack);
-assert(stack.includes('error.ts:6:15'), stack);
+assert(stack.includes('error.ts:6:11'), stack);
 assert(stack.includes('main.js:'), stack);
 
 let native;

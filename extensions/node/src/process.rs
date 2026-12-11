@@ -6,9 +6,9 @@
 use std::time::Instant;
 
 use tuki_core::{
-    engine,
-    rquickjs::{Array, Ctx, Function, Object, Result},
-    scheduling, state, termination, version,
+    engine, scheduling, state, termination,
+    values::{Array, Ctx, Function, Object, Result},
+    version,
 };
 
 /// Process metadata visible to JavaScript through `process`.
@@ -44,7 +44,7 @@ impl ProcessConfig {
 /// The time origin for `process.uptime()` and `process.hrtime()`.
 pub(crate) struct ProcessClock(Instant);
 
-pub(crate) fn install(ctx: &Ctx<'_>) -> Result<()> {
+pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
     state::with_state(ctx, |state| {
         state.insert(ProcessClock(Instant::now()))?;
 
@@ -52,39 +52,31 @@ pub(crate) fn install(ctx: &Ctx<'_>) -> Result<()> {
     })
 }
 
-fn elapsed(ctx: &Ctx<'_>) -> Result<std::time::Duration> {
+fn elapsed(ctx: Ctx<'_>) -> Result<std::time::Duration> {
     state::with_state(ctx, |state| Ok(state.get::<ProcessClock>()?.0.elapsed()))
-}
-
-fn strings<'js>(ctx: &Ctx<'js>, values: &[String]) -> Result<Array<'js>> {
-    let array = Array::new(ctx.clone())?;
-
-    for (index, value) in values.iter().enumerate() {
-        array.set(index, value.as_str())?;
-    }
-
-    Ok(array)
 }
 
 #[tuki_core::op]
 pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
     // Copy the configuration so no state borrow is held while creating JS values.
-    let config = state::with_state(&ctx, |state| {
+    let config = state::with_state(ctx, |state| {
         Ok(state
             .get::<ProcessConfig>()
             .map(|config| config.clone())
             .unwrap_or_default())
     })?;
-    let object = Object::new(ctx.clone())?;
-    let env = Array::new(ctx.clone())?;
+    let object = Object::new(ctx)?;
+    let env = Array::from_iter(
+        ctx,
+        config
+            .env
+            .iter()
+            .map(|(name, value)| vec![name.as_str(), value.as_str()]),
+    )?;
 
-    for (index, (name, value)) in config.env.iter().enumerate() {
-        env.set(index, vec![name.as_str(), value.as_str()])?;
-    }
-
-    object.set("argv", strings(&ctx, &config.argv)?)?;
+    object.set("argv", config.argv)?;
     object.set("argv0", config.argv0)?;
-    object.set("execArgv", strings(&ctx, &config.exec_argv)?)?;
+    object.set("execArgv", config.exec_argv)?;
     object.set("execPath", config.exec_path)?;
     object.set("env", env)?;
     object.set("pid", std::process::id())?;
@@ -93,7 +85,7 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
     object.set("arch", arch())?;
     object.set("tukiVersion", version::version())?;
     object.set("tukiCommitHash", version::commit_hash())?;
-    object.set("quickjsVersion", engine::version())?;
+    object.set("libjsVersion", engine::version())?;
 
     Ok(object)
 }
@@ -106,7 +98,7 @@ pub fn process_cwd() -> Result<String> {
 /// Seconds and nanoseconds since the runtime's monotonic origin.
 #[tuki_core::op]
 pub fn process_hrtime(ctx: Ctx<'_>) -> Result<Vec<f64>> {
-    let elapsed = elapsed(&ctx)?;
+    let elapsed = elapsed(ctx)?;
 
     Ok(vec![
         elapsed.as_secs() as f64,
@@ -116,20 +108,14 @@ pub fn process_hrtime(ctx: Ctx<'_>) -> Result<Vec<f64>> {
 
 #[tuki_core::op]
 pub fn process_uptime(ctx: Ctx<'_>) -> Result<f64> {
-    Ok(elapsed(&ctx)?.as_secs_f64())
+    Ok(elapsed(ctx)?.as_secs_f64())
 }
 
-/// Host resident set size, then engine allocated, used, and binary bytes.
+/// Host resident set size, then engine heap total, heap used, and external bytes.
+/// LibJS has no public heap statistics API, so the engine values are zero.
 #[tuki_core::op]
-pub fn process_memory_usage(ctx: Ctx<'_>) -> Result<Vec<f64>> {
-    let engine = engine::memory_usage(&ctx);
-
-    Ok(vec![
-        resident_set_size()? as f64,
-        engine.allocated as f64,
-        engine.used as f64,
-        engine.binary as f64,
-    ])
+pub fn process_memory_usage() -> Result<Vec<f64>> {
+    Ok(vec![resident_set_size()? as f64, 0.0, 0.0, 0.0])
 }
 
 #[tuki_core::op]
@@ -139,21 +125,21 @@ pub fn process_rss() -> Result<f64> {
 
 #[tuki_core::op]
 pub fn process_exit(ctx: Ctx<'_>, code: i32) -> Result<()> {
-    Err(termination::request_exit(&ctx, code))
+    Err(termination::request_exit(ctx, code))
 }
 
 #[tuki_core::op]
 pub fn process_set_exit_code(ctx: Ctx<'_>, code: Option<i32>) -> Result<()> {
-    termination::set_exit_code(&ctx, code)
+    termination::set_exit_code(ctx, code)
 }
 
 #[tuki_core::op]
 pub fn queue_next_tick<'js>(
     ctx: Ctx<'js>,
     callback: Function<'js>,
-    arguments: Option<Array<'js>>,
+    arguments: Option<Object<'js>>,
 ) -> Result<()> {
-    scheduling::queue_tick(&ctx, callback, arguments)
+    scheduling::queue_tick(ctx, callback, arguments)
 }
 
 /// Node's names for the compile-time target platform.
@@ -302,6 +288,6 @@ fn resident_set_size() -> Result<u64> {
 }
 
 #[cfg(any(target_os = "linux", not(any(target_os = "macos", windows))))]
-fn unavailable(message: &str) -> tuki_core::rquickjs::Error {
+fn unavailable(message: &str) -> tuki_core::values::Error {
     std::io::Error::new(std::io::ErrorKind::Unsupported, message).into()
 }

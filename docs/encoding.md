@@ -40,7 +40,7 @@ Rust operations handle native codecs.
 
 `atob` and `btoa` use binary strings, not UTF-8 text. `btoa` rejects code units
 above 255. `atob` accepts ASCII whitespace and omitted padding, while rejecting
-URL-safe characters and malformed input. Invalid input throws QuickJS's
+URL-safe characters and malformed input. Invalid input throws a
 `DOMException` with name `InvalidCharacterError` and code 5. Buffer's permissive
 base64 decoder is kept separate from this validation.
 
@@ -97,8 +97,9 @@ await writeFile('output.bin', bytes.subarray(4));
 const text = await readFile('input.txt', 'utf8');
 ```
 
-A Rust-owned Vec from a filesystem read becomes QuickJS ArrayBuffer backing
-storage without copying its bytes. Buffer wrapping and shared views do not copy.
+A Rust-owned Vec from a filesystem read is copied once into a new ArrayBuffer.
+LibJS keeps every ArrayBuffer's bytes in its own isolated storage region, so it
+cannot adopt memory that Rust allocated. Buffer wrapping and shared views do not copy.
 Synchronous native operations borrow non-shared bytes only while JavaScript
 cannot run. Shared input is copied by JavaScript before Rust borrows it, avoiding
 Rust references to concurrently writable shared memory.

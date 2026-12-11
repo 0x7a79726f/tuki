@@ -1,6 +1,6 @@
 use std::io::{self, IsTerminal};
 
-use tuki_core::rquickjs::{self, Ctx, Object};
+use tuki_core::values::{self, Ctx, Object};
 use tuki_core::{extension, state};
 
 pub mod crypto;
@@ -12,10 +12,10 @@ use process::{
     process_set_exit_code, process_uptime, queue_next_tick,
 };
 
-fn initialize(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     process::install(ctx)?;
 
-    let tuki_global = Object::new(ctx.clone())?;
+    let tuki_global = Object::new(ctx)?;
     // Color settings come from the runtime's process environment, not the host's.
     let no_color = state::with_state(ctx, |state| {
         let config = state.get::<ProcessConfig>().ok();
@@ -25,7 +25,7 @@ fn initialize(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
     })?;
 
     tuki_global.set("noColor", no_color)?;
-    ctx.globals().set("Tuki", tuki_global)?;
+    ctx.global()?.set("Tuki", tuki_global)?;
 
     Ok(())
 }

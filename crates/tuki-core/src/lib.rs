@@ -1,6 +1,10 @@
 extern crate self as tuki_core;
 
-pub use rquickjs;
+// These crates provide symbols that LibJS links against without naming them in Rust.
+use libgc_rust as _;
+use libtextcodec_rust as _;
+use libunicode_rust as _;
+
 pub use tuki_macros::{builtin_modules, extension, generate_ops_module, op};
 
 pub mod bytes;
@@ -14,6 +18,7 @@ pub mod scheduling;
 pub mod state;
 pub mod termination;
 pub mod types;
+pub mod values;
 pub mod version;
 
 pub use runtime::tuki::{RuntimeBuilder, Tuki};

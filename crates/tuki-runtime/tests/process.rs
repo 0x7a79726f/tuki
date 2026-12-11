@@ -101,10 +101,11 @@ async fn embedded_process_defaults_are_empty_and_isolated() {
 }
 
 #[tokio::test]
-async fn process_versions_describe_tuki_and_quickjs() {
+async fn process_versions_describe_tuki_and_libjs() {
     run(r#"
         equal(process.version, `v${process.versions.tuki}`);
-        equal(typeof process.versions.quickjs, 'string');
+        equal(process.versions.libjs.length, 40);
+        equal(process.versions.quickjs, undefined);
         equal(process.versions.node, undefined);
         equal(process.versions.v8, undefined);
         equal(process.release.name, 'tuki');
@@ -149,45 +150,50 @@ async fn next_tick_exceptions_fail_the_runtime_and_release_pending_ticks() {
 
 #[tokio::test]
 async fn exit_is_uncatchable_and_cancels_pending_work() {
+    let fixture = Fixture::new();
+    let markers = fixture.path("markers");
+    let names = ["timer", "tick", "caught", "finally", "continued"];
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    let error = entry(
-        &mut runtime,
-        "main.mjs",
+
+    std::fs::create_dir(&markers).unwrap();
+
+    // Markers are files because an exited runtime cannot run code to inspect its globals.
+    let source = format!(
         r#"
-        setTimeout(() => {
-            globalThis.timerRan = true;
-        }, 0);
-        process.nextTick(() => {
-            globalThis.tickRan = true;
-        });
+        import {{ writeFileSync }} from 'node:fs';
 
-        try {
+        const mark = (name) => writeFileSync(`${{{markers}}}/${{name}}`, '');
+
+        setTimeout(() => mark('timer'), 0);
+        process.nextTick(() => mark('tick'));
+
+        try {{
             process.exit(3);
-        } catch {
-            globalThis.caught = true;
-        } finally {
-            globalThis.finallyRan = true;
-        }
+        }} catch {{
+            mark('caught');
+        }} finally {{
+            mark('finally');
+        }}
 
-        globalThis.continued = true;
+        mark('continued');
     "#,
-    )
-    .await
-    .unwrap_err();
+        markers = js_path(&markers),
+    );
+    let error = fixture
+        .run_entry(&mut runtime, "main.mjs", &source)
+        .await
+        .unwrap_err();
 
     assert!(matches!(error, TukiError::Exit(3)), "{error}");
 
-    entry(
-        &mut runtime,
-        "next.mjs",
-        r#"
-        for (const name of ['timerRan', 'tickRan', 'caught', 'finallyRan', 'continued']) {
-            assert(globalThis[name] === undefined, name);
-        }
-    "#,
-    )
-    .await
-    .unwrap();
+    for name in names {
+        assert!(!markers.join(name).exists(), "{name}");
+    }
+
+    // LibJS interrupts are permanent, so the exited runtime refuses further work.
+    let error = entry(&mut runtime, "next.mjs", "").await.unwrap_err();
+
+    assert!(matches!(error, TukiError::Terminated), "{error}");
 }
 
 #[tokio::test]

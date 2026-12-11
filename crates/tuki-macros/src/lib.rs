@@ -88,26 +88,24 @@ pub fn generate_ops_module(input: TokenStream) -> TokenStream {
     quote! {
         pub struct #name;
 
-        impl #core::rquickjs::module::ModuleDef for #name {
-            fn declare<'js>(
-                declarations: &#core::rquickjs::module::Declarations<'js>,
-            ) -> #core::rquickjs::Result<()> {
-                #(
-                    declarations.declare(#ops::NAME)?;
-                )*
-
-                Ok(())
+        impl #core::module_loader::synthetic::NativeModule for #name {
+            fn export_names() -> &'static [&'static str] {
+                &[#(#ops::NAME),*]
             }
 
-            fn evaluate<'js>(
-                _ctx: &#core::rquickjs::Ctx<'js>,
-                exports: &#core::rquickjs::module::Exports<'js>,
-            ) -> #core::rquickjs::Result<()> {
+            fn export<'js>(
+                ctx: #core::values::Ctx<'js>,
+                name: &str,
+            ) -> #core::values::Result<#core::values::Value<'js>> {
                 #(
-                    exports.export(#ops::NAME, #ops)?;
+                    if name == #ops::NAME {
+                        return ::core::result::Result::Ok(#ops::create(ctx)?.as_value());
+                    }
                 )*
 
-                Ok(())
+                ::core::result::Result::Err(#core::values::Error::message(
+                    ::std::format!("Unknown native operation {name}"),
+                ))
             }
         }
     }

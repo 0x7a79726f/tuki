@@ -11,7 +11,7 @@ declare module 'tuki:node/ops' {
         arch: string;
         tukiVersion: string;
         tukiCommitHash: string | undefined;
-        quickjsVersion: string;
+        libjsVersion: string;
     }
 
     export function processConfig(): ProcessConfig;

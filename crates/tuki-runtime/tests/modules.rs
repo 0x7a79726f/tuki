@@ -51,7 +51,7 @@ mod typescript {
         let first = first.unwrap_err().to_string();
         let second = second.unwrap_err().to_string();
 
-        assert!(first.contains("same.ts:2:11"), "{first}");
-        assert!(second.contains("same.ts:4:11"), "{second}");
+        assert!(first.contains("same.ts:2:7"), "{first}");
+        assert!(second.contains("same.ts:4:7"), "{second}");
     }
 }
