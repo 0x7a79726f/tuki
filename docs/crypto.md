@@ -34,8 +34,8 @@ Web Crypto does not depend on Node. A runtime built with only `tuki_crypto::init
 not depend on `crypto` either. `tuki-node` declares `node-crypto` as a second descriptor,
 `tuki_node::crypto::init()`, and the standard runtime installs it only when both the `node`
 and `crypto` Cargo features are enabled. The `crypto` extension grants `node-crypto` access
-to its private `tuki:crypto/ops` and `tuki:crypto/interfaces` modules. Userland cannot import
-either.
+to its private modules, of which it uses `tuki:crypto/ops` and `tuki:crypto/interfaces`.
+Userland cannot import any of them.
 
 Web IDL conversions live in `tuki:crypto/webidl`. They cover the types Web Crypto needs:
 `DOMString`, `boolean`, `[EnforceRange] unsigned long`, enumerations, sequences, and buffer
@@ -43,13 +43,26 @@ sources. The module has no Web Crypto logic, so it can move to a shared Web IDL 
 later.
 
 `tuki:crypto/interfaces` defines the `Crypto`, `SubtleCrypto`, and `CryptoKey` classes and
-their internal slots. `tuki:crypto/webcrypto` holds algorithm normalization, the HMAC
-operations, and argument conversion. The crypto bootstrap evaluates both during
-construction. Node defines the three globals as data properties, which requires the classes
-to exist before user code runs. Core can load private modules on demand only through
-asynchronous `import()`, and running Web Crypto argument conversion after a module load would
-change the specified order of observable reads. Startup therefore pays for compiling both
-modules. `node:crypto` stays lazy until imported.
+their internal slots. Node defines the three globals as data properties, so the crypto
+bootstrap evaluates this module before user code runs. Everything else loads on first use
+through [`tuki:core/lazy`](extensions.md#lazy-built-in-modules):
+
+| Module                   | Contents                                               | Loaded by                   |
+| ------------------------ | ------------------------------------------------------ | --------------------------- |
+| `tuki:crypto/interfaces` | Interface objects, internal slots, `randomUUID()`      | Bootstrap                   |
+| `tuki:crypto/random`     | `getRandomValues()`                                    | First `getRandomValues()`   |
+| `tuki:crypto/webidl`     | Web IDL conversions                                    | First use of either below   |
+| `tuki:crypto/algorithms` | Algorithm normalization, HMAC, and argument conversion | First `SubtleCrypto` method |
+
+Each `SubtleCrypto` method loads the algorithms before reading any argument, so the brand
+check, argument count check, and dictionary reads happen in the same order on the first
+call as on later ones. Synchronous failures still become rejected promises, and
+`getRandomValues()` still throws synchronously. An application that only uses
+`randomUUID()` or `node:crypto` hashing never compiles the algorithms or Web IDL
+conversions. `getRandomValues()` loads only the small random module and Web IDL, which keeps
+packages such as nanoid and uuid away from the algorithm code. `node:crypto` stays lazy
+until imported, and importing it does not load the Web Crypto algorithms. See
+[lazy loading benchmarks](lazy-loading-benchmarks.md).
 
 ## Web Crypto
 

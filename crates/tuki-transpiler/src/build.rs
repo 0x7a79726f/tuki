@@ -5,6 +5,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod git;
+
+pub use git::{
+    Detection, InvalidOverride, OUTPUT_VARIABLE, OVERRIDE_VARIABLE, detect, emit_commit_hash,
+    parse_override,
+};
+
 fn compile_tree(root: &Path, directory: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
     // Watching directories also detects newly added or removed built-ins.
     println!("cargo:rerun-if-changed={}", directory.display());

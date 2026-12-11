@@ -14,5 +14,6 @@ pub mod scheduling;
 pub mod state;
 pub mod termination;
 pub mod types;
+pub mod version;
 
 pub use runtime::tuki::{RuntimeBuilder, Tuki};

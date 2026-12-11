@@ -536,3 +536,30 @@ async fn process_cwd_reports_the_host_working_directory() {
 
     run(&format!("equal(process.cwd(), {});", js_path(&cwd))).await;
 }
+
+#[tokio::test]
+async fn process_versions_report_the_build_commit_from_rust_metadata() {
+    let version = tuki_runtime::version::version();
+    let commit = match tuki_runtime::version::commit_hash() {
+        Some(hash) => {
+            assert!(matches!(hash.len(), 40 | 64), "{hash}");
+            assert!(
+                hash.bytes()
+                    .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f')),
+                "{hash}"
+            );
+
+            format!("'{hash}'")
+        }
+        None => "undefined".to_owned(),
+    };
+
+    run(&format!(
+        r#"
+        equal(process.versions.tuki, '{version}');
+        equal(process.versions.tukiCommitHash, {commit});
+        equal('tukiCommitHash' in process.versions, {commit} !== undefined);
+    "#
+    ))
+    .await;
+}

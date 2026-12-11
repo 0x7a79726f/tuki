@@ -4,6 +4,7 @@ pub(crate) mod commonjs;
 pub(crate) mod evaluation;
 pub mod identity;
 mod json;
+pub(crate) mod lazy;
 pub mod loader;
 pub mod registry;
 pub mod resolver;

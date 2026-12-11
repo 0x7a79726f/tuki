@@ -88,6 +88,71 @@ Selecting extensions controls which native APIs and built-in modules are install
 It is not a complete security sandbox. Filesystem source loading remains part of
 core, and QuickJS execution/resource limits remain outside this change.
 
+## Lazy built-in modules
+
+A private built-in can defer another built-in until it is first used:
+
+```ts
+import { lazyModule } from 'tuki:core/lazy';
+
+type Algorithms = typeof import('tuki:crypto/algorithms');
+
+const loadAlgorithms = lazyModule<Algorithms>('tuki:crypto/algorithms');
+let algorithms: Algorithms | undefined;
+
+export function digest(data: BufferSource) {
+    algorithms ??= loadAlgorithms();
+
+    return algorithms.digest(data);
+}
+```
+
+`lazyModule()` checks access when it is called and returns a getter. The first getter call
+loads, links, and evaluates the target graph synchronously, then returns its namespace.
+Later calls return the same namespace object without resolving the name again. Bindings
+stay live because it is the module namespace, not a copy. Each runtime evaluates the
+module at most once. Evaluation errors are kept and rethrown as the same error object.
+
+The getter uses the synchronous ESM machinery behind `require()`, including QuickJS's
+module cache and the per-runtime settled results. No second cache or evaluator exists, and
+it never runs the event loop. Before linking, Tuki parses the newly loaded built-ins. A
+graph containing top-level await throws `ERR_LAZY_MODULE_ASYNC` before any of its modules
+run. A graph containing a built-in that may still be evaluating throws
+`ERR_LAZY_MODULE_CYCLE`, which covers a getter called from its own target's top level and
+longer cycles through other built-ins. A built-in is treated as possibly evaluating while
+an enclosing load that started from a built-in is still running. User code never runs
+inside such a load, so getters called from user code see only finished or unstarted
+built-ins.
+
+Authorization comes from the importing module's identity, never from an argument.
+`tuki:core/lazy` is not a registered module. The resolver gives each private built-in
+importer its own provider, and the provider learns the importer from its own name. Only
+the resolver can produce that name, and userland imports of any unregistered `tuki:` name
+fail. The target must be a module the importer could import statically: its own
+extension's modules, public modules, core intrinsics, or a private module whose owner
+grants access to an extension the importer depends on. A denied target throws
+`ERR_ACCESS_DENIED`, and an unknown one throws `ERR_UNKNOWN_BUILTIN_MODULE`. These checks
+use the registry, so a module already in the QuickJS cache is still denied to userland.
+
+Public built-ins cannot import `tuki:core/lazy`. A public module could otherwise hand the
+loader to userland by re-exporting it. Keep getters inside private modules, and export
+results or wrapper functions instead.
+
+Conventions for extension authors:
+
+- Defer a module only when measurements show its compile and evaluation cost matters at
+  startup. Small modules cost more in getter calls and indirection than they save.
+- Call getters from functions that run after the importer finishes evaluating, never from
+  module top level.
+- Keep the namespace in a module variable, as above, when the call path is hot. A repeated
+  getter call allocates nothing, but it still costs a native call and a lookup, which
+  measured about 750 instructions per call.
+- A lazily loaded module evaluates after user code has run. Its top-level code must only
+  use captured primordials, like any other built-in function body.
+- Keep argument conversion and validation in the order the specification requires. If a
+  check must run before observable reads, either keep it in the eager module or call the
+  getter before the first read, as Web Crypto does.
+
 ## External extension example
 
 The complete, compiled fixture in `tests/extension-fixture` uses a renamed core
@@ -265,6 +330,14 @@ still apply. See [module loading](modules.md).
   `process.exitCode` after normal completion. `tuki_core::termination`, `tuki_core::engine`,
   and `tuki_core::scheduling::queue_tick` are the core interfaces behind them. See
   [Node.js process support](node-compat.md).
+
+- `tuki_core::version::{version, commit_hash}` report the Tuki version and the build's Git
+  commit. `tuki_runtime::version` re-exports them. See [builds and diagnostics](builds.md).
+- `js()` built-ins are declared through `module_loader::source::declare_builtin_script`,
+  which records their source for lazy loading checks and installs `import.meta` handling
+  through the same path as `ts()` built-ins.
+- `tuki_transpiler::build::emit_commit_hash` is the build script helper behind the commit
+  metadata.
 
 There is no dynamic extension loading, runtime unloading, package resolution,
 CommonJS execution, networking API, permission system, or new standard JavaScript API.

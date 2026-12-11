@@ -173,6 +173,11 @@ impl ModuleResolution {
         self.commonjs.release();
     }
 
+    /// Whether `name` is a registered built-in name or alias, without checking access.
+    pub(crate) fn is_builtin(&self, name: &str) -> bool {
+        self.registry.resolve("", name).is_some()
+    }
+
     pub fn require_injected(&self, identity: &str) {
         self.commonjs.inject(identity);
     }
@@ -587,6 +592,12 @@ impl Resolver for ModuleResolver {
             return Ok(format!("{}{base}", super::commonjs::REQUIRE_PREFIX));
         }
 
+        if name == super::lazy::LAZY_SPECIFIER
+            && let Some(provider) = super::lazy::resolve(&self.0, base)
+        {
+            return Ok(provider);
+        }
+
         let identity = self
             .0
             .resolve(base, name, ResolveMode::Import, false)
@@ -594,6 +605,15 @@ impl Resolver for ModuleResolver {
 
         // Normalization runs even for cached modules. Validate before QuickJS cache lookup.
         validate_attributes(ctx, &identity, attributes.as_ref())?;
+
+        // QuickJS resolves each static import once, when the importing module loads.
+        if let (Some(importer), Some(target)) =
+            (self.0.registry.get(base), self.0.registry.get(&identity))
+        {
+            self.0
+                .evaluation
+                .record_builtin_import(importer.name, target.name);
+        }
 
         Ok(identity)
     }

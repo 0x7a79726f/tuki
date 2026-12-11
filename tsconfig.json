@@ -39,6 +39,10 @@
       "node:timers/promises": ["./extensions/timers/js/timers_promises.ts"],
       "timers/promises": ["./extensions/timers/js/timers_promises.ts"],
       "tuki:probe/private": ["./tests/extension-fixture/js/private.ts"],
+      "tuki:deferred/*": ["./tests/extension-fixture/js/deferred/*"],
+      "tuki:outsider/*": ["./tests/extension-fixture/js/outsider/*"],
+      "deferred:api": ["./tests/extension-fixture/js/deferred/api.ts"],
+      "deferred:exposed": ["./tests/extension-fixture/js/deferred/exposed.ts"],
       "probe-private": ["./tests/extension-fixture/js/private.ts"],
       "probe:api": ["./tests/extension-fixture/js/mod.ts"],
       "probe": ["./tests/extension-fixture/js/mod.ts"]

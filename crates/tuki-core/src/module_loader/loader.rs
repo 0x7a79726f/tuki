@@ -28,6 +28,11 @@ impl Loader for ModuleLoader {
             return super::commonjs::declare_require(ctx, name);
         }
 
+        // Only the resolver produces these names, for private built-in importers.
+        if name.starts_with(super::lazy::LAZY_PREFIX) {
+            return super::lazy::declare(ctx, name);
+        }
+
         if name.starts_with("file:") {
             let source = super::source::load_file(name).map_err(|error| match error {
                 crate::error::TukiError::Resolution(error) => error.throw(ctx),

@@ -895,3 +895,198 @@ async fn web_crypto_works_without_node_extensions() {
     )
     .await;
 }
+
+const ALGORITHMS: &str = "tuki:crypto/algorithms";
+const RANDOM: &str = "tuki:crypto/random";
+const WEBIDL: &str = "tuki:crypto/webidl";
+
+fn crypto_runtimes() -> Vec<(&'static str, Tuki)> {
+    let crypto_only = Tuki::builder()
+        .extension(tuki_crypto::init())
+        .build()
+        .unwrap();
+
+    vec![
+        ("crypto-only", crypto_only),
+        ("standard", tuki_runtime::builder().build().unwrap()),
+    ]
+}
+
+#[tokio::test]
+async fn web_crypto_compiles_its_implementation_on_first_use() {
+    for (name, mut runtime) in crypto_runtimes() {
+        execute(
+            &mut runtime,
+            r#"
+            assert(typeof crypto.randomUUID() === 'string', 'randomUUID');
+            assert(crypto.subtle instanceof SubtleCrypto, 'subtle');
+        "#,
+        )
+        .await;
+
+        assert!(runtime.builtin_declared("tuki:crypto/interfaces"), "{name}");
+        assert!(!runtime.builtin_declared(ALGORITHMS), "{name}");
+        assert!(!runtime.builtin_declared(RANDOM), "{name}");
+        assert!(!runtime.builtin_declared(WEBIDL), "{name}");
+
+        execute(
+            &mut runtime,
+            "assert(crypto.getRandomValues(new Uint8Array(4)).length === 4);",
+        )
+        .await;
+
+        assert!(runtime.builtin_declared(RANDOM), "{name}");
+        assert!(runtime.builtin_declared(WEBIDL), "{name}");
+        assert!(!runtime.builtin_declared(ALGORITHMS), "{name}");
+
+        execute(
+            &mut runtime,
+            r#"
+            const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(0));
+
+            assert(hex(digest).startsWith('e3b0c442'), 'digest');
+        "#,
+        )
+        .await;
+
+        assert!(runtime.builtin_declared(ALGORITHMS), "{name}");
+    }
+}
+
+#[cfg(feature = "node")]
+#[tokio::test]
+async fn importing_node_crypto_does_not_compile_web_crypto_algorithms() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+
+    execute(
+        &mut runtime,
+        r#"
+        import nodeCrypto, { webcrypto, subtle } from 'node:crypto';
+
+        assert(webcrypto === globalThis.crypto, 'webcrypto identity');
+        assert(subtle === globalThis.crypto.subtle, 'subtle identity');
+        assert(nodeCrypto.webcrypto === webcrypto, 'default export identity');
+        assert(nodeCrypto.createHash('sha256').update('a').digest('hex').length === 64);
+    "#,
+    )
+    .await;
+
+    assert!(!runtime.builtin_declared(ALGORITHMS));
+}
+
+#[tokio::test]
+async fn first_calls_keep_exceptions_and_rejections() {
+    for (name, mut runtime) in crypto_runtimes() {
+        // Every check below is the first call of its kind in a fresh runtime.
+        execute(
+            &mut runtime,
+            r#"
+            throwsLike(() => crypto.getRandomValues(), { name: 'TypeError' });
+
+            const invalidReceiver = SubtleCrypto.prototype.digest.call({}, 'SHA-256', ascii(''));
+
+            assert(invalidReceiver instanceof Promise, 'brand check returns a promise');
+            await rejectsLike(invalidReceiver, { name: 'TypeError' });
+
+            const missing = crypto.subtle.digest();
+
+            assert(missing instanceof Promise, 'argument count check returns a promise');
+            await rejectsLike(missing, { name: 'TypeError' });
+
+            await rejectsLike(crypto.subtle.digest('MD5', ascii('')), {
+                name: 'NotSupportedError',
+            });
+        "#,
+        )
+        .await;
+
+        assert!(runtime.builtin_declared(ALGORITHMS), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn first_calls_read_dictionaries_in_the_same_order_as_later_calls() {
+    for (name, mut runtime) in crypto_runtimes() {
+        execute(
+            &mut runtime,
+            r#"
+            const accesses = [];
+
+            function recorded(values) {
+                return new Proxy(values, {
+                    get(target, key, receiver) {
+                        accesses.push(String(key));
+
+                        return Reflect.get(target, key, receiver);
+                    },
+                });
+            }
+
+            const first = crypto.subtle.importKey(
+                'raw',
+                ascii('key'),
+                recorded({ name: 'HMAC', hash: recorded({ name: 'SHA-256' }), length: 24 }),
+                true,
+                ['sign'],
+            );
+            const firstAccesses = accesses.splice(0);
+
+            await first;
+
+            const second = crypto.subtle.importKey(
+                'raw',
+                ascii('key'),
+                recorded({ name: 'HMAC', hash: recorded({ name: 'SHA-256' }), length: 24 }),
+                true,
+                ['sign'],
+            );
+
+            await second;
+
+            assert(firstAccesses.length > 0, 'dictionary members were read synchronously');
+            equal(firstAccesses.join(), accesses.join());
+        "#,
+        )
+        .await;
+
+        assert!(runtime.builtin_declared(ALGORITHMS), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn lazily_loaded_web_crypto_ignores_intrinsics_mutated_before_first_use() {
+    for (name, mut runtime) in crypto_runtimes() {
+        execute(
+            &mut runtime,
+            r#"
+            // Web IDL sequence conversion must use the user-visible array iterator, so
+            // it is not replaced here.
+            Promise.prototype.then = function () {
+                throw new Error('then used');
+            };
+            Object.freeze = () => {
+                throw new Error('freeze used');
+            };
+            Array.prototype.includes = () => {
+                throw new Error('includes used');
+            };
+            Object.defineProperty(Uint8Array.prototype, 'byteLength', { value: 1024 });
+            DOMException.prototype.constructor = null;
+
+            equal(crypto.getRandomValues(new Uint8Array(4)).length, 4);
+
+            const key = await crypto.subtle.generateKey(
+                { name: 'HMAC', hash: 'SHA-256' },
+                true,
+                ['sign'],
+            );
+            const signature = await crypto.subtle.sign('HMAC', key, ascii('data'));
+
+            equal(signature.byteLength, 32);
+        "#,
+        )
+        .await;
+
+        assert!(runtime.builtin_declared(ALGORITHMS), "{name}");
+    }
+}

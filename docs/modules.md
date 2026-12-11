@@ -260,6 +260,10 @@ identity, including after `delete require.cache[filename]`, reuse it without ano
 A failed evaluation rethrows the same error object, as in Node. Cycle errors are not kept,
 because the graph may finish evaluating later.
 
+Trusted built-ins use the same mechanism to load other built-ins on first use. Those loads
+also check built-in graphs and report `ERR_LAZY_MODULE_ASYNC` and `ERR_LAZY_MODULE_CYCLE`.
+See [lazy built-in modules](extensions.md#lazy-built-in-modules).
+
 ### `require` inside ES modules
 
 An ES module that uses `require` without declaring or importing it gets a module-local
@@ -411,7 +415,9 @@ builtin_modules! {
 ```
 
 `ts()` embeds the generated JavaScript and map using `OUT_DIR`. The per-runtime extension registry
-owns names, aliases, access policy, and lazy loading. See [extensions](extensions.md)
+owns names, aliases, access policy, and lazy loading. Private built-ins can defer other
+built-ins with `tuki:core/lazy`, which works the same in JavaScript-only executables because
+built-ins are compiled at build time. See [extensions](extensions.md)
 for the owning descriptors, initialization, and external package examples. `native()` and `js()`
 remain supported. Declaration files such as `core/ops.d.ts` describe private
 native operations for tooling. No type checker runs during the build.

@@ -1,4 +1,4 @@
-//! ESM evaluation roots and synchronous evaluation for `require()`.
+//! ESM evaluation roots and synchronous evaluation for `require()` and lazy built-ins.
 //!
 //! QuickJS does not expose module evaluation status. Linking a module whose dependency
 //! is still evaluating aborts inside the engine, and evaluating a graph with top-level
@@ -7,6 +7,10 @@
 //! import, or a synchronous `require()`. Each root records the modules its loader
 //! declared. A module declared by a root that is still evaluating may itself be
 //! evaluating, so synchronous loading treats it as part of a cycle.
+//!
+//! `require()` checks only filesystem modules, because built-ins never use top-level
+//! await. Lazy built-in loads also walk built-in graphs. They follow the imports the
+//! resolver recorded and parse an embedded source only if it contains `await`.
 
 use std::{
     cell::{Cell, RefCell},
@@ -23,7 +27,7 @@ use rquickjs::{
 
 use super::{
     resolver::{ModuleResolution, ResolutionError, ResolveMode},
-    syntax::ModuleFacts,
+    syntax::{Language, ModuleFacts},
 };
 
 /// Probe modules declared by the runtime itself may import private core modules.
@@ -34,16 +38,54 @@ const PROBE_PREFIX: &str = "tuki:core/require-probe/";
 pub(crate) struct Evaluation {
     /// Modules declared by each root that has not finished synchronous evaluation.
     active: RefCell<Vec<HashSet<String>>>,
+    /// Built-ins declared by each active root. Only roots whose target is a built-in
+    /// record them, because user code never runs while such a root is evaluating. A
+    /// built-in from a user root has finished evaluating before user code can call a
+    /// lazy getter, or has not started and can still be linked.
+    active_builtins: RefCell<Vec<Option<HashSet<String>>>>,
     /// Roots whose evaluation promise was pending when synchronous evaluation finished.
     pending: RefCell<Vec<(Persistent<Promise<'static>>, HashSet<String>)>>,
     /// Modules from roots that failed before evaluation. They may still be unlinked.
     unevaluated: RefCell<HashSet<String>>,
     facts: RefCell<HashMap<String, Option<Rc<ModuleFacts>>>>,
-    /// Results of settled synchronous evaluations, keyed by identity and facade use.
-    /// Each probe stays in the QuickJS module list, so a repeated `require()` after
-    /// `require.cache` deletion or an earlier failure must not declare another one.
-    settled: RefCell<HashMap<(String, bool), Settled>>,
+    /// Embedded JavaScript of declared built-ins, parsed only for lazy loading checks.
+    builtin_sources: RefCell<HashMap<String, &'static str>>,
+    /// Static imports between built-ins, recorded as QuickJS resolves them. Lazy loading
+    /// walks these instead of parsing built-in sources.
+    builtin_imports: RefCell<HashMap<&'static str, Vec<&'static str>>>,
+    /// Results of settled synchronous evaluations, keyed by identity. Each probe stays
+    /// in the QuickJS module list, so a repeated `require()` after `require.cache`
+    /// deletion or an earlier failure must not declare another one. Lazy built-in
+    /// loads share these namespaces, which keeps repeated accesses allocation-free.
+    settled: RefCell<HashMap<String, Settled>>,
+    /// Settled `require()` facades that add `__esModule`, keyed by identity.
+    settled_facades: RefCell<HashMap<String, Settled>>,
     next_probe: Cell<u64>,
+}
+
+/// How a synchronous evaluation was requested.
+#[derive(Clone, Copy)]
+pub(crate) enum SyncLoad<'a> {
+    /// A trusted core module loaded by the runtime itself, such as the CommonJS loader.
+    Internal,
+    /// `require()` from `parent`. A facade adds `__esModule` to default-only modules.
+    Require { parent: &'a str, facade: bool },
+    /// A built-in loaded on first use by an authorized built-in importer.
+    Lazy { importer: &'a str },
+}
+
+impl SyncLoad<'_> {
+    fn parent(&self) -> &str {
+        match self {
+            Self::Internal => "",
+            Self::Require { parent, .. } => parent,
+            Self::Lazy { importer } => importer,
+        }
+    }
+
+    fn facade(&self) -> bool {
+        matches!(self, Self::Require { facade: true, .. })
+    }
 }
 
 enum Settled {
@@ -77,11 +119,23 @@ impl Evaluation {
         }
     }
 
-    pub fn begin(&self) {
+    pub fn record_builtin_load(&self, identity: &str) {
+        if let Some(Some(root)) = self.active_builtins.borrow_mut().last_mut() {
+            root.insert(identity.to_owned());
+        }
+    }
+
+    /// Start a root. `builtin` is true when the root's target is a registered built-in.
+    pub fn begin(&self, builtin: bool) {
         self.active.borrow_mut().push(HashSet::new());
+        self.active_builtins
+            .borrow_mut()
+            .push(builtin.then(HashSet::new));
     }
 
     pub fn end(&self, outcome: RootOutcome<'_, '_>) {
+        self.active_builtins.borrow_mut().pop();
+
         let Some(modules) = self.active.borrow_mut().pop() else {
             return;
         };
@@ -101,16 +155,44 @@ impl Evaluation {
     pub fn release(&self) {
         self.pending.borrow_mut().clear();
         self.settled.borrow_mut().clear();
+        self.settled_facades.borrow_mut().clear();
+    }
+
+    pub fn record_builtin_source(&self, identity: &str, javascript: &'static str) {
+        self.builtin_sources
+            .borrow_mut()
+            .insert(identity.to_owned(), javascript);
+    }
+
+    pub fn record_builtin_import(&self, importer: &'static str, target: &'static str) {
+        let mut imports = self.builtin_imports.borrow_mut();
+        let targets = imports.entry(importer).or_default();
+
+        if !targets.contains(&target) {
+            targets.push(target);
+        }
+    }
+
+    pub fn builtin_declared(&self, identity: &str) -> bool {
+        self.builtin_sources.borrow().contains_key(identity)
+    }
+
+    fn settled_map(&self, facade: bool) -> &RefCell<HashMap<String, Settled>> {
+        if facade {
+            &self.settled_facades
+        } else {
+            &self.settled
+        }
     }
 
     /// Return a settled result without declaring another probe module.
     fn settled<'js>(
         &self,
         ctx: &Ctx<'js>,
-        key: &(String, bool),
-        parent: &str,
+        identity: &str,
+        load: SyncLoad<'_>,
     ) -> Option<Result<Object<'js>>> {
-        let settled = match self.settled.borrow().get(key)? {
+        let settled = match self.settled_map(load.facade()).borrow().get(identity)? {
             Settled::Namespace(namespace) => Settled::Namespace(namespace.clone()),
             Settled::Failed(error) => Settled::Failed(error.clone()),
             Settled::Async(module) => Settled::Async(module.clone()),
@@ -121,13 +203,15 @@ impl Evaluation {
             Settled::Namespace(namespace) => namespace.restore(ctx),
             Settled::Failed(error) => error.restore(ctx).and_then(|error| Err(ctx.throw(error))),
             Settled::Async(module) => {
-                Err(graph_error(ctx, GraphError::Async(module), &key.0, parent))
+                Err(graph_error(ctx, GraphError::Async(module), identity, load))
             }
         })
     }
 
-    fn settle(&self, key: (String, bool), settled: Settled) {
-        self.settled.borrow_mut().insert(key, settled);
+    fn settle(&self, identity: &str, load: SyncLoad<'_>, settled: Settled) {
+        self.settled_map(load.facade())
+            .borrow_mut()
+            .insert(identity.to_owned(), settled);
     }
 
     fn next_probe(&self, prefix: &str) -> String {
@@ -149,11 +233,13 @@ impl Evaluation {
     }
 
     /// Walk a freshly loaded graph before linking it for synchronous evaluation.
+    /// `builtins` also walks embedded built-in modules, which lazy loading requires.
     fn check_graph(
         &self,
         ctx: &Ctx<'_>,
         resolution: &ModuleResolution,
         root: &str,
+        builtins: bool,
     ) -> std::result::Result<Vec<String>, GraphError> {
         self.prune(ctx);
 
@@ -167,7 +253,33 @@ impl Evaluation {
         let mut walked = Vec::new();
 
         while let Some(identity) = stack.pop() {
-            if !visited.insert(identity.clone()) || !identity.starts_with("file:") {
+            if !visited.insert(identity.clone()) {
+                continue;
+            }
+
+            if !identity.starts_with("file:") {
+                if !builtins {
+                    continue;
+                }
+
+                // Built-ins never import user modules, so this walk stays inside them.
+                if self.builtin_evaluating(&identity) {
+                    return Err(GraphError::Cycle(identity));
+                }
+
+                // A module declared by an earlier root may first evaluate in this one.
+                if let Some(Some(root)) = self.active_builtins.borrow_mut().last_mut() {
+                    root.insert(identity.clone());
+                }
+
+                if self.builtin_top_level_await(resolution, &identity) {
+                    return Err(GraphError::Async(identity));
+                }
+
+                if let Some(targets) = self.builtin_imports.borrow().get(identity.as_str()) {
+                    stack.extend(targets.iter().map(|target| (*target).to_owned()));
+                }
+
                 continue;
             }
 
@@ -214,12 +326,38 @@ impl Evaluation {
         Ok(walked)
     }
 
+    /// A built-in declared by an outer built-in root may still be evaluating.
+    fn builtin_evaluating(&self, identity: &str) -> bool {
+        let roots = self.active_builtins.borrow();
+        let Some((_, outer)) = roots.split_last() else {
+            return false;
+        };
+
+        outer.iter().flatten().any(|root| root.contains(identity))
+    }
+
+    /// Parsing is the main cost of a first lazy load, so only sources that contain
+    /// `await` at all are parsed. Native built-ins have no source and never await.
+    fn builtin_top_level_await(&self, resolution: &ModuleResolution, identity: &str) -> bool {
+        let source = self.builtin_sources.borrow().get(identity).copied();
+
+        source.is_some_and(|source| source.contains("await"))
+            && self
+                .facts(resolution, identity)
+                .is_some_and(|facts| facts.top_level_await)
+    }
+
     fn facts(&self, resolution: &ModuleResolution, identity: &str) -> Option<Rc<ModuleFacts>> {
         if let Some(facts) = self.facts.borrow().get(identity) {
             return facts.clone();
         }
 
-        let facts = super::source::module_facts(resolution, identity).map(Rc::new);
+        let builtin = self.builtin_sources.borrow().get(identity).copied();
+        let facts = match builtin {
+            Some(javascript) => super::syntax::module_facts(javascript, Language::JavaScript),
+            None => super::source::module_facts(resolution, identity),
+        }
+        .map(Rc::new);
 
         self.facts
             .borrow_mut()
@@ -229,7 +367,30 @@ impl Evaluation {
     }
 }
 
-fn graph_error(ctx: &Ctx<'_>, error: GraphError, root: &str, parent: &str) -> Error {
+fn graph_error(ctx: &Ctx<'_>, error: GraphError, root: &str, load: SyncLoad<'_>) -> Error {
+    let parent = load.parent();
+
+    if let SyncLoad::Lazy { importer } = load {
+        let (code, message) = match error {
+            GraphError::Cycle(module) => (
+                "ERR_LAZY_MODULE_CYCLE",
+                format!(
+                    "Cannot lazily load {root} from {importer} because {module} \
+                     may still be evaluating"
+                ),
+            ),
+            GraphError::Async(module) => (
+                "ERR_LAZY_MODULE_ASYNC",
+                format!(
+                    "Cannot lazily load {root} from {importer} because {module} \
+                     uses top-level await"
+                ),
+            ),
+        };
+
+        return ResolutionError::new(code, message).throw_plain(ctx);
+    }
+
     let (code, message) = match error {
         GraphError::Cycle(module) if module == root => (
             "ERR_REQUIRE_CYCLE_MODULE",
@@ -258,23 +419,28 @@ fn graph_error(ctx: &Ctx<'_>, error: GraphError, root: &str, parent: &str) -> Er
 /// Load, check, link, and synchronously evaluate an ES module graph.
 ///
 /// The namespace is returned from a probe module that re-exports the target. Probes
-/// stay in the QuickJS module list because modules cannot be unloaded.
+/// stay in the QuickJS module list because modules cannot be unloaded, so each
+/// identity declares at most one probe that settles.
 pub(crate) fn evaluate_sync<'js>(
     ctx: &Ctx<'js>,
     identity: &str,
-    parent: Option<&str>,
-    facade: bool,
+    load: SyncLoad<'_>,
 ) -> Result<Object<'js>> {
     let resolution = ModuleResolution::state(ctx)?;
-    let internal = parent.is_none();
-    let parent = parent.unwrap_or_default();
-    let prefix = if internal {
-        INTERNAL_PROBE_PREFIX
-    } else {
-        PROBE_PREFIX
+    let evaluation = &resolution.evaluation;
+
+    if let Some(result) = evaluation.settled(ctx, identity, load) {
+        return result;
+    }
+
+    // Internal and lazy probes import private built-ins on behalf of trusted callers.
+    // Lazy callers are authorized before reaching this point.
+    let prefix = match load {
+        SyncLoad::Require { .. } => PROBE_PREFIX,
+        SyncLoad::Internal | SyncLoad::Lazy { .. } => INTERNAL_PROBE_PREFIX,
     };
     let target = json_string(identity);
-    let source = if facade {
+    let source = if load.facade() {
         format!(
             "export * from {target};\nexport {{ default }} from {target};\n\
              export const __esModule = true;\n"
@@ -282,14 +448,8 @@ pub(crate) fn evaluate_sync<'js>(
     } else {
         format!("export * as namespace from {target};\n")
     };
-    let evaluation = &resolution.evaluation;
-    let key = (identity.to_owned(), facade);
 
-    if let Some(result) = evaluation.settled(ctx, &key, parent) {
-        return result;
-    }
-
-    evaluation.begin();
+    evaluation.begin(resolution.is_builtin(identity));
 
     // Declaring the probe loads and resolves the target graph without linking it.
     let probe = match Module::declare(ctx.clone(), evaluation.next_probe(prefix), source) {
@@ -301,24 +461,28 @@ pub(crate) fn evaluate_sync<'js>(
         }
     };
 
-    if !internal {
-        match evaluation.check_graph(ctx, &resolution, identity) {
-            Ok(walked) => {
-                let mut unevaluated = evaluation.unevaluated.borrow_mut();
+    let checked = match load {
+        SyncLoad::Internal => Ok(Vec::new()),
+        SyncLoad::Require { .. } => evaluation.check_graph(ctx, &resolution, identity, false),
+        SyncLoad::Lazy { .. } => evaluation.check_graph(ctx, &resolution, identity, true),
+    };
 
-                for module in walked {
-                    unevaluated.remove(&module);
-                }
+    match checked {
+        Ok(walked) => {
+            let mut unevaluated = evaluation.unevaluated.borrow_mut();
+
+            for module in walked {
+                unevaluated.remove(&module);
             }
-            Err(error) => {
-                evaluation.end(RootOutcome::Failed);
+        }
+        Err(error) => {
+            evaluation.end(RootOutcome::Failed);
 
-                if let GraphError::Async(module) = &error {
-                    evaluation.settle(key, Settled::Async(module.clone()));
-                }
-
-                return Err(graph_error(ctx, error, identity, parent));
+            if let GraphError::Async(module) = &error {
+                evaluation.settle(identity, load, Settled::Async(module.clone()));
             }
+
+            return Err(graph_error(ctx, error, identity, load));
         }
     }
 
@@ -336,14 +500,15 @@ pub(crate) fn evaluate_sync<'js>(
     match promise.state() {
         PromiseState::Resolved => {
             let namespace = evaluated.namespace()?;
-            let namespace: Object = if facade {
+            let namespace: Object = if load.facade() {
                 namespace
             } else {
                 namespace.get("namespace")?
             };
 
             evaluation.settle(
-                key,
+                identity,
+                load,
                 Settled::Namespace(Persistent::save(ctx, namespace.clone())),
             );
 
@@ -354,7 +519,11 @@ pub(crate) fn evaluate_sync<'js>(
             Some(Err(Error::Exception)) => {
                 let error = ctx.catch();
 
-                evaluation.settle(key, Settled::Failed(Persistent::save(ctx, error.clone())));
+                evaluation.settle(
+                    identity,
+                    load,
+                    Settled::Failed(Persistent::save(ctx, error.clone())),
+                );
 
                 Err(ctx.throw(error))
             }
@@ -363,13 +532,13 @@ pub(crate) fn evaluate_sync<'js>(
         },
         // A dependency loaded elsewhere is still waiting on top-level await.
         PromiseState::Pending => {
-            evaluation.settle(key, Settled::Async(identity.to_owned()));
+            evaluation.settle(identity, load, Settled::Async(identity.to_owned()));
 
             Err(graph_error(
                 ctx,
                 GraphError::Async(identity.to_owned()),
                 identity,
-                parent,
+                load,
             ))
         }
     }
@@ -391,7 +560,7 @@ pub(crate) fn import_module<'js>(
     let name = CString::new(identity)?;
     let resolution = ModuleResolution::state(ctx)?;
 
-    resolution.evaluation.begin();
+    resolution.evaluation.begin(resolution.is_builtin(identity));
 
     // Module::import derives its referrer from a JS stack frame, which host entry
     // execution does not have. Use an explicit, validated referrer and the engine cache.
@@ -454,7 +623,13 @@ pub(crate) unsafe extern "C" fn dynamic_import(
     let resolution = ModuleResolution::state(&ctx).ok();
 
     if let Some(resolution) = &resolution {
-        resolution.evaluation.begin();
+        // SAFETY: QuickJS passes a NUL-terminated specifier that outlives this callback.
+        let specifier = unsafe { std::ffi::CStr::from_ptr(filename) };
+        let builtin = specifier
+            .to_str()
+            .is_ok_and(|specifier| resolution.is_builtin(specifier));
+
+        resolution.evaluation.begin(builtin);
     }
 
     // SAFETY: Names and attributes stay valid for the duration of this callback.

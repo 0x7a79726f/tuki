@@ -96,6 +96,7 @@ Tuki is under active development and is not currently a drop-in replacement for 
 - [Node.js compatibility](docs/node-compat.md)
 - [Encoding and binary data](docs/encoding.md)
 - [Cryptography](docs/crypto.md)
+- [Builds and diagnostics](docs/builds.md)
 - [Runtime testing](docs/runtime-testing.md)
 - [Benchmarks](docs/node-compat-benchmarks.md)
 

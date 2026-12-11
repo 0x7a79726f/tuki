@@ -1,7 +1,7 @@
 //! The standard Tuki API set, assembled from statically linked extensions.
 
 pub use tuki_core::runtime::tuki::{RuntimeBuilder, Tuki};
-pub use tuki_core::{error, types};
+pub use tuki_core::{error, types, version};
 #[cfg(feature = "node")]
 pub use tuki_node::ProcessConfig;
 

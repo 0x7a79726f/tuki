@@ -113,6 +113,13 @@ impl Tuki {
         self.resolution.resolve(referrer, specifier, mode, true)
     }
 
+    /// Whether this runtime has compiled the JavaScript built-in `name`. Tests use it to
+    /// check that lazily loaded modules stay unloaded. It is not a stable interface.
+    #[doc(hidden)]
+    pub fn builtin_declared(&self, name: &str) -> bool {
+        self.resolution.evaluation.builtin_declared(name)
+    }
+
     pub fn run_gc(&self) {
         self.runtime.run_gc();
     }
@@ -182,7 +189,7 @@ impl Tuki {
             .with(|ctx| -> Result<Persistent<Promise<'static>>> {
                 let roots = &self.resolution.evaluation;
 
-                roots.begin();
+                roots.begin(false);
 
                 let evaluated = source::declare(&ctx, source)
                     .and_then(|module| module.eval())

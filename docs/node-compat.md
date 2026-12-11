@@ -39,7 +39,7 @@ not updated when `process.exitCode` changes.
 | `env`                                     | A per-runtime copy of `ProcessConfig::env`. Empty by default.                  |
 | `platform`, `arch`                        | Node's names for the compile-time target, such as `darwin` and `arm64`.        |
 | `pid`, `ppid`                             | The host process IDs.                                                          |
-| `version`, `versions`, `release`          | Tuki and QuickJS versions. See below.                                          |
+| `version`, `versions`, `release`          | Tuki version and commit, QuickJS version. See below.                           |
 | `exitCode`                                | Validated like Node and reported to the embedder after normal completion.      |
 | `cwd()`                                   | The host working directory. Filesystem APIs resolve relative paths against it. |
 | `uptime()`, `hrtime()`, `hrtime.bigint()` | Monotonic time since the runtime was created.                                  |
@@ -82,8 +82,10 @@ arguments after the script. `argv0` is the original first argument, and `execArg
 
 ### Versions
 
-`process.version` is `v` followed by the Tuki version. `process.versions` contains `tuki`
-and `quickjs`, and `process.release.name` is `tuki`. There is no `versions.node` or
+`process.version` is `v` followed by the Tuki version. `process.versions` contains `tuki`,
+`tukiCommitHash`, and `quickjs`, and `process.release.name` is `tuki`. `tukiCommitHash` is
+the full Git commit hash resolved when Tuki was built. It is absent when the build had no
+repository metadata. See [builds and diagnostics](builds.md). There is no `versions.node` or
 `versions.v8`. Libraries that check `process.versions.node` to detect Node treat Tuki as
 another runtime, which is accurate.
 

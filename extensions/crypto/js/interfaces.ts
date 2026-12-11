@@ -1,11 +1,32 @@
-// The Web Crypto interface objects. Algorithms and argument conversion live in
-// `tuki:crypto/webcrypto`. Bootstrap evaluates both modules because the interface
-// globals must be data properties, and core can only load private modules lazily
-// through asynchronous imports.
+// The Web Crypto interface objects. Bootstrap evaluates this module because the
+// interface globals are data properties. Algorithms, argument conversion, and
+// `getRandomValues` load synchronously on their first call.
 import { randomUuid } from 'tuki:crypto/ops';
 import type { NativeKey } from 'tuki:crypto/ops';
-import * as operations from 'tuki:crypto/webcrypto';
+import { lazyModule } from 'tuki:core/lazy';
 import { primordials } from 'tuki:core/primordials';
+
+type Algorithms = typeof import('tuki:crypto/algorithms');
+type Random = typeof import('tuki:crypto/random');
+
+const loadAlgorithms = lazyModule<Algorithms>('tuki:crypto/algorithms');
+const loadRandom = lazyModule<Random>('tuki:crypto/random');
+
+// Keeping the namespaces here skips the native getter on every later call.
+let algorithmsModule: Algorithms | undefined;
+let randomModule: Random | undefined;
+
+function algorithms(): Algorithms {
+    algorithmsModule ??= loadAlgorithms();
+
+    return algorithmsModule;
+}
+
+function random(): Random {
+    randomModule ??= loadRandom();
+
+    return randomModule;
+}
 
 const { TypeError, ObjectDefineProperty, ReflectApply, SymbolToStringTag } = primordials;
 
@@ -170,27 +191,27 @@ export class SubtleCrypto {
     }
 
     encrypt(algorithm: unknown, key: unknown, data: unknown) {
-        return operations.unsupported(this, arguments.length, 'encrypt', 'encrypt', 3, algorithm);
+        return algorithms().unsupported(this, arguments.length, 'encrypt', 'encrypt', 3, algorithm);
     }
 
     decrypt(algorithm: unknown, key: unknown, data: unknown) {
-        return operations.unsupported(this, arguments.length, 'decrypt', 'decrypt', 3, algorithm);
+        return algorithms().unsupported(this, arguments.length, 'decrypt', 'decrypt', 3, algorithm);
     }
 
     sign(algorithm: unknown, key: unknown, data: unknown) {
-        return operations.sign(this, arguments.length, algorithm, key, data);
+        return algorithms().sign(this, arguments.length, algorithm, key, data);
     }
 
     verify(algorithm: unknown, key: unknown, signature: unknown, data: unknown) {
-        return operations.verify(this, arguments.length, algorithm, key, signature, data);
+        return algorithms().verify(this, arguments.length, algorithm, key, signature, data);
     }
 
     digest(algorithm: unknown, data: unknown) {
-        return operations.digest(this, arguments.length, algorithm, data);
+        return algorithms().digest(this, arguments.length, algorithm, data);
     }
 
     generateKey(algorithm: unknown, extractable: unknown, keyUsages: unknown) {
-        return operations.generateKey(this, arguments.length, algorithm, extractable, keyUsages);
+        return algorithms().generateKey(this, arguments.length, algorithm, extractable, keyUsages);
     }
 
     deriveKey(
@@ -201,7 +222,7 @@ export class SubtleCrypto {
         keyUsages: unknown,
     ) {
         // deriveKey() normalizes its algorithm for the deriveBits operation.
-        return operations.unsupported(
+        return algorithms().unsupported(
             this,
             arguments.length,
             'deriveKey',
@@ -212,7 +233,7 @@ export class SubtleCrypto {
     }
 
     deriveBits(algorithm: unknown, baseKey: unknown) {
-        return operations.unsupported(
+        return algorithms().unsupported(
             this,
             arguments.length,
             'deriveBits',
@@ -231,7 +252,7 @@ export class SubtleCrypto {
     ) {
         const count = arguments.length;
 
-        return operations.importKey(
+        return algorithms().importKey(
             this,
             count,
             format,
@@ -243,11 +264,11 @@ export class SubtleCrypto {
     }
 
     exportKey(format: unknown, key: unknown) {
-        return operations.exportKey(this, arguments.length, format, key);
+        return algorithms().exportKey(this, arguments.length, format, key);
     }
 
     wrapKey(format: unknown, key: unknown, wrappingKey: unknown, wrapAlgorithm: unknown) {
-        return operations.unsupported(
+        return algorithms().unsupported(
             this,
             arguments.length,
             'wrapKey',
@@ -268,7 +289,7 @@ export class SubtleCrypto {
     ) {
         const count = arguments.length;
 
-        return operations.unsupported(this, count, 'unwrapKey', 'unwrapKey', 7, unwrapAlgorithm);
+        return algorithms().unsupported(this, count, 'unwrapKey', 'unwrapKey', 7, unwrapAlgorithm);
     }
 }
 
@@ -300,7 +321,7 @@ export class Crypto {
     }
 
     getRandomValues<T extends ArrayBufferView>(array: T): T {
-        return operations.getRandomValues(this, arguments.length, array);
+        return random().getRandomValues(this, arguments.length, array);
     }
 
     randomUUID(): string {

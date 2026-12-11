@@ -4,6 +4,8 @@ use std::{
     path::Path,
 };
 
+mod panic;
+
 use clap::Parser;
 use tuki_runtime::{ProcessConfig, error::TukiError};
 
@@ -86,10 +88,21 @@ async fn run(cli: &Cli) -> i32 {
     }
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() {
+fn main() {
+    // Installed first so that panics during startup are reported too.
+    panic::install();
+
     let cli = Cli::parse();
-    let code = run(&cli).await;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    let code = match runtime {
+        Ok(runtime) => runtime.block_on(run(&cli)),
+        Err(err) => {
+            eprintln!("Failed to start the async runtime: {err}");
+            1
+        }
+    };
 
     // `process::exit` skips destructors, including the stdout buffer flush.
     let _ = io::stdout().flush();

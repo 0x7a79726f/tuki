@@ -88,7 +88,7 @@ fn missing_state(ctx: Ctx<'_>) -> rquickjs::Result<()> {
 
 extension! {
     name = "probe",
-    grants = ["consumer"],
+    grants = ["consumer", "deferred"],
     ops = [double, later, fail, increment, remember, missing_state],
     modules = {
         tuki {
@@ -99,4 +99,46 @@ extension! {
     },
     bootstrap = ["tuki:probe/bootstrap"],
     state = initialize,
+}
+
+/// Modules that exercise `tuki:core/lazy`. The extension depends on `probe`, which grants it
+/// access, and on `outsider`, which does not.
+pub mod deferred {
+    use engine::extension;
+
+    extension! {
+        name = "deferred",
+        dependencies = ["probe", "outsider"],
+        modules = {
+            tuki {
+                Private "deferred/loader" => ts("deferred/loader.ts"),
+                Private "deferred/target" => ts("deferred/target.ts"),
+                Private "deferred/failing" => ts("deferred/failing.ts"),
+                Private "deferred/async-parent" => ts("deferred/async-parent.ts"),
+                Private "deferred/async-child" => ts("deferred/async-child.ts"),
+                Private "deferred/reentrant" => ts("deferred/reentrant.ts"),
+                Private "deferred/cycle-a" => ts("deferred/cycle-a.ts"),
+                Private "deferred/cycle-b" => ts("deferred/cycle-b.ts"),
+                Private "deferred/cycle-c" => ts("deferred/cycle-c.ts"),
+            }
+            deferred {
+                "api" => ts("deferred/api.ts"),
+                "exposed" => ts("deferred/exposed.ts"),
+            }
+        },
+    }
+}
+
+/// An extension that grants no private access.
+pub mod outsider {
+    use engine::extension;
+
+    extension! {
+        name = "outsider",
+        modules = {
+            tuki {
+                Private "outsider/secret" => ts("outsider/secret.ts"),
+            }
+        },
+    }
 }

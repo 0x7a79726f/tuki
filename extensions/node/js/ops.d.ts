@@ -10,6 +10,7 @@ declare module 'tuki:node/ops' {
         platform: string;
         arch: string;
         tukiVersion: string;
+        tukiCommitHash: string | undefined;
         quickjsVersion: string;
     }
 

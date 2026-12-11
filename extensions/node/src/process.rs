@@ -8,7 +8,7 @@ use std::time::Instant;
 use tuki_core::{
     engine,
     rquickjs::{Array, Ctx, Function, Object, Result},
-    scheduling, state, termination,
+    scheduling, state, termination, version,
 };
 
 /// Process metadata visible to JavaScript through `process`.
@@ -91,7 +91,8 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
     object.set("ppid", parent_id())?;
     object.set("platform", platform())?;
     object.set("arch", arch())?;
-    object.set("tukiVersion", env!("CARGO_PKG_VERSION"))?;
+    object.set("tukiVersion", version::version())?;
+    object.set("tukiCommitHash", version::commit_hash())?;
     object.set("quickjsVersion", engine::version())?;
 
     Ok(object)

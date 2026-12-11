@@ -1,5 +1,6 @@
-// Web Crypto algorithms and argument conversion. The interface objects in
-// `tuki:crypto/interfaces` load this module on their first operation.
+// Web Crypto algorithms and argument conversion. `SubtleCrypto` methods in
+// `tuki:crypto/interfaces` load this module on their first call. Its top-level code
+// runs after user code, so it must only use captured primordials.
 import {
     digestAsync,
     hmacSign,
@@ -10,7 +11,6 @@ import {
     keyFromBytes,
     keyFromJwk,
     keyGenerate,
-    randomFill,
 } from 'tuki:crypto/ops';
 import type { NativeKey } from 'tuki:crypto/ops';
 import { primordials } from 'tuki:core/primordials';
@@ -19,7 +19,6 @@ import {
     createKey,
     CryptoKey,
     illegalInvocation,
-    isCrypto,
     isCryptoKey,
     isSubtleCrypto,
     keyAlgorithm,
@@ -34,7 +33,6 @@ import {
     isBufferSource,
     isObject,
     requiredArguments,
-    toArrayBufferView,
     toBoolean,
     toBufferSource,
     type BufferSourceValue,
@@ -45,7 +43,6 @@ import {
 } from 'tuki:crypto/webidl';
 
 const {
-    Uint8Array,
     TypeError,
     DOMException,
     ArrayPrototypeIncludes,
@@ -57,10 +54,6 @@ const {
     PromisePrototypeThen,
     StringPrototypeCharCodeAt,
     StringFromCharCode,
-    TypedArrayBuffer,
-    TypedArrayByteOffset,
-    TypedArrayByteLength,
-    TypedArrayTag,
 } = primordials;
 
 type KeyFormat = 'raw' | 'spki' | 'pkcs8' | 'jwk';
@@ -77,20 +70,6 @@ const keyUsages: readonly KeyUsage[] = ObjectFreeze([
 ]);
 
 const keyFormats: readonly KeyFormat[] = ObjectFreeze(['raw', 'spki', 'pkcs8', 'jwk']);
-
-const integerArrays: readonly string[] = ObjectFreeze([
-    'Int8Array',
-    'Uint8Array',
-    'Uint8ClampedArray',
-    'Int16Array',
-    'Uint16Array',
-    'Int32Array',
-    'Uint32Array',
-    'BigInt64Array',
-    'BigUint64Array',
-]);
-
-const MAX_RANDOM_BYTES = 65536;
 
 function domException(message: string, name: string): DOMException {
     return new DOMException(message, name);
@@ -719,45 +698,3 @@ export {
     subtleUnsupported as unsupported,
     subtleVerify as verify,
 };
-
-function checkCrypto(value: unknown): void {
-    if (!isCrypto(value)) {
-        throw illegalInvocation('Crypto');
-    }
-}
-
-export function getRandomValues<T extends ArrayBufferView>(
-    self: unknown,
-    count: number,
-    array: T,
-): T {
-    checkCrypto(self);
-    requiredArguments(count, 1, "Failed to execute 'getRandomValues' on 'Crypto'");
-    toArrayBufferView(array, 'array');
-
-    const tag = TypedArrayTag(array);
-
-    if (tag === undefined || !ArrayPrototypeIncludes(integerArrays, tag)) {
-        throw domException(
-            'The data argument must be an integer-type TypedArray',
-            'TypeMismatchError',
-        );
-    }
-
-    const byteLength = TypedArrayByteLength(array);
-
-    if (byteLength > MAX_RANDOM_BYTES) {
-        throw domException('The requested length exceeds 65,536 bytes', 'QuotaExceededError');
-    }
-
-    if (byteLength !== 0) {
-        const bytes =
-            tag === 'Uint8Array'
-                ? (array as unknown as Uint8Array)
-                : new Uint8Array(TypedArrayBuffer(array), TypedArrayByteOffset(array), byteLength);
-
-        randomFill(bytes);
-    }
-
-    return array;
-}

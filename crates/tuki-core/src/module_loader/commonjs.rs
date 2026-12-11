@@ -20,7 +20,8 @@ use rquickjs::{
 
 use super::{
     analysis::{MediaType, ModuleFormat},
-    evaluation, identity,
+    evaluation::{self, SyncLoad},
+    identity,
     resolver::{ModuleResolution, ResolutionError, ResolveMode},
     source::{self, SourceMetadata, SourceOrigin},
     source_map::SourceMaps,
@@ -83,7 +84,7 @@ fn loader<'js>(ctx: &Ctx<'js>) -> Result<Object<'js>> {
         return namespace.restore(ctx);
     }
 
-    let namespace = evaluation::evaluate_sync(ctx, LOADER_MODULE, None, false)?;
+    let namespace = evaluation::evaluate_sync(ctx, LOADER_MODULE, SyncLoad::Internal)?;
 
     *resolution.commonjs.loader.borrow_mut() = Some(Persistent::save(ctx, namespace.clone()));
 
@@ -437,14 +438,28 @@ pub(crate) fn require_module<'js>(
     identity: &str,
     parent: &str,
 ) -> Result<Object<'js>> {
-    let namespace = evaluation::evaluate_sync(ctx, identity, Some(parent), false)?;
+    let namespace = evaluation::evaluate_sync(
+        ctx,
+        identity,
+        SyncLoad::Require {
+            parent,
+            facade: false,
+        },
+    )?;
 
     if namespace.contains_key("module.exports")? {
         return Ok(namespace);
     }
 
     if namespace.contains_key("default")? && !namespace.contains_key("__esModule")? {
-        return evaluation::evaluate_sync(ctx, identity, Some(parent), true);
+        return evaluation::evaluate_sync(
+            ctx,
+            identity,
+            SyncLoad::Require {
+                parent,
+                facade: true,
+            },
+        );
     }
 
     Ok(namespace)
@@ -452,7 +467,14 @@ pub(crate) fn require_module<'js>(
 
 /// Evaluate a public built-in module for `require()`.
 pub(crate) fn require_builtin<'js>(ctx: &Ctx<'js>, name: &str) -> Result<Object<'js>> {
-    evaluation::evaluate_sync(ctx, name, Some(name), false)
+    evaluation::evaluate_sync(
+        ctx,
+        name,
+        SyncLoad::Require {
+            parent: name,
+            facade: false,
+        },
+    )
 }
 
 /// Convert a `createRequire()` path or file URL into an identity and filename.

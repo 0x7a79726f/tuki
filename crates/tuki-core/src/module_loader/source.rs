@@ -210,7 +210,9 @@ pub fn declare<'js>(
         .validate()
         .map_err(|message| validation_error(identity, message).throw(ctx))?;
 
-    if source.metadata.origin != SourceOrigin::Embedded {
+    if source.metadata.origin == SourceOrigin::Embedded {
+        resolution.evaluation.record_builtin_load(identity);
+    } else {
         resolution.evaluation.record_load(identity);
     }
 
@@ -290,6 +292,20 @@ pub fn declare_builtin<'js>(
     source_map: &'static str,
 ) -> rquickjs::Result<Module<'js, Declared>> {
     SourceMaps::register_builtin(ctx, identity, source_map, javascript)?;
+
+    declare_builtin_script(ctx, identity, javascript)
+}
+
+/// Declare an embedded JavaScript built-in that has no source map.
+pub fn declare_builtin_script<'js>(
+    ctx: &Ctx<'js>,
+    identity: &str,
+    javascript: &'static str,
+) -> rquickjs::Result<Module<'js, Declared>> {
+    // Lazy loading parses this text for its graph checks only when it is needed.
+    ModuleResolution::state(ctx)?
+        .evaluation
+        .record_builtin_source(identity, javascript);
 
     declare(
         ctx,

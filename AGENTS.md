@@ -239,6 +239,17 @@ the runtime is dropped. Keep settled namespaces, evaluation errors, and top-leve
 rejections per runtime so repeated loads reuse them. Do not cache cycle errors. Keep the
 subprocess tests for evaluating-module graphs. An engine abort must fail only its child.
 
+Private built-ins load other built-ins on first use with `lazyModule()` from
+`tuki:core/lazy`. It reuses the synchronous ESM path and settled results behind `require()`.
+Do not add another evaluator, cache, or loader. The resolver maps `tuki:core/lazy` to a
+provider named after the importer, only for private built-in importers. Authorize lazy
+targets with `Registry::resolve` from that importer identity, never from a JavaScript
+argument. Public built-ins must not get the loader. Lazy loads check built-in graphs for
+top-level await and for built-ins that may still be evaluating before linking. Call getters
+only after the importer has finished evaluating, never from module top level. Lazily loaded
+modules evaluate after user code, so their top-level code must use only primordials. Defer
+a module only when measurements show a startup benefit. See `docs/extensions.md`.
+
 The default stack formatter hides frames from the `tuki:core/commonjs` loader identity and
 the native frame they call. Classify frames by CallSite file name, never by function name
 or formatted text. Custom `Error.prepareStackTrace` hooks receive every frame.
@@ -265,8 +276,23 @@ first. ESM entrypoints drain promise jobs first. Compare ordering changes with N
 `process.exit()` uses `termination::request_exit`. It throws an uncatchable QuickJS error and
 the event loop stops before more ticks, jobs, or host callbacks run. Embedders receive
 `TukiError::Exit`. Only the CLI calls `std::process::exit`. `process.version` and
-`process.versions` report Tuki and QuickJS. Never claim Node or V8 versions or V8 heap
-statistics. See `docs/node-compat.md`.
+`process.versions` report Tuki, its build commit as `tukiCommitHash`, and QuickJS. Never
+claim Node or V8 versions or V8 heap statistics. See `docs/node-compat.md`.
+
+## Build metadata and diagnostics
+
+`tuki_core::version` exposes the Tuki version and the optional build commit. The commit is
+resolved once by `tuki_transpiler::build::emit_commit_hash` in the `tuki-core` build script.
+Do not duplicate that logic or run `git` at runtime. Missing metadata means no commit, never
+a placeholder. `TUKI_COMMIT_HASH` overrides detection, and an invalid value fails the build.
+Never add a build timestamp or imply that the working tree was clean.
+
+Only the CLI installs a panic hook. It prints the issue URL, version, commit, platform,
+thread, panic message, location, and a backtrace to stderr, then exits with status 101. It
+must not print arguments, environment variables, source, or runtime state, must not panic,
+and must not send reports anywhere. Embedders keep their own hooks. Test real panics in
+child processes, and never add a production path that panics on purpose. See
+`docs/builds.md`.
 
 ## Cryptography
 
@@ -275,6 +301,12 @@ It must not depend on `node`. `node:crypto` is the separate `node-crypto` extens
 `tuki-node`, which uses the private crypto operations through a grant. The standard runtime
 installs it only when both features are enabled. Keep Web IDL conversion code in
 `tuki:crypto/webidl`, free of algorithm logic.
+
+Bootstrap evaluates only `tuki:crypto/interfaces`. `tuki:crypto/random` and
+`tuki:crypto/algorithms` load through `tuki:core/lazy` on first use. Interface methods must
+load them before reading any argument so first calls keep the specified conversion order,
+exceptions, and rejections. Applications that never call `SubtleCrypto` must not compile
+the algorithms.
 
 Use maintained RustCrypto crates and the operating system CSPRNG through `getrandom`. Do not
 implement algorithms manually or fall back to weaker randomness. Compare secrets in

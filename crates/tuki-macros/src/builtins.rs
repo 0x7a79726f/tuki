@@ -63,8 +63,8 @@ pub fn expand(input: ParseStream<'_>) -> syn::Result<TokenStream> {
 
                     quote! {
                         |ctx, name| {
-                            #core::rquickjs::Module::declare(
-                                ctx.clone(),
+                            #core::module_loader::source::declare_builtin_script(
+                                ctx,
                                 name,
                                 include_str!(#path),
                             )

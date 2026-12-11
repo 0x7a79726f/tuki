@@ -63,7 +63,8 @@ extension! {
         tuki {
             Private "crypto/interfaces" => ts("interfaces.ts"),
             Private "crypto/webidl" => ts("webidl.ts"),
-            Private "crypto/webcrypto" => ts("webcrypto.ts"),
+            Private "crypto/algorithms" => ts("algorithms.ts"),
+            Private "crypto/random" => ts("random.ts"),
             Private "crypto/bootstrap" => ts("bootstrap.ts"),
         }
     },

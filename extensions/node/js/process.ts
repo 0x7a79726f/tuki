@@ -224,10 +224,16 @@ export const arch = config.arch;
 export const pid = config.pid;
 export const ppid = config.ppid;
 export const version = `v${config.tukiVersion}`;
-export const versions = {
+export const versions: Record<string, string> = {
     tuki: config.tukiVersion,
-    quickjs: config.quickjsVersion,
 };
+
+// Builds without repository metadata omit the commit instead of reporting a placeholder.
+if (config.tukiCommitHash !== undefined) {
+    versions.tukiCommitHash = config.tukiCommitHash;
+}
+
+versions.quickjs = config.quickjsVersion;
 export const release = {
     name: 'tuki',
 };
