@@ -1,2 +1,6 @@
 # Preserve the bytes verified by the pinned WPT manifest on every platform.
 tests/wpt/vendor/** -text
+
+*.mjs linguist-detectable=false
+*.cjs linguist-detectable=false
+*.js linguist-detectable=false
