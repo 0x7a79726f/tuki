@@ -4,7 +4,9 @@ Console formatting and output for the standard runtime.
 
 ## API
 
-The global `console` and the `node:console` module.
+The global `console` and the `node:console` module, including `console.table()` for objects, arrays, maps and sets.
+
+The extension also installs synchronous terminal dialogs: `alert(message)` waits for a line, `confirm(message)` accepts y/yes (otherwise false), and `prompt(message, defaultValue)` returns the entered string or the default on an empty line. EOF returns null from prompt and false from confirm. These functions block the owning VM thread; they read stdin and flush stdout, including with redirected input.
 
 ## Integration
 
