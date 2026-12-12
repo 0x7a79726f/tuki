@@ -24,10 +24,9 @@ const ARCHIVES: &[&str] = &[
 pub fn link_native_libraries() -> BuildResult<()> {
     let revision = env::var("DEP_LIBJS_REVISION")?;
     if revision != LADYBIRD_REVISION {
-        return Err(format!(
-            "LibJS native revision {revision} does not match {LADYBIRD_REVISION}"
-        )
-        .into());
+        return Err(
+            format!("LibJS native revision {revision} does not match {LADYBIRD_REVISION}").into(),
+        );
     }
     let include = PathBuf::from(env::var_os("DEP_LIBJS_INCLUDE").ok_or("missing LibJS headers")?);
     let lib = PathBuf::from(env::var_os("DEP_LIBJS_LIB").ok_or("missing LibJS archives")?);
