@@ -26,7 +26,11 @@ fn build_compiles_nested_sources_and_maps_and_removes_stale_outputs() {
         "{generated}"
     );
     assert!(!generated.contains(": number"));
-    assert_eq!(map.get_source(0), root.join("nested/value.ts").to_str());
+    let expected_source = root
+        .join("nested/value.ts")
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(map.get_source(0), Some(expected_source.as_str()));
     assert!(map.get_tokens().next().is_some());
     assert!(!output.join("types.d.js").exists());
 

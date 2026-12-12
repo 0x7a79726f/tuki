@@ -14,7 +14,7 @@ A Tuki build needs these tools on the build machine:
   Newer releases reject the pinned LibJS revision because of new deprecation warnings.
 - Clang and, on Linux, LLD. Ladybird's CI uses Clang 22. On macOS, the Xcode command
   line tools provide Clang.
-- CMake 3.30 or newer, make, Python 3, and Git.
+- CMake 3.30 or newer, Ninja, Python 3.12 or newer, and Git. Unix builds also need make.
 
 Before the first Cargo build, and again whenever the pinned revisions change, run:
 
@@ -51,10 +51,60 @@ IOSurface, which Ladybird's native libraries require.
 | Linux, aarch64 (glibc) | Native libraries build with Clang 22 on Ubuntu 24.04. Cargo build and tests not yet verified. |
 | Linux, x86_64 (glibc)  | Debug build and suites pass under Rosetta emulation. Native CI validation is pending.         |
 | macOS, Intel           | Configured. Not verified.                                                                     |
-| Windows                | Not supported. The bootstrap script stops with an error.                                      |
+| Windows, x86_64 (MSVC) | Native clang-cl build with JIT enabled. See the setup below.                                  |
 
 Native archives target the same CPU baselines as Ladybird's portable builds: Apple M1 on
 Apple silicon, x86-64-v2 on x86_64, and Armv8.2-A on Linux aarch64.
+
+## Native Windows setup
+
+Use an x64 Native Tools command prompt or Developer PowerShell for Visual Studio 2022.
+Install the Desktop development with C++ workload, the MSVC x64 libraries, and the Windows
+10/11 SDK. Install LLVM 22 (including clang-cl, lld-link and compiler-rt), CMake 3.30 or
+newer, Ninja, Git, Python 3.12 or newer, and rustup. Put their executables on PATH before
+building. The target is `x86_64-pc-windows-msvc`; MinGW and Windows ARM64 are not supported.
+
+```powershell
+python tools/libjs/bootstrap.py
+python tools/libjs/run_build.py cargo build -p tuki-cli
+python tools/libjs/run_build.py cargo build -p tuki-cli --release
+python tools/libjs/run_build.py cargo build -p tuki-cli --no-default-features
+pnpm test:runtime --runtime ./target/debug/tuki.exe --javascript-only
+```
+
+The bootstrap uses Ladybird's pinned native Windows configuration in
+`Meta/CMake/presets/CMakeWindowsPresets.json` and `Meta/CMake/compile_options.cmake`:
+clang-cl, Ninja, the x86-64-v2 baseline and the Windows SDK. The LibJS `jit` Cargo feature
+remains enabled in every Tuki feature configuration, including JavaScript-only builds.
+Native archives use the dynamic release CRT (`/MD`) in both debug and release Cargo
+builds. Executables require the Microsoft Visual C++ runtime, but no ICU or Ladybird DLLs.
+ICU is compiled with CMake and clang-cl, using the full little-endian data archive shipped
+in the checksum-verified ICU release. No Unix shell or make is needed for the bootstrap.
+LLVM headers use a directory junction, which needs neither administrator privileges nor
+Developer Mode. Use a short checkout path and enable Git long-path support if necessary.
+
+Builds default to four Cargo jobs. Bootstrap accepts `--jobs 1` through `--jobs 4`
+and applies that limit to Ninja and nested Cargo. Rust archive compilation finishes
+before the native C++ phase, so the two worker pools do not overlap. Bootstrap
+automatically uses the Windows supervisor; use `run_build.py` for other Cargo commands.
+The supervisor allows only one supervised build at a time, keeps all descendants in a
+Windows Job Object, and cancels the entire job at 85% physical memory or 90% commit usage.
+It samples once per second into `target/build-resources.jsonl`. It preserves build
+artifacts so the same command resumes incrementally after cancellation. This is a
+sampled cutoff, not a hard memory quota. Do not run competing unsupervised builds.
+
+The Windows conformance runner terminates each failed child only once, even if it keeps
+writing after exceeding the output limit. Its termination utility has a five-second
+deadline and is reaped before the runner advances. Previously, each further output
+chunk could launch another `taskkill.exe`, causing unbounded cleanup process creation
+during the flood self-test. Cancellation regression tests simulate sustained output
+without launching real processes. Supervisor tests simulate the memory cutoff and
+verify Windows Job Object descendant termination without allocating excessive memory.
+
+The LibCore adapter continues to dispatch timers and deferred events through Tokio.
+LibCore's Windows I/O loop does not replace Tuki's scheduler. Existing LibJS limitations
+below apply on Windows too. CI covers Windows debug/release, default/JavaScript-only,
+minimal core, individual extensions, runtime conformance, WPT, and Node comparisons.
 
 ## Version reporting
 

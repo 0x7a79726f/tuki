@@ -104,9 +104,19 @@ async function prepare(entry, options) {
             file = driver;
         } else if (entry.kind === 'harness') {
             const driver = path.join(temporary, 'driver.mjs');
+            const harness = JSON.stringify(
+                pathToFileURL(path.join(root, 'tests/harness/mod.mjs')).href,
+            );
+            const nodeAdapter =
+                (options.adapter ?? (options.runtime === 'node' ? 'node' : 'tuki')) === 'node';
+            // Node's Windows console can swallow writes after tests mutate intrinsics.
+            // Capture a synchronous protocol writer, then restore the console before tests.
+            const bootstrap = nodeAdapter
+                ? `import { writeSync } from 'node:fs';\nconst originalLog = console.log;\nconsole.log = message => writeSync(1, message + '\\n');\nconst { run } = await import(${harness});\nconsole.log = originalLog;\n`
+                : `import { run } from ${harness};\n`;
             await fs.writeFile(
                 driver,
-                `import { run } from ${JSON.stringify(pathToFileURL(path.join(root, 'tests/harness/mod.mjs')).href)};\nawait import(${JSON.stringify(pathToFileURL(file).href)});\nawait run({ filter: ${JSON.stringify(options.testName ?? '')} });\n`,
+                `${bootstrap}await import(${JSON.stringify(pathToFileURL(file).href)});\nawait run({ filter: ${JSON.stringify(options.testName ?? '')} });\n`,
             );
             file = driver;
         }

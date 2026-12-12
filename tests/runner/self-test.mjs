@@ -5,6 +5,7 @@ import { assert, assertStrictEquals } from '../harness/assert.mjs';
 import { execute, parseProtocol, processFailure } from './execute.mjs';
 import { root } from './runtimes.mjs';
 import { applyExpectation } from './expectations.mjs';
+import { testCancellation } from './cancellation-self-test.mjs';
 
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-runner-self-'));
 const runner = path.join(root, 'tests/runner/main.mjs');
@@ -55,13 +56,24 @@ assertStrictEquals(
 );
 
 try {
+    await testCancellation();
     for (const { name, status } of cases) {
         const file = path.join(fixtures, `${name}.test.mjs`);
         const report = path.join(temporary, `${name}.json`);
         const output = await execute(
             process.execPath,
-            [runner, '--runtime', 'node', '--timeout', '500', '--report', report, file],
-            { timeout: 5000 },
+            // Windows process startup can exceed 500 ms, especially with antivirus scanning.
+            [
+                runner,
+                '--runtime',
+                'node',
+                '--timeout',
+                process.platform === 'win32' ? '2000' : '500',
+                '--report',
+                report,
+                file,
+            ],
+            { timeout: process.platform === 'win32' ? 10000 : 5000 },
         );
 
         assertStrictEquals(output.code, status, `${name}: ${output.stdout}\n${output.stderr}`);

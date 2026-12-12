@@ -13,7 +13,7 @@
     "tests/wpt/vendor/**",
     "tests/npm-smoke/node_modules/**",
     "tests/modules/esm/fixtures/unsupported-*/unsupported.*",
-    "tests/modules/packages/fixtures/malformed-json-remains-a-syntax-error-with-modified-global-json/nul.json",
+    "tests/modules/packages/fixtures/malformed-json-remains-a-syntax-error-with-modified-global-json/null-byte.json",
     "tests/modules/packages/fixtures/package-failures-retain-node-error-codes/node_modules/invalid/package.json",
     "tests/modules/packages/fixtures/json-modules-are-data-with-one-default-export-and-stable-identity/malformed.json",
     "tests/modules/packages/fixtures/package-types-explicit-extensions-and-ambiguous-dependencies-explicit-cjs/node_modules/explicit-cjs/index.cjs",

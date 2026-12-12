@@ -444,7 +444,7 @@ When implementing Node.js compatibility, use differential tests against Node.js 
 `.github/workflows/ci.yml` runs these checks on Linux x86-64 and macOS in debug and
 release, with and without TypeScript, plus the minimal core, single extensions, Node
 differential tests, and the npm suite. Every job prepares LibJS through
-`.github/actions/libjs`. Windows jobs are deferred until the LibJS build supports Windows. Keep benchmarks out of CI. Gate platform-specific
+`.github/actions/libjs`. Windows x86-64 jobs use clang-cl, Ninja, and the Windows SDK with JIT enabled. Keep benchmarks out of CI. Gate platform-specific
 tests with `cfg` and a comment explaining why.
 
 Run the relevant checks before completing changes:

@@ -153,7 +153,10 @@ fn main_thread_panics_print_one_report_and_exit_with_failure() {
         "{stderr}"
     );
     assert!(stderr.contains("Location: "), "{stderr}");
-    assert!(stderr.contains("tests/panic.rs:"), "{stderr}");
+    assert!(
+        stderr.replace('\\', "/").contains("tests/panic.rs:"),
+        "{stderr}"
+    );
     assert!(stderr.contains("Backtrace:"), "{stderr}");
 
     // Rust's default hook would also print this line.

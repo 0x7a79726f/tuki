@@ -96,6 +96,32 @@ pub fn link_native_libraries() -> BuildResult<()> {
         for framework in MACOS_FRAMEWORKS {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
+    } else if env::var("CARGO_CFG_TARGET_OS")? == "windows" {
+        for library in [
+            "ntdll", "bcrypt", "dbghelp", "user32", "ws2_32", "iphlpapi", "psapi", "advapi32",
+            "shell32", "ole32",
+        ] {
+            println!("cargo:rustc-link-lib=dylib={library}");
+        }
+        // AK uses compiler-rt integer builtins. Locate the library shipped with clang-cl.
+        let compiler = env::var("TUKI_LIBJS_CLANG").unwrap_or_else(|_| "clang-cl".into());
+        println!("cargo:rerun-if-env-changed=TUKI_LIBJS_CLANG");
+        let output = std::process::Command::new(compiler)
+            .arg("--print-file-name=clang_rt.builtins-x86_64.lib")
+            .output()?;
+        if !output.status.success() {
+            return Err("clang-cl could not locate compiler-rt".into());
+        }
+        let filename = String::from_utf8(output.stdout)?;
+        let archive = Path::new(filename.trim());
+        if !archive.is_file() {
+            return Err("clang-cl compiler-rt builtins archive is missing".into());
+        }
+        let directory = archive
+            .parent()
+            .ok_or("compiler-rt archive has no parent")?;
+        println!("cargo:rustc-link-search=native={}", directory.display());
+        println!("cargo:rustc-link-lib=static=clang_rt.builtins-x86_64");
     } else {
         for library in ["stdc++", "m", "dl", "pthread"] {
             println!("cargo:rustc-link-lib=dylib={library}");

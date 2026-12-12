@@ -14,6 +14,8 @@ export function execute(executable, arguments_, options = {}) {
         let failure;
 
         let settled = false;
+        let terminating = false;
+        let cleanup = Promise.resolve();
 
         const stdoutDecoder = new StringDecoder('utf8');
 
@@ -29,16 +31,33 @@ export function execute(executable, arguments_, options = {}) {
         });
 
         const terminate = () => {
-            if (!child.pid) return;
+            if (terminating || settled || !child.pid) return;
+            terminating = true;
+            clearTimeout(timer);
             if (process.platform === 'win32') {
                 // taskkill also terminates descendants holding inherited pipes open.
                 const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
                     stdio: 'ignore',
                     windowsHide: true,
                 });
-                killer.on('error', () => child.kill('SIGKILL'));
-                killer.on('close', (code) => {
-                    if (code !== 0) child.kill('SIGKILL');
+                cleanup = new Promise((done) => {
+                    let finished = false;
+                    const finish = (fallback) => {
+                        if (finished) return;
+                        finished = true;
+                        clearTimeout(deadline);
+                        if (fallback) child.kill('SIGKILL');
+                        done();
+                    };
+                    // Never leave a hung cleanup utility behind or launch another one.
+                    const deadline = setTimeout(() => {
+                        killer.kill('SIGKILL');
+                        finish(true);
+                        child.stdout.destroy();
+                        child.stderr.destroy();
+                    }, 5000);
+                    killer.once('error', () => finish(true));
+                    killer.once('close', (code) => finish(code !== 0));
                 });
             } else {
                 try {
@@ -72,10 +91,11 @@ export function execute(executable, arguments_, options = {}) {
         child.on('error', (error) => {
             failure ??= `spawn: ${error.message}`;
         });
-        child.on('close', (code, signal) => {
+        child.on('close', async (code, signal) => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            await cleanup;
             stdout += stdoutDecoder.end();
             stderr += stderrDecoder.end();
             resolve({ code, signal, stdout, stderr, failure });
