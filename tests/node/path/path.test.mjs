@@ -83,5 +83,10 @@ test('path validates arguments and matches ordinary glob patterns', () => {
     equal(posix.matchesGlob('a/.hidden.js', '**/*.js'), false);
     equal(posix.matchesGlob('a/file.ts', 'a/*.{js,ts}'), true);
     equal(posix.matchesGlob('a/b1.txt', 'a/b[0-9].txt'), true);
+    equal(posix.matchesGlob('', '*'), false);
+    equal(posix.matchesGlob('/a', '**'), true);
+    equal(posix.matchesGlob('a', 'a/**'), false);
+    equal(posix.matchesGlob('a/', 'a/**'), true);
+    equal(posix.matchesGlob('a/./b', 'a/b'), true);
     equal(win32.matchesGlob('C:\\a\\b.js', 'C:\\**\\*.js'), true);
 });

@@ -162,7 +162,7 @@ function formatExt(ext) {
   *  }} pathObject
   * @returns {string}
   */
-function _format(sep, pathObject: any) {
+function _format(sep, pathObject: Partial<ParsedPath>) {
     validateObject(pathObject, 'pathObject');
     const dir = pathObject.dir || pathObject.root;
     const base = pathObject.base ||

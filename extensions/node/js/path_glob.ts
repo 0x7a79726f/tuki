@@ -4,6 +4,7 @@ import { platform } from 'node:process';
 
 const {
     ArrayPrototypePush,
+    ArrayPrototypePop,
     StringPrototypeReplace,
     StringPrototypeSplit,
     StringPrototypeSlice,
@@ -83,9 +84,12 @@ function classMatches(pattern: string, start: number, end: number, ch: string) {
 // and avoids catastrophic regexp backtracking for multiple adjacent wildcards.
 function componentMatches(text: string, pattern: string, nocase: boolean): boolean {
     if (text === pattern) return true;
-    if (text[0] === '.' && pattern[0] !== '.') return false;
+    if (text === '') return false;
+    if (text[0] === '.' && pattern[0] !== '.' && pattern[0] !== '[') return false;
 
-    if (nocase) {
+    // Node's nocaseMagicOnly keeps literal components case-sensitive.
+    if (nocase && (StringPrototypeIndexOf(pattern, '*') !== -1 ||
+        StringPrototypeIndexOf(pattern, '?') !== -1 || StringPrototypeIndexOf(pattern, '[') !== -1)) {
         text = StringPrototypeToLowerCase(text);
         pattern = StringPrototypeToLowerCase(pattern);
     }
@@ -120,14 +124,43 @@ function componentMatches(text: string, pattern: string, nocase: boolean): boole
     return previous[text.length] === true;
 }
 
+function splitParts(path: string, pattern: boolean): string[] {
+    const input = StringPrototypeSplit(path, /\/+/);
+    const parts: string[] = [];
+
+    for (let i = 0; i < input.length; i++) {
+        const part = input[i];
+
+        if (part === '.' && input.length > 1) continue;
+
+        if (part === '..' && parts.length > 0) {
+            const previous = parts[parts.length - 1];
+
+            if (previous !== '' && previous !== '..' &&
+                (!pattern || (StringPrototypeIndexOf(previous, '*') === -1 &&
+                    StringPrototypeIndexOf(previous, '?') === -1 &&
+                    StringPrototypeIndexOf(previous, '[') === -1))) {
+                ArrayPrototypePop(parts);
+                continue;
+            }
+        }
+
+        ArrayPrototypePush(parts, part);
+    }
+
+    return parts;
+}
+
 function matchParts(path: string, pattern: string, nocase: boolean): boolean {
-    const parts = StringPrototypeSplit(path, /\/+/);
-    const tokens = StringPrototypeSplit(pattern, /\/+/);
+    if (path === '' || pattern === '') return path === pattern || (path === '' && pattern === '**');
+    const parts = splitParts(path, false);
+    const tokens = splitParts(pattern, true);
+    if (tokens.length === 0) return parts.length === 0;
 
     // A terminal slash explicitly requires a directory-shaped path. Without
     // that constraint, a trailing slash on the input does not change matching.
     if (parts.length > 1 && parts[parts.length - 1] === '' && tokens[tokens.length - 1] !== '') {
-        parts.length--;
+        if (tokens[tokens.length - 1] !== '**') parts.length--;
     }
 
     let previous: boolean[] = [true];
@@ -135,12 +168,15 @@ function matchParts(path: string, pattern: string, nocase: boolean): boolean {
 
     for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
-        const current: boolean[] = [token === '**' && previous[0]];
+        const terminalGlobstar = token === '**' && i === tokens.length - 1 && i > 0;
+        const current: boolean[] = [token === '**' && previous[0] && !terminalGlobstar];
         for (let j = 1; j <= parts.length; j++) {
             const part = parts[j - 1];
 
             if (token === '**') {
-                current[j] = previous[j] || (part !== '' && part[0] !== '.' && current[j - 1]);
+                const consumable = part[0] !== '.';
+                current[j] = (!terminalGlobstar && previous[j]) ||
+                    (consumable && (previous[j - 1] || current[j - 1]));
             } else {
                 current[j] = previous[j - 1] && componentMatches(part, token, nocase);
             }
