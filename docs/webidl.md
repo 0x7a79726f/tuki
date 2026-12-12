@@ -7,15 +7,15 @@ values throw, which coerce, and the order in which getters and `valueOf` run. Th
 is observable, so implementations must follow it exactly.
 
 The `webidl` extension (`tuki-webidl`, in `extensions/webidl`) holds these conversions
-and the helpers that interface classes use. Web Crypto and Encoding share it. It has no
-native operations and installs no globals. There is no IDL parser or binding generator:
+and the helpers that interface classes use. Web Crypto, Encoding, and `structuredClone()`
+share it. It has no native operations and installs no globals. There is no IDL parser or binding generator:
 each API calls the converters by hand in the order its IDL declares.
 
 ## Installing
 
-The standard runtime installs it whenever the `crypto` or `encoding` Cargo feature is
-enabled. Embedders that select extensions themselves must add it next to those
-extensions, because `crypto` and `encoding` declare it as a dependency:
+The standard runtime installs it whenever the `crypto`, `encoding`, or `structured-clone`
+Cargo feature is enabled. Embedders that select extensions themselves must add it next to
+those extensions, because they declare it as a dependency:
 
 ```rust
 let runtime = tuki_core::Tuki::builder()
@@ -24,19 +24,19 @@ let runtime = tuki_core::Tuki::builder()
     .build()?;
 ```
 
-Building with `crypto` or `encoding` and without `webidl` fails with
+Building one of them without `webidl` fails with
 `Missing extension dependency: webidl`.
 
 ## Modules
 
 Both modules are private. Userland cannot import them. Another extension can import
 them only if it declares `dependencies = ["webidl"]` and the webidl descriptor lists it
-in `grants`, which currently names `crypto` and `encoding`.
+in `grants`, which currently names `crypto`, `encoding`, and `structured-clone`.
 
-| Module                    | Contents                                               | Loaded by                     |
-| ------------------------- | ------------------------------------------------------ | ----------------------------- |
-| `tuki:webidl/interfaces`  | Brand checks, construction guard, argument counts      | Crypto and encoding bootstrap |
-| `tuki:webidl/conversions` | Type conversions, dictionaries, sequences, and buffers | First call that converts      |
+| Module                    | Contents                                               | Loaded by                 |
+| ------------------------- | ------------------------------------------------------ | ------------------------- |
+| `tuki:webidl/interfaces`  | Brand checks, construction guard, argument counts      | Web API bootstrap modules |
+| `tuki:webidl/conversions` | Type conversions, dictionaries, sequences, and buffers | First call that converts  |
 
 `tuki:webidl/interfaces` is small because interface modules import it while
 bootstrapping. Encoding loads the conversions through

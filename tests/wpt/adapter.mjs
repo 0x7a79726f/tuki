@@ -1,6 +1,14 @@
 // Use the official harness's shell environment. This does not emulate a browser global.
-export async function runWpt(url, expectedFailures) {
+// `test` holds a module URL, or the source of a test and the scripts it loads, which run
+// as one classic script.
+export async function runWpt(test, expectedFailures) {
     globalThis.self = globalThis;
+
+    // Some tests create objects of interfaces that the runtime lacks while they load. Empty
+    // classes let them load, and the subtests that use these interfaces are expected to fail.
+    for (const name of test.placeholders) {
+        if (!(name in globalThis)) globalThis[name] = { [name]: class {} }[name];
+    }
     await import('./vendor/resources/testharness.js');
     setup({ explicit_done: true });
 
@@ -55,6 +63,12 @@ export async function runWpt(url, expectedFailures) {
                 JSON.stringify({ type: 'complete', count: tests.length, selected: tests.length }),
         );
     });
-    await import(url);
+    if (test.classicScript !== undefined) {
+        // Indirect eval runs sloppy-mode code in the global scope, as a classic script does.
+        (0, eval)(test.classicScript);
+    } else {
+        await import(test.module);
+    }
+
     done();
 }

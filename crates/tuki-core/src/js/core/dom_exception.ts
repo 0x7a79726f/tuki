@@ -4,6 +4,7 @@
 // LibJS leaves these interfaces to the embedder. This module evaluates during bootstrap,
 // before user code, so it reads intrinsics directly. It cannot use the primordials module,
 // which captures these constructors.
+import { registerDomException } from 'tuki:core/ops';
 
 const NativeError = Error;
 const NativeTypeError = TypeError;
@@ -243,6 +244,10 @@ defineProperty(QuotaExceededError.prototype, Symbol.toStringTag, {
     enumerable: false,
     configurable: true,
 });
+
+// Structured serialization reads the fields natively and creates instances with the
+// constructors, so cloning never calls getters that user code can replace.
+registerDomException(DOMException, QuotaExceededError, fields);
 
 // Callers use the interfaces through the standard DOM declarations, which describe the
 // members defined above.

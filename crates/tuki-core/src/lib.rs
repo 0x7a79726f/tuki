@@ -16,6 +16,7 @@ pub mod ops;
 pub mod runtime;
 pub mod scheduling;
 pub mod state;
+pub mod structured_data;
 pub mod termination;
 pub mod types;
 pub mod values;

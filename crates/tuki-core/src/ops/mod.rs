@@ -4,9 +4,11 @@ use tuki_macros::generate_ops_module;
 
 use crate::values::{Ctx, IntoJs, Promise, Result};
 
+mod dom_exception;
 mod microtasks;
 mod modules;
 mod stack;
+use dom_exception::register_dom_exception;
 use microtasks::enqueue_microtask;
 use modules::{
     builtin_modules, commonjs_builtin, commonjs_identity, commonjs_load, commonjs_lookup_paths,
@@ -28,6 +30,7 @@ generate_ops_module!(
         stack_frames,
         capture_stack_frames,
         map_stack_frames,
+        register_dom_exception,
     ],
     name = CoreOps
 );

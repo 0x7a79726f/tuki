@@ -17,8 +17,8 @@ use std::{
 };
 
 use libjs_rust::api::{
-    self, EmbedderCell, EmbedderClass, EmbedderValue, Gc, GcRefCell, HeapFunction, Module, Object,
-    Promise, Realm, RejectionOperation, Trace, Visitor, Vm,
+    self, EmbedderCell, EmbedderClass, EmbedderValue, FunctionObject, Gc, GcRefCell, HeapFunction,
+    Module, Object, Promise, Realm, RejectionOperation, Trace, Visitor, Vm, WeakMap,
 };
 
 use super::event_loop::{LoopState, TaskId};
@@ -58,6 +58,24 @@ unsafe impl Trace for Tick {
     }
 }
 
+/// The core `DOMException` interfaces and the internal slots of their instances, which
+/// structured serialization reads and creates without running user code.
+#[derive(Clone, Copy)]
+pub(crate) struct DomExceptionInterfaces {
+    pub dom_exception: Gc<FunctionObject>,
+    pub quota_exceeded_error: Gc<FunctionObject>,
+    pub fields: Gc<WeakMap>,
+}
+
+// SAFETY: Visits all three cells.
+unsafe impl Trace for DomExceptionInterfaces {
+    fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
+        self.dom_exception.trace(visitor);
+        self.quota_exceeded_error.trace(visitor);
+        self.fields.trace(visitor);
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Services {
     pub event_loop: Weak<LoopState>,
@@ -82,6 +100,8 @@ pub(crate) struct HostState {
     pub commonjs_loader: Cell<Option<Gc<Object>>>,
     /// JSON values parsed for ESM imports, shared with the first CommonJS require.
     pub json: GcRefCell<HashMap<String, api::Value>>,
+    /// Registered by `tuki:core/dom-exception` during bootstrap.
+    pub dom_exception: Cell<Option<DomExceptionInterfaces>>,
     services: OnceCell<Services>,
 }
 
@@ -102,6 +122,7 @@ unsafe impl Trace for HostState {
         self.facades.trace(visitor);
         self.commonjs_loader.trace(visitor);
         self.json.trace(visitor);
+        self.dom_exception.trace(visitor);
     }
 }
 
@@ -123,6 +144,7 @@ impl HostState {
             facades: GcRefCell::default(),
             commonjs_loader: Cell::new(None),
             json: GcRefCell::default(),
+            dom_exception: Cell::new(None),
             services: OnceCell::new(),
         });
 
@@ -181,6 +203,7 @@ impl HostState {
         self.facades.borrow_mut(vm).clear();
         self.commonjs_loader.set(None);
         self.json.borrow_mut(vm).clear();
+        self.dom_exception.set(None);
     }
 }
 

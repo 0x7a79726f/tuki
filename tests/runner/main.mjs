@@ -59,6 +59,18 @@ function optionsFrom(arguments_) {
     return options;
 }
 
+// WPT tests that load other scripts are classic scripts that share global declarations.
+// The adapter evaluates the scripts and the test as one script with indirect eval.
+async function classicScript(files) {
+    const sources = [];
+
+    for (const file of files) {
+        sources.push(await fs.readFile(file, 'utf8'));
+    }
+
+    return sources.join('\n;\n');
+}
+
 async function prepare(entry, options) {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-conformance-'));
 
@@ -79,9 +91,15 @@ async function prepare(entry, options) {
         let file = entry.fixture ? path.join(work, entry.entry) : entry.file;
         if (entry.kind === 'wpt') {
             const driver = path.join(temporary, 'driver.mjs');
+            const adapter = pathToFileURL(path.join(root, 'tests/wpt/adapter.mjs')).href;
+            const test = entry.scripts.length
+                ? { classicScript: await classicScript([...entry.scripts, file]) }
+                : { module: pathToFileURL(file).href };
+
+            test.placeholders = entry.placeholders;
             await fs.writeFile(
                 driver,
-                `import { runWpt } from ${JSON.stringify(pathToFileURL(path.join(root, 'tests/wpt/adapter.mjs')).href)};\nawait runWpt(${JSON.stringify(pathToFileURL(file).href)}, ${JSON.stringify(entry.expectedFailures)});\n`,
+                `import { runWpt } from ${JSON.stringify(adapter)};\nawait runWpt(${JSON.stringify(test)}, ${JSON.stringify(entry.expectedFailures)});\n`,
             );
             file = driver;
         } else if (entry.kind === 'harness') {
@@ -190,21 +208,11 @@ async function runEntry(entry, runtime, options) {
                 records = output.stdout
                     .trimEnd()
                     .split(/\r?\n/)
-                    .map((line, id) => {
-                        const observation = JSON.parse(line);
-                        const knownDifference =
-                            entry.difference === 'jose-jwt' &&
-                            observation.name === 'jose JWT claims';
-
-                        return {
-                            id,
-                            name: observation.name,
-                            status: knownDifference ? 'xfail' : 'pass',
-                            reason: knownDifference
-                                ? 'jose JWT claims require structuredClone'
-                                : undefined,
-                        };
-                    });
+                    .map((line, id) => ({
+                        id,
+                        name: JSON.parse(line).name,
+                        status: 'pass',
+                    }));
             }
         }
         result = {
@@ -274,10 +282,22 @@ export async function main(arguments_ = process.argv.slice(2)) {
                 'utf8',
             );
 
-            if (/^\/\/ META: (?:script|variant)=/m.test(source))
-                throw new Error(
-                    `WPT shell adapter does not support scripts or variants: ${test.file}`,
-                );
+            if (/^\/\/ META: variant=/m.test(source))
+                throw new Error(`WPT shell adapter does not support variants: ${test.file}`);
+
+            test.scripts = [];
+
+            for (const [, script] of source.matchAll(/^\/\/ META: script=(.+)$/gm)) {
+                const file = script.startsWith('/')
+                    ? script.slice(1)
+                    : path.posix.join(path.posix.dirname(test.file), script);
+
+                // Scripts are vendored and checksummed like the tests that load them.
+                if (!(file in manifest.files))
+                    throw new Error(`WPT script ${file} is not vendored for ${test.file}`);
+
+                test.scripts.push(path.join(root, 'tests/wpt/vendor', file));
+            }
         }
 
         entries = manifest.tests.map((test) => ({
@@ -286,6 +306,8 @@ export async function main(arguments_ = process.argv.slice(2)) {
             mode: 'wpt',
             kind: 'wpt',
             file: path.join(root, 'tests/wpt/vendor', test.file),
+            scripts: test.scripts,
+            placeholders: test.placeholders ?? [],
             expectedFailures: runtime.name === 'tuki' ? test.expectedFailures : {},
             runtimes: ['tuki', 'node', 'generic'],
         }));

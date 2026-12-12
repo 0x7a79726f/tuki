@@ -28,4 +28,11 @@ declare module 'tuki:core/ops' {
     export function stackFrames(error: object): StackFrame[] | undefined;
     export function captureStackFrames(constructorOpt: unknown, limit: number): StackFrame[];
     export function mapStackFrames(frames: StackFrame[]): StackFrame[];
+
+    /** Give structured serialization the interfaces and the WeakMap of internal slots. */
+    export function registerDomException(
+        domException: Function,
+        quotaExceededError: Function,
+        fields: WeakMap<object, object>,
+    ): void;
 }

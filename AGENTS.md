@@ -8,7 +8,7 @@ The project prioritizes low startup latency, low memory consumption, predictable
 
 - `crates/tuki-core`: Engine lifecycle, event loop, module pipeline, extension registry, native state, source maps, primordials, and microtasks.
 - `crates/tuki-runtime`: Standard runtime builder and Cargo feature selection.
-- `extensions/{console,crypto,encoding,timers,fs,node,webidl}`: Statically linked API implementations and their TypeScript sources.
+- `extensions/{console,crypto,encoding,structured-clone,timers,fs,node,webidl}`: Statically linked API implementations and their TypeScript sources.
 - `tests/extension-fixture`: External extension using a renamed core dependency.
 - `crates/tuki-cli`: Standalone command-line interface.
 - `crates/tuki-macros`: Procedural macros for native operations and built-in module registration.
@@ -311,6 +311,17 @@ Keep `tuki:webidl/interfaces` small, because bootstrap modules import it. Load
 `tuki:webidl/conversions` lazily from APIs that bootstrap, before reading any argument.
 Copy functions out of a lazily loaded namespace once instead of reading the namespace on
 every call. `DOMException` and `QuotaExceededError` stay in core. See `docs/webidl.md`.
+
+## Structured cloning
+
+`tuki_core::structured_data` implements HTML structured serialization, adapted from
+LibWeb's `structured_serialize` at the pinned Ladybird revision. Do not link LibWeb. The
+`structured-clone` extension only converts arguments and defines `structuredClone()`.
+Future message channels must reuse the core algorithms instead of adding a public
+serialization API. Detect values by internal slots, never by globals or prototypes.
+Core registers the `DOMException` interfaces at bootstrap for cloning and for
+`DataCloneError`. Transfers move data blocks without copying and detach nothing when
+validation or serialization fails. See `docs/structured-clone.md`.
 
 ## Cryptography
 

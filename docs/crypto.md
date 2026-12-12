@@ -229,7 +229,8 @@ and format text, because `Uuid::new_v4()` panics when the RNG fails.
 - Web Crypto `encrypt`, `decrypt`, `deriveBits`, `deriveKey`, `wrapKey`, and `unwrapKey`
   algorithms. These methods validate arguments and reject with `NotSupportedError`.
 - `spki` and `pkcs8` key formats.
-- `structuredClone()` of `CryptoKey`. Tuki does not implement `structuredClone()`.
+- `structuredClone()` of `CryptoKey`. Tuki's `CryptoKey` is a JavaScript class, so it clones
+  as an ordinary object rather than a usable key. See [structured cloning](structured-clone.md).
 - FIPS mode, engines, and secure heap APIs.
 
 ## Testing
@@ -248,7 +249,7 @@ pnpm test:differential --filter crypto
 ```
 
 The npm smoke suite runs nanoid's secure generator, uuid, jose HS256 compact signatures,
-and crypto-js under both runtimes. jose's JWT helpers fail in Tuki because they call
-`structuredClone()`. The suite records that as a known difference.
+jose's JWT helpers, and crypto-js under both runtimes. The JWT helpers call
+`structuredClone()` on their claims.
 
 See [the milestone measurements](crypto-benchmarks.md) for size, startup, and throughput.

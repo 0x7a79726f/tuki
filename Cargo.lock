@@ -2301,9 +2301,18 @@ dependencies = [
  "tuki-encoding",
  "tuki-fs",
  "tuki-node",
+ "tuki-structured-clone",
  "tuki-test-extension",
  "tuki-timers",
  "tuki-webidl",
+]
+
+[[package]]
+name = "tuki-structured-clone"
+version = "0.1.0"
+dependencies = [
+ "tuki-core",
+ "tuki-transpiler",
 ]
 
 [[package]]

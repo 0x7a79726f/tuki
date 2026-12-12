@@ -19,6 +19,11 @@
     "webidl/ecmascript-binding/es-exceptions/DOMException-constructor-behavior.any.js": "183b1a542f30f7852abd787e3504db3c738e807b600f9d28b9f69e6a71f30490",
     "webidl/ecmascript-binding/es-exceptions/DOMException-custom-bindings.any.js": "85bc4a78cedc55b1817b3aeefb165510dc350d303a6ba6744a9bd9ace08c19b9",
     "webidl/ecmascript-binding/es-exceptions/DOMException-is-error.any.js": "c79dc7b45bf8e7714837a1f1af73ddb83e2212c56ee0dacf191520c9259edb87",
+    "common/sab.js": "7f684ef9aaf7ad29822cbf2ab110463836387da97d230665fa2693c894478047",
+    "html/webappapis/structured-clone/structured-clone-battery-of-tests.js": "8242d0df5b6a98140e795041c8807a58e32dc8afe971e31be7e7b588fef6d2f8",
+    "html/webappapis/structured-clone/structured-clone-battery-of-tests-with-transferables.js": "1d72f2f1ce39a35ea0bf13c157e8e20bbc0b87c959af844ebc32d77b1eaed671",
+    "html/webappapis/structured-clone/structured-clone-battery-of-tests-harness.js": "61cf8d71704c1a509a58b51248fbb50f389d9339e68ad0c5520130d59d433ab8",
+    "html/webappapis/structured-clone/structured-clone.any.js": "fab6a2c44f860c790873e2e12790d85ad150415aa1b444ef63f6793ef4d42f15",
     "LICENSE.md": "5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570"
   },
   "tests": [
@@ -101,6 +106,133 @@
       "file": "webidl/ecmascript-binding/es-exceptions/DOMException-is-error.any.js",
       "environment": "shell",
       "expectedFailures": {}
+    },
+    {
+      "file": "html/webappapis/structured-clone/structured-clone.any.js",
+      "environment": "shell",
+      "placeholders": ["Blob", "File"],
+      "expectedFailures": {
+        "Blob basic": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Blob unpaired high surrogate (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Blob unpaired low surrogate (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Blob paired surrogates (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Blob empty": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Blob NUL": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Array Blob object, Blob basic": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Array Blob object, Blob unpaired high surrogate (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Array Blob object, Blob unpaired low surrogate (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Array Blob object, Blob paired surrogates (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Array Blob object, Blob empty": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Array Blob object, Blob NUL": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Object Blob object, Blob basic": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Object Blob object, Blob unpaired high surrogate (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Object Blob object, Blob unpaired low surrogate (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Object Blob object, Blob paired surrogates (invalid utf-8)": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Object Blob object, Blob empty": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Object Blob object, Blob NUL": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "Array Blob object, two Blobs": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "instanceof Blob expected true got false"
+        },
+        "File basic": {
+          "reason": "Tuki does not implement File",
+          "includes": "instanceof File expected true got false"
+        },
+        "A subclass instance will deserialize as its closest serializable superclass": {
+          "reason": "Tuki does not implement File",
+          "includes": "assert_equals: expected object"
+        },
+        "An object whose interface is deleted from the global must still deserialize": {
+          "reason": "Tuki does not implement Blob",
+          "includes": "assert_true: expected true got false"
+        },
+        "Serializing a non-serializable platform object fails": {
+          "reason": "Tuki does not implement Response",
+          "includes": "'Response' is not defined"
+        },
+        "Growable SharedArrayBuffer": {
+          "reason": "common/sab.js creates shared buffers with WebAssembly.Memory, which Tuki does not implement",
+          "includes": "null is not a constructor"
+        },
+        "MessagePort": {
+          "reason": "Tuki does not implement MessageChannel",
+          "includes": "'MessageChannel' is not defined"
+        },
+        "A detached platform object cannot be transferred": {
+          "reason": "Tuki does not implement MessageChannel",
+          "includes": "'MessageChannel' is not defined"
+        },
+        "An object whose interface is deleted from the global object must still be received": {
+          "reason": "Tuki does not implement MessageChannel",
+          "includes": "'MessageChannel' is not defined"
+        },
+        "ImageBitmap": {
+          "reason": "Tuki does not implement OffscreenCanvas",
+          "includes": "'OffscreenCanvas' is not defined"
+        },
+        "OffscreenCanvas": {
+          "reason": "Tuki does not implement OffscreenCanvas",
+          "includes": "'OffscreenCanvas' is not defined"
+        },
+        "A subclass instance will be received as its closest transferable superclass": {
+          "reason": "Tuki does not implement ReadableStream",
+          "includes": "'ReadableStream' is not defined"
+        }
+      }
     }
   ]
 }

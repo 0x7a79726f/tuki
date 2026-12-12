@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import { processFailure } from './execute.mjs';
 
 export function compare(entry, actual, expected) {
@@ -40,27 +39,6 @@ export function compare(entry, actual, expected) {
     if (first.length !== second.length) return 'Output record counts differ';
 
     for (let index = 0; index < first.length; index++) {
-        if (entry.difference === 'jose-jwt') {
-            const node = JSON.parse(second[index]);
-
-            const tuki = JSON.parse(first[index]);
-            if (node.name === 'jose JWT claims') {
-                if (
-                    !isDeepStrictEqual(tuki, {
-                        name: 'jose JWT claims',
-                        value: { error: "ReferenceError: 'structuredClone' is not defined" },
-                    })
-                )
-                    return 'jose JWT expectation changed. Review structuredClone compatibility';
-                if (
-                    !Array.isArray(node.value) ||
-                    node.value[1]?.sub !== 'tuki' ||
-                    node.value[1]?.iat !== 1700000000
-                )
-                    return 'Unexpected Node jose JWT result';
-                continue;
-            }
-        }
         if (first[index] !== second[index])
             return `Output record ${index + 1} differs\nTuki: ${first[index]}\nNode: ${second[index]}`;
     }

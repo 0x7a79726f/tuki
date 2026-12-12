@@ -208,31 +208,34 @@ have no compatibility exemption.
 
 The npm suite still has 44 named checks across `smoke.mjs` and `smoke.cjs`, using
 unchanged dependency versions and lockfile. It covers lodash, lodash-es, zod,
-nanoid, hono, semver, uuid, jose, and crypto-js. The sole difference is the exact
-`jose JWT claims` ReferenceError caused by missing `structuredClone`. Other jose
-checks compare normally. A changed failure or an improvement fails the expectation
-and requires review. Installation is a separate, explicit pnpm command.
+nanoid, hono, semver, uuid, jose, and crypto-js. Every check compares normally,
+including jose's JWT claims, which need `structuredClone`. Installation is a separate,
+explicit pnpm command.
 
 ## Web Platform Tests
 
-The integration vendors the official `testharness.js`, its license, and 16
-unmodified test files at revision `a9601abb550f8b0bd4175a9f0931323e1e038f66`.
+The integration vendors the official `testharness.js`, its license, 17 unmodified
+test files, and four support scripts at revision `a9601abb550f8b0bd4175a9f0931323e1e038f66`.
 `tests/wpt/manifest.json` pins SHA-256 hashes. Normal runs verify those hashes and
 never fetch upstream files. Git preserves the vendored bytes without line-ending
 conversion on Windows.
 
 The official harness provides a shell environment. The adapter supplies `self`,
 explicit completion, and result reporting. It implements no WPT assertions.
-The selected files have no META scripts, server substitutions, DOM, Worker,
-EventTarget, or cross-global requirements. Their algorithms run once in a shell.
-This does not count as running their browser or dedicated-worker variants.
-Browser environment and META-script integration remains outside this subset.
-See the upstream [testharness guide](https://web-platform-tests.org/writing-tests/testharness.html)
+`META: script` dependencies must be vendored and listed in the manifest. The runner
+evaluates them and the test as one classic script. `META: variant`, server substitutions,
+DOM, Worker, EventTarget, and cross-global requirements are not supported. The algorithms
+run once in a shell. This does not count as running their browser or dedicated-worker
+variants. See the upstream
+[testharness guide](https://web-platform-tests.org/writing-tests/testharness.html)
 and [harness API](https://web-platform-tests.org/writing-tests/testharness-api.html).
 
-The subset contains 241 subtests: 86 Encoding tests, 39 Web Crypto random-value
-tests, and 116 Web IDL `DOMException` tests. None is currently expected to fail.
-Expected failures, when added, must also match the diagnostic. Timeouts, unrelated
+The subset contains 378 subtests: 86 Encoding tests, 39 Web Crypto random-value
+tests, 116 Web IDL `DOMException` tests, and 137 structured clone tests. The structured
+clone battery refers to `Blob` and `File` while it loads, so its manifest entry lists
+them as `placeholders`: the adapter defines empty classes for missing names. The 30
+subtests that need those or other absent APIs are expected failures.
+Expected failures must also match the diagnostic. Timeouts, unrelated
 failures, and unexpected passes fail the suite. `encoding/encodeInto-tail-unmodified.any.js`
 is left out because it takes most of the 10-second limit in debug builds.
 

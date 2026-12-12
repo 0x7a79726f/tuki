@@ -510,8 +510,7 @@ pnpm test:npm
 `pnpm test:npm:install` installs the pinned packages from the smoke lockfile.
 `pnpm test:npm`
 compares Tuki's output with Node's for lodash, lodash-es, zod, nanoid, hono, and semver.
-The suite also compares uuid, crypto-js, and jose. Its single known difference is
-jose JWT claims requiring `structuredClone()`. A changed expectation fails the suite.
+The suite also compares uuid, crypto-js, and jose. It has no known differences.
 
 The core `builtin_build` integration test exercises compilation, maps, declaration-file
 exclusion, diagnostics, and removal of stale generated files using the build script

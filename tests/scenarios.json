@@ -1036,7 +1036,6 @@
     "mode": "npm",
     "runtimes": ["tuki"],
     "file": "tests/npm-smoke/smoke.mjs",
-    "difference": "jose-jwt",
     "lines": 33
   },
   {

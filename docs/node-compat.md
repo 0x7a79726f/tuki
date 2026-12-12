@@ -184,8 +184,7 @@ with timers, zod transforms and async refinements, hono routing, and semver rang
 
 lodash now detects the global `Buffer`. nanoid's secure generator uses
 `crypto.getRandomValues()` and matches Node. The suite also covers uuid, crypto-js, and jose
-HS256 signatures. jose's JWT helpers call `structuredClone()`, which Tuki does not implement,
-and the suite records them as a known difference. See [cryptography](crypto.md).
+HS256 signatures and JWT helpers. See [cryptography](crypto.md).
 
 ```sh
 pnpm test:npm:install

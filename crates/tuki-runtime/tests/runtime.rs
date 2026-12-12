@@ -24,6 +24,8 @@ async fn entrypoint_cannot_impersonate_a_builtin() {
         "tuki:encoding/bytes",
         "tuki:webidl/interfaces",
         "tuki:webidl/conversions",
+        "tuki:structured-clone/ops",
+        "tuki:structured-clone/bootstrap",
         "tuki:node/buffer",
         "tuki:timers/ops",
         "tuki:timers/mod",

@@ -14,6 +14,10 @@ their Cargo metadata. `cargo metadata` lists them.
 
 LibJS, AK, LibGC, LibCore, LibThreading, LibTextCodec, LibUnicode, and their Rust crates.
 
+`crates/tuki-core/src/structured_data` adapts LibWeb's Rust structured serialization module,
+`Libraries/LibWeb/Bindings/Rust/src/html/structured_serialize`, at revision
+`6a723286c2e4fe07ae6b2029812530e47e8799e7`. Its source files keep their copyright headers.
+
 License: BSD-2-Clause. Source: https://github.com/LadybirdBrowser/ladybird
 
 ```text
