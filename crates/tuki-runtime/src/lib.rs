@@ -13,6 +13,8 @@ pub fn builder() -> RuntimeBuilder {
     #[cfg(feature = "webidl")]
     let builder = builder.extension(tuki_webidl::init());
 
+    #[cfg(feature = "events")]
+    let builder = builder.extension(tuki_events::init());
     #[cfg(feature = "structured-clone")]
     let builder = builder.extension(tuki_structured_clone::init());
     #[cfg(feature = "encoding")]

@@ -126,6 +126,7 @@ self-checks, offline execution, and migration coverage.
 - [Encoding and binary data](docs/encoding.md)
 - [Cryptography](docs/crypto.md)
 - [Structured cloning](docs/structured-clone.md)
+- [Events and abort signals](docs/events.md)
 - [Web IDL conversions](docs/webidl.md)
 - [Builds and diagnostics](docs/builds.md)
 - [Runtime testing](docs/runtime-testing.md)

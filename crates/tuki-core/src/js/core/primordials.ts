@@ -37,6 +37,7 @@ const primordials = Object.freeze({
     Map,
     Set,
     WeakMap,
+    WeakRef,
     Date,
     RegExp,
     Uint8Array,
@@ -150,6 +151,9 @@ const primordials = Object.freeze({
     WeakMapPrototypeSet: uncurryThis(WeakMap.prototype.set),
     WeakMapPrototypeHas: uncurryThis(WeakMap.prototype.has),
     WeakMapPrototypeDelete: uncurryThis(WeakMap.prototype.delete),
+
+    // WeakRef
+    WeakRefPrototypeDeref: uncurryThis(WeakRef.prototype.deref),
 
     // Promise
     PromiseResolve: Promise.resolve.bind(Promise),

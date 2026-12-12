@@ -1604,5 +1604,59 @@
     "runtimes": ["tuki"],
     "mode": "differential",
     "lines": 20
+  },
+  {
+    "id": "differential/events/listener-exception",
+    "suite": "differential",
+    "mode": "differential",
+    "runtimes": ["tuki"],
+    "file": "tests/differential/fixtures/events/main.mjs",
+    "fixture": "tests/differential/fixtures/events",
+    "entry": "main.mjs",
+    "arguments": ["listener-exception"],
+    "code": 1,
+    "stdout": "first\nthird\ndispatched true\n",
+    "lines": 3,
+    "stderrIncludes": ["listener failure"]
+  },
+  {
+    "id": "differential/events/abort-exception",
+    "suite": "differential",
+    "mode": "differential",
+    "runtimes": ["tuki"],
+    "file": "tests/differential/fixtures/events/main.mjs",
+    "fixture": "tests/differential/fixtures/events",
+    "entry": "main.mjs",
+    "arguments": ["abort-exception"],
+    "code": 1,
+    "stdout": "second listener\naborted true\n",
+    "lines": 2,
+    "stderrIncludes": ["abort listener failure"]
+  },
+  {
+    "id": "differential/events/unreferenced-timeout",
+    "suite": "differential",
+    "mode": "differential",
+    "runtimes": ["tuki"],
+    "file": "tests/differential/fixtures/events/main.mjs",
+    "fixture": "tests/differential/fixtures/events",
+    "entry": "main.mjs",
+    "arguments": ["unreferenced-timeout"],
+    "code": 0,
+    "stdout": "end\n",
+    "lines": 1
+  },
+  {
+    "id": "differential/events/timeout-with-other-work",
+    "suite": "differential",
+    "mode": "differential",
+    "runtimes": ["tuki"],
+    "file": "tests/differential/fixtures/events/main.mjs",
+    "fixture": "tests/differential/fixtures/events",
+    "entry": "main.mjs",
+    "arguments": ["timeout-with-other-work"],
+    "code": 0,
+    "stdout": "aborted TimeoutError\ntimer\n",
+    "lines": 2
   }
 ]

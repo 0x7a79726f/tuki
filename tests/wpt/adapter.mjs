@@ -12,6 +12,11 @@ export async function runWpt(test, expectedFailures) {
     await import('./vendor/resources/testharness.js');
     setup({ explicit_done: true });
 
+    // A browser keeps a test page open until the harness completes. Timers that do not keep
+    // the runtime alive, such as those of AbortSignal.timeout(), need the same guarantee.
+    const keepAlive = setInterval(() => {}, 1000);
+    add_completion_callback(() => clearInterval(keepAlive));
+
     const results = [];
     add_result_callback((result) => {
         results.push({ name: result.name, status: result.status, message: result.message });

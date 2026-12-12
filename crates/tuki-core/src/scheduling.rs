@@ -18,6 +18,13 @@ pub fn cancel_timer(ctx: Ctx<'_>, id: TaskId, immediate: bool) -> Result<()> {
     EventLoop::cancel_timer(ctx, id, immediate)
 }
 
+/// Choose whether a pending timer keeps the runtime alive. Timers are referenced when
+/// scheduled. An unreferenced timer still fires while other work keeps the event loop
+/// running. Unknown, cancelled, and completed timers are ignored.
+pub fn set_timer_referenced(ctx: Ctx<'_>, id: TaskId, referenced: bool) -> Result<()> {
+    EventLoop::set_timer_referenced(ctx, id, referenced)
+}
+
 /// Queue `callback` to run at the next checkpoint, before promise jobs. Ticks run in
 /// FIFO order with the elements of `arguments` as parameters and `this` undefined. A tick
 /// queued by another tick runs in the same checkpoint. A throwing tick stops the execution.

@@ -33,19 +33,20 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 | `tuki-webidl`           | Shared Web IDL conversions and interface helpers                                   | None                 |
 | `tuki-crypto`           | Randomness, digests, HMAC, PBKDF2, scrypt, and Web Crypto                          | `webidl`             |
 | `tuki-encoding`         | Web encoding, Base64, and shared native codecs                                     | `webidl`             |
+| `tuki-events`           | `Event`, `EventTarget`, `CustomEvent`, `AbortController`, and `AbortSignal`        | `webidl`             |
 | `tuki-structured-clone` | `structuredClone()`, using core's structured serialization                         | `webidl`             |
 | `tuki-timers`           | Timer globals, `node:timers`, and promise timers                                   | None                 |
 | `tuki-fs`               | Filesystem operations and `node:fs` modules                                        | `node`, `encoding`   |
 | `tuki-node`             | Buffer, `node:util`, and formatting defaults                                       | `encoding`           |
 
 The extensions live in
-`extensions/{console,crypto,encoding,structured-clone,timers,fs,node,webidl}`. Each owns its
+`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,webidl}`. Each owns its
 TypeScript sources, build script, and native operations. Their Rust dependencies
 point toward core. Encoding owns the reusable codecs, including distinct WHATWG
 and Node behavior. Core owns only the binary interop needed to transfer owned
 bytes and borrow rooted typed-array views across native calls.
 
-Web Crypto, Encoding, and `structuredClone()` convert arguments with the shared
+Web Crypto, Encoding, events, and `structuredClone()` convert arguments with the shared
 [Web IDL extension](webidl.md).
 Node APIs keep their own validation. Console uses the existing Node inspection implementation. Filesystem wrappers use
 Buffer and encoding helpers. Those dependencies are explicit rather than duplicated.
@@ -297,8 +298,8 @@ use `tuki_core::scheduling`; the timer mechanism itself remains in core.
 ## Build features and source maps
 
 `tuki-runtime` defaults to `standard` and `typescript`. `standard` selects every
-extension. The `console`, `crypto`, `encoding`, `structured-clone`, `timers`, `fs`, and
-`node` features control
+extension. The `console`, `crypto`, `encoding`, `events`, `structured-clone`, `timers`,
+`fs`, and `node` features control
 subsystems and enable their declared dependencies. These features determine linked
 code. The core builder determines installed extensions for an individual instance.
 

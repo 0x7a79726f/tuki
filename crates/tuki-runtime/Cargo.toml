@@ -6,11 +6,12 @@ publish.workspace = true
 
 [features]
 default = ["standard", "typescript"]
-standard = ["console", "crypto", "encoding", "structured-clone", "timers", "fs", "node"]
+standard = ["console", "crypto", "encoding", "events", "structured-clone", "timers", "fs", "node"]
 typescript = ["tuki-core/typescript"]
 console = ["dep:tuki-console", "node"]
 crypto = ["dep:tuki-crypto", "webidl"]
 encoding = ["dep:tuki-encoding", "webidl"]
+events = ["dep:tuki-events", "webidl"]
 structured-clone = ["dep:tuki-structured-clone", "webidl"]
 timers = ["dep:tuki-timers"]
 fs = ["dep:tuki-fs", "node", "encoding"]
@@ -22,6 +23,7 @@ tuki-core = { path = "../tuki-core", default-features = false }
 tuki-console = { path = "../../extensions/console", optional = true }
 tuki-crypto = { path = "../../extensions/crypto", optional = true }
 tuki-encoding = { path = "../../extensions/encoding", optional = true }
+tuki-events = { path = "../../extensions/events", optional = true }
 tuki-structured-clone = { path = "../../extensions/structured-clone", optional = true }
 tuki-timers = { path = "../../extensions/timers", optional = true }
 tuki-fs = { path = "../../extensions/fs", optional = true }

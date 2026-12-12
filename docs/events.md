@@ -1,0 +1,163 @@
+# Events and abort signals
+
+Tuki provides the event and abort interfaces of the
+[DOM Standard](https://dom.spec.whatwg.org/): `Event`, `CustomEvent`, `EventTarget`,
+`AbortController`, and `AbortSignal`. Other Web APIs build on them. A fetch can be cancelled
+with an `AbortSignal`, and any object can notify listeners by extending `EventTarget`.
+
+```js
+class Job extends EventTarget {
+    finish(result) {
+        this.dispatchEvent(new CustomEvent('done', { detail: result }));
+    }
+}
+
+const job = new Job();
+
+job.addEventListener('done', (event) => console.log(event.detail), { once: true });
+job.finish(42);
+```
+
+```js
+async function download(url, signal) {
+    signal.throwIfAborted();
+    // Start the work, and stop it when the signal aborts.
+    signal.addEventListener('abort', () => console.log('stopped:', signal.reason.name));
+}
+
+const controller = new AbortController();
+const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+
+await download('https://example.com', signal);
+controller.abort();
+```
+
+The `events` extension (`tuki-events`, in `extensions/events`) defines the globals. The
+standard runtime installs it, and minimal runtimes do not have it.
+
+## Installing
+
+The `events` Cargo feature of `tuki-runtime` is part of `standard`. The extension depends
+on `webidl`, which converts arguments, so embedders that select extensions themselves must
+add both:
+
+```rust
+let runtime = tuki_core::Tuki::builder()
+    .extension(tuki_webidl::init())
+    .extension(tuki_events::init())
+    .build()?;
+```
+
+The extension does not need the `timers` extension. `AbortSignal.timeout()` schedules its
+own timers through core.
+
+## Listeners
+
+A listener is identified by its type, its callback, and its capture flag. Adding the same
+combination twice has no effect, and `removeEventListener` must pass the same capture flag
+to remove it. The callback is a function, which is called with the target as `this`, or an
+object with a `handleEvent` method, which is read each time the listener runs.
+
+`addEventListener` accepts these options:
+
+- `capture`: run the listener in the capture pass. A boolean third argument sets only this.
+- `once`: remove the listener before it runs for the first time.
+- `passive`: ignore `preventDefault()` calls from the listener.
+- `signal`: remove the listener when the signal aborts. An aborted signal adds nothing.
+
+`dispatchEvent` calls the listeners registered when the dispatch starts. A listener removed
+during the dispatch does not run, and one added during it runs only in later dispatches.
+Listeners may dispatch other events, but dispatching an event that is already being
+dispatched throws an `InvalidStateError` `DOMException`. `dispatchEvent` returns false when
+a listener canceled a cancelable event with `preventDefault()`.
+
+There is no node tree, so an event's path holds only its target. Capture listeners run
+first, then the others, and `bubbles` has no effect. `stopPropagation()` in a capture
+listener skips the non-capture listeners of the target.
+
+When a listener throws, the remaining listeners still run and `dispatchEvent` returns
+normally. The exception is then thrown again from a microtask, where it is an uncaught
+exception: the CLI prints it and exits with status 1, and embedders receive the error from
+the execution. Node.js reports these exceptions in the same way.
+
+## Abort signals
+
+`AbortController` creates a signal and aborts it with `abort(reason)`. The signal fires one
+trusted `abort` event and keeps the first reason. Without a reason, it aborts with an
+`AbortError` `DOMException`.
+
+- `AbortSignal.abort(reason)` returns a signal that has already aborted.
+- `AbortSignal.timeout(milliseconds)` returns a signal that aborts with a `TimeoutError`
+  `DOMException` after the delay.
+- `AbortSignal.any(signals)` returns a signal that aborts when the first of the given
+  signals aborts, with its reason.
+- `signal.aborted`, `signal.reason`, and `signal.throwIfAborted()` report the state.
+- `signal.onabort` sets an event handler. Non-object values remove it, and a handler that
+  returns `false` cancels the event.
+
+A timeout signal does not keep the runtime alive, as in Node.js. Its timer fires only while
+other work, such as a pending timer or a native operation, keeps the event loop running.
+A top-level `await` that waits only for a timeout signal therefore ends with the unsettled
+top-level await error. When an embedded execution finishes, Tuki cancels the timers that
+did not keep it running, so a timeout signal created there never aborts.
+
+Signals created by `AbortSignal.any()` are referenced weakly by the signals they follow,
+so a long-lived signal does not keep every combined signal alive. A combined signal with
+abort listeners stays alive while it can still abort.
+
+## Differences from Node.js
+
+Node.js 24 differs from the DOM Standard in several observable ways, and Tuki follows the
+standard:
+
+- Node runs listeners at the target in registration order, and `stopPropagation()` does not
+  skip any of them. Tuki runs capture listeners first.
+- Node treats a primitive third argument of `addEventListener` as an error instead of the
+  capture flag, and it reads the option members in a different order.
+- Node lacks `initEvent()` and `initCustomEvent()`, the phase constants on instances, and the
+  `isTrusted` own property of each event.
+- Node runs listeners of an event that was stopped before it was dispatched, and its
+  recursive dispatch error is not a `DOMException`.
+- Node keeps non-object values assigned to `onabort` and ignores handler return values.
+- `AbortSignal.timeout()` throws a `RangeError` in Node for fractional and negative delays.
+  Tuki converts the delay as a Web IDL `unsigned long long` with `[EnforceRange]`.
+
+## Limitations
+
+There are no DOM nodes, and the global object is not an `EventTarget`, as in Node.js. There
+is no `ErrorEvent`, no `error` event on the global object, and no Node.js `EventEmitter` or
+`node:events` module. `Event.timeStamp` counts milliseconds since the runtime started,
+in steps of 100 microseconds.
+
+## Private helpers for extensions
+
+`tuki:events/algorithms` exports the helpers that other Web APIs need, such as Fetch and
+Streams: `fireEvent`, `reportException`, `getEventHandler`, `setEventHandler`, `isEvent`,
+`isEventTarget`, `isAbortSignal`, `createAbortSignal`, `signalAbort`, `isAborted`,
+`abortReason`, `addAbortAlgorithm`, `removeAbortAlgorithm`, and
+`createDependentAbortSignal`. They follow the DOM algorithms of the same names.
+
+The interface classes are in `tuki:events/interfaces`, which bootstrap evaluates to define
+the globals. The algorithms load on the first constructor or method call, which keeps them
+out of startup. A bootstrap module that imports `tuki:events/algorithms` statically would
+load them at startup again, so bootstrap code should use `lazyModule()` instead.
+
+Both modules are private. An extension that uses them declares `dependencies = ["events"]`
+and must be listed in the `grants` of the events descriptor. No extension is granted access
+yet.
+
+## Testing
+
+```sh
+pnpm test:runtime --filter web/events
+pnpm test:wpt --filter dom/
+pnpm test:differential --filter events
+cargo test -p tuki-runtime --test events
+```
+
+Conformance tests are in `tests/web/events`. Files without a `META` comment also run under
+Node. The WPT subset runs the shell-compatible `dom/events` and `dom/abort` tests. Its one
+expected failure needs the global object to be an `EventTarget`. The differential tests
+compare exception reporting and timeout liveness with Node.
+
+See [the measurements](events-benchmarks.md) for startup and throughput.
