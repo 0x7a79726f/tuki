@@ -8,7 +8,7 @@ The project prioritizes low startup latency, low memory consumption, predictable
 
 - `crates/tuki-core`: Engine lifecycle, event loop, module pipeline, extension registry, native state, source maps, primordials, and microtasks.
 - `crates/tuki-runtime`: Standard runtime builder and Cargo feature selection.
-- `extensions/{console,crypto,encoding,structured-clone,timers,fs,node,webidl}`: Statically linked API implementations and their TypeScript sources.
+- `extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,webidl}`: Statically linked API implementations and their TypeScript sources.
 - `tests/extension-fixture`: External extension using a renamed core dependency.
 - `crates/tuki-cli`: Standalone command-line interface.
 - `crates/tuki-macros`: Procedural macros for native operations and built-in module registration.
@@ -311,6 +311,20 @@ Keep `tuki:webidl/interfaces` small, because bootstrap modules import it. Load
 `tuki:webidl/conversions` lazily from APIs that bootstrap, before reading any argument.
 Copy functions out of a lazily loaded namespace once instead of reading the namespace on
 every call. `DOMException` and `QuotaExceededError` stay in core. See `docs/webidl.md`.
+
+## Events
+
+The `events` extension owns `Event`, `CustomEvent`, `EventTarget`, `AbortController`, and
+`AbortSignal` in `tuki:events/interfaces`. Follow the DOM Standard algorithms. There is no
+node tree, and the global object is not an `EventTarget`. Do not add Node's `EventEmitter`
+here. Listener exceptions are reported by throwing them again from a microtask after the
+dispatch. `AbortSignal.timeout()` uses unreferenced core timers through
+`scheduling::set_timer_referenced`, so timeout signals never keep a runtime alive. Signals
+from `AbortSignal.any()` are weak in their sources unless they have abort listeners or
+algorithms. Bootstrap evaluates only the interface shells. Argument conversion, dispatch,
+and abort logic live in `tuki:events/algorithms`, which members load through
+`tuki:core/lazy` before reading any argument. Future Fetch and Streams extensions use the
+helpers exported there through a grant from `events`. See `docs/events.md`.
 
 ## Structured cloning
 

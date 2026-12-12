@@ -50,16 +50,44 @@ enum PendingKind {
 struct PendingTask {
     kind: PendingKind,
     handle: Option<JoinHandle<()>>,
+    /// Whether the task keeps the event loop alive.
+    referenced: bool,
 }
 
 struct Inner {
     next_id: TaskId,
-    /// Referenced host work. JavaScript values for each task live in the host state.
+    /// Pending host work. JavaScript values for each task live in the host state.
     pending: HashMap<TaskId, PendingTask>,
+    /// How many pending tasks do not keep the event loop alive.
+    unreferenced: usize,
     tx: mpsc::UnboundedSender<Task>,
     /// Set by an exit request. Execution stops at the next host boundary.
     exit: Option<i32>,
     exit_code: Option<i32>,
+}
+
+impl Inner {
+    fn insert(&mut self, id: TaskId, task: PendingTask) {
+        if !task.referenced {
+            self.unreferenced += 1;
+        }
+
+        if let Some(previous) = self.pending.insert(id, task)
+            && !previous.referenced
+        {
+            self.unreferenced -= 1;
+        }
+    }
+
+    fn remove(&mut self, id: TaskId) -> Option<PendingTask> {
+        let task = self.pending.remove(&id)?;
+
+        if !task.referenced {
+            self.unreferenced -= 1;
+        }
+
+        Some(task)
+    }
 }
 
 /// Rust-side event loop state shared with native operations.
@@ -79,7 +107,12 @@ impl LoopState {
     }
 
     fn cancel_all(&self) {
-        let pending: Vec<_> = self.0.borrow_mut().pending.drain().collect();
+        let pending: Vec<_> = {
+            let mut inner = self.0.borrow_mut();
+
+            inner.unreferenced = 0;
+            inner.pending.drain().collect()
+        };
 
         for (_, task) in pending {
             if let Some(handle) = task.handle {
@@ -93,7 +126,9 @@ impl LoopState {
     }
 
     fn has_pending_tasks(&self) -> bool {
-        !self.0.borrow().pending.is_empty()
+        let inner = self.0.borrow();
+
+        inner.pending.len() > inner.unreferenced
     }
 }
 
@@ -133,6 +168,7 @@ impl EventLoop {
             state: Rc::new(LoopState(RefCell::new(Inner {
                 next_id: 0,
                 pending: HashMap::new(),
+                unreferenced: 0,
                 tx,
                 exit: None,
                 exit_code: None,
@@ -340,15 +376,44 @@ impl EventLoop {
         };
 
         host.timers.borrow_mut(ctx.vm()).insert(id, callback.raw());
-        state.0.borrow_mut().pending.insert(
+        state.0.borrow_mut().insert(
             id,
             PendingTask {
                 kind: PendingKind::Timer(kind),
                 handle,
+                referenced: true,
             },
         );
 
         Ok(id)
+    }
+
+    /// Choose whether a pending timer keeps the event loop alive. Unknown or completed
+    /// timers are ignored.
+    pub(crate) fn set_timer_referenced(
+        ctx: Ctx<'_>,
+        id: TaskId,
+        referenced: bool,
+    ) -> values::Result<()> {
+        let state = host::event_loop(ctx)?;
+        let mut inner = state.0.borrow_mut();
+        let Some(task) = inner.pending.get_mut(&id) else {
+            return Ok(());
+        };
+
+        if !matches!(task.kind, PendingKind::Timer(_)) || task.referenced == referenced {
+            return Ok(());
+        }
+
+        task.referenced = referenced;
+
+        if referenced {
+            inner.unreferenced -= 1;
+        } else {
+            inner.unreferenced += 1;
+        }
+
+        Ok(())
     }
 
     pub(crate) fn cancel_timer(ctx: Ctx<'_>, id: TaskId, immediate: bool) -> values::Result<()> {
@@ -364,11 +429,7 @@ impl EventLoop {
                 _ => false,
             };
 
-            if matches {
-                inner.pending.remove(&id)
-            } else {
-                None
-            }
+            if matches { inner.remove(id) } else { None }
         };
 
         if let Some(task) = removed {
@@ -392,7 +453,7 @@ impl EventLoop {
             Task::Timer(id) | Task::Async(id, _) => *id,
         };
         let host = HostState::get(ctx.vm())?;
-        let pending = self.state.0.borrow_mut().pending.remove(&id);
+        let pending = self.state.0.borrow_mut().remove(id);
         let Some(pending) = pending else {
             // A stale completion from a cancelled task.
             return Ok(());
@@ -406,11 +467,12 @@ impl EventLoop {
                         let tx = self.state.0.borrow().tx.clone();
                         let handle = spawn_timer(tx, id, delay)?;
 
-                        self.state.0.borrow_mut().pending.insert(
+                        self.state.0.borrow_mut().insert(
                             id,
                             PendingTask {
                                 kind: PendingKind::Timer(kind),
                                 handle: Some(handle),
+                                referenced: pending.referenced,
                             },
                         );
                         host.timers.borrow().get(&id).copied()
@@ -583,11 +645,12 @@ impl EventLoop {
         });
 
         host.promises.borrow_mut(ctx.vm()).insert(id, promise.raw());
-        state.0.borrow_mut().pending.insert(
+        state.0.borrow_mut().insert(
             id,
             PendingTask {
                 kind: PendingKind::Async,
                 handle: Some(handle),
+                referenced: true,
             },
         );
 
@@ -1009,5 +1072,111 @@ mod tests {
             event_loop.dispatch(ctx, completion).unwrap();
         });
         assert!(!event_loop.has_pending_tasks());
+    }
+
+    fn schedule_callback(ctx: Ctx<'_>, global: &'static str, kind: TimerKind) -> TaskId {
+        let callback = Function::new(ctx, "callback", 0, move |arguments| {
+            let ctx = arguments.ctx();
+
+            ctx.global()?.set(global, true)?;
+
+            Ok(ctx.undefined())
+        })
+        .unwrap();
+
+        EventLoop::schedule_timer(ctx, callback, kind).unwrap()
+    }
+
+    #[tokio::test]
+    async fn unreferenced_timers_do_not_keep_the_event_loop_alive() {
+        let (engine, mut event_loop) = setup();
+
+        engine.with(|ctx| {
+            let id = schedule_callback(ctx, "late", TimerKind::Timeout(Duration::from_secs(60)));
+
+            EventLoop::set_timer_referenced(ctx, id, false).unwrap();
+        });
+
+        let evaluation = evaluate(&engine, "file:///main.mjs", "");
+
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            run(&engine, &mut event_loop, &evaluation),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        // A finished execution cancels the timers that did not keep it running.
+        assert!(event_loop.state.0.borrow().pending.is_empty());
+        assert_eq!(event_loop.state.0.borrow().unreferenced, 0);
+
+        engine.with(|ctx| {
+            let late: Option<bool> = ctx.global().unwrap().get("late").unwrap();
+
+            assert_eq!(late, None);
+        });
+    }
+
+    #[tokio::test]
+    async fn unreferenced_timers_fire_while_other_work_is_pending() {
+        let (engine, mut event_loop) = setup();
+
+        engine.with(|ctx| {
+            let interval = schedule_callback(
+                ctx,
+                "interval",
+                TimerKind::Interval(Duration::from_millis(1)),
+            );
+
+            EventLoop::set_timer_referenced(ctx, interval, false).unwrap();
+            schedule_callback(ctx, "done", TimerKind::Timeout(Duration::from_millis(30)));
+        });
+
+        let evaluation = evaluate(&engine, "file:///main.mjs", "");
+
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            run(&engine, &mut event_loop, &evaluation),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        // The interval was rearmed after firing and is still unreferenced.
+        assert!(!event_loop.has_pending_tasks());
+
+        engine.with(|ctx| {
+            let global = ctx.global().unwrap();
+            let interval: Option<bool> = global.get("interval").unwrap();
+            let done: Option<bool> = global.get("done").unwrap();
+
+            assert_eq!(interval, Some(true));
+            assert_eq!(done, Some(true));
+        });
+    }
+
+    #[tokio::test]
+    async fn timers_can_be_referenced_again() {
+        let (engine, event_loop) = setup();
+
+        engine.with(|ctx| {
+            let id = schedule_callback(ctx, "timer", TimerKind::Timeout(Duration::from_secs(60)));
+
+            EventLoop::set_timer_referenced(ctx, id, false).unwrap();
+            EventLoop::set_timer_referenced(ctx, id, false).unwrap();
+            assert!(!event_loop.has_pending_tasks());
+
+            EventLoop::set_timer_referenced(ctx, id, true).unwrap();
+            assert!(event_loop.has_pending_tasks());
+
+            EventLoop::cancel_timer(ctx, id, false).unwrap();
+            assert!(!event_loop.has_pending_tasks());
+            assert_eq!(event_loop.state.0.borrow().unreferenced, 0);
+
+            // Unknown timers are ignored.
+            EventLoop::set_timer_referenced(ctx, id, false).unwrap();
+            assert_eq!(event_loop.state.0.borrow().unreferenced, 0);
+        });
     }
 }

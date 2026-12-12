@@ -2261,6 +2261,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuki-events"
+version = "0.1.0"
+dependencies = [
+ "tuki-core",
+ "tuki-transpiler",
+]
+
+[[package]]
 name = "tuki-fs"
 version = "0.1.0"
 dependencies = [
@@ -2299,6 +2307,7 @@ dependencies = [
  "tuki-core",
  "tuki-crypto",
  "tuki-encoding",
+ "tuki-events",
  "tuki-fs",
  "tuki-node",
  "tuki-structured-clone",

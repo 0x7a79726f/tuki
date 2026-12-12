@@ -7,7 +7,7 @@ use tuki_core::extension;
 
 extension! {
     name = "webidl",
-    grants = ["crypto", "encoding", "structured-clone"],
+    grants = ["crypto", "encoding", "events", "structured-clone"],
     modules = {
         tuki {
             Private "webidl/interfaces" => ts("interfaces.ts"),

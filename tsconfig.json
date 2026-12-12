@@ -17,6 +17,7 @@
       "tuki:crypto/*": ["./extensions/crypto/js/*"],
       "tuki:webidl/*": ["./extensions/webidl/js/*"],
       "tuki:structured-clone/*": ["./extensions/structured-clone/js/*"],
+      "tuki:events/*": ["./extensions/events/js/*"],
       "tuki:fs/*": ["./extensions/fs/js/*"],
       "tuki:timers/mod": ["./extensions/timers/js/timers.ts"],
       "tuki:timers/*": ["./extensions/timers/js/*"],

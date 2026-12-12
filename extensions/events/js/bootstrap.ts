@@ -1,0 +1,14 @@
+import { defineGlobal } from 'tuki:core/bootstrap';
+import {
+    AbortController,
+    AbortSignal,
+    CustomEvent,
+    Event,
+    EventTarget,
+} from 'tuki:events/interfaces';
+
+defineGlobal('Event', Event);
+defineGlobal('CustomEvent', CustomEvent);
+defineGlobal('EventTarget', EventTarget);
+defineGlobal('AbortController', AbortController);
+defineGlobal('AbortSignal', AbortSignal);
