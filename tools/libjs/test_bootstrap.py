@@ -10,6 +10,80 @@ from unittest.mock import patch
 import bootstrap
 
 
+class WindowsBuildTests(unittest.TestCase):
+    def test_windows_icu_retains_sources_and_objects_on_retry(self):
+        with tempfile.TemporaryDirectory(prefix="tuki-icu-resume-") as directory:
+            root = Path(directory)
+            source = root / f"icu-source-{bootstrap.ICU_VERSION}"
+            build = root / f"icu-build-{bootstrap.ICU_VERSION}"
+            source.mkdir()
+            build.mkdir()
+            (root / "icu").mkdir()
+            (source / ".archive-sha256").write_text(bootstrap.ICU_SHA256)
+            retained = build / "retained.obj"
+            retained.write_bytes(b"compiled object")
+            with (
+                patch.object(bootstrap, "configuration", return_value={"version": 1}),
+                patch.object(bootstrap, "download"),
+                patch.object(bootstrap.tarfile, "open") as extract,
+                patch.object(bootstrap, "run") as run,
+            ):
+                tools = {"CC": "clang-cl", "CXX": "clang-cl"}
+                run.side_effect = RuntimeError("interrupted")
+                with self.assertRaises(RuntimeError):
+                    bootstrap.build_icu(root, "x86_64-pc-windows-msvc", tools, 4)
+                run.side_effect = None
+                bootstrap.build_icu(root, "x86_64-pc-windows-msvc", tools, 4)
+                extract.assert_not_called()
+                self.assertEqual(retained.read_bytes(), b"compiled object")
+
+    def test_native_rust_and_cpp_builds_do_not_overlap(self):
+        with (
+            patch.object(bootstrap, "run") as run,
+            patch.object(bootstrap, "rust_toolchain", return_value="test"),
+        ):
+            bootstrap.build_native(Path("build-root"), "x86_64-pc-windows-msvc",
+                                   {"CC": "clang-cl", "CXX": "clang-cl"}, Path("icu"), 4)
+        self.assertEqual(run.call_count, 3)
+        self.assertIn("libgc_rust-build", run.call_args_list[1].args[0])
+        self.assertIn("LibGC", run.call_args_list[2].args[0])
+        for call in run.call_args_list:
+            self.assertEqual(call.kwargs["env"]["CARGO_BUILD_JOBS"], "4")
+
+    def test_native_toolchain_is_a_portable_copy(self):
+        toolchain = bootstrap.NATIVE_SOURCE / "rust-toolchain.toml"
+        self.assertFalse(toolchain.is_symlink())
+        self.assertEqual(toolchain.read_text(), (bootstrap.REPOSITORY / "rust-toolchain.toml").read_text())
+
+    def test_native_x64_target_and_compiler(self):
+        with (
+            patch.object(bootstrap.platform, "system", return_value="Windows"),
+            patch.object(bootstrap.platform, "machine", return_value="AMD64"),
+        ):
+            self.assertEqual(bootstrap.host_target(), "x86_64-pc-windows-msvc")
+        with patch.dict(os.environ, {}, clear=True):
+            tools = bootstrap.toolchain("x86_64-pc-windows-msvc")
+        self.assertEqual(tools["CC"], "clang-cl")
+        self.assertEqual(tools["CXX"], "clang-cl")
+
+    def test_windows_arm_is_not_silently_built_as_x64(self):
+        with (
+            patch.object(bootstrap.platform, "system", return_value="Windows"),
+            patch.object(bootstrap.platform, "machine", return_value="ARM64"),
+            self.assertRaises(SystemExit),
+        ):
+            bootstrap.host_target()
+
+    def test_sdk_changes_invalidate_windows_cache(self):
+        tools = {"CXX": "clang-cl", "CXXFLAGS": "-march=x86-64-v2"}
+        with patch.object(bootstrap, "output", return_value="test version"):
+            with patch.dict(os.environ, {"WindowsSDKVersion": "first"}):
+                first = bootstrap.configuration("x86_64-pc-windows-msvc", tools)
+            with patch.dict(os.environ, {"WindowsSDKVersion": "second"}):
+                second = bootstrap.configuration("x86_64-pc-windows-msvc", tools)
+        self.assertNotEqual(first, second)
+
+
 class NativeBuildCacheTests(unittest.TestCase):
     def test_configuration_survives_json_round_trip(self):
         tools = {"CXX": "clang++", "CXXFLAGS": "-march=x86-64-v2"}

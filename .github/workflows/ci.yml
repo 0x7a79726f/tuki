@@ -22,6 +22,10 @@ env:
   # Differential tests compare against this exact Node.js release.
   NODE_VERSION: 24.22.1
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   checks:
     name: Formatting, types, and lints
@@ -62,14 +66,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04, macos-latest, windows-2025]
         profile: [debug, release]
         features: [default, javascript-only]
     env:
       PROFILE_FLAG: ${{ matrix.profile == 'release' && '--release' || '' }}
       FEATURE_FLAG: ${{ matrix.features == 'javascript-only' && '--no-default-features' || '' }}
       JAVASCRIPT_FLAG: ${{ matrix.features == 'javascript-only' && '--javascript-only' || '' }}
-      TUKI_BINARY: ./target/${{ matrix.profile }}/tuki
+      TUKI_BINARY: ./target/${{ matrix.profile }}/tuki${{ matrix.os == 'windows-2025' && '.exe' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
@@ -120,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04, macos-latest, windows-2025]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
@@ -166,7 +170,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04, macos-latest, windows-2025]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
@@ -185,12 +189,12 @@ jobs:
       - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: pnpm test:runtime --runtime node --report test-results/node.json
       - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
-        run: pnpm test:differential --runtime ./target/debug/tuki --report test-results/differential.json
+        run: pnpm test:differential --runtime ./target/debug/tuki${{ runner.os == 'Windows' && '.exe' || '' }} --report test-results/differential.json
       - if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: pnpm test:npm:install
         id: npm
       - if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: pnpm test:npm --runtime ./target/debug/tuki --report test-results/npm.json
+        run: pnpm test:npm --runtime ./target/debug/tuki${{ runner.os == 'Windows' && '.exe' || '' }} --report test-results/npm.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

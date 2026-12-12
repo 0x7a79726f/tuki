@@ -11,7 +11,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/EventLoopImplementation.h>
 #include <LibCore/EventReceiver.h>
-#include <LibCore/Notifier.h>
+
 #include <LibCore/ThreadEventQueue.h>
 #include <LibCore/Timer.h>
 

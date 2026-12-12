@@ -4,6 +4,15 @@
 cmake_minimum_required(VERSION 3.30)
 project(tuki_libjs_native LANGUAGES C CXX)
 
+if(WIN32)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "Windows builds require x86-64 clang-cl and the Windows SDK")
+    endif()
+    # Match Cargo's default dynamic release CRT in both Rust profiles.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+    add_compile_definitions(U_STATIC_IMPLEMENTATION)
+endif()
+
 if(APPLE)
     enable_language(OBJCXX)
 endif()
