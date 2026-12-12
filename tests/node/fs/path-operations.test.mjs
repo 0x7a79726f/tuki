@@ -18,7 +18,7 @@ test('path operations share the synchronous, callback and promise contracts', as
         fs.writeFileSync(file, 'a');
         await fsp.appendFile(file, 'b');
         await new Promise((resolve, reject) => {
-            fs.appendFile(file, 'c', (error) => error ? reject(error) : resolve());
+            fs.appendFile(file, 'c', (error) => (error ? reject(error) : resolve()));
         });
         assertStrictEquals(fs.readFileSync(file, 'utf8'), 'abc');
         const info = await fsp.stat(file);
@@ -36,8 +36,12 @@ test('path operations share the synchronous, callback and promise contracts', as
         assertStrictEquals(entries[0].parentPath, directory);
         assertStrictEquals(fs.readdirSync(directory)[0], 'data');
 
+        fs.copyFileSync(file, file);
+        assertStrictEquals(fs.readFileSync(file, 'utf8'), 'abc');
         await fsp.copyFile(file, renamed);
-        await assertRejects(() => fsp.copyFile(file, renamed, fs.constants.COPYFILE_EXCL), { code: 'EEXIST' });
+        await assertRejects(() => fsp.copyFile(file, renamed, fs.constants.COPYFILE_EXCL), {
+            code: 'EEXIST',
+        });
         await fsp.truncate(renamed, 2);
         assertStrictEquals(fs.readFileSync(renamed, 'utf8'), 'ab');
         fs.unlinkSync(file);

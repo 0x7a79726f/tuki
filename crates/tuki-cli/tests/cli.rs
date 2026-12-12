@@ -1,7 +1,7 @@
 use std::{
     ffi::OsStr,
     fs,
-    io::Read,
+    io::{Read, Write},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::atomic::{AtomicU64, Ordering},
@@ -53,13 +53,28 @@ fn execute(binary: impl AsRef<OsStr>, path: &Path) -> Output {
 }
 
 fn execute_with_arguments(binary: impl AsRef<OsStr>, path: &Path, arguments: &[&str]) -> Output {
-    let mut child = Command::new(binary)
+    execute_with_input(binary, path, arguments, None)
+}
+
+fn execute_with_input(
+    binary: impl AsRef<OsStr>,
+    path: &Path,
+    arguments: &[&str],
+    input: Option<&[u8]>,
+) -> Output {
+    let mut command = Command::new(binary);
+    command
         .arg(path)
         .args(arguments)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+        .stderr(Stdio::piped());
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    let mut child = command.spawn().unwrap();
+    if let Some(input) = input {
+        child.stdin.take().unwrap().write_all(input).unwrap();
+    }
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
     let capture = |mut pipe: Box<dyn Read + Send>| {
@@ -112,6 +127,39 @@ fn runs_modules_and_waits_for_unawaited_host_work() {
     );
 
     assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn synchronous_console_dialogs_read_piped_input_and_handle_eof() {
+    let script = Script::new(
+        r#"
+            const name = prompt('Name?', 'default');
+            const fallback = prompt('Empty?', 'fallback');
+            const yes = confirm('Continue?');
+            const no = confirm('Again?');
+            alert('Done');
+            const eof = prompt('EOF?');
+            const eofConfirm = confirm('EOF?');
+            console.log(JSON.stringify([name, fallback, yes, no, eof, eofConfirm]));
+        "#,
+    );
+    let output = execute_with_input(
+        env!("CARGO_BIN_EXE_tuki"),
+        &script.0,
+        &[],
+        Some(b"Twilight\r\n\nYES\nno\n\n"),
+    );
+
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        concat!(
+            "Name? [default] Empty? [fallback] Continue? [y/N] Again? [y/N] ",
+            "Done [Press Enter] EOF? EOF? [y/N] ",
+            "[\"Twilight\",\"fallback\",true,false,null,false]\n",
+        )
+    );
 }
 
 #[test]
