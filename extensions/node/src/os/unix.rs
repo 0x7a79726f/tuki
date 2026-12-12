@@ -64,8 +64,8 @@ pub(super) fn user() -> io::Result<User> {
                 return Err(io::Error::from(io::ErrorKind::NotFound));
             }
             return Ok(User {
-                uid: entry.pw_uid as i32,
-                gid: entry.pw_gid as i32,
+                uid: i64::from(entry.pw_uid),
+                gid: i64::from(entry.pw_gid),
                 username: text(entry.pw_name),
                 homedir: text(entry.pw_dir),
                 shell: Some(text(entry.pw_shell)),
@@ -128,7 +128,7 @@ pub(super) fn memory(total: bool) -> u64 {
             return 0;
         }
         let pages = if total { info.totalram } else { info.freeram };
-        pages as u64 * u64::from(info.mem_unit)
+        pages * u64::from(info.mem_unit)
     }
 }
 
@@ -203,9 +203,16 @@ pub(super) fn cpus() -> io::Result<Vec<Cpu>> {
 }
 
 #[cfg(target_os = "macos")]
+// libc's Mach bindings are deprecated but available at our pinned version.
+// Keep this narrowly scoped until we migrate to a dedicated Mach binding crate.
+#[allow(deprecated)]
 mod darwin {
     use super::*;
     use std::ffi::c_void;
+
+    unsafe extern "C" {
+        fn mach_port_deallocate(task: libc::mach_port_t, name: libc::mach_port_t) -> libc::kern_return_t;
+    }
 
     fn sysctl(name: &CStr, output: &mut [u8]) -> io::Result<usize> {
         let mut size = output.len();
@@ -237,20 +244,30 @@ mod darwin {
             let mut count = (std::mem::size_of_val(&stats) / std::mem::size_of::<libc::integer_t>()) as u32;
             let host = libc::mach_host_self();
             let status = libc::host_statistics(host, libc::HOST_VM_INFO, (&mut stats as *mut libc::vm_statistics_data_t).cast(), &mut count);
-            libc::mach_port_deallocate(libc::mach_task_self(), host);
+            mach_port_deallocate(libc::mach_task_self(), host);
             if status != 0 { return 0; }
             u64::from(stats.free_count) * libc::sysconf(libc::_SC_PAGESIZE).max(0) as u64
         }
     }
 
     pub(crate) fn uptime() -> io::Result<f64> {
-        // SAFETY: clock_gettime writes the supplied timespec on success.
+        // SAFETY: KERN_BOOTTIME fills a timeval with the system boot timestamp.
         unsafe {
-            let mut value: libc::timespec = std::mem::zeroed();
-            if libc::clock_gettime(libc::CLOCK_MONOTONIC_RAW, &mut value) != 0 {
+            let mut boot: libc::timeval = std::mem::zeroed();
+            let mut selectors = [libc::CTL_KERN, libc::KERN_BOOTTIME];
+            let mut size = std::mem::size_of_val(&boot);
+            if libc::sysctl(
+                selectors.as_mut_ptr(),
+                selectors.len() as u32,
+                (&mut boot as *mut libc::timeval).cast(),
+                &mut size,
+                ptr::null_mut(),
+                0,
+            ) != 0 {
                 return Err(io::Error::last_os_error());
             }
-            Ok(value.tv_sec as f64 + value.tv_nsec as f64 / 1e9)
+            let now = libc::time(ptr::null_mut());
+            Ok((now - boot.tv_sec).max(0) as f64)
         }
     }
 
@@ -270,7 +287,7 @@ mod darwin {
             let mut values: *mut libc::integer_t = ptr::null_mut();
             let mut words = 0;
             let status = libc::host_processor_info(host, libc::PROCESSOR_CPU_LOAD_INFO, &mut count, &mut values, &mut words);
-            libc::mach_port_deallocate(libc::mach_task_self(), host);
+            mach_port_deallocate(libc::mach_task_self(), host);
             if status != 0 || values.is_null() {
                 return Err(io::Error::other("host_processor_info failed"));
             }
@@ -346,7 +363,11 @@ pub(super) fn interfaces() -> io::Result<Vec<Interface>> {
                 let offset = link.sdl_nlen as usize;
                 if link.sdl_alen >= 6 && 8 + offset + 6 <= link.sdl_len as usize {
                     let mut mac = [0; 6];
-                    ptr::copy_nonoverlapping(link.sdl_data.as_ptr().cast::<u8>().add(offset), mac.as_mut_ptr(), 6);
+                    ptr::copy_nonoverlapping(
+                        entry.ifa_addr.cast::<u8>().add(8 + offset),
+                        mac.as_mut_ptr(),
+                        6,
+                    );
                     macs.insert(name.clone(), mac);
                 }
             }

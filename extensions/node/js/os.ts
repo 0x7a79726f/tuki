@@ -102,8 +102,10 @@ export function homedir() {
 
 export function tmpdir() {
     if (windows) {
-        const directory = env.TEMP || env.TMP || ((env.SystemRoot || env.windir || 'C:\\Windows') + '\\temp');
-        return directory.length > 1 && directory[directory.length - 1] === '\\' &&
+        const directory =
+            env.TEMP || env.TMP || (env.SystemRoot || env.windir || 'C:\\Windows') + '\\temp';
+        return directory.length > 1 &&
+            directory[directory.length - 1] === '\\' &&
             directory[directory.length - 2] !== ':'
             ? StringPrototypeSlice(directory, 0, -1)
             : directory;
@@ -220,8 +222,20 @@ const os = {
 };
 
 const primitives = [
-    arch, availableParallelism, endianness, freemem, homedir, hostname,
-    machine, platform, release, tmpdir, totalmem, type, uptime, version,
+    arch,
+    availableParallelism,
+    endianness,
+    freemem,
+    homedir,
+    hostname,
+    machine,
+    platform,
+    release,
+    tmpdir,
+    totalmem,
+    type,
+    uptime,
+    version,
 ];
 
 for (let i = 0; i < primitives.length; i++) {

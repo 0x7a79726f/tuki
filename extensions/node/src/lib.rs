@@ -4,15 +4,15 @@ use tuki_core::values::{self, Ctx, Object};
 use tuki_core::{extension, state};
 
 pub mod crypto;
-mod process;
 mod os;
-use os::{
-    os_available_parallelism, os_constants, os_cpus, os_endianness, os_free_memory,
-    os_get_priority, os_hostname, os_information, os_loadavg, os_network_interfaces,
-    os_set_priority, os_total_memory, os_uptime, os_user_info,
-};
+mod process;
 
 pub use process::ProcessConfig;
+use os::{
+    os_available_parallelism, os_constants, os_cpus, os_endianness, os_free_memory, os_get_priority,
+    os_hostname, os_information, os_loadavg, os_network_interfaces, os_set_priority, os_total_memory,
+    os_uptime, os_user_info,
+};
 use process::{
     process_config, process_cwd, process_exit, process_hrtime, process_memory_usage, process_rss,
     process_set_exit_code, process_uptime, queue_next_tick,

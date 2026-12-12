@@ -31,8 +31,10 @@ pub(super) fn create(ctx: Ctx<'_>) -> Result<Object<'_>> {
             ENOPROTOOPT, ENOSPC, ENOSR, ENOSTR, ENOSYS, ENOTCONN, ENOTDIR, ENOTEMPTY,
             ENOTSOCK, ENOTSUP, ENOTTY, ENXIO, EOPNOTSUPP, EOVERFLOW, EPERM, EPIPE,
             EPROTO, EPROTONOSUPPORT, EPROTOTYPE, ERANGE, EROFS, ESPIPE, ESRCH,
-            ESTALE, ETIME, ETIMEDOUT, ETXTBSY, EWOULDBLOCK, EXDEV);
+            ESTALE, ETIME, ETIMEDOUT, ETXTBSY, EWOULDBLOCK, EXDEV, ENOTRECOVERABLE, EOWNERDEAD);
         values!(dlopen, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL);
+        #[cfg(target_os = "macos")]
+        values!(dlopen, RTLD_FIRST);
         #[cfg(target_os = "linux")]
         values!(dlopen, RTLD_DEEPBIND);
         signals.set("SIGIOT", libc::SIGABRT)?;

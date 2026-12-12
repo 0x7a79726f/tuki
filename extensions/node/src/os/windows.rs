@@ -57,6 +57,7 @@ pub(super) fn information() -> io::Result<Vec<String>> {
     // SAFETY: RtlGetVersion is given a correctly sized OSVERSIONINFOW.
     let mut info: OSVERSIONINFOW = unsafe { std::mem::zeroed() };
     info.dwOSVersionInfoSize = std::mem::size_of_val(&info) as u32;
+    // SAFETY: info is initialized with its required size above.
     if unsafe { RtlGetVersion(&mut info) } < 0 {
         return Err(io::Error::other("RtlGetVersion failed"));
     }
@@ -66,11 +67,7 @@ pub(super) fn information() -> io::Result<Vec<String>> {
     if info.dwMajorVersion == 10 && info.dwBuildNumber >= 22000 && version.starts_with("Windows 10") {
         version.replace_range(..10, "Windows 11");
     }
-    let machine = match std::env::consts::ARCH {
-        "x86_64" => "x86_64",
-        "aarch64" => "aarch64",
-        other => other,
-    };
+    let machine = std::env::consts::ARCH;
     Ok(vec!["Windows_NT".into(), version, release, machine.into()])
 }
 
@@ -132,6 +129,7 @@ struct ProcessorTimes {
 
 pub(super) fn cpus() -> io::Result<Vec<Cpu>> {
     // Query all logical processors, independent of the process affinity mask.
+    // SAFETY: ALL_PROCESSOR_GROUPS requests the system-wide logical CPU count.
     let count = unsafe { windows_sys::Win32::System::Threading::GetActiveProcessorCount(0xffff) } as usize;
     if count == 0 { return Ok(Vec::new()); }
     let mut data = vec![ProcessorTimes::default(); count];

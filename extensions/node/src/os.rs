@@ -25,8 +25,8 @@ pub(super) struct Cpu {
 }
 
 pub(super) struct User {
-    uid: i32,
-    gid: i32,
+    uid: i64,
+    gid: i64,
     username: String,
     homedir: String,
     shell: Option<String>,
@@ -127,8 +127,8 @@ pub fn os_hostname() -> Result<String> {
 pub fn os_user_info(ctx: Ctx<'_>) -> Result<Object<'_>> {
     let user = platform::user().map_err(system_error)?;
     let object = Object::new(ctx)?;
-    object.set("uid", user.uid)?;
-    object.set("gid", user.gid)?;
+    object.set("uid", user.uid as f64)?;
+    object.set("gid", user.gid as f64)?;
     object.set("username", user.username)?;
     object.set("homedir", user.homedir)?;
     object.set("shell", user.shell)?;
@@ -163,7 +163,9 @@ pub fn os_network_interfaces() -> Result<Vec<Field>> {
         result.push(Field::Text(entry.name));
         result.push(Field::Text(address));
         result.push(Field::Text(entry.mask.to_string()));
-        result.push(Field::Text(if entry.address.is_ipv4() { "IPv4" } else { "IPv6" }.into()));
+        result.push(Field::Text(
+            if entry.address.is_ipv4() { "IPv4" } else { "IPv6" }.into(),
+        ));
         result.push(Field::Text(mac));
         result.push(Field::Bool(entry.internal));
         result.push(Field::Number(f64::from(entry.scope)));
