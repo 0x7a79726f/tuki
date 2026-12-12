@@ -214,22 +214,15 @@ jobs:
       - uses: ./.github/actions/libjs
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: '3.12'
       - name: Compile and execute from an independent Cargo workspace
         shell: bash
         run: python tools/test_external_embed.py
 
   dependency-lock:
-    name: Resolve Cargo dependency lock
+    name: Verify Cargo dependency lock
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
-      - name: Resolve dependency changes
-        run: |
-          cargo metadata --format-version 1 > /dev/null
-          git diff -- Cargo.lock
-      - uses: actions/upload-artifact@v4
-        with:
-          name: resolved-cargo-lock
-          path: Cargo.lock
+      - run: cargo metadata --locked --format-version 1 > /dev/null

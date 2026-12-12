@@ -4,6 +4,15 @@ description: Install the compiler and cache for Cargo's prebuilt LibJS dependenc
 runs:
   using: composite
   steps:
+    - name: Use short Cargo paths on Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Path C:\c -Force | Out-Null
+        "CARGO_HOME=C:\c" >> $env:GITHUB_ENV
+        "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> $env:GITHUB_ENV
+        git config --global core.longpaths true
+
     - name: Configure Windows SDK and MSVC
       if: runner.os == 'Windows'
       uses: ilammy/msvc-dev-cmd@v1
@@ -31,5 +40,5 @@ runs:
     - name: Cache immutable native archives
       uses: actions/cache@v4
       with:
-        path: ~/.cargo/libjs-cache
+        path: ${{ runner.os == 'Windows' && 'C:/c/libjs-cache' || '~/.cargo/libjs-cache' }}
         key: libjs-prebuilt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml') }}

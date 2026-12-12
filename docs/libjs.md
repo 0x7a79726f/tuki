@@ -47,6 +47,15 @@ version is not independently established. Musl and Windows ARM64 are not support
 
 Use an x64 Visual Studio Developer PowerShell or Native Tools command prompt with
 the C++ workload, Windows SDK, LLVM 22 (clang-cl and lld-link) and Rust installed.
+Ladybird's Git tree includes long test fixture paths. On Windows, use a short Cargo
+home (especially on fresh checkouts) and enable Git long paths before the first build:
+
+```powershell
+$env:CARGO_HOME = "C:\c"
+$env:CARGO_NET_GIT_FETCH_WITH_CLI = "true"
+git config --global core.longpaths true
+```
+
 The archives use the dynamic MSVC release CRT in both debug and release builds.
 
 ```powershell

@@ -78,27 +78,27 @@ LibJS executes JavaScript and promise jobs. Tokio performs asynchronous host wor
 
 ### Crates
 
-| Crate | Responsibility |
-| --- | --- |
-| [tuki-core](crates/tuki-core) | Engine lifecycle, event loop, module loading, native operations and state |
-| [tuki-runtime](crates/tuki-runtime) | Standard runtime and extension composition |
-| [tuki-cli](crates/tuki-cli) | Standalone executable |
-| [tuki-macros](crates/tuki-macros) | Native operation bindings and extension registration |
-| [tuki-transpiler](crates/tuki-transpiler) | Runtime TypeScript and build-time compilation of built-ins |
+| Crate                                     | Responsibility                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| [tuki-core](crates/tuki-core)             | Engine lifecycle, event loop, module loading, native operations and state |
+| [tuki-runtime](crates/tuki-runtime)       | Standard runtime and extension composition                                |
+| [tuki-cli](crates/tuki-cli)               | Standalone executable                                                     |
+| [tuki-macros](crates/tuki-macros)         | Native operation bindings and extension registration                      |
+| [tuki-transpiler](crates/tuki-transpiler) | Runtime TypeScript and build-time compilation of built-ins                |
 
 ### Extensions
 
-| Extension | Responsibility |
-| --- | --- |
-| [console](extensions/console) | Console output and formatting |
-| [crypto](extensions/crypto) | Web Crypto and native cryptography |
-| [encoding](extensions/encoding) | Text encoding and Base64 |
-| [events](extensions/events) | DOM events and abort signals |
-| [fs](extensions/fs) | File reads and writes |
-| [node](extensions/node) | Buffer, process, selected Node modules and the separate node-crypto descriptor |
-| [structured-clone](extensions/structured-clone) | Structured cloning |
-| [timers](extensions/timers) | Timers and promise timers |
-| [webidl](extensions/webidl) | Shared internal Web IDL conversions |
+| Extension                                       | Responsibility                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| [console](extensions/console)                   | Console output and formatting                                                  |
+| [crypto](extensions/crypto)                     | Web Crypto and native cryptography                                             |
+| [encoding](extensions/encoding)                 | Text encoding and Base64                                                       |
+| [events](extensions/events)                     | DOM events and abort signals                                                   |
+| [fs](extensions/fs)                             | File reads and writes                                                          |
+| [node](extensions/node)                         | Buffer, process, selected Node modules and the separate node-crypto descriptor |
+| [structured-clone](extensions/structured-clone) | Structured cloning                                                             |
+| [timers](extensions/timers)                     | Timers and promise timers                                                      |
+| [webidl](extensions/webidl)                     | Shared internal Web IDL conversions                                            |
 
 Extensions can define synchronous and asynchronous Rust operations, JavaScript modules and per-runtime native state. See [extension authoring](docs/extensions.md). The [external extension fixture](tests/extension-fixture) tests the public embedding contract.
 
