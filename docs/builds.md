@@ -1,8 +1,7 @@
 # Builds and diagnostics
 
-Building Tuki first needs the LibJS native libraries from `tools/libjs/bootstrap.py`. See
-[the JavaScript engine](libjs.md) for the required tools, supported platforms, and what
-the script builds.
+Cargo fetches the pinned LibJS native archives through `libjs-sys` by default. See
+[the JavaScript engine](libjs.md) for toolchains, supported platforms and opt-in source builds.
 
 ## Commit metadata
 

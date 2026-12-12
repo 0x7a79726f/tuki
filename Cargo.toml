@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "extensions/*", "tests/extension-fixture"]
-# tools/libjs/bootstrap.py checks out the pinned Ladybird sources here. Their crates
-# belong to Ladybird's own workspace.
 exclude = ["third_party"]
 
 [workspace.package]
@@ -11,12 +9,13 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+libjs-sys = { git = "https://github.com/tukijs/libjs-sys", rev = "d1bdbfead389944d7a7260a49657e43299e7265d", default-features = false }
 tokio = { version = "1.54.1" }
-ak = { path = "third_party/ladybird/AK/Rust" }
-libjs_rust = { path = "third_party/ladybird/Libraries/LibJS/Rust" }
-libgc_rust = { path = "third_party/ladybird/Libraries/LibGC/Rust" }
-libtextcodec_rust = { path = "third_party/ladybird/Libraries/LibTextCodec/Rust" }
-libunicode_rust = { path = "third_party/ladybird/Libraries/LibUnicode/Rust" }
+ak = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
+libjs_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
+libgc_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
+libtextcodec_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
+libunicode_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 
 # LibJS generates its bytecode interpreter with flapc at build time. Ladybird builds it
 # optimized in every profile because an unoptimized flapc is very slow.

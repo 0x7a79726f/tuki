@@ -9,6 +9,7 @@ name = "tuki"
 path = "src/main.rs"
 
 [features]
+libjs-from-source = ["tuki-runtime/libjs-from-source"]
 default = ["typescript"]
 typescript = ["tuki-runtime/typescript"]
 

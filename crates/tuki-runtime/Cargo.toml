@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
+libjs-from-source = ["tuki-core/libjs-from-source"]
 default = ["standard", "typescript"]
 standard = ["console", "crypto", "encoding", "events", "structured-clone", "timers", "fs", "node"]
 typescript = ["tuki-core/typescript"]

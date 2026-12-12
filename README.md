@@ -22,18 +22,15 @@ The project is experimental. Its goals are low startup latency, low memory consu
 
 ## Getting started
 
-Building requires the pinned Rust toolchain, Clang, CMake 3.30 or newer, Ninja, Python 3.12 or newer and Git. See [the engine guide](docs/libjs.md) for platform-specific prerequisites. On Linux or macOS, build from source:
+Building requires the pinned Rust toolchain and Clang (plus the platform linker and SDK). See [the engine guide](docs/libjs.md) for prerequisites.
 
 ```sh
 git clone https://github.com/tukijs/tuki.git
 cd tuki
-python3 tools/libjs/bootstrap.py
 cargo build --release -p tuki-cli
 ```
 
-The bootstrap script fetches the pinned LibJS sources and builds the native libraries
-they need. Run it again when the pinned revisions change. The resulting executable
-needs none of these build tools. On Windows, follow the [native Windows setup](docs/libjs.md#native-windows-setup) and run `target\release\tuki.exe`.
+Cargo downloads checksum-pinned native libraries through [libjs-sys](https://github.com/tukijs/libjs-sys). No separate bootstrap, CMake, Ninja or Python is required for the default native archive build. Cargo still compiles the Rust engine and Tuki's small C++ bridge. To build native dependencies locally, set `LIBJS_FROM_SOURCE=1` or enable `libjs-from-source`. On Windows, follow the [native Windows setup](docs/libjs.md#native-windows-setup) and run `target\release\tuki.exe`.
 
 Create an `example.ts` file:
 
@@ -81,27 +78,27 @@ LibJS executes JavaScript and promise jobs. Tokio performs asynchronous host wor
 
 ### Crates
 
-| Crate | Responsibility |
-| --- | --- |
-| [tuki-core](crates/tuki-core) | Engine lifecycle, event loop, module loading, native operations and state |
-| [tuki-runtime](crates/tuki-runtime) | Standard runtime and extension composition |
-| [tuki-cli](crates/tuki-cli) | Standalone executable |
-| [tuki-macros](crates/tuki-macros) | Native operation bindings and extension registration |
-| [tuki-transpiler](crates/tuki-transpiler) | Runtime TypeScript and build-time compilation of built-ins |
+| Crate                                     | Responsibility                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| [tuki-core](crates/tuki-core)             | Engine lifecycle, event loop, module loading, native operations and state |
+| [tuki-runtime](crates/tuki-runtime)       | Standard runtime and extension composition                                |
+| [tuki-cli](crates/tuki-cli)               | Standalone executable                                                     |
+| [tuki-macros](crates/tuki-macros)         | Native operation bindings and extension registration                      |
+| [tuki-transpiler](crates/tuki-transpiler) | Runtime TypeScript and build-time compilation of built-ins                |
 
 ### Extensions
 
-| Extension | Responsibility |
-| --- | --- |
-| [console](extensions/console) | Console output and formatting |
-| [crypto](extensions/crypto) | Web Crypto and native cryptography |
-| [encoding](extensions/encoding) | Text encoding and Base64 |
-| [events](extensions/events) | DOM events and abort signals |
-| [fs](extensions/fs) | File reads and writes |
-| [node](extensions/node) | Buffer, process, selected Node modules and the separate node-crypto descriptor |
-| [structured-clone](extensions/structured-clone) | Structured cloning |
-| [timers](extensions/timers) | Timers and promise timers |
-| [webidl](extensions/webidl) | Shared internal Web IDL conversions |
+| Extension                                       | Responsibility                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| [console](extensions/console)                   | Console output and formatting                                                  |
+| [crypto](extensions/crypto)                     | Web Crypto and native cryptography                                             |
+| [encoding](extensions/encoding)                 | Text encoding and Base64                                                       |
+| [events](extensions/events)                     | DOM events and abort signals                                                   |
+| [fs](extensions/fs)                             | File reads and writes                                                          |
+| [node](extensions/node)                         | Buffer, process, selected Node modules and the separate node-crypto descriptor |
+| [structured-clone](extensions/structured-clone) | Structured cloning                                                             |
+| [timers](extensions/timers)                     | Timers and promise timers                                                      |
+| [webidl](extensions/webidl)                     | Shared internal Web IDL conversions                                            |
 
 Extensions can define synchronous and asynchronous Rust operations, JavaScript modules and per-runtime native state. See [extension authoring](docs/extensions.md). The [external extension fixture](tests/extension-fixture) tests the public embedding contract.
 

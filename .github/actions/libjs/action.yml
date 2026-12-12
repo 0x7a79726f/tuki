@@ -1,14 +1,17 @@
-name: Prepare LibJS
-description: >
-  Install the toolchain that the pinned LibJS revision needs, restore or build its native
-  libraries with tools/libjs/bootstrap.py, and point Cargo at them.
+name: Prepare LibJS toolchain
+description: Install the compiler and cache for Cargo's prebuilt LibJS dependency.
 
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v6
-      with:
-        python-version: '3.12'
+    - name: Use short Cargo paths on Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Path C:\c -Force | Out-Null
+        "CARGO_HOME=C:\c" >> $env:GITHUB_ENV
+        "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> $env:GITHUB_ENV
+        git config --global core.longpaths true
 
     - name: Configure Windows SDK and MSVC
       if: runner.os == 'Windows'
@@ -23,22 +26,6 @@ runs:
         choco install llvm --version=22.1.8 --allow-downgrade --yes --no-progress
         "C:/Program Files/LLVM/bin" >> $env:GITHUB_PATH
 
-    # Ubuntu 24.04's CMake is older than the pinned Ladybird minimum.
-    - name: Install pinned CMake
-      if: runner.os != 'Windows'
-      shell: bash
-      run: |
-        python3 -m venv "$RUNNER_TEMP/libjs-tools"
-        "$RUNNER_TEMP/libjs-tools/bin/pip" install cmake==3.31.6 ninja==1.13.2
-        echo "$RUNNER_TEMP/libjs-tools/bin" >> "$GITHUB_PATH"
-
-    - name: Install Windows build tools
-      if: runner.os == 'Windows'
-      shell: pwsh
-      run: python -m pip install cmake==3.31.6 ninja==1.13.2
-
-    # Ladybird's CI builds with Clang 22. Cargo links through `clang`, so it must be the same
-    # compiler that built the native archives.
     - name: Install Clang 22 and LLD
       if: runner.os == 'Linux'
       shell: bash
@@ -49,60 +36,9 @@ runs:
         sudo ln -sf /usr/bin/clang++-22 /usr/local/bin/clang++
         sudo ln -sf /usr/bin/ld.lld-22 /usr/local/bin/ld.lld
         clang --version
-        cmake --version
 
-    - name: Locate native libraries
-      shell: bash
-      run: echo "TUKI_LIBJS_NATIVE_DIR=$RUNNER_TEMP/libjs-native" >> "$GITHUB_ENV"
-
-    - name: Restore pinned sources
-      id: sources
-      uses: actions/cache/restore@v4
+    - name: Cache immutable native archives
+      uses: actions/cache@v4
       with:
-        path: |
-          third_party
-          target/libjs-downloads
-        key: libjs-sources-${{ runner.os }}-${{ hashFiles('tools/libjs/bootstrap.py') }}
-
-    - name: Identify native build configuration
-      id: configuration
-      shell: bash
-      run: |
-        python tools/libjs/bootstrap.py --print-configuration > "$RUNNER_TEMP/libjs-configuration.json"
-        python - "$RUNNER_TEMP/libjs-configuration.json" >> "$GITHUB_OUTPUT" <<'PY'
-        import hashlib
-        from pathlib import Path
-        import sys
-
-        digest = hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest()
-        print(f"key=libjs-native-{digest}")
-        PY
-
-    - name: Restore native libraries
-      id: native
-      uses: actions/cache/restore@v4
-      with:
-        path: ${{ runner.temp }}/libjs-native
-        key: ${{ steps.configuration.outputs.key }}
-
-    # Reuses a restored build when its recorded configuration matches.
-    - name: Build native libraries
-      shell: bash
-      run: python tools/libjs/bootstrap.py
-
-    # Save after bootstrap succeeds, even if a later conformance suite fails.
-    - name: Cache pinned sources
-      if: steps.sources.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
-      with:
-        path: |
-          third_party
-          target/libjs-downloads
-        key: ${{ steps.sources.outputs.cache-primary-key }}
-
-    - name: Cache native libraries
-      if: steps.native.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
-      with:
-        path: ${{ runner.temp }}/libjs-native
-        key: ${{ steps.native.outputs.cache-primary-key }}
+        path: ${{ runner.os == 'Windows' && 'C:/c/libjs-cache' || '~/.cargo/libjs-cache' }}
+        key: libjs-prebuilt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml') }}

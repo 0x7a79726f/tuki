@@ -29,9 +29,9 @@ Do not claim full compatibility when only a subset of an API is implemented.
 
 ## JavaScript engine
 
-LibJS comes from a pinned Ladybird revision, fetched and prepared by
-`tools/libjs/bootstrap.py`. Do not fork or patch Ladybird. Change the pin deliberately and
-update `docs/libjs.md` with it.
+LibJS Rust crates come from a pinned Ladybird Git revision; `libjs-sys` provides the
+matching immutable native archives. Keep both pins and `docs/libjs.md` aligned.
+Do not fork or patch Ladybird. Source builds are explicit opt-in.
 
 Use only `libjs_rust::api` to embed LibJS. The LibCore event-loop adapter in
 `crates/tuki-core/native` is the only C++ in Tuki. Do not add other C++ engine bindings.
@@ -457,8 +457,8 @@ When implementing Node.js compatibility, use differential tests against Node.js 
 
 `.github/workflows/ci.yml` runs these checks on Linux x86-64 and macOS in debug and
 release, with and without TypeScript, plus the minimal core, single extensions, Node
-differential tests, and the npm suite. Every job prepares LibJS through
-`.github/actions/libjs`. Windows x86-64 jobs use clang-cl, Ninja, and the Windows SDK with JIT enabled. Keep benchmarks out of CI. Gate platform-specific
+differential tests, and the npm suite. Every job prepares the compiler and archive cache through
+`.github/actions/libjs`. Windows x86-64 jobs use clang-cl and the Windows SDK with JIT enabled. Keep benchmarks out of CI. Gate platform-specific
 tests with `cfg` and a comment explaining why.
 
 Run the relevant checks before completing changes:

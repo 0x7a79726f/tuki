@@ -1,4 +1,3 @@
-mod libjs_inputs;
 mod libjs_link;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
