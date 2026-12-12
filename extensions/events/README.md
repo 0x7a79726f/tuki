@@ -1,0 +1,17 @@
+# tuki-events
+
+DOM event and abort interfaces without a document tree.
+
+## API
+
+`Event`, `CustomEvent`, `EventTarget`, `AbortController` and `AbortSignal`.
+
+## Integration
+
+Runtime extension name: `events`. Required extensions: [`webidl`](../webidl).
+
+Included by the standard runtime through its `events` Cargo feature. Embedders using the minimal core builder must register `tuki_events::init()` and all required dependencies (including transitive ones).
+
+Interface shells initialize at bootstrap; dispatch and abort algorithms load on demand. Native operations supply timestamps and unreferenced timeout scheduling for `AbortSignal.timeout()`. The global object is not an EventTarget, and this extension does not implement Node's EventEmitter.
+
+See [runtime extensions](../../docs/extensions.md), and [events and abort signals](../../docs/events.md).

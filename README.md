@@ -1,11 +1,13 @@
 # Tuki
 
-A lightweight, embeddable JavaScript and TypeScript runtime built with Rust and LibJS, the JavaScript engine of the Ladybird browser.
+A lightweight, embeddable JavaScript and TypeScript runtime written in Rust, powered by [LibJS](https://github.com/LadybirdBrowser/ladybird), the JavaScript engine of the Ladybird browser.
 
-[![CI](https://github.com/twlite/tuki/actions/workflows/ci.yml/badge.svg)](https://github.com/twlite/tuki/actions/workflows/ci.yml)
+[![CI](https://github.com/tukijs/tuki/actions/workflows/ci.yml/badge.svg)](https://github.com/tukijs/tuki/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Tuki can be used as a standalone runtime or embedded into Rust applications. Its core is independent of standard library implementations, allowing embedders to control which APIs are available in each runtime instance.
+Tuki runs scripts as a standalone executable or as a library embedded in Rust applications. It uses LibJS through Ladybird's Rust embedding API, Tokio for asynchronous native work, and its own host event loop and module loader. Standard APIs are separate, statically linked extensions that embedders can select per runtime instance.
+
+The project is experimental. Its goals are low startup latency, low memory consumption, embeddability and standards compliance. It prioritizes Web APIs where a standard exists, with Node.js compatibility for existing packages.
 
 ## Features
 
@@ -16,15 +18,14 @@ Tuki can be used as a standalone runtime or embedded into Rust applications. Its
 - Asynchronous native operations powered by Tokio
 - Configurable runtime extensions
 - No Node.js dependency at build time or runtime
-- Linux and macOS support. Windows is not supported yet.
+- Builds for Linux, macOS and Windows x64, with platform-specific requirements and validation status documented in [the engine guide](docs/libjs.md)
 
 ## Getting started
 
-Building needs Rust, Clang, CMake 3.30 or newer, and Python 3. See
-[the JavaScript engine](docs/libjs.md) for the exact requirements. Build Tuki from source:
+Building requires the pinned Rust toolchain, Clang, CMake 3.30 or newer, Ninja, Python 3.12 or newer and Git. See [the engine guide](docs/libjs.md) for platform-specific prerequisites. On Linux or macOS, build from source:
 
 ```sh
-git clone https://github.com/twlite/tuki.git
+git clone https://github.com/tukijs/tuki.git
 cd tuki
 python3 tools/libjs/bootstrap.py
 cargo build --release -p tuki-cli
@@ -32,7 +33,7 @@ cargo build --release -p tuki-cli
 
 The bootstrap script fetches the pinned LibJS sources and builds the native libraries
 they need. Run it again when the pinned revisions change. The resulting executable
-needs none of these tools.
+needs none of these build tools. On Windows, follow the [native Windows setup](docs/libjs.md#native-windows-setup) and run `target\release\tuki.exe`.
 
 Create an `example.ts` file:
 
@@ -56,7 +57,7 @@ cargo build --release -p tuki-cli --no-default-features
 
 ## Embedding
 
-Use the standard runtime with its built-in extensions:
+Run the standard runtime on its owning thread inside an active Tokio runtime:
 
 ```rust
 let mut runtime = tuki_runtime::builder().build()?;
@@ -76,16 +77,35 @@ let mut runtime = Tuki::builder()
 
 ## Architecture
 
-Tuki separates the JavaScript engine and execution lifecycle from host API implementations.
+LibJS executes JavaScript and promise jobs. Tokio performs asynchronous host work. Tuki owns module resolution, host task scheduling, runtime liveness and microtask checkpoints. Oxc transforms TypeScript and provides source maps; ordinary JavaScript is executed without transformation.
 
-| Crate             | Responsibility                                           |
-| ----------------- | -------------------------------------------------------- |
-| `tuki-core`       | Engine, event loop, module loading and native operations |
-| `tuki-runtime`    | Standard runtime and extension composition               |
-| `tuki-transpiler` | TypeScript transformation                                |
-| `tuki-cli`        | Standalone executable                                    |
+### Crates
 
-Standard APIs are implemented as separate extensions. Applications can also implement their own extensions with synchronous and asynchronous Rust operations, JavaScript modules and per-runtime native state.
+| Crate | Responsibility |
+| --- | --- |
+| [tuki-core](crates/tuki-core) | Engine lifecycle, event loop, module loading, native operations and state |
+| [tuki-runtime](crates/tuki-runtime) | Standard runtime and extension composition |
+| [tuki-cli](crates/tuki-cli) | Standalone executable |
+| [tuki-macros](crates/tuki-macros) | Native operation bindings and extension registration |
+| [tuki-transpiler](crates/tuki-transpiler) | Runtime TypeScript and build-time compilation of built-ins |
+
+### Extensions
+
+| Extension | Responsibility |
+| --- | --- |
+| [console](extensions/console) | Console output and formatting |
+| [crypto](extensions/crypto) | Web Crypto and native cryptography |
+| [encoding](extensions/encoding) | Text encoding and Base64 |
+| [events](extensions/events) | DOM events and abort signals |
+| [fs](extensions/fs) | File reads and writes |
+| [node](extensions/node) | Buffer, process, selected Node modules and the separate node-crypto descriptor |
+| [structured-clone](extensions/structured-clone) | Structured cloning |
+| [timers](extensions/timers) | Timers and promise timers |
+| [webidl](extensions/webidl) | Shared internal Web IDL conversions |
+
+Extensions can define synchronous and asynchronous Rust operations, JavaScript modules and per-runtime native state. See [extension authoring](docs/extensions.md). The [external extension fixture](tests/extension-fixture) tests the public embedding contract.
+
+Selecting extensions controls installed APIs but does not create a hardened security sandbox.
 
 ## Compatibility
 
@@ -93,7 +113,7 @@ Tuki implements selected Node.js and Web APIs, including timers, filesystem oper
 
 Node.js compatibility is tested against Node.js itself through differential tests and npm package smoke tests.
 
-Tuki is under active development and is not currently a drop-in replacement for Node.js.
+Tuki is under active development and is not currently a drop-in replacement for Node.js. Native addons, Node-API, HTTP imports and runtime TypeScript type checking are not supported. The runtime does not yet provide a general HTTP server or Fetch implementation. See [module limitations](docs/modules.md) and individual extension documentation for details.
 
 ## Testing
 
