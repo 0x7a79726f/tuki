@@ -2501,6 +2501,9 @@ dependencies = [
 name = "tuki-fs"
 version = "0.1.0"
 dependencies = [
+ "libc",
+ "serde_json",
+ "tempfile",
  "tokio",
  "tuki-core",
  "tuki-transpiler",
