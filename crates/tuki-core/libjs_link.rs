@@ -29,8 +29,7 @@ pub fn link_native_libraries() -> BuildResult<()> {
         )
         .into());
     }
-    let include =
-        PathBuf::from(env::var_os("DEP_LIBJS_INCLUDE").ok_or("missing LibJS headers")?);
+    let include = PathBuf::from(env::var_os("DEP_LIBJS_INCLUDE").ok_or("missing LibJS headers")?);
     let lib = PathBuf::from(env::var_os("DEP_LIBJS_LIB").ok_or("missing LibJS archives")?);
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("missing OUT_DIR")?);
     let target = env::var("TARGET")?;
@@ -39,6 +38,8 @@ pub fn link_native_libraries() -> BuildResult<()> {
 
     println!("cargo:rerun-if-changed=native/core_tokio.cpp");
     println!("cargo:rerun-if-env-changed=TUKI_LIBJS_CLANG");
+    println!("cargo:rerun-if-env-changed=CXXFLAGS");
+    println!("cargo:rerun-if-env-changed=AR");
     println!("cargo:rerun-if-changed={}", include.display());
     println!("cargo:rerun-if-changed={}", lib.display());
     println!("cargo:rustc-env=TUKI_LIBJS_REVISION={revision}");
@@ -61,7 +62,7 @@ pub fn link_native_libraries() -> BuildResult<()> {
         .define("NDEBUG", None)
         .opt_level(3)
         .debug(false)
-        .warnings(false);
+        .warnings(true);
 
     if windows {
         bridge
