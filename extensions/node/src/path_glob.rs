@@ -22,6 +22,7 @@ const MAX_ALTERNATIVES: usize = 1024;
 // size. Never retain large patterns in the thread-local one-entry cache.
 const MAX_EXPANDED_UNITS: usize = 4 * 1024 * 1024;
 const MAX_CACHED_UNITS: usize = 4096;
+const MAX_CACHED_EXPANSION: usize = 64 * 1024;
 
 fn separators(units: &mut [u16]) {
     for unit in units {
@@ -312,6 +313,7 @@ impl Component {
 
 struct Alternative {
     raw_empty: bool,
+    raw_globstar: bool,
     components: Vec<Component>,
 }
 
@@ -319,6 +321,7 @@ impl Alternative {
     fn compile(pattern: &[u16], nocase: bool) -> Self {
         Self {
             raw_empty: pattern.is_empty(),
+            raw_globstar: pattern == [STAR, STAR],
             components: split_parts(pattern, true)
                 .into_iter()
                 .map(|part| Component::compile(part, nocase))
@@ -329,7 +332,7 @@ impl Alternative {
     fn matches(&self, path: &[u16], parts: &[&[u16]]) -> bool {
         let tokens = &self.components;
         if path.is_empty() || self.raw_empty {
-            return path.is_empty() && (self.raw_empty || matches!(tokens.as_slice(), [Component::Globstar]));
+            return path.is_empty() && (self.raw_empty || self.raw_globstar);
         }
         if tokens.is_empty() {
             return parts.is_empty();
@@ -376,16 +379,19 @@ impl Alternative {
 
 struct Compiled {
     alternatives: Vec<Alternative>,
+    cacheable: bool,
 }
 
 impl Compiled {
     fn new(pattern: Vec<u16>) -> Self {
         let nocase = cfg!(any(windows, target_os = "macos"));
-        let alternatives = expand(pattern).unwrap_or_default()
+        let expanded = expand(pattern).unwrap_or_default();
+        let cacheable = expanded.iter().map(Vec::len).sum::<usize>() <= MAX_CACHED_EXPANSION;
+        let alternatives = expanded
             .iter()
             .map(|pattern| Alternative::compile(pattern, nocase))
             .collect();
-        Self { alternatives }
+        Self { alternatives, cacheable }
     }
 
     fn matches(&self, path: &[u16]) -> bool {
@@ -416,11 +422,17 @@ fn matches_glob(mut path: Vec<u16>, mut pattern: Vec<u16>, windows: bool) -> boo
 
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if cache.as_ref().is_none_or(|entry| entry.pattern != pattern) {
-            let compiled = Compiled::new(pattern.clone());
+        if let Some(entry) = cache.as_ref()
+            && entry.pattern == pattern
+        {
+            return entry.compiled.matches(&path);
+        }
+        let compiled = Compiled::new(pattern.clone());
+        let result = compiled.matches(&path);
+        if compiled.cacheable {
             *cache = Some(Cached { pattern, compiled });
         }
-        cache.as_ref().unwrap().compiled.matches(&path)
+        result
     })
 }
 
@@ -449,6 +461,8 @@ mod tests {
             ("a/bx.txt", "a/b[!0-9].txt", true),
             ("a/b1.txt", "a/b[!0-9].txt", false),
             ("", "*", false),
+            ("", "./**", false),
+            ("", "**", true),
             ("/a", "**", true),
             ("a", "a/**", false),
             ("a/", "a/**", true),
@@ -481,5 +495,8 @@ mod tests {
         assert!(matches("a.ts", "*.ts", false));
         assert!(!matches("a.js", "*.ts", false));
         assert!(!matches("a", &"{a,b}".repeat(12), false));
+        let pattern = format!("{}{}", "a".repeat(128), "{b,c}".repeat(10));
+        let compiled = Compiled::new(pattern.encode_utf16().collect());
+        assert!(!compiled.cacheable);
     }
 }
