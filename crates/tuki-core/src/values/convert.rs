@@ -177,6 +177,16 @@ impl<'js> JsString<'js> {
         visit(string.resolved_utf16_string_view())
     }
 
+    /// Copy the exact JavaScript code units, including unpaired surrogates.
+    pub fn to_utf16_units(&self) -> Vec<u16> {
+        self.with_view(|view| match view {
+            Utf16View::Ascii(bytes) | Utf16View::Latin1(bytes) => {
+                bytes.iter().copied().map(u16::from).collect()
+            }
+            Utf16View::Utf16(units) => units.to_vec(),
+        })
+    }
+
     pub fn to_utf8(&self) -> String {
         self.value.raw.as_string().to_utf8()
     }

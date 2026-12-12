@@ -43,6 +43,7 @@ declare module 'tuki:node/ops' {
     export function osNetworkInterfaces(): (string | boolean | number)[];
     export function osGetPriority(pid: number): number;
     export function osSetPriority(pid: number, priority: number): void;
+    export function pathMatchGlob(path: string, pattern: string, windows: boolean): boolean;
     export function osConstants(): {
         signals: Record<string, number>;
         errno: Record<string, number>;

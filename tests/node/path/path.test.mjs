@@ -89,4 +89,8 @@ test('path validates arguments and matches ordinary glob patterns', () => {
     equal(posix.matchesGlob('a/', 'a/**'), true);
     equal(posix.matchesGlob('a/./b', 'a/b'), true);
     equal(win32.matchesGlob('C:\\a\\b.js', 'C:\\**\\*.js'), true);
+    equal(posix.matchesGlob('😀', '??'), true);
+    equal(posix.matchesGlob('😀', '?'), false);
+    equal(posix.matchesGlob('\ud800', '\ud801'), false);
+    equal(posix.matchesGlob('z', '{x,{y,z}}'), true);
 });

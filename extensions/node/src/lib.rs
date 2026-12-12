@@ -5,6 +5,7 @@ use tuki_core::{extension, state};
 
 pub mod crypto;
 mod os;
+mod path_glob;
 mod process;
 
 pub use process::ProcessConfig;
@@ -13,6 +14,7 @@ use os::{
     os_hostname, os_information, os_loadavg, os_network_interfaces, os_set_priority, os_total_memory,
     os_uptime, os_user_info,
 };
+use path_glob::path_match_glob;
 use process::{
     process_config, process_cwd, process_exit, process_hrtime, process_memory_usage, process_rss,
     process_set_exit_code, process_uptime, queue_next_tick,
@@ -195,6 +197,7 @@ extension! {
         os_total_memory,
         os_uptime,
         os_user_info,
+        path_match_glob,
     ],
     modules = {
         tuki {
