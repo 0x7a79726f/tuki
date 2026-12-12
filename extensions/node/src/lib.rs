@@ -180,10 +180,15 @@ extension! {
             Private "node/buffer" => ts("buffer.ts"),
             Private "node/bootstrap" => ts("bootstrap.ts"),
             Private "node/errors" => ts("errors.ts"),
+            Private "node/path-impl" => ts("path_impl.ts"),
+            Private "node/path-glob" => ts("path_glob.ts"),
         }
         node {
             "buffer" => ts("buffer_module.ts"),
             "module" => ts("module.ts"),
+            "path" => ts("path.ts"),
+            "path/posix" => ts("path_posix.ts"),
+            "path/win32" => ts("path_win32.ts"),
             "process" => ts("process.ts"),
             "util" => ts("util.ts"),
         }

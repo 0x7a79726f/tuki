@@ -7,6 +7,7 @@
   "sortImports": false,
   "ignorePatterns": [
     "AGENTS.md",
+    "extensions/node/js/path_impl.ts",
     "**/Cargo.toml",
     "**/Cargo.lock",
     "pnpm-lock.yaml",

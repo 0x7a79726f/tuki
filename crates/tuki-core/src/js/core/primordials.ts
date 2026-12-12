@@ -81,6 +81,8 @@ const primordials = Object.freeze({
     ArrayPrototypeMap: uncurryThis(Array.prototype.map),
     ArrayPrototypeJoin: uncurryThis(Array.prototype.join),
     ArrayPrototypePush: uncurryThis(Array.prototype.push),
+    ArrayPrototypePop: uncurryThis(Array.prototype.pop),
+    ArrayPrototypeSome: uncurryThis(Array.prototype.some),
     ArrayPrototypeSlice: uncurryThis(Array.prototype.slice),
     ArrayPrototypeFilter: uncurryThis(Array.prototype.filter),
     ArrayPrototypeIncludes: uncurryThis(Array.prototype.includes),
@@ -105,6 +107,7 @@ const primordials = Object.freeze({
     // String
     StringPrototypeReplace: uncurryThis(String.prototype.replace),
     StringPrototypeSlice: uncurryThis(String.prototype.slice),
+    StringPrototypeSplit: uncurryThis(String.prototype.split),
     StringPrototypeRepeat: uncurryThis(String.prototype.repeat),
     StringPrototypeIncludes: uncurryThis(String.prototype.includes),
     StringPrototypeStartsWith: uncurryThis(String.prototype.startsWith),
