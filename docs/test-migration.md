@@ -87,10 +87,11 @@ require-resolution records. Ordering and exit-mode scenarios retain their exact
 outputs and statuses. The concurrent-dynamic graph now has an explicit Node race-error
 expectation instead of being omitted. npm retains all nine package families.
 
-The only added conformance expectations are upstream WPT quota-error failures.
-Tuki's DOMException lacks the newer QuotaExceededError.requested property. The
-expectations identify each subtest and its diagnostic. They do not accept other
-failures, timeouts, or unexpected passes. No production API changed.
+The only added conformance expectations were upstream WPT quota-error failures,
+because Tuki's DOMException lacked the newer QuotaExceededError.requested property.
+The expectations identified each subtest and its diagnostic. They did not accept other
+failures, timeouts, or unexpected passes. No production API changed during the
+migration. The later Web IDL work added `QuotaExceededError` and removed them.
 
 ## Local validation
 

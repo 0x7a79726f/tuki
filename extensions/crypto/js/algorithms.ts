@@ -18,7 +18,6 @@ import {
     copyList,
     createKey,
     CryptoKey,
-    illegalInvocation,
     isCryptoKey,
     isSubtleCrypto,
     keyAlgorithm,
@@ -28,19 +27,20 @@ import {
     type KeyAlgorithm,
     type KeyUsage,
 } from 'tuki:crypto/interfaces';
+import { checkBrand, isObject, requiredArguments } from 'tuki:webidl/interfaces';
 import {
     bufferSourceView,
+    createDictionaryConverter,
+    ENFORCE_RANGE,
     isBufferSource,
-    isObject,
-    requiredArguments,
     toBoolean,
     toBufferSource,
     type BufferSourceValue,
     toDOMString,
-    toEnforcedUnsignedLong,
     toEnum,
     toSequence,
-} from 'tuki:crypto/webidl';
+    toUnsignedLong,
+} from 'tuki:webidl/conversions';
 
 const {
     TypeError,
@@ -147,15 +147,41 @@ function toAlgorithmIdentifier(value: unknown, context: string): object | string
     return isObject(value) ? value : toDOMString(value, context);
 }
 
-function readRequired(dictionary: object, member: string, type: string): unknown {
-    const value = dictionary[member];
-
-    if (value === undefined) {
-        throw new TypeError(`${type}: the required member '${member}' is missing`);
-    }
-
-    return value;
+interface AlgorithmDictionary {
+    name: string;
+    hash?: object | string;
+    length?: number;
 }
+
+const toAlgorithm = createDictionaryConverter<AlgorithmDictionary>('Algorithm', [
+    { key: 'name', converter: toDOMString, required: true },
+]);
+
+function toEnforcedUnsignedLong(value: unknown, context: string): number {
+    return toUnsignedLong(value, context, ENFORCE_RANGE);
+}
+
+// HmacImportParams and HmacKeyGenParams have the same members.
+function hmacParams(name: DictionaryType) {
+    return createDictionaryConverter<AlgorithmDictionary>(
+        name,
+        [
+            { key: 'hash', converter: toAlgorithmIdentifier, required: true },
+            { key: 'length', converter: toEnforcedUnsignedLong },
+        ],
+        toAlgorithm,
+    );
+}
+
+const dictionaryConverters: Record<
+    DictionaryType,
+    (value: unknown, context: string) => AlgorithmDictionary
+> = {
+    __proto__: null,
+    Algorithm: toAlgorithm,
+    HmacImportParams: hmacParams('HmacImportParams'),
+    HmacKeyGenParams: hmacParams('HmacKeyGenParams'),
+} as never;
 
 // https://w3c.github.io/webcrypto/#algorithm-normalization-normalize-an-algorithm
 function normalizeAlgorithm(algorithm: object | string, operation: Operation): NormalizedAlgorithm {
@@ -163,8 +189,7 @@ function normalizeAlgorithm(algorithm: object | string, operation: Operation): N
         return normalizeAlgorithm({ name: algorithm }, operation);
     }
 
-    const initialName = toDOMString(readRequired(algorithm, 'name', 'Algorithm'), 'Algorithm.name');
-    const lowerName = asciiLowerCase(initialName);
+    const lowerName = asciiLowerCase(toAlgorithm(algorithm, 'algorithm').name);
     const names = registeredNames[operation];
     let name: string | undefined;
 
@@ -182,23 +207,16 @@ function normalizeAlgorithm(algorithm: object | string, operation: Operation): N
 
     // Converting to the desired dictionary reads every member again, inherited
     // members first, then each dictionary's members in lexicographic order.
-    toDOMString(readRequired(algorithm, 'name', type), `${type}.name`);
+    const dictionary = dictionaryConverters[type](algorithm, 'algorithm');
 
     if (type === 'Algorithm') {
         return { name };
     }
 
-    const hash = toAlgorithmIdentifier(readRequired(algorithm, 'hash', type), `${type}.hash`);
-    const lengthValue = algorithm['length'];
-    const length =
-        lengthValue === undefined
-            ? undefined
-            : toEnforcedUnsignedLong(lengthValue, `${type}.length`);
-
     return {
         name,
-        hash: normalizeAlgorithm(hash, 'digest').name,
-        length,
+        hash: normalizeAlgorithm(dictionary.hash, 'digest').name,
+        length: dictionary.length,
     };
 }
 
@@ -242,56 +260,41 @@ interface JsonWebKey {
     use?: string;
 }
 
-// Web IDL `JsonWebKey`. Only the members used by HMAC are converted.
-function toJsonWebKey(value: unknown, context: string): JsonWebKey {
-    const jwk: JsonWebKey = {};
-
-    if (value === undefined || value === null) {
-        return jwk;
-    }
-
-    if (!isObject(value)) {
-        throw new TypeError(`${context} is not a JsonWebKey`);
-    }
-
-    const alg = value['alg'];
-
-    if (alg !== undefined) {
-        jwk.alg = toDOMString(alg, `${context}.alg`);
-    }
-
-    const ext = value['ext'];
-
-    if (ext !== undefined) {
-        jwk.ext = toBoolean(ext);
-    }
-
-    const k = value['k'];
-
-    if (k !== undefined) {
-        jwk.k = toDOMString(k, `${context}.k`);
-    }
-
-    const keyOps = value['key_ops'];
-
-    if (keyOps !== undefined) {
-        jwk.key_ops = toSequence(keyOps, toDOMString, `${context}.key_ops`);
-    }
-
-    const kty = value['kty'];
-
-    if (kty !== undefined) {
-        jwk.kty = toDOMString(kty, `${context}.kty`);
-    }
-
-    const use = value['use'];
-
-    if (use !== undefined) {
-        jwk.use = toDOMString(use, `${context}.use`);
-    }
-
-    return jwk;
+function toDOMStringSequence(value: unknown, context: string): string[] {
+    return toSequence(value, toDOMString, context);
 }
+
+const toRsaOtherPrimesInfo = createDictionaryConverter('RsaOtherPrimesInfo', [
+    { key: 'd', converter: toDOMString },
+    { key: 'r', converter: toDOMString },
+    { key: 't', converter: toDOMString },
+]);
+
+function toRsaOtherPrimesInfoSequence(value: unknown, context: string): unknown[] {
+    return toSequence(value, toRsaOtherPrimesInfo, context);
+}
+
+// Web IDL `JsonWebKey`. Every member is converted, although HMAC uses only some of them.
+const toJsonWebKey = createDictionaryConverter<JsonWebKey>('JsonWebKey', [
+    { key: 'alg', converter: toDOMString },
+    { key: 'crv', converter: toDOMString },
+    { key: 'd', converter: toDOMString },
+    { key: 'dp', converter: toDOMString },
+    { key: 'dq', converter: toDOMString },
+    { key: 'e', converter: toDOMString },
+    { key: 'ext', converter: toBoolean },
+    { key: 'k', converter: toDOMString },
+    { key: 'key_ops', converter: toDOMStringSequence },
+    { key: 'kty', converter: toDOMString },
+    { key: 'n', converter: toDOMString },
+    { key: 'oth', converter: toRsaOtherPrimesInfoSequence },
+    { key: 'p', converter: toDOMString },
+    { key: 'q', converter: toDOMString },
+    { key: 'qi', converter: toDOMString },
+    { key: 'use', converter: toDOMString },
+    { key: 'x', converter: toDOMString },
+    { key: 'y', converter: toDOMString },
+]);
 
 // The HMAC hash block sizes in bits from NIST SP 800-224, Table 2.
 function hashBlockSize(hash: string): number {
@@ -523,9 +526,7 @@ function context(operation: string): string {
 }
 
 function checkSubtle(value: unknown): void {
-    if (!isSubtleCrypto(value)) {
-        throw illegalInvocation('SubtleCrypto');
-    }
+    checkBrand(value, isSubtleCrypto, 'SubtleCrypto');
 }
 
 function digest(self: unknown, count: number, algorithm: unknown, data: unknown) {

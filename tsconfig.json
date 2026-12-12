@@ -15,6 +15,7 @@
       "tuki:node/bootstrap": ["./extensions/node/js/bootstrap.ts"],
       "tuki:node/errors": ["./extensions/node/js/errors.ts"],
       "tuki:crypto/*": ["./extensions/crypto/js/*"],
+      "tuki:webidl/*": ["./extensions/webidl/js/*"],
       "tuki:fs/*": ["./extensions/fs/js/*"],
       "tuki:timers/mod": ["./extensions/timers/js/timers.ts"],
       "tuki:timers/*": ["./extensions/timers/js/*"],

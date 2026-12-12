@@ -9,11 +9,12 @@ default = ["standard", "typescript"]
 standard = ["console", "crypto", "encoding", "timers", "fs", "node"]
 typescript = ["tuki-core/typescript"]
 console = ["dep:tuki-console", "node"]
-crypto = ["dep:tuki-crypto"]
-encoding = ["dep:tuki-encoding"]
+crypto = ["dep:tuki-crypto", "webidl"]
+encoding = ["dep:tuki-encoding", "webidl"]
 timers = ["dep:tuki-timers"]
 fs = ["dep:tuki-fs", "node", "encoding"]
 node = ["dep:tuki-node", "encoding"]
+webidl = ["dep:tuki-webidl"]
 
 [dependencies]
 tuki-core = { path = "../tuki-core", default-features = false }
@@ -23,6 +24,7 @@ tuki-encoding = { path = "../../extensions/encoding", optional = true }
 tuki-timers = { path = "../../extensions/timers", optional = true }
 tuki-fs = { path = "../../extensions/fs", optional = true }
 tuki-node = { path = "../../extensions/node", optional = true }
+tuki-webidl = { path = "../../extensions/webidl", optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros", "time"] }

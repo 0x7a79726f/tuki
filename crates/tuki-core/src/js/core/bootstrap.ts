@@ -1,5 +1,5 @@
 import 'tuki:core/stack';
-import { DOMException } from 'tuki:core/dom-exception';
+import { DOMException, QuotaExceededError } from 'tuki:core/dom-exception';
 import { queueMicrotask } from 'tuki:core/microtasks';
 import { primordials } from 'tuki:core/primordials';
 
@@ -18,3 +18,4 @@ primordials.ReflectDeleteProperty(globalThis, 'console');
 
 defineGlobal('queueMicrotask', queueMicrotask);
 defineGlobal('DOMException', DOMException);
+defineGlobal('QuotaExceededError', QuotaExceededError);

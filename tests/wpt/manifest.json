@@ -6,6 +6,19 @@
     "encoding/api-surrogates-utf8.any.js": "66c441e9f6718f6e38c8bffeb52e25de785e8c4e1bc76d57b3cf1da98730b873",
     "encoding/textdecoder-fatal-streaming.any.js": "48ae50b8c625e1cb3d117dbb1c1c89b4a769f3586abf82602e525395b82c0ef2",
     "WebCryptoAPI/getRandomValues.any.js": "e74df8320534db600e4a22c7238f80f9d7d6eb5bb86e0cced15559eeb9d67526",
+    "encoding/api-basics.any.js": "fa0a7e0dadb315e6b8b9c2572f7e620b54f37148d3319af500a477f9d14a93a6",
+    "encoding/textdecoder-arguments.any.js": "ac82bce4b2364615737cb2e1348c6a7cc6155b107afc79ecae22057694808d78",
+    "encoding/textdecoder-byte-order-marks.any.js": "dd73fab542fe5d7fea58b5ca7bffc916c3535dd0069bc537ae5f41d4c3996361",
+    "encoding/textdecoder-eof.any.js": "cf01fd20aa0dc4ea6f450e276aeaed7e477bd58811bb2b0c97897e7ddb204ed1",
+    "encoding/textdecoder-fatal.any.js": "083a058a10a2bdc77e1da32d0acda791b568a6701c49db10cec2bfa1f7b9eab8",
+    "encoding/textdecoder-ignorebom.any.js": "f0ecc2649c9d12e1ea0556d3eac82d78de15d9466301ec4997add573d39bebe1",
+    "encoding/textdecoder-utf16-surrogates.any.js": "f04fabfe9a6fe3f24eb66e4967637cb73b6b874a33bd5214d27af1d38ed17f3f",
+    "encoding/textencoder-utf16-surrogates.any.js": "9f62d3946b7734822ce9a1be906f9204718315df50c034f779afae894ae0753f",
+    "webidl/ecmascript-binding/es-exceptions/DOMException-constants.any.js": "e0f0db16bac6d1b2ace7c64aa7995d6eabb6fdd19f35a5f490f8cf04cdc37b98",
+    "webidl/ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js": "14151b475cc356e4657e866a2de3b77deb131a9d37df6971b3997eaf539461f6",
+    "webidl/ecmascript-binding/es-exceptions/DOMException-constructor-behavior.any.js": "183b1a542f30f7852abd787e3504db3c738e807b600f9d28b9f69e6a71f30490",
+    "webidl/ecmascript-binding/es-exceptions/DOMException-custom-bindings.any.js": "85bc4a78cedc55b1817b3aeefb165510dc350d303a6ba6744a9bd9ace08c19b9",
+    "webidl/ecmascript-binding/es-exceptions/DOMException-is-error.any.js": "c79dc7b45bf8e7714837a1f1af73ddb83e2212c56ee0dacf191520c9259edb87",
     "LICENSE.md": "5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570"
   },
   "tests": [
@@ -22,44 +35,72 @@
     {
       "file": "WebCryptoAPI/getRandomValues.any.js",
       "environment": "shell",
-      "expectedFailures": {
-        "Large length: Int8Array": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        },
-        "Large length: Int16Array": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        },
-        "Large length: Int32Array": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        },
-        "Large length: BigInt64Array": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        },
-        "Large length: Uint8Array": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        },
-        "Large length: Uint8ClampedArray": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        },
-        "Large length: Uint16Array": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        },
-        "Large length: Uint32Array": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        },
-        "Large length: BigUint64Array": {
-          "reason": "Tuki DOMException lacks the QuotaExceededError requested property",
-          "includes": "property \"requested\" is equal to undefined, expected null"
-        }
-      }
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/api-basics.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/textdecoder-arguments.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/textdecoder-byte-order-marks.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/textdecoder-eof.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/textdecoder-fatal.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/textdecoder-ignorebom.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/textdecoder-utf16-surrogates.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "encoding/textencoder-utf16-surrogates.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "webidl/ecmascript-binding/es-exceptions/DOMException-constants.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "webidl/ecmascript-binding/es-exceptions/DOMException-constructor-and-prototype.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "webidl/ecmascript-binding/es-exceptions/DOMException-constructor-behavior.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "webidl/ecmascript-binding/es-exceptions/DOMException-custom-bindings.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "webidl/ecmascript-binding/es-exceptions/DOMException-is-error.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
     }
   ]
 }

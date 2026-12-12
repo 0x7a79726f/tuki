@@ -242,9 +242,25 @@ async fn cancelled_execution_ignores_pending_key_derivation() {
     .await;
 }
 
+#[test]
+fn web_crypto_requires_the_webidl_extension() {
+    let error = Tuki::builder()
+        .extension(tuki_crypto::init())
+        .build()
+        .err()
+        .unwrap()
+        .to_string();
+
+    assert!(
+        error.contains("Missing extension dependency: webidl"),
+        "{error}"
+    );
+}
+
 #[tokio::test]
 async fn web_crypto_works_without_node_extensions() {
     let mut runtime = Tuki::builder()
+        .extension(tuki_webidl::init())
         .extension(tuki_crypto::init())
         .build()
         .unwrap();
@@ -291,10 +307,11 @@ async fn web_crypto_works_without_node_extensions() {
 
 const ALGORITHMS: &str = "tuki:crypto/algorithms";
 const RANDOM: &str = "tuki:crypto/random";
-const WEBIDL: &str = "tuki:crypto/webidl";
+const WEBIDL: &str = "tuki:webidl/conversions";
 
 fn crypto_runtimes() -> Vec<(&'static str, Tuki)> {
     let crypto_only = Tuki::builder()
+        .extension(tuki_webidl::init())
         .extension(tuki_crypto::init())
         .build()
         .unwrap();

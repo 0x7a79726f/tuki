@@ -10,6 +10,9 @@ pub use tuki_node::ProcessConfig;
 pub fn builder() -> RuntimeBuilder {
     let builder = Tuki::builder().package_resolution(true);
 
+    #[cfg(feature = "webidl")]
+    let builder = builder.extension(tuki_webidl::init());
+
     #[cfg(feature = "encoding")]
     let builder = builder.extension(tuki_encoding::init());
     #[cfg(feature = "node")]

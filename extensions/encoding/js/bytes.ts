@@ -81,19 +81,3 @@ export function nativeBytes(value, allowDetached = false) {
         return new Uint8Array(view);
     }
 }
-
-export function toDOMString(value: unknown): string {
-    if (typeof value === 'symbol') throw new TypeError('Cannot convert a Symbol to a string');
-
-    return primordials.String(value);
-}
-
-export function dictionary(value) {
-    if (value === undefined || value === null) return {};
-
-    if (typeof value !== 'object' && typeof value !== 'function') {
-        throw new TypeError('Expected an options object');
-    }
-
-    return value;
-}

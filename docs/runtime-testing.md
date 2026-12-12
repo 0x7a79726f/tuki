@@ -82,6 +82,7 @@ tests/
   runtime/              Scheduling, microtasks, promises, and timers
   web/encoding/         Encoding and Base64 behavior
   web/crypto/           Web Crypto behavior and published vectors
+  web/webidl/           DOMException and QuotaExceededError behavior
   node/buffer/          Buffer behavior
   node/crypto/          Node crypto behavior and callback lifecycle
   node/fs/              Filesystem binary and unawaited-write behavior
@@ -214,7 +215,7 @@ and requires review. Installation is a separate, explicit pnpm command.
 
 ## Web Platform Tests
 
-The integration vendors the official `testharness.js`, its license, and three
+The integration vendors the official `testharness.js`, its license, and 16
 unmodified test files at revision `a9601abb550f8b0bd4175a9f0931323e1e038f66`.
 `tests/wpt/manifest.json` pins SHA-256 hashes. Normal runs verify those hashes and
 never fetch upstream files. Git preserves the vendored bytes without line-ending
@@ -229,13 +230,11 @@ Browser environment and META-script integration remains outside this subset.
 See the upstream [testharness guide](https://web-platform-tests.org/writing-tests/testharness.html)
 and [harness API](https://web-platform-tests.org/writing-tests/testharness-api.html).
 
-The subset contains 53 subtests: 14 Encoding tests and 39 Web Crypto random-value
-tests. Nine exact quota-error subtests are expected failures because Tuki's
-DOMException lacks `QuotaExceededError.requested`. Each expectation also matches
-the diagnostic. Timeouts, unrelated failures, and unexpected passes fail the suite.
-No production API was added to satisfy WPT.
-A minimal reproduction is `tests/wpt/repro/quota-requested.mjs`. It currently exits
-with an error because the requested property is absent.
+The subset contains 241 subtests: 86 Encoding tests, 39 Web Crypto random-value
+tests, and 116 Web IDL `DOMException` tests. None is currently expected to fail.
+Expected failures, when added, must also match the diagnostic. Timeouts, unrelated
+failures, and unexpected passes fail the suite. `encoding/encodeInto-tail-unmodified.any.js`
+is left out because it takes most of the 10-second limit in debug builds.
 
 ## Cargo and CI
 
@@ -245,6 +244,9 @@ termination results, native primitives, engine evaluation and abort probes,
 retained memory, source-map internals, build metadata, panic hooks, Cargo dependency
 checks, transpiler internals, and pseudo-terminal behavior. The external extension
 fixture and declaration checks retain their existing configuration coverage.
+`crates/tuki-runtime/tests/webidl.rs` runs JavaScript fixtures against the private Web
+IDL converters. A test extension that the webidl descriptor grants access to exposes
+them, because standalone conformance files cannot import private modules.
 
 CI runs Linux x86-64 and macOS, debug and release, with and without runtime
 TypeScript. Windows validation is deferred until the LibJS build supports it. Every job

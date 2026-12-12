@@ -125,6 +125,7 @@ self-checks, offline execution, and migration coverage.
 - [Node.js compatibility](docs/node-compat.md)
 - [Encoding and binary data](docs/encoding.md)
 - [Cryptography](docs/crypto.md)
+- [Web IDL conversions](docs/webidl.md)
 - [Builds and diagnostics](docs/builds.md)
 - [Runtime testing](docs/runtime-testing.md)
 - [Benchmarks](docs/node-compat-benchmarks.md)

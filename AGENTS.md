@@ -8,7 +8,7 @@ The project prioritizes low startup latency, low memory consumption, predictable
 
 - `crates/tuki-core`: Engine lifecycle, event loop, module pipeline, extension registry, native state, source maps, primordials, and microtasks.
 - `crates/tuki-runtime`: Standard runtime builder and Cargo feature selection.
-- `extensions/{console,crypto,encoding,timers,fs,node}`: Statically linked API implementations and their TypeScript sources.
+- `extensions/{console,crypto,encoding,timers,fs,node,webidl}`: Statically linked API implementations and their TypeScript sources.
 - `tests/extension-fixture`: External extension using a renamed core dependency.
 - `crates/tuki-cli`: Standalone command-line interface.
 - `crates/tuki-macros`: Procedural macros for native operations and built-in module registration.
@@ -298,13 +298,27 @@ and must not send reports anywhere. Embedders keep their own hooks. Test real pa
 child processes, and never add a production path that panics on purpose. See
 `docs/builds.md`.
 
+## Web IDL
+
+The `webidl` extension owns Web IDL conversions in `tuki:webidl/conversions` and interface
+helpers in `tuki:webidl/interfaces`. Web API extensions that use them declare it as a
+dependency and need a grant from it. Do not add an IDL parser or binding generator. Call
+converters by hand in the order the IDL declares, and keep API-specific logic out of the
+extension. Node argument validation stays in the Node extensions and must not use these
+converters.
+
+Keep `tuki:webidl/interfaces` small, because bootstrap modules import it. Load
+`tuki:webidl/conversions` lazily from APIs that bootstrap, before reading any argument.
+Copy functions out of a lazily loaded namespace once instead of reading the namespace on
+every call. `DOMException` and `QuotaExceededError` stay in core. See `docs/webidl.md`.
+
 ## Cryptography
 
-The `crypto` extension owns native crypto operations, Web IDL conversions, and Web Crypto.
+The `crypto` extension owns native crypto operations and Web Crypto.
 It must not depend on `node`. `node:crypto` is the separate `node-crypto` extension in
 `tuki-node`, which uses the private crypto operations through a grant. The standard runtime
-installs it only when both features are enabled. Keep Web IDL conversion code in
-`tuki:crypto/webidl`, free of algorithm logic.
+installs it only when both features are enabled. Web IDL conversions come from the
+`webidl` extension.
 
 Bootstrap evaluates only `tuki:crypto/interfaces`. `tuki:crypto/random` and
 `tuki:crypto/algorithms` load through `tuki:core/lazy` on first use. Interface methods must

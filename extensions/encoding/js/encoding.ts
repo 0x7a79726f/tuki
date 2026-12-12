@@ -5,48 +5,109 @@ import {
     textDecode,
     textDecoderEncoding,
 } from 'tuki:encoding/ops';
+import { lazyModule } from 'tuki:core/lazy';
 import { primordials } from 'tuki:core/primordials';
-import {
-    nativeBytes,
-    isUint8Array,
-    isArrayBuffer,
-    isDetached,
-    toDOMString,
-    dictionary,
-} from 'tuki:encoding/bytes';
+import { nativeBytes, isDetached } from 'tuki:encoding/bytes';
+import { defineInterface, illegalInvocation, requiredArguments } from 'tuki:webidl/interfaces';
+
+type Conversions = typeof import('tuki:webidl/conversions');
+
+type Converter<T> = (value: unknown, context: string) => T;
+
+// The conversions these interfaces use. Reading a property of a module namespace is
+// slower than reading a plain object, so the functions are copied out once.
+interface Converters {
+    readonly toDOMString: Converter<string>;
+    readonly toUSVString: Converter<string>;
+    readonly toAllowSharedBufferSource: Converter<ArrayBufferView | ArrayBuffer>;
+    readonly toTypedArray: Conversions['toTypedArray'];
+    readonly ALLOW_SHARED: number;
+    readonly toTextDecoderOptions: Converter<TextDecoderOptions>;
+    readonly toTextDecodeOptions: Converter<TextDecodeOptions>;
+}
 
 const {
     Uint8Array,
-    TypeError,
-    ObjectDefineProperty,
-    SymbolToStringTag,
     StringPrototypeToWellFormed,
     StringPrototypeCharCodeAt,
     DOMException: IntrinsicDOMException,
 } = primordials;
 
+// Applications that never call these APIs do not compile the Web IDL conversions.
+// Methods load them before reading any argument, so the first call converts arguments
+// in the same order as later calls. Hot paths read the cache before calling
+// `converters()` to skip a function call.
+const loadConversions = lazyModule<Conversions>('tuki:webidl/conversions');
+let convertersCache: Converters | undefined;
+
+function converters(): Converters {
+    if (convertersCache !== undefined) {
+        return convertersCache;
+    }
+
+    const webidl = loadConversions();
+
+    convertersCache = {
+        toDOMString: webidl.toDOMString,
+        toUSVString: webidl.toUSVString,
+        toAllowSharedBufferSource: webidl.toAllowSharedBufferSource,
+        toTypedArray: webidl.toTypedArray,
+        ALLOW_SHARED: webidl.ALLOW_SHARED,
+        toTextDecoderOptions: webidl.createDictionaryConverter('TextDecoderOptions', [
+            { key: 'fatal', converter: webidl.toBoolean, defaultValue: false },
+            { key: 'ignoreBOM', converter: webidl.toBoolean, defaultValue: false },
+        ]),
+        toTextDecodeOptions: webidl.createDictionaryConverter('TextDecodeOptions', [
+            { key: 'stream', converter: webidl.toBoolean, defaultValue: false },
+        ]),
+    };
+
+    return convertersCache;
+}
+
+// Brand checks for hot methods. They test the private field directly instead of going
+// through a shared helper, which costs measurable time per call. Functions never carry
+// the brand, so only objects need the field test.
+let checkTextEncoder: (value: unknown) => void;
+let checkTextDecoder: (value: unknown) => void;
+
 export class TextEncoder {
     #brand = true;
 
+    static {
+        checkTextEncoder = (value) => {
+            if (typeof value !== 'object' || value === null || !(#brand in value)) {
+                throw illegalInvocation('TextEncoder');
+            }
+        };
+    }
+
     get encoding() {
-        this.#brand;
+        checkTextEncoder(this);
 
         return 'utf-8';
     }
 
     encode(input: unknown = ''): Uint8Array {
-        this.#brand;
+        checkTextEncoder(this);
 
-        return nodeEncode(StringPrototypeToWellFormed(toDOMString(input)), 'utf8');
+        return nodeEncode((convertersCache ?? converters()).toUSVString(input, 'input'), 'utf8');
     }
 
-    encodeInto(source: unknown, destination: Uint8Array): { read: number; written: number } {
-        this.#brand;
+    encodeInto(source: unknown, destination: unknown): { read: number; written: number } {
+        checkTextEncoder(this);
 
-        if (arguments.length < 2) throw new TypeError('Two arguments are required');
-        source = toDOMString(source);
+        const convert = convertersCache ?? converters();
 
-        if (!isUint8Array(destination)) throw new TypeError('Expected a Uint8Array destination');
+        requiredArguments(arguments.length, 2, "Failed to execute 'encodeInto' on 'TextEncoder'");
+        source = convert.toUSVString(source, 'source');
+        // `[AllowShared] Uint8Array`.
+        destination = convert.toTypedArray<Uint8Array>(
+            destination,
+            'Uint8Array',
+            'destination',
+            convert.ALLOW_SHARED,
+        );
         // Detached destinations have zero capacity; shared writes stay in JavaScript.
 
         const output = nativeDestination(destination);
@@ -108,55 +169,70 @@ export class TextDecoder {
     #fatal;
     #ignoreBOM;
 
-    constructor(label = 'utf-8', options: TextDecoderOptions = {}) {
-        label = StringPrototypeToWellFormed(toDOMString(label));
-        options = dictionary(options);
-        this.#fatal = !!options.fatal;
-        this.#ignoreBOM = !!options.ignoreBOM;
-        this.#state = createTextDecoder(label, this.#fatal, this.#ignoreBOM);
+    static {
+        checkTextDecoder = (value) => {
+            if (typeof value !== 'object' || value === null || !(#state in value)) {
+                throw illegalInvocation('TextDecoder');
+            }
+        };
+    }
+
+    constructor(label: unknown = 'utf-8', options: unknown = undefined) {
+        const convert = convertersCache ?? converters();
+        const encodingLabel = convert.toDOMString(label, 'label');
+        const decoderOptions = convert.toTextDecoderOptions(options, 'options');
+
+        this.#fatal = decoderOptions.fatal;
+        this.#ignoreBOM = decoderOptions.ignoreBOM;
+        // Native strings must be well formed. A label with lone surrogates matches no
+        // encoding either way.
+        this.#state = createTextDecoder(
+            StringPrototypeToWellFormed(encodingLabel),
+            this.#fatal,
+            this.#ignoreBOM,
+        );
     }
 
     get encoding() {
+        checkTextDecoder(this);
+
         return textDecoderEncoding(this.#state);
     }
+
     get fatal() {
+        checkTextDecoder(this);
+
         return this.#fatal;
     }
+
     get ignoreBOM() {
+        checkTextDecoder(this);
+
         return this.#ignoreBOM;
     }
 
-    decode(input = undefined, options: TextDecodeOptions = {}) {
-        const state = this.#state;
+    decode(input: unknown = undefined, options: unknown = undefined) {
+        checkTextDecoder(this);
 
-        if (input !== undefined && !primordials.ArrayBufferIsView(input) && !isArrayBuffer(input)) {
-            throw new TypeError('Expected an ArrayBuffer or ArrayBuffer view');
-        }
-        options = dictionary(options);
+        const convert = convertersCache ?? converters();
+        const source =
+            input === undefined ? undefined : convert.toAllowSharedBufferSource(input, 'input');
+        const { stream } = convert.toTextDecodeOptions(options, 'options');
+        const bytes = source === undefined ? new Uint8Array(0) : nativeBytes(source, true);
 
-        const stream = !!options.stream;
-        const bytes = input === undefined ? new Uint8Array(0) : nativeBytes(input, true);
-
-        return textDecode(state, bytes, stream);
+        return textDecode(this.#state, bytes, stream);
     }
 }
-
-ObjectDefineProperty(TextEncoder.prototype, SymbolToStringTag, {
-    value: 'TextEncoder',
-    configurable: true,
-});
-ObjectDefineProperty(TextDecoder.prototype, SymbolToStringTag, {
-    value: 'TextDecoder',
-    configurable: true,
-});
 
 function invalidCharacter() {
     return new IntrinsicDOMException('Invalid character', 'InvalidCharacterError');
 }
 
-export function btoa(data) {
-    if (arguments.length === 0) throw new TypeError('One argument is required');
-    data = toDOMString(data);
+export function btoa(data): string {
+    const convert = convertersCache ?? converters();
+
+    requiredArguments(arguments.length, 1, "Failed to execute 'btoa'");
+    data = convert.toDOMString(data, 'data');
 
     const bytes = new Uint8Array(data.length);
 
@@ -170,9 +246,11 @@ export function btoa(data) {
     return nodeDecode(bytes, 'base64');
 }
 
-export function atob(data) {
-    if (arguments.length === 0) throw new TypeError('One argument is required');
-    data = toDOMString(data);
+export function atob(data): string {
+    const convert = convertersCache ?? converters();
+
+    requiredArguments(arguments.length, 1, "Failed to execute 'atob'");
+    data = convert.toDOMString(data, 'data');
 
     let normalized = '';
 
@@ -209,10 +287,5 @@ export function atob(data) {
     return nodeDecode(nodeEncode(normalized, 'base64'), 'latin1');
 }
 
-// Web IDL operations and attributes are enumerable on interface prototypes.
-for (const [prototype, names] of [
-    [TextEncoder.prototype, ['encoding', 'encode', 'encodeInto']],
-    [TextDecoder.prototype, ['encoding', 'fatal', 'ignoreBOM', 'decode']],
-] as const) {
-    for (const name of names) ObjectDefineProperty(prototype, name, { enumerable: true });
-}
+defineInterface(TextEncoder.prototype, 'TextEncoder', ['encoding', 'encode', 'encodeInto']);
+defineInterface(TextDecoder.prototype, 'TextDecoder', ['encoding', 'fatal', 'ignoreBOM', 'decode']);

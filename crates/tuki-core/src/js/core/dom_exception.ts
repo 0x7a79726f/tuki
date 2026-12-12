@@ -1,11 +1,14 @@
-// The WebIDL DOMException interface: https://webidl.spec.whatwg.org/#idl-DOMException
+// The WebIDL DOMException and QuotaExceededError interfaces:
+// https://webidl.spec.whatwg.org/#idl-DOMException
 //
-// LibJS leaves this interface to the embedder. This module evaluates
-// during bootstrap, before user code, so it reads intrinsics directly. It cannot use the
-// primordials module, which captures this constructor.
+// LibJS leaves these interfaces to the embedder. This module evaluates during bootstrap,
+// before user code, so it reads intrinsics directly. It cannot use the primordials module,
+// which captures these constructors.
 
 const NativeError = Error;
 const NativeTypeError = TypeError;
+const NativeRangeError = RangeError;
+const numberIsFinite = Number.isFinite;
 const defineProperty = Object.defineProperty;
 const setPrototypeOf = Object.setPrototypeOf;
 const WeakMapConstructor = WeakMap;
@@ -25,6 +28,7 @@ const legacyCodes: Record<string, number> = {
     NoModificationAllowedError: 7,
     NotFoundError: 8,
     NotSupportedError: 9,
+    InUseAttributeError: 10,
     InvalidStateError: 11,
     SyntaxError: 12,
     InvalidModificationError: 13,
@@ -72,6 +76,9 @@ const constants: [string, number][] = [
 interface Fields {
     name: string;
     message: string;
+    // QuotaExceededError instances also hold these, which may be null.
+    quota?: number | null;
+    requested?: number | null;
 }
 
 const fields = new WeakMapConstructor<object, Fields>();
@@ -138,8 +145,111 @@ defineProperty(prototype, Symbol.toStringTag, {
     configurable: true,
 });
 
-// Callers use the interface through the standard DOM declaration, which describes the
-// members defined above.
-const exported = DOMException as unknown as typeof globalThis.DOMException;
+// https://webidl.spec.whatwg.org/#quotaexceedederror
 
-export { exported as DOMException };
+// Web IDL `double`. Core cannot depend on the webidl extension, so this module converts
+// the options itself. Unary plus is ToNumber, which throws for BigInt and Symbol values.
+function toDouble(value: unknown, member: string): number {
+    const number = +(value as number);
+
+    if (!numberIsFinite(number)) {
+        throw new NativeTypeError(`QuotaExceededErrorOptions.${member} is not a finite number`);
+    }
+
+    return number;
+}
+
+class QuotaExceededError extends DOMException {
+    constructor(message: unknown = '', options: unknown = undefined) {
+        // Arguments are converted in order before the constructor steps run. The options
+        // dictionary reads its members in lexicographic order.
+        const text = `${message}`;
+        let quota: number | null = null;
+        let requested: number | null = null;
+
+        if (options !== undefined && options !== null) {
+            if (typeof options !== 'object' && typeof options !== 'function') {
+                throw new NativeTypeError('QuotaExceededErrorOptions must be an object');
+            }
+
+            const quotaValue = options['quota'];
+
+            if (quotaValue !== undefined) {
+                quota = toDouble(quotaValue, 'quota');
+            }
+
+            const requestedValue = options['requested'];
+
+            if (requestedValue !== undefined) {
+                requested = toDouble(requestedValue, 'requested');
+            }
+        }
+
+        if (quota !== null && quota < 0) {
+            throw new NativeRangeError('QuotaExceededError quota must not be negative');
+        }
+
+        if (requested !== null && requested < 0) {
+            throw new NativeRangeError('QuotaExceededError requested must not be negative');
+        }
+
+        if (quota !== null && requested !== null && requested < quota) {
+            throw new NativeRangeError('QuotaExceededError requested must not be less than quota');
+        }
+
+        super(text, 'QuotaExceededError');
+
+        const value: Fields = reflectApply(weakMapGet, fields, [this]);
+
+        value.quota = quota;
+        value.requested = requested;
+    }
+}
+
+// Only QuotaExceededError instances have the quota members in their fields.
+function quotaFieldsOf(value: unknown, member: string): Fields {
+    const slots =
+        value !== null && typeof value === 'object'
+            ? reflectApply(weakMapGet, fields, [value])
+            : undefined;
+
+    if (slots === undefined || slots.quota === undefined) {
+        throw new NativeTypeError(
+            `QuotaExceededError.prototype.${member} called on an incompatible receiver`,
+        );
+    }
+
+    return slots;
+}
+
+for (const member of ['quota', 'requested'] as const) {
+    const getter = {
+        get [member]() {
+            return quotaFieldsOf(this, member)[member];
+        },
+    };
+    const descriptor = Object.getOwnPropertyDescriptor(getter, member)!;
+
+    defineProperty(QuotaExceededError.prototype, member, {
+        get: descriptor.get,
+        enumerable: true,
+        configurable: true,
+    });
+}
+
+defineProperty(QuotaExceededError.prototype, Symbol.toStringTag, {
+    value: 'QuotaExceededError',
+    writable: false,
+    enumerable: false,
+    configurable: true,
+});
+
+// Callers use the interfaces through the standard DOM declarations, which describe the
+// members defined above.
+const exportedDOMException = DOMException as unknown as typeof globalThis.DOMException;
+const exportedQuotaExceededError = QuotaExceededError as unknown as new (
+    message?: string,
+    options?: { quota?: number; requested?: number },
+) => globalThis.DOMException & { readonly quota: number | null; readonly requested: number | null };
+
+export { exportedDOMException as DOMException, exportedQuotaExceededError as QuotaExceededError };

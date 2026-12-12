@@ -5,6 +5,13 @@ import { randomUuid } from 'tuki:crypto/ops';
 import type { NativeKey } from 'tuki:crypto/ops';
 import { lazyModule } from 'tuki:core/lazy';
 import { primordials } from 'tuki:core/primordials';
+import {
+    checkBrand,
+    checkInternalConstruction,
+    constructInternally,
+    defineInterface,
+    isObject,
+} from 'tuki:webidl/interfaces';
 
 type Algorithms = typeof import('tuki:crypto/algorithms');
 type Random = typeof import('tuki:crypto/random');
@@ -28,7 +35,7 @@ function random(): Random {
     return randomModule;
 }
 
-const { TypeError, ObjectDefineProperty, ReflectApply, SymbolToStringTag } = primordials;
+const { ReflectApply } = primordials;
 
 export type KeyUsage =
     | 'encrypt'
@@ -44,32 +51,6 @@ export interface KeyAlgorithm {
     readonly name: 'HMAC';
     readonly hash: string;
     readonly length: number;
-}
-
-export function isObject(value: unknown): value is object {
-    return (typeof value === 'object' && value !== null) || typeof value === 'function';
-}
-
-function illegalConstructor(): TypeError {
-    return new TypeError('Illegal constructor');
-}
-
-export function illegalInvocation(name: string): TypeError {
-    return new TypeError(`Value of "this" must be of type ${name}`);
-}
-
-// Constructors are not exposed. Interface objects throw unless this module creates
-// the instance.
-let constructing = false;
-
-function construct<T>(Interface: new () => T): T {
-    constructing = true;
-
-    try {
-        return new Interface();
-    } finally {
-        constructing = false;
-    }
 }
 
 export let createKey: (
@@ -116,14 +97,12 @@ export class CryptoKey {
     #usagesObject: KeyUsage[] | undefined;
 
     constructor() {
-        if (!constructing) {
-            throw illegalConstructor();
-        }
+        checkInternalConstruction();
     }
 
     static {
         createKey = (extractable, algorithm, usages, handle) => {
-            const key = construct(CryptoKey);
+            const key = constructInternally(CryptoKey);
 
             key.#type = 'secret';
             key.#extractable = extractable;
@@ -170,9 +149,7 @@ export class CryptoKey {
 }
 
 function checkKey(value: unknown): void {
-    if (!isCryptoKey(value)) {
-        throw illegalInvocation('CryptoKey');
-    }
+    checkBrand(value, isCryptoKey, 'CryptoKey');
 }
 
 // Each method passes its receiver and argument count so the implementation can perform
@@ -181,9 +158,7 @@ export class SubtleCrypto {
     #brand = true;
 
     constructor() {
-        if (!constructing) {
-            throw illegalConstructor();
-        }
+        checkInternalConstruction();
     }
 
     static {
@@ -293,21 +268,17 @@ export class SubtleCrypto {
     }
 }
 
-export const subtle = construct(SubtleCrypto);
+export const subtle = constructInternally(SubtleCrypto);
 
 function checkCrypto(value: unknown): void {
-    if (!isCrypto(value)) {
-        throw illegalInvocation('Crypto');
-    }
+    checkBrand(value, isCrypto, 'Crypto');
 }
 
 export class Crypto {
     #brand = true;
 
     constructor() {
-        if (!constructing) {
-            throw illegalConstructor();
-        }
+        checkInternalConstruction();
     }
 
     static {
@@ -331,7 +302,7 @@ export class Crypto {
     }
 }
 
-export const crypto = construct(Crypto);
+export const crypto = constructInternally(Crypto);
 
 const cryptoGetRandomValues = Crypto.prototype.getRandomValues;
 
@@ -340,38 +311,19 @@ export function getRandomValues<T extends ArrayBufferView>(array: T): T {
     return ReflectApply(cryptoGetRandomValues, crypto, [array]);
 }
 
-// Web IDL attributes and operations are enumerable, and interfaces have a
-// non-writable @@toStringTag.
-for (const [prototype, name, members] of [
-    [Crypto.prototype, 'Crypto', ['subtle', 'getRandomValues', 'randomUUID']],
-    [
-        SubtleCrypto.prototype,
-        'SubtleCrypto',
-        [
-            'encrypt',
-            'decrypt',
-            'sign',
-            'verify',
-            'digest',
-            'generateKey',
-            'deriveKey',
-            'deriveBits',
-            'importKey',
-            'exportKey',
-            'wrapKey',
-            'unwrapKey',
-        ],
-    ],
-    [CryptoKey.prototype, 'CryptoKey', ['type', 'extractable', 'algorithm', 'usages']],
-] as const) {
-    for (const member of members) {
-        ObjectDefineProperty(prototype, member, { enumerable: true });
-    }
-
-    ObjectDefineProperty(prototype, SymbolToStringTag, {
-        value: name,
-        writable: false,
-        enumerable: false,
-        configurable: true,
-    });
-}
+defineInterface(Crypto.prototype, 'Crypto', ['subtle', 'getRandomValues', 'randomUUID']);
+defineInterface(SubtleCrypto.prototype, 'SubtleCrypto', [
+    'encrypt',
+    'decrypt',
+    'sign',
+    'verify',
+    'digest',
+    'generateKey',
+    'deriveKey',
+    'deriveBits',
+    'importKey',
+    'exportKey',
+    'wrapKey',
+    'unwrapKey',
+]);
+defineInterface(CryptoKey.prototype, 'CryptoKey', ['type', 'extractable', 'algorithm', 'usages']);

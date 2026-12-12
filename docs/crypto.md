@@ -26,33 +26,33 @@ Randomness comes from the operating system through `getrandom`.
 
 | Crate         | Extension     | Provides                                                         | Depends on                   |
 | ------------- | ------------- | ---------------------------------------------------------------- | ---------------------------- |
-| `tuki-crypto` | `crypto`      | Native operations, Web IDL conversions, Web Crypto, globals      | None                         |
+| `tuki-crypto` | `crypto`      | Native operations, Web Crypto, globals                           | `webidl`                     |
 | `tuki-node`   | `node-crypto` | `node:crypto` and `crypto`, Node validation and error formatting | `crypto`, `encoding`, `node` |
 
-Web Crypto does not depend on Node. A runtime built with only `tuki_crypto::init()` has
-`globalThis.crypto` and no `Buffer`, `process`, or `node:crypto`. The `node` extension does
+Web Crypto does not depend on Node. A runtime built with only `tuki_webidl::init()` and
+`tuki_crypto::init()` has `globalThis.crypto` and no `Buffer`, `process`, or `node:crypto`. The `node` extension does
 not depend on `crypto` either. `tuki-node` declares `node-crypto` as a second descriptor,
 `tuki_node::crypto::init()`, and the standard runtime installs it only when both the `node`
 and `crypto` Cargo features are enabled. The `crypto` extension grants `node-crypto` access
 to its private modules, of which it uses `tuki:crypto/ops` and `tuki:crypto/interfaces`.
 Userland cannot import any of them.
 
-Web IDL conversions live in `tuki:crypto/webidl`. They cover the types Web Crypto needs:
-`DOMString`, `boolean`, `[EnforceRange] unsigned long`, enumerations, sequences, and buffer
-sources. The module has no Web Crypto logic, so it can move to a shared Web IDL extension
-later.
+Web IDL conversions come from the shared [`webidl` extension](webidl.md). Web Crypto
+declares its dictionaries, such as `HmacImportParams` and `JsonWebKey`, with its
+dictionary converter. `JsonWebKey` conversion reads every member of the dictionary,
+including the ones HMAC does not use, because the reads are observable.
 
 `tuki:crypto/interfaces` defines the `Crypto`, `SubtleCrypto`, and `CryptoKey` classes and
 their internal slots. Node defines the three globals as data properties, so the crypto
 bootstrap evaluates this module before user code runs. Everything else loads on first use
 through [`tuki:core/lazy`](extensions.md#lazy-built-in-modules):
 
-| Module                   | Contents                                               | Loaded by                   |
-| ------------------------ | ------------------------------------------------------ | --------------------------- |
-| `tuki:crypto/interfaces` | Interface objects, internal slots, `randomUUID()`      | Bootstrap                   |
-| `tuki:crypto/random`     | `getRandomValues()`                                    | First `getRandomValues()`   |
-| `tuki:crypto/webidl`     | Web IDL conversions                                    | First use of either below   |
-| `tuki:crypto/algorithms` | Algorithm normalization, HMAC, and argument conversion | First `SubtleCrypto` method |
+| Module                    | Contents                                               | Loaded by                   |
+| ------------------------- | ------------------------------------------------------ | --------------------------- |
+| `tuki:crypto/interfaces`  | Interface objects, internal slots, `randomUUID()`      | Bootstrap                   |
+| `tuki:crypto/random`      | `getRandomValues()`                                    | First `getRandomValues()`   |
+| `tuki:webidl/conversions` | Web IDL conversions                                    | First use of either below   |
+| `tuki:crypto/algorithms`  | Algorithm normalization, HMAC, and argument conversion | First `SubtleCrypto` method |
 
 Each `SubtleCrypto` method loads the algorithms before reading any argument, so the brand
 check, argument count check, and dictionary reads happen in the same order on the first
@@ -84,8 +84,10 @@ non-enumerable, configurable globals. Their constructors throw `TypeError`.
 Methods check their receiver, argument count, and Web IDL types, and normalize algorithms
 as the specification describes. Errors use the specified types: `TypeError` for conversion
 failures and `DOMException` with `NotSupportedError`, `SyntaxError`, `DataError`,
-`InvalidAccessError`, `OperationError`, `QuotaExceededError`, or `TypeMismatchError`
-otherwise. Every `SubtleCrypto` method returns a rejected promise instead of throwing.
+`InvalidAccessError`, `OperationError`, or `TypeMismatchError` otherwise.
+`getRandomValues()` throws a `QuotaExceededError`, a `DOMException` subclass whose `quota`
+and `requested` are `null`, for more than 65,536 bytes. Every `SubtleCrypto` method
+returns a rejected promise instead of throwing.
 
 HMAC keys follow the HMAC section of the specification. Generated keys default to the
 hash's block size, 512 bits for SHA-1 and SHA-256 and 1024 bits for SHA-384 and SHA-512.

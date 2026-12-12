@@ -1,4 +1,4 @@
-import { DOMException } from 'tuki:core/dom-exception';
+import { DOMException, QuotaExceededError } from 'tuki:core/dom-exception';
 
 const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 
@@ -44,6 +44,7 @@ const primordials = Object.freeze({
     BigInt,
     Proxy,
     DOMException,
+    QuotaExceededError,
     Uint8ArrayPrototype: Uint8Array.prototype,
     ArrayBufferIsView: ArrayBuffer.isView,
     ArrayBufferByteLength: uncurryGetter(ArrayBuffer.prototype, 'byteLength'),
@@ -51,6 +52,9 @@ const primordials = Object.freeze({
     ArrayBufferResizable: uncurryGetter(ArrayBuffer.prototype, 'resizable'),
     SharedArrayBufferByteLength: globalThis.SharedArrayBuffer
         ? uncurryGetter(SharedArrayBuffer.prototype, 'byteLength')
+        : undefined,
+    SharedArrayBufferGrowable: globalThis.SharedArrayBuffer
+        ? uncurryGetter(SharedArrayBuffer.prototype, 'growable')
         : undefined,
     TypedArrayBuffer: uncurryGetter(TypedArrayPrototype, 'buffer'),
     TypedArrayByteOffset: uncurryGetter(TypedArrayPrototype, 'byteOffset'),
@@ -165,6 +169,8 @@ const primordials = Object.freeze({
     JSONParse: JSON.parse,
     MathAbs: Math.abs,
     MathCeil: Math.ceil,
+    MathFloor: Math.floor,
+    MathFround: Math.fround,
     MathMin: Math.min,
     MathMax: Math.max,
     MathTrunc: Math.trunc,
@@ -172,6 +178,8 @@ const primordials = Object.freeze({
     NumberIsInteger: Number.isInteger,
     NumberIsSafeInteger: Number.isSafeInteger,
     NumberIsNaN: Number.isNaN,
+    BigIntAsIntN: BigInt.asIntN,
+    BigIntAsUintN: BigInt.asUintN,
 });
 
 export { uncurryThis, uncurryGetter, primordials };

@@ -1,0 +1,17 @@
+//! Shared Web IDL conversions and interface helpers for Web API extensions.
+//!
+//! The extension has no native operations and no globals. Its private modules are
+//! available to the extensions listed in `grants` that also declare a dependency on it.
+
+use tuki_core::extension;
+
+extension! {
+    name = "webidl",
+    grants = ["crypto", "encoding"],
+    modules = {
+        tuki {
+            Private "webidl/interfaces" => ts("interfaces.ts"),
+            Private "webidl/conversions" => ts("conversions.ts"),
+        }
+    },
+}

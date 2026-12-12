@@ -36,7 +36,14 @@ The native decoder uses `encoding_rs`, the only new direct dependency. The
 standard library and the existing codecs do not provide the WHATWG legacy
 encoding tables or incremental decoder states. JavaScript handles Web IDL
 conversion, brands, options, and the public interfaces; private macro-registered
-Rust operations handle native codecs.
+Rust operations handle native codecs. Argument conversion uses the shared
+[Web IDL extension](webidl.md), loaded on the first call that converts an argument.
+
+Arguments follow the IDL types. `decode()` accepts `AllowSharedBufferSource`, and
+`encodeInto()` takes an `[AllowShared] Uint8Array`. Both reject buffers that are
+resizable or growable with a `TypeError`. `TextDecoder` reads `fatal` and then
+`ignoreBOM` from its options after converting the label. `encodeInto()` checks its
+argument count before converting either argument.
 
 `atob` and `btoa` use binary strings, not UTF-8 text. `btoa` rejects code units
 above 255. `atob` accepts ASCII whitespace and omitted padding, while rejecting

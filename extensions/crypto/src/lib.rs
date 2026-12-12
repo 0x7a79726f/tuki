@@ -30,6 +30,7 @@ fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
 extension! {
     name = "crypto",
     state = initialize,
+    dependencies = ["webidl"],
     grants = ["node-crypto"],
     ops = [
         random_fill,
@@ -62,7 +63,6 @@ extension! {
     modules = {
         tuki {
             Private "crypto/interfaces" => ts("interfaces.ts"),
-            Private "crypto/webidl" => ts("webidl.ts"),
             Private "crypto/algorithms" => ts("algorithms.ts"),
             Private "crypto/random" => ts("random.ts"),
             Private "crypto/bootstrap" => ts("bootstrap.ts"),

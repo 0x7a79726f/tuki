@@ -2303,6 +2303,7 @@ dependencies = [
  "tuki-node",
  "tuki-test-extension",
  "tuki-timers",
+ "tuki-webidl",
 ]
 
 [[package]]
@@ -2328,6 +2329,14 @@ version = "0.1.0"
 dependencies = [
  "oxc",
  "oxc_sourcemap",
+]
+
+[[package]]
+name = "tuki-webidl"
+version = "0.1.0"
+dependencies = [
+ "tuki-core",
+ "tuki-transpiler",
 ]
 
 [[package]]

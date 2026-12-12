@@ -3,12 +3,14 @@
 // this module on the first call.
 import { randomFill } from 'tuki:crypto/ops';
 import { primordials } from 'tuki:core/primordials';
-import { illegalInvocation, isCrypto } from 'tuki:crypto/interfaces';
-import { requiredArguments, toArrayBufferView } from 'tuki:crypto/webidl';
+import { isCrypto } from 'tuki:crypto/interfaces';
+import { checkBrand, requiredArguments } from 'tuki:webidl/interfaces';
+import { toArrayBufferView } from 'tuki:webidl/conversions';
 
 const {
     Uint8Array,
     DOMException,
+    QuotaExceededError,
     ArrayPrototypeIncludes,
     ObjectFreeze,
     TypedArrayBuffer,
@@ -36,10 +38,7 @@ export function getRandomValues<T extends ArrayBufferView>(
     count: number,
     array: T,
 ): T {
-    if (!isCrypto(self)) {
-        throw illegalInvocation('Crypto');
-    }
-
+    checkBrand(self, isCrypto, 'Crypto');
     requiredArguments(count, 1, "Failed to execute 'getRandomValues' on 'Crypto'");
     toArrayBufferView(array, 'array');
 
@@ -55,7 +54,7 @@ export function getRandomValues<T extends ArrayBufferView>(
     const byteLength = TypedArrayByteLength(array);
 
     if (byteLength > MAX_RANDOM_BYTES) {
-        throw new DOMException('The requested length exceeds 65,536 bytes', 'QuotaExceededError');
+        throw new QuotaExceededError('The requested length exceeds 65,536 bytes');
     }
 
     if (byteLength !== 0) {
