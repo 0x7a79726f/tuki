@@ -5,10 +5,12 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
+libjs-from-source = ["libjs-sys/from-source"]
 default = ["typescript"]
 typescript = ["dep:tuki-transpiler"]
 
 [dependencies]
+libjs-sys.workspace = true
 oxc_allocator = "0.162.0"
 oxc_ast = "0.162.0"
 oxc_ast_visit = "0.162.0"
@@ -30,6 +32,7 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tuki-macros = { path = "../tuki-macros" }
 
 [build-dependencies]
+cc = "1"
 serde_json = "1"
 tuki-transpiler = { path = "../tuki-transpiler" }
 

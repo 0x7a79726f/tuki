@@ -256,16 +256,15 @@ them, because standalone conformance files cannot import private modules.
 
 CI runs Linux x86-64 and macOS, debug and release, with and without runtime
 TypeScript. Windows validation is deferred until the LibJS build supports it. Every job
-restores or builds the LibJS native libraries through
-`.github/actions/libjs`, which caches them by the bootstrap script, the adapter sources,
-and the Rust toolchain. Each matrix cell runs Cargo checks/tests, explicitly builds its selected
+prepares the compiler and caches checksum-pinned native archives through
+`.github/actions/libjs`. Cargo downloads missing archives through `libjs-sys`. Each matrix cell runs Cargo checks/tests, explicitly builds its selected
 CLI configuration, and runs conformance and WPT against that precise executable.
 Separate jobs retain minimal core, individual extensions, selected runtime features,
 formatting, type checking, and strict Clippy in both feature configurations. The
 pinned Node job runs shared tests, differentials, and npm smoke. JSON reports are
 uploaded as artifacts. Cargo uses `--no-fail-fast`, and independent suites run after
 an earlier suite fails when their required build succeeded. Failures still fail the job.
-Native build caches are saved before tests execute. Benchmarks remain separate.
+The immutable native archive cache is shared across CI jobs. Benchmarks remain separate.
 
 `tests/libjs-expectations.json` records exact failures for the pinned engine. It matches
 exit status, signals, complete output, and test records, normalizing only temporary and

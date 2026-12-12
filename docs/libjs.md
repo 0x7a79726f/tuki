@@ -1,110 +1,74 @@
 # The JavaScript engine
 
-Tuki runs JavaScript with LibJS, the engine of the Ladybird browser. It uses LibJS through
-the Rust embedding API in `libjs_rust::api` and builds it from a pinned Ladybird revision,
-currently `6a723286c2e4fe07ae6b2029812530e47e8799e7`. Tuki does not patch or fork
-Ladybird. The only C++ that Tuki compiles itself is a small LibCore event-loop adapter,
-described below.
+Tuki uses Ladybird's LibJS through its Rust embedding API at revision
+`6a723286c2e4fe07ae6b2029812530e47e8799e7`. Cargo resolves the upstream Rust crates from Git and
+[libjs-sys](https://github.com/tukijs/libjs-sys) downloads the exact immutable native
+archives matching that revision. Tuki does not fork or patch Ladybird.
 
-## Building from source
+## Default build
 
-A Tuki build needs these tools on the build machine:
-
-- Rust 1.98.0. `rust-toolchain.toml` selects it, so rustup installs it on first use.
-  Newer releases reject the pinned LibJS revision because of new deprecation warnings.
-- Clang and, on Linux, LLD. Ladybird's CI uses Clang 22. On macOS, the Xcode command
-  line tools provide Clang.
-- CMake 3.30 or newer, Ninja, Python 3.12 or newer, and Git. Unix builds also need make.
-
-Before the first Cargo build, and again whenever the pinned revisions change, run:
+Install Rust 1.98.0, Clang, and the platform linker and SDK. Linux uses Clang 22 and
+LLD in Tuki CI; macOS uses the Xcode command line tools. Windows requires clang-cl
+and the MSVC toolchain. Then run:
 
 ```sh
-python3 tools/libjs/bootstrap.py
 cargo build --release -p tuki-cli
 ```
 
-The script fetches the parts of the Ladybird checkout that Cargo needs into
-`third_party/ladybird`, along with the LLVM libc headers that Ladybird's AK library
-includes. It then builds ICU and the C++ libraries that LibJS's Rust crates call (AK,
-LibCore, LibThreading, LibGC, LibTextCodec, and LibUnicode) as static archives in
-`target/libjs-native/<target>`. Set `TUKI_LIBJS_NATIVE_DIR` to put them elsewhere, for
-example in a CI cache. Every download is pinned by revision or checksum. A finished build
-records its configuration and is reused while that configuration still matches. Source
-validation compares file contents, so a fresh checkout can reuse restored archives even
-when its file timestamps are newer. CI keys native caches by the complete configuration,
-including the compiler, CMake, Rust toolchain, target, revisions, and source hashes.
+Cargo builds LibJS's Rust crates and the small LibCore/Tokio bridge locally. It does
+not compile ICU or upstream C++ dependencies on the default path. The downloaded
+archives are SHA-256 verified and cached under `$CARGO_HOME/libjs-cache` (or
+`~/.cargo/libjs-cache`); `LIBJS_CACHE_DIR` overrides that location.
+`LIBJS_OFFLINE=1` prevents archive downloads, provided the cache is populated.
+Cargo's own offline mode also requires its Rust dependencies to be cached.
 
-Cargo builds LibJS itself and every Rust crate in the normal Cargo graph. The `tuki-core`
-build script links the native archives statically and fails with a hint to run the
-bootstrap script when they are missing or were built for another configuration.
+## Building native dependencies from source
 
-The resulting executables do not need Ladybird, CMake, LLVM, or ICU at runtime. On macOS
-they link only system libraries and frameworks: `libc++`, `libiconv`, `libSystem`,
-`libobjc`, CoreFoundation, CoreGraphics, CoreLocation, CoreServices, Foundation, and
-IOSurface, which Ladybird's native libraries require.
+```sh
+LIBJS_FROM_SOURCE=1 cargo build --release -p tuki-cli
+# Or use the Cargo feature:
+cargo build --release -p tuki-cli --features libjs-from-source
+```
+
+Source builds use libjs-sys's build recipe and require Python 3.12+, CMake 3.30+,
+Ninja, Git, Clang 22 (Xcode 26 SDK on macOS), and make on Unix.
+Source builds are host-native only. See the [libjs-sys README](https://github.com/tukijs/libjs-sys)
+for archive overrides, mirrors and offline options.
 
 ## Platforms
 
-| Platform               | Status                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------- |
-| macOS, Apple silicon   | Built and tested. macOS 14.4 or newer.                                                        |
-| Linux, aarch64 (glibc) | Native libraries build with Clang 22 on Ubuntu 24.04. Cargo build and tests not yet verified. |
-| Linux, x86_64 (glibc)  | Debug build and suites pass under Rosetta emulation. Native CI validation is pending.         |
-| macOS, Intel           | Configured. Not verified.                                                                     |
-| Windows, x86_64 (MSVC) | Native clang-cl build with JIT enabled. See the setup below.                                  |
-
-Native archives target the same CPU baselines as Ladybird's portable builds: Apple M1 on
-Apple silicon, x86-64-v2 on x86_64, and Armv8.2-A on Linux aarch64.
+The pinned release passed its native build and smoke-test matrix for macOS ARM64
+and x86-64, Linux GNU ARM64 and x86-64, and Windows MSVC x86-64. Tuki's integration
+CI independently tests the runtime. Native archives use macOS 14.4+ and CPU
+baselines Apple M1, x86-64-v2, or Armv8.2-A on Linux ARM64. Linux's minimum glibc
+version is not independently established. Musl and Windows ARM64 are not supported.
 
 ## Native Windows setup
 
-Use an x64 Native Tools command prompt or Developer PowerShell for Visual Studio 2022.
-Install the Desktop development with C++ workload, the MSVC x64 libraries, and the Windows
-10/11 SDK. Install LLVM 22 (including clang-cl, lld-link and compiler-rt), CMake 3.30 or
-newer, Ninja, Git, Python 3.12 or newer, and rustup. Put their executables on PATH before
-building. The target is `x86_64-pc-windows-msvc`; MinGW and Windows ARM64 are not supported.
+Use an x64 Visual Studio Developer PowerShell or Native Tools command prompt with
+the C++ workload, Windows SDK, LLVM 22 (clang-cl and lld-link) and Rust installed.
+The archives use the dynamic MSVC release CRT in both debug and release builds.
 
 ```powershell
-python tools/libjs/bootstrap.py
-python tools/libjs/run_build.py cargo build -p tuki-cli
+cargo build -p tuki-cli --release
+# Optional supervised build on low-memory machines:
 python tools/libjs/run_build.py cargo build -p tuki-cli --release
-python tools/libjs/run_build.py cargo build -p tuki-cli --no-default-features
-pnpm test:runtime --runtime ./target/debug/tuki.exe --javascript-only
 ```
 
-The bootstrap uses Ladybird's pinned native Windows configuration in
-`Meta/CMake/presets/CMakeWindowsPresets.json` and `Meta/CMake/compile_options.cmake`:
-clang-cl, Ninja, the x86-64-v2 baseline and the Windows SDK. The LibJS `jit` Cargo feature
-remains enabled in every Tuki feature configuration, including JavaScript-only builds.
-Native archives use the dynamic release CRT (`/MD`) in both debug and release Cargo
-builds. Executables require the Microsoft Visual C++ runtime, but no ICU or Ladybird DLLs.
-ICU is compiled with CMake and clang-cl, using the full little-endian data archive shipped
-in the checksum-verified ICU release. No Unix shell or make is needed for the bootstrap.
-LLVM headers use a directory junction, which needs neither administrator privileges nor
-Developer Mode. Use a short checkout path and enable Git long-path support if necessary.
+For source builds, additionally install CMake, Ninja, Python and Git, and set
+`$env:LIBJS_FROM_SOURCE = "1"`. The resulting executable needs the Visual C++
+runtime but no Ladybird or ICU DLLs.
 
-Builds default to four Cargo jobs. Bootstrap accepts `--jobs 1` through `--jobs 4`
-and applies that limit to Ninja and nested Cargo. Rust archive compilation finishes
-before the native C++ phase, so the two worker pools do not overlap. Bootstrap
-automatically uses the Windows supervisor; use `run_build.py` for other Cargo commands.
-The supervisor allows only one supervised build at a time, keeps all descendants in a
-Windows Job Object, and cancels the entire job at 85% physical memory or 90% commit usage.
-It samples once per second into `target/build-resources.jsonl`. It preserves build
-artifacts so the same command resumes incrementally after cancellation. This is a
-sampled cutoff, not a hard memory quota. Do not run competing unsupervised builds.
+## Embedding
 
-The Windows conformance runner terminates each failed child only once, even if it keeps
-writing after exceeding the output limit. Its termination utility has a five-second
-deadline and is reaped before the runner advances. Previously, each further output
-chunk could launch another `taskkill.exe`, causing unbounded cleanup process creation
-during the flood self-test. Cancellation regression tests simulate sustained output
-without launching real processes. Supervisor tests simulate the memory cutoff and
-verify Windows Job Object descendant termination without allocating excessive memory.
-
-The LibCore adapter continues to dispatch timers and deferred events through Tokio.
-LibCore's Windows I/O loop does not replace Tuki's scheduler. Existing LibJS limitations
-below apply on Windows too. CI covers Windows debug/release, default/JavaScript-only,
-minimal core, individual extensions, runtime conformance, WPT, and Node comparisons.
+Cargo resolves the same pinned dependencies for external Rust projects. Their root
+workspace must supply a suitable compiler/linker and Rust toolchain. On Windows,
+the executable should reserve an 8 MiB stack (e.g. `-C link-arg=/STACK:8388608`);
+Tuki's own root Cargo configuration is not inherited by dependents. For faster
+interpreter generation, embedders can set `[profile.dev.package.flapc]` and
+`[profile.release.package.flapc]` to `opt-level = 3`. If building with a local
+Ladybird/vcpkg tree, use `LADYBIRD_LINKS_AK=1` to avoid compiling a duplicate AK
+math implementation. Tuki's independent-workspace CI exercises this path.
 
 ## Version reporting
 

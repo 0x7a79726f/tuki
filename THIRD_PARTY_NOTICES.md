@@ -1,7 +1,7 @@
 # Third-party notices
 
 Tuki's own code is under the [MIT license](LICENSE). Tuki executables also contain the
-components below, which are linked statically. `tools/libjs/bootstrap.py` pins each of them.
+components below, which are linked statically. [`libjs-sys`](https://github.com/tukijs/libjs-sys) pins each of them.
 
 Ladybird's AK library includes headers from the LLVM project's libc, which are under the
 Apache License v2.0 with LLVM Exceptions. The exception waives the attribution requirement

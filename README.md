@@ -22,18 +22,15 @@ The project is experimental. Its goals are low startup latency, low memory consu
 
 ## Getting started
 
-Building requires the pinned Rust toolchain, Clang, CMake 3.30 or newer, Ninja, Python 3.12 or newer and Git. See [the engine guide](docs/libjs.md) for platform-specific prerequisites. On Linux or macOS, build from source:
+Building requires the pinned Rust toolchain and Clang (plus the platform linker and SDK). See [the engine guide](docs/libjs.md) for prerequisites.
 
 ```sh
 git clone https://github.com/tukijs/tuki.git
 cd tuki
-python3 tools/libjs/bootstrap.py
 cargo build --release -p tuki-cli
 ```
 
-The bootstrap script fetches the pinned LibJS sources and builds the native libraries
-they need. Run it again when the pinned revisions change. The resulting executable
-needs none of these build tools. On Windows, follow the [native Windows setup](docs/libjs.md#native-windows-setup) and run `target\release\tuki.exe`.
+Cargo downloads checksum-pinned native libraries through [libjs-sys](https://github.com/tukijs/libjs-sys). No separate bootstrap, CMake, Ninja or Python is required for the default native archive build. Cargo still compiles the Rust engine and Tuki's small C++ bridge. To build native dependencies locally, set `LIBJS_FROM_SOURCE=1` or enable `libjs-from-source`. On Windows, follow the [native Windows setup](docs/libjs.md#native-windows-setup) and run `target\release\tuki.exe`.
 
 Create an `example.ts` file:
 
