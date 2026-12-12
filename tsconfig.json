@@ -26,6 +26,8 @@
       "tuki:console/*": ["./extensions/console/js/*"],
       "node:buffer": ["./extensions/node/js/buffer_module.ts"],
       "buffer": ["./extensions/node/js/buffer_module.ts"],
+      "node:os": ["./extensions/node/js/os.ts"],
+      "os": ["./extensions/node/js/os.ts"],
       "node:path": ["./extensions/node/js/path.ts"],
       "path": ["./extensions/node/js/path.ts"],
       "node:path/posix": ["./extensions/node/js/path_posix.ts"],

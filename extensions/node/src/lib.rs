@@ -5,6 +5,12 @@ use tuki_core::{extension, state};
 
 pub mod crypto;
 mod process;
+mod os;
+use os::{
+    os_available_parallelism, os_constants, os_cpus, os_endianness, os_free_memory,
+    os_get_priority, os_hostname, os_information, os_loadavg, os_network_interfaces,
+    os_set_priority, os_total_memory, os_uptime, os_user_info,
+};
 
 pub use process::ProcessConfig;
 use process::{
@@ -174,6 +180,20 @@ extension! {
         process_set_exit_code,
         process_uptime,
         queue_next_tick,
+        os_available_parallelism,
+        os_constants,
+        os_cpus,
+        os_endianness,
+        os_free_memory,
+        os_get_priority,
+        os_hostname,
+        os_information,
+        os_loadavg,
+        os_network_interfaces,
+        os_set_priority,
+        os_total_memory,
+        os_uptime,
+        os_user_info,
     ],
     modules = {
         tuki {
@@ -186,6 +206,7 @@ extension! {
         node {
             "buffer" => ts("buffer_module.ts"),
             "module" => ts("module.ts"),
+            "os" => ts("os.ts"),
             "path" => ts("path.ts"),
             "path/posix" => ts("path_posix.ts"),
             "path/win32" => ts("path_win32.ts"),

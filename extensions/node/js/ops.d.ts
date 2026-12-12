@@ -23,4 +23,30 @@ declare module 'tuki:node/ops' {
     export function processExit(code: number): never;
     export function processSetExitCode(code: number | undefined): void;
     export function queueNextTick(callback: Function, args?: unknown[]): void;
+    export function osAvailableParallelism(): number;
+    export function osEndianness(): 'BE' | 'LE';
+    export function osInformation(): [string, string, string, string];
+    export function osCpus(): (string | number)[];
+    export function osFreeMemory(): number;
+    export function osTotalMemory(): number;
+    export function osLoadavg(): [number, number, number];
+    export function osUptime(): number;
+    export function osHostname(): string;
+    export function osUserInfo(): {
+        uid: number;
+        gid: number;
+        username: string;
+        homedir: string;
+        shell?: string;
+    };
+    export function osNetworkInterfaces(): (string | boolean | number)[];
+    export function osGetPriority(pid: number): number;
+    export function osSetPriority(pid: number, priority: number): void;
+    export function osConstants(): {
+        signals: Record<string, number>;
+        errno: Record<string, number>;
+        dlopen: Record<string, number>;
+        priority: Record<string, number>;
+        UV_UDP_REUSEADDR: number;
+    };
 }
