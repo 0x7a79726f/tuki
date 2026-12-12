@@ -259,14 +259,32 @@ fn real_path(path: PathBuf) -> String {
 
 fn copy_file(path: &Path, dest: &Path, exclusive: bool) -> io::Result<()> {
     if !exclusive {
+        // Rust's copy can truncate the source when both paths identify the same file.
+        let source = fs::metadata(path)?;
+        if let Ok(target) = fs::metadata(dest) {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if source.dev() == target.dev() && source.ino() == target.ino() {
+                    return Ok(());
+                }
+            }
+            #[cfg(windows)]
+            {
+                let _ = (&source, &target);
+                if fs::canonicalize(path)? == fs::canonicalize(dest)? {
+                    return Ok(());
+                }
+            }
+        }
         fs::copy(path, dest)?;
         return Ok(());
     }
     let mut source = fs::File::open(path)?;
     let permissions = source.metadata()?.permissions();
     let mut target = OpenOptions::new().write(true).create_new(true).open(dest)?;
-    let result = io::copy(&mut source, &mut target)
-        .and_then(|_| target.set_permissions(permissions));
+    let result =
+        io::copy(&mut source, &mut target).and_then(|_| target.set_permissions(permissions));
     drop(target);
     if result.is_err() {
         let _ = fs::remove_file(dest);
@@ -295,7 +313,10 @@ fn execute(
                 .filter(|p| !p.as_os_str().is_empty())
                 .unwrap_or_else(|| Path::new("."));
             let prefix = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-            let temp = tempfile::Builder::new().prefix(prefix).rand_bytes(6).tempdir_in(parent)?;
+            let temp = tempfile::Builder::new()
+                .prefix(prefix)
+                .rand_bytes(6)
+                .tempdir_in(parent)?;
             let created = temp.keep();
             return Ok(json!(created.to_string_lossy()));
         }
@@ -344,7 +365,14 @@ pub fn path_sync(
     mode: u32,
     length: u64,
 ) -> String {
-    encode(execute(&operation, Path::new(&path), Path::new(&dest), flags, mode, length))
+    encode(execute(
+        &operation,
+        Path::new(&path),
+        Path::new(&dest),
+        flags,
+        mode,
+        length,
+    ))
 }
 
 #[op]
@@ -356,7 +384,16 @@ pub async fn path_async(
     mode: u32,
     length: u64,
 ) -> std::result::Result<String, String> {
-    tokio::task::spawn_blocking(move || path_sync(operation, path, dest, flags, mode, length))
+    tokio::task::spawn_blocking(move || {
+        encode(execute(
+            &operation,
+            Path::new(&path),
+            Path::new(&dest),
+            flags,
+            mode,
+            length,
+        ))
+    })
         .await
         .map_err(|error| error.to_string())
 }
@@ -404,7 +441,7 @@ pub async fn append_async(
     flag: String,
     mode: u32,
 ) -> std::result::Result<String, String> {
-    tokio::task::spawn_blocking(move || append_sync(path, bytes, flag, mode))
+    tokio::task::spawn_blocking(move || encode(append(&path, bytes, flag, mode)))
         .await
         .map_err(|error| error.to_string())
 }

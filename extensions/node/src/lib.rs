@@ -163,7 +163,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding"],
-    grants = ["fs", "node-crypto"],
+    grants = ["fs", "node-crypto", "console"],
     ops = [
         process_config,
         process_cwd,

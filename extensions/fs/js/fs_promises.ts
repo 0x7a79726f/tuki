@@ -2,6 +2,8 @@ import { readFileAsync, writeFileAsync } from 'tuki:fs/ops';
 import { primordials } from 'tuki:core/primordials';
 import { readEncoding, readResult, writeData } from 'tuki:fs/helpers';
 
+import { promiseOperation, constants } from 'tuki:fs/path_api';
+
 const { PromisePrototypeThen, PromiseReject } = primordials;
 
 export function readFile(path, options) {
@@ -21,8 +23,6 @@ export function writeFile(path, data, options) {
         return PromiseReject(error);
     }
 }
-
-import { promiseOperation, constants } from 'tuki:fs/path_api';
 
 export { constants };
 
@@ -46,7 +46,9 @@ export const truncate = promiseOperation('truncate');
 export const unlink = promiseOperation('unlink');
 
 export default {
-    constants, readFile, writeFile,
+    constants,
+    readFile,
+    writeFile,
     access,
     appendFile,
     chmod,

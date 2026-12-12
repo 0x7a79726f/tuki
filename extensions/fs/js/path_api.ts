@@ -38,13 +38,27 @@ class FileType {
         this.#kind = kind;
     }
 
-    isFile() { return this.#kind === 1; }
-    isDirectory() { return this.#kind === 2; }
-    isSymbolicLink() { return this.#kind === 3; }
-    isBlockDevice() { return this.#kind === 4; }
-    isCharacterDevice() { return this.#kind === 5; }
-    isFIFO() { return this.#kind === 6; }
-    isSocket() { return this.#kind === 7; }
+    isFile() {
+        return this.#kind === 1;
+    }
+    isDirectory() {
+        return this.#kind === 2;
+    }
+    isSymbolicLink() {
+        return this.#kind === 3;
+    }
+    isBlockDevice() {
+        return this.#kind === 4;
+    }
+    isCharacterDevice() {
+        return this.#kind === 5;
+    }
+    isFIFO() {
+        return this.#kind === 6;
+    }
+    isSocket() {
+        return this.#kind === 7;
+    }
 }
 
 export class Stats extends FileType {
@@ -87,7 +101,9 @@ export class Dirent extends FileType {
 
 function pathValue(value, name = 'path') {
     if (isBuffer(value)) value = ReflectApply(bufferToString, value, ['utf8']);
-    if (typeof value !== 'string') throw invalidArgType(name, 'of type string or an instance of Buffer', value);
+    if (typeof value !== 'string') {
+        throw invalidArgType(name, 'of type string or an instance of Buffer', value);
+    }
     if (StringPrototypeIncludes(value, '\0')) {
         throw invalidArgValue(name, value, 'must be a string without null bytes');
     }
@@ -121,7 +137,9 @@ function parseMode(value, fallback, name = 'mode') {
 function encodingOption(options) {
     const encoding = typeof options === 'string' ? options : optionsObject(options).encoding;
     if (encoding == null || encoding === '') return 'utf8';
-    if (typeof encoding !== 'string') throw invalidArgType('encoding', 'of type string', encoding);
+    if (typeof encoding !== 'string') {
+        throw invalidArgType('encoding', 'of type string', encoding);
+    }
     if (encoding !== 'buffer' && !isEncoding(encoding)) {
         throw invalidArgValue('encoding', encoding, 'is invalid');
     }

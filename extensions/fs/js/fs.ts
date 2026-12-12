@@ -7,6 +7,17 @@ import {
 import { primordials } from 'tuki:core/primordials';
 import { readEncoding, readResult, writeData, validateCallback } from 'tuki:fs/helpers';
 
+import {
+    callbackOperation,
+    syncOperation,
+    constants,
+    Stats,
+    Dirent,
+    exists,
+    existsSync,
+} from 'tuki:fs/path_api';
+import promises from 'node:fs/promises';
+
 const { PromisePrototypeThen } = primordials;
 
 export function readFile(path, options, callback) {
@@ -58,9 +69,6 @@ export function readFileSync(path, options) {
 export function writeFileSync(path, data, options) {
     return opWriteFileSync(path, writeData(data, options));
 }
-
-import { callbackOperation, syncOperation, constants, Stats, Dirent, exists, existsSync } from 'tuki:fs/path_api';
-import promises from 'node:fs/promises';
 
 export { constants, Stats, Dirent, exists, existsSync, promises };
 
@@ -119,24 +127,50 @@ export const unlink = callbackOperation('unlink', 1);
 export const unlinkSync = syncOperation('unlink');
 
 export default {
-    constants, Stats, Dirent, exists, existsSync, promises,
-    readFile, readFileSync, writeFile, writeFileSync,
-    access, accessSync,
-    appendFile, appendFileSync,
-    chmod, chmodSync,
-    copyFile, copyFileSync,
-    link, linkSync,
-    lstat, lstatSync,
-    mkdir, mkdirSync,
-    mkdtemp, mkdtempSync,
-    readdir, readdirSync,
-    readlink, readlinkSync,
-    realpath, realpathSync,
-    rename, renameSync,
-    rm, rmSync,
-    rmdir, rmdirSync,
-    stat, statSync,
-    symlink, symlinkSync,
-    truncate, truncateSync,
-    unlink, unlinkSync,
+    constants,
+    Stats,
+    Dirent,
+    exists,
+    existsSync,
+    promises,
+    readFile,
+    readFileSync,
+    writeFile,
+    writeFileSync,
+    access,
+    accessSync,
+    appendFile,
+    appendFileSync,
+    chmod,
+    chmodSync,
+    copyFile,
+    copyFileSync,
+    link,
+    linkSync,
+    lstat,
+    lstatSync,
+    mkdir,
+    mkdirSync,
+    mkdtemp,
+    mkdtempSync,
+    readdir,
+    readdirSync,
+    readlink,
+    readlinkSync,
+    realpath,
+    realpathSync,
+    rename,
+    renameSync,
+    rm,
+    rmSync,
+    rmdir,
+    rmdirSync,
+    stat,
+    statSync,
+    symlink,
+    symlinkSync,
+    truncate,
+    truncateSync,
+    unlink,
+    unlinkSync,
 };
