@@ -9,7 +9,7 @@ mod process;
 
 pub use process::ProcessConfig;
 use os::{
-    os_available_parallelism, os_constants, os_cpus, os_endianness, os_free_memory, os_get_priority,
+    os_available_parallelism, os_constants, os_cpu_count, os_cpus, os_endianness, os_free_memory, os_get_priority,
     os_hostname, os_information, os_loadavg, os_network_interfaces, os_set_priority, os_total_memory,
     os_uptime, os_user_info,
 };
@@ -182,6 +182,7 @@ extension! {
         queue_next_tick,
         os_available_parallelism,
         os_constants,
+        os_cpu_count,
         os_cpus,
         os_endianness,
         os_free_memory,

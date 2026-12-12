@@ -16,6 +16,12 @@ fn text(value: *const c_char) -> String {
     unsafe { CStr::from_ptr(value) }.to_string_lossy().into_owned()
 }
 
+pub(super) fn cpu_count() -> u32 {
+    // SAFETY: sysconf takes only a constant selector.
+    let count = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
+    u32::try_from(count).unwrap_or(0)
+}
+
 pub(super) fn information() -> io::Result<Vec<String>> {
     // SAFETY: uname initializes the structure on success.
     unsafe {

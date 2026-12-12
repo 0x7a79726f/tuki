@@ -66,6 +66,12 @@ pub fn os_available_parallelism() -> f64 {
     std::thread::available_parallelism().map_or(1, usize::from) as f64
 }
 
+// This is the online logical CPU count, not the process's scheduling limit.
+#[op]
+pub fn os_cpu_count() -> u32 {
+    platform::cpu_count()
+}
+
 #[op]
 pub fn os_endianness() -> &'static str {
     if cfg!(target_endian = "little") { "LE" } else { "BE" }

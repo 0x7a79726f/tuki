@@ -26,6 +26,7 @@ declare module 'tuki:node/ops' {
     export function osAvailableParallelism(): number;
     export function osEndianness(): 'BE' | 'LE';
     export function osInformation(): [string, string, string, string];
+    export function osCpuCount(): number;
     export function osCpus(): (string | number)[];
     export function osFreeMemory(): number;
     export function osTotalMemory(): number;

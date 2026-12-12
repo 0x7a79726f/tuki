@@ -75,3 +75,27 @@ test('account info, temporary directory, priority and constants', () => {
     assertThrows(() => os.getPriority('bad'), { code: 'ERR_INVALID_ARG_TYPE' });
     assertThrows(() => os.setPriority(20), { code: 'ERR_OUT_OF_RANGE' });
 });
+
+test('lazy CPU arrays retain ordinary array operations and independent snapshots', () => {
+    const first = cpus();
+    const second = cpus();
+    assert(Array.isArray(first));
+    equal(first.length, Object.keys(first).length);
+    if (first.length === 0 || second.length === 0) return;
+
+    const value = first[0];
+    if (value === undefined) return;
+    equal(first[0], value);
+    assert(first[0] !== second[0]);
+    const replacement = { model: 'replacement', speed: 0, times: value.times };
+    const modified = cpus();
+    modified[0] = replacement;
+    if (modified.length > 1) {
+        delete modified[1];
+        if (modified.length > 2) void modified[2];
+        assert(!(1 in modified));
+    }
+    equal(modified[0], replacement);
+    equal(first[0], value);
+    equal(modified.slice(0, 1)[0], replacement);
+});

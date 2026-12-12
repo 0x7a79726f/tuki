@@ -1,6 +1,7 @@
 import {
     osAvailableParallelism,
     osConstants,
+    osCpuCount,
     osCpus,
     osEndianness,
     osFreeMemory,
@@ -20,10 +21,12 @@ import { validateInt32 } from 'tuki:node/errors';
 import { bufferFrom, bufferToString } from 'tuki:node/buffer';
 
 const {
+    Array: ArrayCtor,
     ArrayPrototypePush,
     ObjectCreate,
     ObjectDefineProperty,
     ObjectFreeze,
+    ObjectGetOwnPropertyDescriptor,
     ObjectPrototypeHasOwnProperty,
     ReflectApply,
     StringPrototypeSlice,
@@ -75,7 +78,7 @@ export function machine() {
     return info()[3];
 }
 
-export function cpus() {
+function readCpus() {
     const data = osCpus();
     const result = [];
 
@@ -90,6 +93,66 @@ export function cpus() {
                 idle: data[i + 5] as number,
                 irq: data[i + 6] as number,
             },
+        });
+    }
+
+    return result;
+}
+
+type CpuInfo = ReturnType<typeof readCpus>[number];
+
+// Most consumers only need cpus().length. Do not read /proc/cpuinfo, query
+// Mach processor times or open Windows registry keys until an element is read.
+// Each call owns one snapshot; do not share mutable CPU objects between calls.
+export function cpus(): CpuInfo[] {
+    const count = osCpuCount();
+
+    // If the cheap count query fails, fall back to the actual snapshot.
+    if (count === 0) return readCpus();
+
+    const result: CpuInfo[] = new ArrayCtor(count);
+    let snapshot: CpuInfo[] | undefined;
+
+    function read(index: number): CpuInfo {
+        snapshot ??= readCpus();
+        return snapshot[index];
+    }
+
+    for (let i = 0; i < count; i++) {
+        // A genuine array with enumerable own indices, not a Proxy or holes.
+        // Replace the accessor when read or assigned, without overwriting any
+        // other indices that the caller has mutated or deleted.
+        let assigned = false;
+        let assignedValue: CpuInfo;
+
+        function materialize(value: CpuInfo) {
+            const descriptor = ObjectGetOwnPropertyDescriptor(result, i);
+            if (descriptor?.configurable && descriptor.get === get) {
+                ObjectDefineProperty(result, i, {
+                    value,
+                    writable: true,
+                    enumerable: true,
+                    configurable: true,
+                });
+            }
+            return value;
+        }
+
+        function get() {
+            return materialize(assigned ? assignedValue : read(i));
+        }
+
+        function set(value: CpuInfo) {
+            assigned = true;
+            assignedValue = value;
+            materialize(value);
+        }
+
+        ObjectDefineProperty(result, i, {
+            get,
+            set,
+            enumerable: true,
+            configurable: true,
         });
     }
 

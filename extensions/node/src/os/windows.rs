@@ -127,10 +127,13 @@ struct ProcessorTimes {
     interrupt_count: u32,
 }
 
-pub(super) fn cpus() -> io::Result<Vec<Cpu>> {
-    // Query all logical processors, independent of the process affinity mask.
+pub(super) fn cpu_count() -> u32 {
     // SAFETY: ALL_PROCESSOR_GROUPS requests the system-wide logical CPU count.
-    let count = unsafe { windows_sys::Win32::System::Threading::GetActiveProcessorCount(0xffff) } as usize;
+    unsafe { windows_sys::Win32::System::Threading::GetActiveProcessorCount(0xffff) }
+}
+
+pub(super) fn cpus() -> io::Result<Vec<Cpu>> {
+    let count = cpu_count() as usize;
     if count == 0 { return Ok(Vec::new()); }
     let mut data = vec![ProcessorTimes::default(); count];
     let mut written = 0;
