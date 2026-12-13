@@ -14,6 +14,8 @@
     "test:harness": "node tests/runner/self-test.mjs && node tests/compatibility/self-test.mjs && node tools/reports/self-test.mjs",
     "test": "pnpm test:harness && pnpm test:runtime",
     "test:compatibility": "node tests/runner/main.mjs --mode compatibility",
+    "bench:http": "python3 examples/bench/http_server.py",
+    "test:bench:http": "python3 -m unittest discover -s examples/bench -p test_http_server.py",
     "reports:generate": "node tools/reports/generate.mjs"
   },
   "devDependencies": {

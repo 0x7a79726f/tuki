@@ -4,18 +4,33 @@ export type BenchmarkValue = {
     median: number;
     maximum: number;
     count: number;
+    standardDeviation?: number;
+    clientLimited?: boolean;
 };
 
 export type BenchmarkOperation = {
     id: string;
     label: string;
     unit: string;
-    iterations: number;
+    iterations?: number;
+    metric?: string;
+    metricLabel?: string;
+    connections?: number;
+    direction?: 'higher' | 'lower' | 'neutral';
+    description?: string;
+    failures?: {
+        runtime: string;
+        attempted: number;
+        expected: number;
+        failed: number;
+        reasons: string[];
+    }[];
     checksum?: number;
     values: BenchmarkValue[];
 };
 
 export type BenchmarkDataset = {
+    kind?: 'http';
     id: string;
     title: string;
     historical: boolean;

@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { HttpBenchmarkChart } from './http-benchmark-chart';
 import type { BenchmarkCatalog } from '@/lib/benchmarks';
 
 export function BenchmarkDashboard() {
     const [catalog, setCatalog] = useState<BenchmarkCatalog>();
     const [datasetId, setDatasetId] = useState('');
     const [operationId, setOperationId] = useState('');
+    const [metricId, setMetricId] = useState('successfulRps');
+    const [connections, setConnections] = useState(100);
     const [error, setError] = useState('');
 
     useEffect(() => {
@@ -33,8 +36,18 @@ export function BenchmarkDashboard() {
     if (!catalog) return <p role="status">Loading measured benchmark data...</p>;
     if (!catalog.datasets.length) return <p>No benchmark dataset is available.</p>;
     const dataset = catalog.datasets.find((entry) => entry.id === datasetId) ?? catalog.datasets[0];
-    const operation =
-        dataset.operations.find((entry) => entry.id === operationId) ?? dataset.operations[0];
+    const http = dataset.kind === 'http';
+    const metrics = [
+        ...new Map(dataset.operations.map((entry) => [entry.metric, entry.metricLabel])),
+    ];
+    const connectionCounts = [...new Set(dataset.operations.map((entry) => entry.connections))];
+    const operation = http
+        ? (dataset.operations.find(
+              (entry) => entry.metric === metricId && entry.connections === connections,
+          ) ??
+          dataset.operations.find((entry) => entry.metric === metricId) ??
+          dataset.operations[0])
+        : (dataset.operations.find((entry) => entry.id === operationId) ?? dataset.operations[0]);
     const maximum = Math.max(1, ...operation.values.map((value) => value.maximum));
     const format = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -54,19 +67,50 @@ export function BenchmarkDashboard() {
                         ))}
                     </select>
                 </label>
-                <label>
-                    Workload
-                    <select
-                        value={operation.id}
-                        onChange={(event) => setOperationId(event.target.value)}
-                    >
-                        {dataset.operations.map((entry) => (
-                            <option key={entry.id} value={entry.id}>
-                                {entry.label}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                {http ? (
+                    <>
+                        <label>
+                            Metric
+                            <select
+                                value={operation.metric}
+                                onChange={(event) => setMetricId(event.target.value)}
+                            >
+                                {metrics.map(([id, label]) => (
+                                    <option key={id} value={id}>
+                                        {label}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                        <label>
+                            Table connections
+                            <select
+                                value={operation.connections}
+                                onChange={(event) => setConnections(Number(event.target.value))}
+                            >
+                                {connectionCounts.map((count) => (
+                                    <option key={count} value={count}>
+                                        {count}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    </>
+                ) : (
+                    <label>
+                        Workload
+                        <select
+                            value={operation.id}
+                            onChange={(event) => setOperationId(event.target.value)}
+                        >
+                            {dataset.operations.map((entry) => (
+                                <option key={entry.id} value={entry.id}>
+                                    {entry.label}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
             </div>
             <p>
                 {dataset.historical
@@ -86,35 +130,40 @@ export function BenchmarkDashboard() {
                     . LibJS revision: {dataset.libjsRevision?.slice(0, 12)}.
                 </p>
             )}
-            <figure className="compatibility-chart">
-                <figcaption>
-                    {operation.label}, median {operation.unit}. Lower is better for this workload.
-                </figcaption>
-                <svg
-                    viewBox={`0 0 800 ${operation.values.length * 50 + 20}`}
-                    role="img"
-                    aria-label={`${operation.label} medians in ${operation.unit}`}
-                >
-                    {operation.values.map((value, index) => (
-                        <g key={value.runtime}>
-                            <text x={0} y={index * 50 + 26}>
-                                {value.runtime}
-                            </text>
-                            <rect
-                                x={155}
-                                y={index * 50 + 10}
-                                width={(value.median / maximum) * 450}
-                                height={22}
-                                fill="currentColor"
-                                opacity={0.65}
-                            />
-                            <text x={620} y={index * 50 + 26}>
-                                {format(value.median)} {operation.unit}
-                            </text>
-                        </g>
-                    ))}
-                </svg>
-            </figure>
+            {http ? (
+                <HttpBenchmarkChart dataset={dataset} operation={operation} />
+            ) : (
+                <figure className="compatibility-chart">
+                    <figcaption>
+                        {operation.label}, median {operation.unit}. Lower is better for this
+                        workload.
+                    </figcaption>
+                    <svg
+                        viewBox={`0 0 800 ${operation.values.length * 50 + 20}`}
+                        role="img"
+                        aria-label={`${operation.label} medians in ${operation.unit}`}
+                    >
+                        {operation.values.map((value, index) => (
+                            <g key={value.runtime}>
+                                <text x={0} y={index * 50 + 26}>
+                                    {value.runtime}
+                                </text>
+                                <rect
+                                    x={155}
+                                    y={index * 50 + 10}
+                                    width={(value.median / maximum) * 450}
+                                    height={22}
+                                    fill="currentColor"
+                                    opacity={0.65}
+                                />
+                                <text x={620} y={index * 50 + 26}>
+                                    {format(value.median)} {operation.unit}
+                                </text>
+                            </g>
+                        ))}
+                    </svg>
+                </figure>
+            )}
             <div className="compatibility-table">
                 <table>
                     <thead>
@@ -123,7 +172,9 @@ export function BenchmarkDashboard() {
                             <th>Median ({operation.unit})</th>
                             <th>Minimum</th>
                             <th>Maximum</th>
+                            {http && <th>Std dev</th>}
                             <th>Samples</th>
+                            {http && <th>Outcome</th>}
                         </tr>
                     </thead>
                     <tbody>
@@ -133,19 +184,40 @@ export function BenchmarkDashboard() {
                                 <td>{format(value.median)}</td>
                                 <td>{format(value.minimum)}</td>
                                 <td>{format(value.maximum)}</td>
+                                {http && (
+                                    <td>
+                                        {value.standardDeviation === undefined
+                                            ? 'Not recorded'
+                                            : format(value.standardDeviation)}
+                                    </td>
+                                )}
                                 <td>{value.count}</td>
+                                {http && (
+                                    <td>{value.clientLimited ? 'Client-limited' : 'Valid'}</td>
+                                )}
                             </tr>
                         ))}
                     </tbody>
                 </table>
             </div>
-            <p>
-                {operation.iterations.toLocaleString('en-US')} iterations per sample.
-                {operation.checksum === undefined
-                    ? ''
-                    : ` Every runtime produced checksum ${operation.checksum.toLocaleString('en-US')}.`}{' '}
-                Operation samples and process startup samples have separate units.
-            </p>
+            {operation.description ? (
+                <p>{operation.description}</p>
+            ) : (
+                <p>
+                    {operation.iterations?.toLocaleString('en-US')} iterations per sample.
+                    {operation.checksum === undefined
+                        ? ''
+                        : ` Every runtime produced checksum ${operation.checksum.toLocaleString('en-US')}.`}{' '}
+                    Operation samples and process startup samples have separate units.
+                </p>
+            )}
+            {operation.failures?.map((failure) => (
+                <p key={failure.runtime} role="status">
+                    {failure.runtime}: no aggregate, {failure.failed} failed of {failure.attempted}{' '}
+                    attempted runs; {failure.expected} successful repetitions required.{' '}
+                    {failure.reasons.join('; ')}
+                </p>
+            ))}
             <details>
                 <summary>Executable identities and measurement limits</summary>
                 <ul>

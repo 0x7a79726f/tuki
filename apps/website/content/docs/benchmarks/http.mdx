@@ -1,0 +1,188 @@
+---
+title: HTTP server benchmarks
+description: Reproducible native HTTP and Node compatibility server measurements.
+---
+
+This benchmark compares constant-response HTTP/1.1 servers in Tuki, Node.js, Bun and
+Deno. Native server APIs and `node:http` compatibility are separate workloads. Default
+and JITless modes are separate comparisons. These measurements do not establish general
+runtime performance or isolate the cost of a JavaScript engine.
+
+## Workloads
+
+Every request runs a JavaScript handler and returns status 200, `Hello World`,
+`Content-Type: text/plain` and `Content-Length: 11`. Connections persist between requests.
+There is no routing, middleware, logging, TLS, HTTP/2, compression or pipelining.
+
+| Runtime | Native server                | Response construction                                        |
+| ------- | ---------------------------- | ------------------------------------------------------------ |
+| Node.js | `node:http` `createServer()` | Shared Buffer and headers, `writeHead()` and `end()`         |
+| Bun     | `Bun.serve()`                | A fresh `Response` with shared options                       |
+| Deno    | `Deno.serve()`               | A fresh `Response` with shared options                       |
+| Tuki    | `serve()` from `tuki:http`   | A fresh `Response` with pre-encoded bytes and shared options |
+
+The Bun, Deno and Tuki response objects are created inside their synchronous handlers.
+Reusing an already-sent response body is invalid. The benchmark does not use Bun static
+routes or bypass request handlers. The Node compatibility workload runs exactly the same
+`examples/bench/http/node.mjs` under every runtime. Matching Node measurements are reused
+between the two workloads because the executable, script, flags and load are identical;
+they are not additional independent samples.
+
+## Run the comparison
+
+Install `wrk` and `oha`, and make the runtime executables available on PATH. Python 3
+orchestrates the benchmark but does not generate load. Run the optimized Tuki executable
+directly:
+
+```sh
+cargo build -p tuki-cli --release --locked
+pnpm test:bench:http
+pnpm bench:http --smoke --output artifacts/reports/benchmarks/http-validation
+pnpm bench:http --output artifacts/reports/benchmarks/http-full
+```
+
+The full defaults use 5 seconds of warmup, 15 seconds of measurement, three repetitions,
+and concurrency 1, 10, 50, 100, 256, 512 and 1024. One server process runs at a time.
+Normal internal runtime threads remain enabled. The runner randomizes runtime and
+connection-count order using a recorded seed. It chooses wrk thread counts that divide
+the connection count exactly; otherwise wrk silently opens fewer connections.
+
+The runner first validates every server and runs a short load test. It then compares
+client thread counts before collecting the primary wrk matrix and independent oha
+verification. Request errors fail a trial. Failed or incomplete groups have no aggregate,
+and raw output is retained. The load generator checks each wrk response's status and exact
+body. Header framing and twenty sequential requests on one TCP socket are checked before
+and after every trial, without automatic reconnection.
+
+Use `--help` for all options. For example:
+
+```sh
+pnpm bench:http \
+    --runtimes node,bun,deno,tuki \
+    --workloads native,node-compat \
+    --connections 1,10,50,100,256,512,1024 \
+    --warmup 5 --duration 15 --repetitions 3 \
+    --output artifacts/reports/benchmarks/http-full
+```
+
+`--modes default,jitless` selects Node, Deno and Tuki in both modes and Bun in its default
+mode. Node and Tuki use `--jitless`; Deno uses `--v8-flags=--jitless`. Actual versions,
+executable hashes, source hashes, hardware, operating system, architecture, file descriptor
+limits, runtime flags, Tuki build commit and LibJS revision are recorded. A retained source
+patch identifies runtime correctness changes that are not represented by the commit alone.
+`--resume` rejects changed runtime binaries, source files or configuration.
+
+`--threads` sets an explicit wrk thread count. It must divide each selected connection
+count. `--capacity-threads` controls the capacity sweep, and `--capacity-connections` sets
+its concurrency. A high client CPU fraction or a throughput increase with additional client
+threads marks affected results client-limited. That result does not establish maximum
+server throughput. CPU and thread scaling remain evidence, rather than proof that every
+possible client bottleneck has been excluded.
+
+## Latency at a fixed offered rate
+
+The primary wrk test is closed-loop: a connection sends its next request after receiving
+the previous response. Its latency statistics describe that workload, not a fixed offered
+request rate. Use oha with equivalent rates when comparing latency under controlled load:
+
+```sh
+pnpm bench:http \
+    --rates 1000,5000 \
+    --output artifacts/reports/benchmarks/http-fixed
+```
+
+These rates apply to every runtime. Fixed-rate oha runs use `--latency-correction` and
+wait for in-flight requests after the deadline. Alternatively, `--rate-fractions 0.5,0.9`
+chooses common rates from the slowest runtime's best measured throughput within each
+workload and JIT mode. The near-saturation rate is near the slowest server's measured
+capacity; it is not near every faster server's saturation. Fixed-rate results are labeled
+separately from unlimited wrk and oha runs.
+
+## Separate client machine
+
+The local default binds `127.0.0.1:3000`. To place the client elsewhere, use an existing
+SSH connection and an address reachable from that machine:
+
+```sh
+pnpm bench:http \
+    --host 0.0.0.0 --port 3000 \
+    --client-host 192.0.2.10 \
+    --client-ssh bench-client \
+    --wrk /usr/local/bin/wrk --oha /usr/local/bin/oha \
+    --output artifacts/reports/benchmarks/http-remote
+```
+
+The runner transfers temporary Python orchestration helpers and the wrk script over SSH.
+The remote machine runs native wrk/oha processes and reports its own hardware, tool
+versions, CPU and file descriptor limits. The server remains on the controller's machine.
+The helpers stop their owned load generator if the controller disconnects. Separate-machine
+execution needs its own validation; the recorded local screening does not verify SSH or
+Linux behavior. Windows is unsupported and must not be mixed with these wrk results.
+
+## Results and charts
+
+Each output directory contains `results.json`, `summary.md`, `charts.html`, a raw output
+directory and `raw.tar.gz`. The archive retains tool output, resource samples, request
+framing checks, the runtime source patch and the benchmark sources used for that run.
+Servers are terminated and reaped after each trial; the runner verifies that their listener
+is released. Load-generator processes and temporary remote files are also cleaned up.
+
+Throughput summaries report the median, minimum, maximum and sample standard deviation.
+Latency columns are medians of each run's mean, p50, p90, p99 and maximum latency; they are
+not pooled percentiles. Total completed requests, validated successful requests, errors,
+transfer rates and resource samples remain available in JSON and raw output.
+
+Server CPU is sampled with `proc_pid_rusage` on macOS and `/proc` on Linux. Client CPU
+and process peak RSS use `wait4` resource accounting. CPU 100% means one logical CPU;
+a process with internal threads can exceed 100%. Mean server RSS covers the measured
+interval. Peak RSS covers each server's readiness checks, warmup and measurement. RSS
+includes resident memory outside the live JavaScript heap and is not a heap-allocation
+measurement. wrk transfer throughput includes HTTP headers; oha reports body bytes.
+
+The [benchmark dashboard](/benchmarks) reads retained HTTP results from
+`docs/benchmarks/http-native.json`. It separates native APIs, Node compatibility, JIT modes
+and fixed-rate measurements, and provides throughput, latency, CPU and memory selectors.
+Incomplete and failed trials are shown as unavailable instead of zero.
+
+## Recorded short screening
+
+The retained run used 10 and 100 connections, 1-second warmups, 1-second measurements
+and three repetitions to shorten execution at the user's request. This is a screening
+result, not the full seven-concurrency, 5-second/15-second baseline. Fixed-rate latency
+runs were not executed. All recorded trials passed response and cleanup checks.
+
+[Machine-readable results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/http-native.json)
+and [raw output and measured sources](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/http-native-raw.tar.gz)
+retain every recorded sample. The local report also contains all summary tables and charts.
+
+### Default mode, 100 connections
+
+| Runtime | Native median req/s | Node HTTP median req/s |
+| ------- | ------------------: | ---------------------: |
+| node    |             143,429 |                143,429 |
+| bun     |             177,061 |                154,996 |
+| deno    |             181,322 |                112,092 |
+| tuki    |              19,055 |                 15,291 |
+
+### Jitless mode, 100 connections
+
+| Runtime | Native median req/s | Node HTTP median req/s |
+| ------- | ------------------: | ---------------------: |
+| node    |              26,984 |                 26,984 |
+| deno    |             118,759 |                 27,989 |
+| tuki    |              15,657 |                 13,036 |
+
+These short samples have visible run-to-run variation. The raw report includes minimum,
+maximum and sample standard deviation, CPU, RSS, latency distributions and all error counters.
+The tested client thread sweep did not detect a client limit at the chosen thread budget;
+it does not establish server maximum throughput. Tuki's server process used roughly one
+CPU core while client utilization was much lower. That observation includes HTTP parsing,
+JavaScript callbacks, native operations, streams, allocation and scheduling; it does not
+isolate JavaScript engine performance.
+
+A preliminary high-concurrency attempt exposed a Tuki TCP address-conversion crash and
+a runner baseline-accounting bug. Its failed output is retained under
+`artifacts/reports/benchmarks/http-screening-2026-12-14`; it is not used in these aggregates.
+The TCP fix snapshots connection addresses before JavaScript dispatch, so a peer reset
+cannot invalidate the later conversion. The benchmark also includes general response
+framing and persistent-connection fixes. The raw archive records their exact source patch.

@@ -2,6 +2,7 @@
   "title": "Benchmarks",
   "pages": [
     "index",
+    "http",
     "libjs-memory",
     "url",
     "glob",

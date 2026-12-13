@@ -52,3 +52,20 @@ if (benchmarkSource) {
         benchmarkOutput,
     );
 }
+
+// A retained HTTP baseline is also available when a fresh URL catalog is supplied.
+const httpSource = await existing(path.join(root, 'docs/benchmarks/http-native.json'));
+if (httpSource) {
+    const { httpBenchmarkDatasets } = await import('./http-benchmarks.mjs');
+    const { hash } = await import('../../tests/compatibility/inventory.mjs');
+    const contents = await fs.readFile(httpSource);
+    const catalog = JSON.parse(await fs.readFile(benchmarkOutput, 'utf8'));
+    const datasets = httpBenchmarkDatasets(JSON.parse(contents), {
+        id: 'http-baseline',
+        historical: false,
+        source: { file: 'docs/benchmarks/http-native.json', sha256: hash(contents) },
+    });
+    const ids = new Set(datasets.map((dataset) => dataset.id));
+    catalog.datasets = [...catalog.datasets.filter((dataset) => !ids.has(dataset.id)), ...datasets];
+    await writeJson(benchmarkOutput, catalog);
+}

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { httpBenchmarkDatasets } from './http-benchmarks.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hash } from '../../tests/compatibility/inventory.mjs';
@@ -143,12 +144,13 @@ export async function exportBenchmarks(inputs, output) {
     const datasets = [];
     for (const entry of inputs) {
         const contents = await fs.readFile(entry.file);
-        datasets.push(
-            benchmarkDataset(JSON.parse(contents), {
-                ...entry,
-                source: { file: entry.sourceFile, sha256: hash(contents) },
-            }),
-        );
+        const raw = JSON.parse(contents);
+        const options = {
+            ...entry,
+            source: { file: entry.sourceFile, sha256: hash(contents) },
+        };
+        if (raw.kind === 'http-server') datasets.push(...httpBenchmarkDatasets(raw, options));
+        else datasets.push(benchmarkDataset(raw, options));
     }
     await writeJson(output, { schemaVersion: 1, datasets });
     return datasets;
