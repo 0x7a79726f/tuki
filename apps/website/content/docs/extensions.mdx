@@ -43,8 +43,12 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 | `tuki-fs`               | Filesystem operations and `node:fs` modules                                        | `node`, `encoding`, `node-url` |
 | `tuki-node`             | Buffer, `node:util`, and formatting defaults                                       | `encoding`                     |
 
+| `tuki-streams`          | Web Streams and native byte sources and sinks | `webidl`, `events` |
+| `tuki-blob`             | `Blob`, `File`, and object URL integration | `webidl`, `encoding`, `streams` |
+| `tuki-fetch`            | `Headers`, `Request`, `Response`, `FormData`, and body processing | `webidl`, `events`, `encoding`, `url`, `streams`, `blob` |
+
 The extensions live in
-`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,url,webidl}`. Each owns its
+`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,url,webidl,streams,blob,fetch}`. Each owns its
 TypeScript sources, build script, and native operations. Their Rust dependencies
 point toward core. Encoding owns the reusable codecs, including distinct WHATWG
 and Node behavior. Core owns only the binary interop needed to transfer owned
@@ -304,7 +308,7 @@ use `tuki_core::scheduling`; the timer mechanism itself remains in core.
 
 `tuki-runtime` defaults to `standard` and `typescript`. `standard` selects every
 extension. The `console`, `crypto`, `encoding`, `events`, `structured-clone`, `timers`,
-`fs`, and `node` features control
+`fs`, `node`, `webidl`, `url`, `streams`, `blob`, and `fetch` features control
 subsystems and enable their declared dependencies. These features determine linked
 code. The core builder determines installed extensions for an individual instance.
 
@@ -368,3 +372,9 @@ for `node:url`. That descriptor depends on `url` and `node`. The filesystem
 extension depends on `node-url` and reuses its file URL conversions. The `node`
 extension itself remains independent of Web URLs and registers `node:querystring`.
 See [URLs](/docs/url) for private helpers, lifecycle and backend choices.
+
+The `fetch` Cargo feature installs `Headers`, `Request`, `Response`, and `FormData`.
+It enables the blob, URL, and event features and their transitive dependencies. The
+interfaces support local body construction and consumption, including Web Streams and
+multipart form data. The global `fetch()` function and network transport are not yet
+implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
