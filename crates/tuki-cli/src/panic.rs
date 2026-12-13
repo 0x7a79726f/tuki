@@ -13,7 +13,7 @@ use std::{
     panic::{Location, PanicHookInfo},
 };
 
-pub const ISSUE_URL: &str = "https://github.com/twlite/tuki/issues/new";
+pub const ISSUE_URL: &str = "https://github.com/tukijs/tuki/issues/new";
 /// Rust's exit code for a panicking main thread.
 pub const EXIT_CODE: i32 = 101;
 
