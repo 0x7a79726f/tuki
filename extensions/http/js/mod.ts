@@ -4,7 +4,7 @@ import { prepare } from 'tuki:tls/private';
 import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
 import { Request, Response, createIncomingRequest, responseForHttp } from 'tuki:fetch/interfaces';
 import { headersRecord } from 'tuki:fetch/headers';
-import { bodyStream, isBodyUnusable } from 'tuki:fetch/body';
+import { bodyStream, isBodyUnusable, takeFixedBody } from 'tuki:fetch/body';
 import { createAbortSignal, signalAbort } from 'tuki:events/algorithms';
 import { URL } from 'tuki:url/private';
 import {
@@ -305,8 +305,17 @@ export class Server {
                 pairs[pairs.length] = headers.names[i];
                 pairs[pairs.length] = headers.values[i];
             }
+            // Do not materialize streams for finite bodies that have never been exposed.
+            // Keep the old cancellation path for HEAD and body-forbidden responses.
+            const fixed = state.body !== null && method !== 'HEAD' &&
+                state.status !== 204 && state.status !== 205 && state.status !== 304
+                ? takeFixedBody(state.body) : undefined;
+            if (fixed !== undefined) {
+                serverRespond(ticket, state.status, pairs, true, fixed);
+                return;
+            }
             const body = state.body === null ? null : bodyStream(state.body);
-            const sink = serverRespond(ticket, state.status, pairs, body !== null);
+            const sink = serverRespond(ticket, state.status, pairs, body !== null, undefined);
             if (body !== null) {
                 if (sink !== null) {
                     await pipeReadableToWritable(body, createNativeWritableStream(sink), signal);

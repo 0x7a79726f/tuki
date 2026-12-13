@@ -67,7 +67,8 @@ impl Drop for RequestLifetime {
 
 pub struct OutgoingBody {
     receiver: Option<mpsc::Receiver<Bytes>>,
-    failed: Arc<AtomicBool>,
+    full: Option<Bytes>,
+    failed: Option<Arc<AtomicBool>>,
     lifetime: Option<RequestLifetime>,
 }
 
@@ -75,8 +76,16 @@ impl OutgoingBody {
     pub fn empty() -> Self {
         Self {
             receiver: None,
-            failed: Arc::new(AtomicBool::new(false)),
+            full: None,
+            failed: None,
             lifetime: None,
+        }
+    }
+
+    pub fn full(bytes: Bytes) -> Self {
+        Self {
+            full: if bytes.is_empty() { None } else { Some(bytes) },
+            ..Self::empty()
         }
     }
 
@@ -86,7 +95,8 @@ impl OutgoingBody {
         (
             Self {
                 receiver: Some(rx),
-                failed: failed.clone(),
+                full: None,
+                failed: Some(failed.clone()),
                 lifetime: None,
             },
             ResponseSink {
@@ -98,7 +108,7 @@ impl OutgoingBody {
     }
 
     pub fn attach(&mut self, mut lifetime: RequestLifetime) {
-        if self.receiver.is_none() {
+        if self.is_end_stream() {
             lifetime.complete();
         }
         self.lifetime = Some(lifetime);
@@ -113,7 +123,13 @@ impl Body for OutgoingBody {
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, io::Error>>> {
-        if self.failed.load(Ordering::Acquire) {
+        if let Some(bytes) = self.full.take() {
+            if let Some(mut lifetime) = self.lifetime.take() {
+                lifetime.complete();
+            }
+            return Poll::Ready(Some(Ok(Frame::data(bytes))));
+        }
+        if self.failed.as_ref().is_some_and(|failed| failed.load(Ordering::Acquire)) {
             self.receiver = None;
             self.lifetime = None;
             return Poll::Ready(Some(Err(io::Error::other("Response stream aborted"))));
@@ -135,12 +151,12 @@ impl Body for OutgoingBody {
     }
 
     fn is_end_stream(&self) -> bool {
-        self.receiver.is_none()
+        self.receiver.is_none() && self.full.is_none()
     }
 
     fn size_hint(&self) -> SizeHint {
         if self.receiver.is_none() {
-            SizeHint::with_exact(0)
+            SizeHint::with_exact(self.full.as_ref().map_or(0, |bytes| bytes.len() as u64))
         } else {
             SizeHint::default()
         }
