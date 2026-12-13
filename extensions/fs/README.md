@@ -12,7 +12,7 @@ Errors follow Node 24. System errors are ordinary `Error` objects with Node's `e
 
 `stat()` and `lstat()` return `Stats` objects with Node's properties and lazily created dates. `{ bigint: true }` returns BigInt values, but they come from 64-bit floats, so device and inode numbers above 2^53 lose precision. `readdir()` sorts names on Unix like libuv and supports `withFileTypes`, `recursive` and encodings. Each recursive form keeps Node's traversal order. `fs.constants` has Node's platform values. `readFile()`, `writeFile()` and `appendFile()` accept Node's `flag` strings, numeric flags and `mode`.
 
-Paths may be strings, Buffers or Uint8Arrays. URL objects with the `file:` scheme use the shared `node:url` converter. Paths are decoded as UTF-8, so non-UTF-8 paths are not supported. Descriptor APIs, streams, watchers, `AbortSignal` options, `rm` retries are not implemented. Deprecation warnings, such as the one for `rmdir()` with `recursive`, are not printed. `COPYFILE_FICLONE_FORCE` works only on macOS. Windows junctions are created as directory symbolic links, and Windows access checks and metadata are approximate.
+Paths may be strings, Buffers or Uint8Arrays. URL objects with the `file:` scheme use the shared `node:url` converter. Paths are decoded as UTF-8, so non-UTF-8 paths are not supported. File streams, watchers, `AbortSignal` options, `rm` retries are not implemented. Deprecation warnings, such as the one for `rmdir()` with `recursive`, are not printed. `COPYFILE_FICLONE_FORCE` works only on macOS. Windows junctions are created as directory symbolic links, and Windows access checks and metadata are approximate.
 
 ## Integration
 
@@ -23,3 +23,7 @@ Included by the standard runtime through its `fs` Cargo feature. Embedders using
 Synchronous operations use Rust filesystem access. Asynchronous operations run the same code on Tokio's blocking thread pool. The TypeScript wrappers handle callback dispatch, Buffer results and encoding conversion. This is not the complete Node filesystem API and does not provide filesystem permission isolation.
 
 See [runtime extensions](../../apps/website/content/docs/extensions.mdx).
+
+Descriptor APIs use a per-runtime table (IDs >= 3, not OS descriptor numbers), serialize operations on each open file, and release resources on teardown. Standard descriptors can be borrowed for synchronous I/O and output; async fd 0 reads are deferred to the cancellable process.stdin stream. Closing host stdio is rejected. Positional operations preserve the current offset; vectored operations gather/scatter a contiguous buffer. Windows ownership changes are unsupported.
+
+`fs.promises.open()` returns a FileHandle with fd, close, read/write, readv/writev, whole-file methods, stat, sync/datasync, truncate, chmod/chown and utimes. FileHandle operations are queued per handle, and close waits for that queue. Unclosed descriptors are released at runtime teardown; GC-driven close and full Node error parity remain deferred.

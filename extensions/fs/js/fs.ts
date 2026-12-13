@@ -1,3 +1,5 @@
+import { open, openSync, close, closeSync, read, readSync, write, writeSync, readv, readvSync, writev, writevSync, fstat, fstatSync, fsync, fsyncSync, fdatasync, fdatasyncSync, ftruncate, ftruncateSync, fchmod, fchmodSync, fchown, fchownSync, futimes, futimesSync } from 'tuki:fs/fd_api';
+export { open, openSync, close, closeSync, read, readSync, write, writeSync, readv, readvSync, writev, writevSync, fstat, fstatSync, fsync, fsyncSync, fdatasync, fdatasyncSync, ftruncate, ftruncateSync, fchmod, fchmodSync, fchown, fchownSync, futimes, futimesSync };
 import { primordials } from 'tuki:core/primordials';
 import { constants, validateCallback } from 'tuki:fs/helpers';
 import { validateInteger } from 'tuki:node/errors';
@@ -240,6 +242,32 @@ export function writeFile(path, data, options, callback) {
 export const writeFileSync = api.writeFileSync;
 
 const fs = {
+    open,
+    openSync,
+    close,
+    closeSync,
+    read,
+    readSync,
+    write,
+    writeSync,
+    readv,
+    readvSync,
+    writev,
+    writevSync,
+    fstat,
+    fstatSync,
+    fsync,
+    fsyncSync,
+    fdatasync,
+    fdatasyncSync,
+    ftruncate,
+    ftruncateSync,
+    fchmod,
+    fchmodSync,
+    fchown,
+    fchownSync,
+    futimes,
+    futimesSync,
     glob,
     globSync,
     access,

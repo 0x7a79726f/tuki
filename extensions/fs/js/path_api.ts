@@ -7,6 +7,7 @@
 // call it from an async function, so the same errors reject.
 
 import {
+    fdSync, fdAsync,
     pathSync,
     pathAsync,
     internalModuleStat,
@@ -285,7 +286,7 @@ function nsFromTimeSpec(seconds: number, nanoseconds: number) {
 }
 
 /** Builds Stats from the 18 values the native operation returns. */
-function statsFromValues(values: number[], bigint: boolean) {
+export function statsFromValues(values: number[], bigint: boolean) {
     if (bigint) {
         return new BigIntStats(
             BigInt(values[0]),
@@ -887,10 +888,15 @@ export async function readdirPromise(path, options) {
     return results;
 }
 
+function validateFd(fd: number): number {
+    validateInt32(fd, 'fd', 0);
+    return fd;
+}
+
 function readFileArguments(path, options) {
     options = getOptions(options, { flag: 'r' });
 
-    return [getValidatedPath(path), stringToFlags(options.flag), options.encoding] as const;
+    return [typeof path === 'number' ? validateFd(path) : getValidatedPath(path), stringToFlags(options.flag), options.encoding] as const;
 }
 
 export function readFileSync(path, options) {
@@ -898,7 +904,7 @@ export function readFileSync(path, options) {
     let bytes;
 
     try {
-        bytes = nativeReadFileSync(validated, flags);
+        bytes = typeof validated === 'number' ? fdSync(validated, 'readFile', -1, 0, 0, new primordials.Uint8Array(0)) : nativeReadFileSync(validated, flags);
     } catch (error) {
         rethrowFsError(error);
     }
@@ -910,7 +916,7 @@ export function readFileAsync(path, options) {
     const [validated, flags, encoding] = readFileArguments(path, options);
 
     return PromisePrototypeThen(
-        nativeReadFileAsync(validated, flags),
+        typeof validated === 'number' ? fdAsync(validated, 'readFile', -1, 0, 0, new primordials.Uint8Array(0)) : nativeReadFileAsync(validated, flags),
         (bytes) => readResult(bytes, encoding),
         rethrowFsError,
     );
@@ -926,14 +932,15 @@ function writeFileArguments(path, data, options, defaults) {
     const flags = stringToFlags(options.flag || defaults.flag);
     const mode = parseFileMode(options.mode, 'mode', 0o666);
 
-    return [getValidatedPath(path), bytes, flags, mode] as const;
+    return [typeof path === 'number' ? validateFd(path) : getValidatedPath(path), bytes, flags, mode] as const;
 }
 
 function writeSync(path, data, options, defaults) {
     const [validated, bytes, flags, mode] = writeFileArguments(path, data, options, defaults);
 
     try {
-        nativeWriteFileSync(validated, bytes, flags, mode);
+        if (typeof validated === 'number') fdSync(validated, 'writeFile', -1, 0, 0, bytes);
+        else nativeWriteFileSync(validated, bytes, flags, mode);
     } catch (error) {
         rethrowFsError(error);
     }
@@ -943,7 +950,7 @@ function writeAsync(path, data, options, defaults) {
     const [validated, bytes, flags, mode] = writeFileArguments(path, data, options, defaults);
 
     return PromisePrototypeThen(
-        nativeWriteFileAsync(validated, bytes, flags, mode),
+        typeof validated === 'number' ? fdAsync(validated, 'writeFile', -1, 0, 0, bytes) : nativeWriteFileAsync(validated, bytes, flags, mode),
         undefined,
         rethrowFsError,
     );

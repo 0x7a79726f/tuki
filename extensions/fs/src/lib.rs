@@ -1,4 +1,6 @@
 mod constants;
+mod fd;
+use fd::{fd_open, fd_open_async, fd_close, fd_close_async, fd_sync, fd_async};
 mod ops;
 mod path_ops;
 
@@ -9,14 +11,18 @@ use tuki_core::extension;
 
 extension! {
     name = "fs",
+    state = fd::initialize,
     dependencies = ["node", "encoding", "node-url"],
     ops = [
         read_file_async, read_file_sync, write_file_async, write_file_sync,
+        fd_open, fd_open_async, fd_close, fd_close_async, fd_sync, fd_async,
         path_sync, path_async, fs_constants, internal_module_stat,
     ],
     modules = {
         tuki {
             Private "fs/glob" => ts("glob.ts"),
+            Private "fs/file_handle" => ts("fd/file_handle.ts"),
+            Private "fs/fd_api" => ts("fd/api.ts"),
             Private "fs/helpers" => ts("helpers.ts"),
             Private "fs/path_api" => ts("path_api.ts"),
         }
