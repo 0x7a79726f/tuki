@@ -23,4 +23,23 @@ try {
 const moduleObject = { exports: {} };
 process.dlopen(moduleObject, __dirname + '/addon.node');
 check(moduleObject.exports.add(1, 2) === 3, 'process.dlopen');
-console.log('Node-API smoke passed');
+check(addon.escaped() === 'escaped', 'escapable scope');
+const object = {};
+check(addon.referenceRoundtrip(object) === object, 'reference identity');
+const buffer = addon.makeBuffer();
+check(Buffer.isBuffer(buffer) && buffer.join(',') === '1,2,3,4', 'native Buffer backing store');
+const view = addon.makeView();
+check(view instanceof Uint8Array && view.byteOffset === 2 && view.length === 3 && view[0] === 42, 'typed array offset and native write');
+check(addon.makeBigInt() === (1n << 64n) + 1n, 'BigInt words');
+const instance = new addon.NativeClass(42);
+check(instance instanceof addon.NativeClass && instance.get() === 42, 'native class');
+async function runAsync() {
+    let called = 0;
+    const result = await addon.asyncRoundtrip(() => { called++; });
+    check(result === 42, 'native async completion');
+    // The worker's thread-safe callback and completion may arrive in either order.
+    await new Promise(resolve => setTimeout(resolve, 10));
+    check(called === 1, 'thread-safe function callback');
+    console.log('Node-API smoke passed');
+}
+runAsync().catch(error => { console.error(error); process.exitCode = 1; });
