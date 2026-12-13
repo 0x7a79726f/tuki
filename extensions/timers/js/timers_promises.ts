@@ -7,25 +7,38 @@ import {
 
 import { primordials } from 'tuki:core/primordials';
 
-const { PromiseWithResolvers } = primordials;
+const { PromiseWithResolvers, TypeError } = primordials;
 
-export async function setTimeout(delay = 1, value?) {
+function referenced(options?: { ref?: boolean }): boolean {
+    if (options === undefined) return true;
+    if (options === null || typeof options !== 'object') throw new TypeError('options must be an object');
+    const ref = options.ref;
+    if (ref !== undefined && typeof ref !== 'boolean') throw new TypeError('options.ref must be a boolean');
+    return ref !== false;
+}
+
+export async function setTimeout(delay = 1, value?, options?: { ref?: boolean }) {
+    const ref = referenced(options);
     const { promise, resolve } = PromiseWithResolvers();
 
-    setTimeoutCb(() => resolve(value), delay);
+    const handle = setTimeoutCb(() => resolve(value), delay);
+    if (!ref) handle.unref();
 
     return promise;
 }
 
-export async function setImmediate(value?) {
+export async function setImmediate(value?, options?: { ref?: boolean }) {
+    const ref = referenced(options);
     const { promise, resolve } = PromiseWithResolvers();
 
-    setImmediateCb(() => resolve(value));
+    const handle = setImmediateCb(() => resolve(value));
+    if (!ref) handle.unref();
 
     return promise;
 }
 
-export async function* setInterval(delay = 1, value?) {
+export async function* setInterval(delay = 1, value?, options?: { ref?: boolean }) {
+    const ref = referenced(options);
     let pending = 0;
     let wake;
 
@@ -37,6 +50,7 @@ export async function* setInterval(delay = 1, value?) {
             wake = undefined;
         }
     }, delay);
+    if (!ref) id.unref();
 
     try {
         while (true) {

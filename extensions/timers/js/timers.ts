@@ -1,12 +1,8 @@
-import { scheduleTimer, scheduleImmediate, cancelTimer } from 'tuki:timers/ops';
+import { scheduleTimer, scheduleImmediate, cancelTimer, setTimerReferenced, timerHasRef } from 'tuki:timers/ops';
 
 import { primordials } from 'tuki:core/primordials';
 
-const { ReflectApply, TypeError, Number } = primordials;
-
-const NumberIsFinite = Number.isFinite;
-const NumberIsInteger = Number.isInteger;
-const MathTrunc = Math.trunc;
+const { ReflectApply, TypeError, Number, NumberIsFinite, NumberIsInteger, MathTrunc, SymbolToPrimitive } = primordials;
 const global = globalThis;
 
 const MAX_DELAY = 2_147_483_647;
@@ -38,6 +34,56 @@ function wrapCallback(callback, args) {
     return () => ReflectApply(callback, global, args);
 }
 
+// Timeout remembers its reference preference even after cancellation, matching Node.
+// Immediate's reference status instead describes the pending native task.
+class Timeout {
+    #id: number;
+    #referenced = true;
+
+    constructor(id: number) { this.#id = id; }
+
+    ref(): this {
+        if (!this.#referenced) {
+            setTimerReferenced(this.#id, true);
+            this.#referenced = true;
+        }
+        return this;
+    }
+
+    unref(): this {
+        if (this.#referenced) {
+            setTimerReferenced(this.#id, false);
+            this.#referenced = false;
+        }
+        return this;
+    }
+
+    hasRef(): boolean { return this.#referenced; }
+
+    [SymbolToPrimitive](): number { return this.#id; }
+}
+
+class Immediate {
+    #id: number;
+
+    constructor(id: number) { this.#id = id; }
+
+    ref(): this {
+        setTimerReferenced(this.#id, true);
+        return this;
+    }
+
+    unref(): this {
+        setTimerReferenced(this.#id, false);
+        return this;
+    }
+
+    hasRef(): boolean { return timerHasRef(this.#id); }
+
+    // Preserve Tuki's earlier numeric handle interoperability.
+    [SymbolToPrimitive](): number { return this.#id; }
+}
+
 function clearTimer(id, immediate) {
     id = Number(id);
 
@@ -46,16 +92,16 @@ function clearTimer(id, immediate) {
     }
 }
 
-export function setTimeout(callback, delay = 1, ...args) {
-    return scheduleTimer(wrapCallback(callback, args), normalizeDelay(delay), false);
+export function setTimeout(callback, delay = 1, ...args): Timeout {
+    return new Timeout(scheduleTimer(wrapCallback(callback, args), normalizeDelay(delay), false));
 }
 
-export function setInterval(callback, delay = 1, ...args) {
-    return scheduleTimer(wrapCallback(callback, args), normalizeDelay(delay), true);
+export function setInterval(callback, delay = 1, ...args): Timeout {
+    return new Timeout(scheduleTimer(wrapCallback(callback, args), normalizeDelay(delay), true));
 }
 
-export function setImmediate(callback, ...args) {
-    return scheduleImmediate(wrapCallback(callback, args));
+export function setImmediate(callback, ...args): Immediate {
+    return new Immediate(scheduleImmediate(wrapCallback(callback, args)));
 }
 
 export function clearTimeout(id) {

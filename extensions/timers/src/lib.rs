@@ -1,10 +1,10 @@
 mod ops;
-use ops::{cancel_timer, schedule_immediate, schedule_timer};
+use ops::{cancel_timer, schedule_immediate, schedule_timer, set_timer_referenced, timer_has_ref};
 use tuki_core::extension;
 
 extension! {
     name = "timers",
-    ops = [schedule_timer, schedule_immediate, cancel_timer],
+    ops = [schedule_timer, schedule_immediate, cancel_timer, set_timer_referenced, timer_has_ref],
     modules = {
         tuki {
             Private "timers/mod" => ts("timers.ts"),

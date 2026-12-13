@@ -25,6 +25,11 @@ pub fn set_timer_referenced(ctx: Ctx<'_>, id: TaskId, referenced: bool) -> Resul
     EventLoop::set_timer_referenced(ctx, id, referenced)
 }
 
+/// Whether a currently pending timer keeps the runtime alive.
+pub fn timer_has_ref(ctx: Ctx<'_>, id: TaskId) -> Result<bool> {
+    EventLoop::timer_has_ref(ctx, id)
+}
+
 /// Queue `callback` to run at the next checkpoint, before promise jobs. Ticks run in
 /// FIFO order with the elements of `arguments` as parameters and `this` undefined. A tick
 /// queued by another tick runs in the same checkpoint. A throwing tick stops the execution.

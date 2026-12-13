@@ -32,3 +32,13 @@ pub fn schedule_immediate<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> Result
 pub fn cancel_timer<'js>(ctx: Ctx<'js>, id: TaskId, immediate: bool) -> Result<()> {
     scheduling::cancel_timer(ctx, id, immediate)
 }
+
+#[op]
+pub fn set_timer_referenced(ctx: Ctx<'_>, id: TaskId, referenced: bool) -> Result<()> {
+    scheduling::set_timer_referenced(ctx, id, referenced)
+}
+
+#[op]
+pub fn timer_has_ref(ctx: Ctx<'_>, id: TaskId) -> Result<bool> {
+    scheduling::timer_has_ref(ctx, id)
+}

@@ -416,6 +416,15 @@ impl EventLoop {
         Ok(())
     }
 
+    pub(crate) fn timer_has_ref(ctx: Ctx<'_>, id: TaskId) -> values::Result<bool> {
+        let state = host::event_loop(ctx)?;
+        let inner = state.0.borrow();
+
+        Ok(inner.pending.get(&id).is_some_and(|task| {
+            matches!(task.kind, PendingKind::Timer(_)) && task.referenced
+        }))
+    }
+
     pub(crate) fn cancel_timer(ctx: Ctx<'_>, id: TaskId, immediate: bool) -> values::Result<()> {
         let state = host::event_loop(ctx)?;
         let host = HostState::get(ctx.vm())?;

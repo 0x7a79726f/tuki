@@ -281,3 +281,7 @@ The independent `performance` extension installs the global `performance` object
 ## `node:async_hooks`
 
 `AsyncLocalStorage` is a synchronous compatibility subset. `run()` and `exit()` scope a store to the immediate callback; `getStore()` reads that scope. `AsyncLocalStorage.bind()` and `AsyncLocalStorage.snapshot()` capture all currently active stores and restore them during explicit invocation. An instance `snapshot()` alias is also available. Scope restoration occurs when the callback returns or throws, even if the return value is a promise. There is no automatic propagation across `await`, promise reactions, timers or native operations. `AsyncResource`, hooks and other AsyncLocalStorage methods are not implemented. This subset is unsuitable for asynchronous request isolation.
+
+## Timer handles
+
+Global and `node:timers` callbacks return lightweight Timeout or Immediate handles. `ref()` and `unref()` return the same handle and control whether pending work keeps the runtime alive. `hasRef()` reports the reference flag. Unreferenced callbacks may still execute while referenced work is pending. Existing numeric and string IDs remain accepted by clear functions. The `node:timers/promises` timeout, interval and immediate APIs also accept `{ ref: false }`. Callback `this` remains the global object, and `refresh()` and disposal are not implemented.

@@ -608,3 +608,71 @@ async fn the_first_remaining_rejection_is_reported() {
         matches!(result, Err(TukiError::UnhandledPromiseRejection(ref message)) if message.contains("first remaining"))
     );
 }
+
+#[tokio::test]
+async fn timer_handles_control_runtime_liveness() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "unref.mjs",
+            r#"
+                import timers from 'node:timers';
+                import { setTimeout as sleep } from 'node:timers/promises';
+                equal(timers.setTimeout, setTimeout);
+                for (const handle of [
+                    setTimeout(() => { throw new Error('unreferenced timeout'); }, 60000),
+                    setInterval(() => { throw new Error('unreferenced interval'); }, 60000),
+                    setImmediate(() => { throw new Error('unreferenced immediate'); }),
+                ]) {
+                    equal(handle.hasRef(), true);
+                    equal(handle.unref(), handle);
+                    equal(handle.unref(), handle);
+                    equal(handle.hasRef(), false);
+                    equal(handle.ref(), handle);
+                    equal(handle.ref(), handle);
+                    equal(handle.hasRef(), true);
+                    handle.unref();
+                }
+                sleep(60000, undefined, { ref: false });
+            "#,
+        )
+        .await
+        .unwrap();
+
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "referenced.mjs",
+            r#"
+                let fired = false;
+                const immediate = setImmediate(() => { fired = true; });
+                immediate.unref();
+                await new Promise(resolve => setTimeout(resolve, 10).unref().ref());
+                equal(fired, true);
+                equal(immediate.hasRef(), false);
+                equal(immediate.ref().hasRef(), false);
+
+                const timeout = setTimeout(() => { throw new Error('cancelled'); }, 60000);
+                clearTimeout(String(timeout));
+                equal(timeout.hasRef(), true);
+                equal(timeout.unref().hasRef(), false);
+
+                const cancelled = setImmediate(() => { throw new Error('cancelled'); });
+                clearImmediate(cancelled);
+                equal(cancelled.hasRef(), false);
+
+                const value = await new Promise(resolve => {
+                    const interval = setInterval(() => {
+                        equal(interval.hasRef(), true);
+                        clearInterval(interval);
+                        resolve(42);
+                    }, 1);
+                    interval.unref().ref();
+                });
+                equal(value, 42);
+            "#,
+        )
+        .await
+        .unwrap();
+}
