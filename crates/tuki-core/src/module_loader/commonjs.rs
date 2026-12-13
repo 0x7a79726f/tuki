@@ -281,7 +281,7 @@ pub(crate) fn load<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Object<'js>> {
                 let ctx = args.ctx();
                 let module = args.get(2).as_object()
                     .ok_or_else(|| Error::type_error("Expected CommonJS module"))?;
-                let exports = crate::napi::load_addon(ctx, &path, args.get(0))?;
+                let exports = crate::ops::load_native_addon(ctx, &path, args.get(0))?;
                 module.set("exports", exports)?;
                 Ok(ctx.undefined())
             })?;
