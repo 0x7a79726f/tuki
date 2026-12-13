@@ -1,60 +1,65 @@
-# Node-API implementation notes
+# Node-API
 
-The goal is loading existing Node-API addons, not the V8/NAN or Node C++ ABI.
-The extension exports an experimental subset of the Node-API C ABI on Unix.
-The standard runtime installs the extension automatically. Use `require()` or
-`process.dlopen()` without environment flags. Minimal embedders can select the
-extension explicitly. A complete Node-API version is not advertised yet.
+The extension targets Node-API addons, not V8, NAN, or the Node C++ ABI.
+The standard runtime installs it automatically. Use `require()` or
+`process.dlopen()` without environment flags. Minimal embedders can opt in.
+This is a work-in-progress implementation; no complete Node-API version is
+advertised yet.
 
-## Upstream reference
+## Implementation
 
-Deno's implementation: https://github.com/denoland/deno/tree/main/ext/napi
-Files inspected: lib.rs, value.rs, js_native_api.rs, node_api.rs.
-Deno uses V8 local handles, global/weak references, V8 task spawners and an
-explicit export list. These are design references, not copied source.
-If porting source later, retain its original copyright header and applicable
-MIT license text (https://github.com/denoland/deno/blob/main/LICENSE).
-Use Node's public Node-API headers as the ABI contract, including exact
-signatures, layouts and status values.
+- Native library loading, registration through `napi_register_module_v1`,
+  per-addon environments, owner-thread entry, handle scopes, and exceptions.
+- Primitives, UTF-8/UTF-16/Latin-1 strings, objects, arrays, properties,
+  descriptors, native functions and classes, BigInt, Date, and promises.
+- Strong and weak references, escaped handles, object wrapping, external
+  values, type tags, finalizers, cleanup hooks, and instance data.
+- Owned ArrayBuffer backing stores, typed arrays, DataView, and Node Buffer.
+- Tokio blocking work with cancellation and owner-thread completion,
+  thread-safe functions with bounded queues and event-loop liveness,
+  and runtime async context snapshots.
+- Unix loading and Windows delay-load-compatible executable exports.
 
-## Implementation order
+## Limitations and validation
 
-1. Establish a stable per-addon environment, VM ownership, owner-thread checks,
-   callback entry/exit guards, local and escapable scopes, last-error state
-   and pending exceptions. The existing Persistent type supplies strong roots.
-   The initial arena uses environment-local IDs: before exposing handles,
-   ensure foreign environment handles cannot alias another environment's IDs.
-2. Implement synchronous primitives, strings (including UTF-16), object
-   properties, arrays, callback info, native functions and exceptions. Use
-   C fixtures to verify the ABI, rather than only Rust callers.
-3. Implement loading with platform-specific symbol exports and
-   napi_register_module_v1. Handle version negotiation and registration errors.
-   Add process.dlopen and CommonJS .node resolution/caching; ESM import support
-   can follow Node's interop behavior. Keep libraries alive while callbacks,
-   finalizers or outstanding work may call their code. Reject unsupported
-   legacy addons safely. Do not report process.versions.napi until a complete
-   supported version is implemented.
-4. Implement strong/weak references, wrap/unwrap, finalizers, external values,
-   array buffers, typed arrays, Buffer and promises. Verify LibJS weak-handle
-   and external backing-store support; add engine bindings where necessary.
-   Copying buffers or rooting all weak references permanently is not parity.
-5. Implement async work via Tokio blocking workers and owner-thread completion,
-   thread-safe functions with queue bounds and ref/unref liveness, cleanup
-   hooks and async context propagation. Worker threads must never access
-   LibJS values. Drain/cancel outstanding work before destroying the VM.
-6. Audit each version's required symbols and behavior against Node's addon
-   test suite and real napi-rs fixtures. Windows needs explicit PE export and
-   delay-load/import handling; Unix needs executable symbol visibility.
-   Embedding hosts may need their own linker configuration.
+- The source export inventory is not a conformance result. Do not advertise
+  `process.versions.napi` or claim support for an entire Node-API version
+  until the corresponding ABI and behavioral tests pass.
+- GC-triggered finalizers are processed on owner-thread event-loop checkpoints.
+  Verify finalization and shutdown against Node's tests, including GC stress.
+- LibJS owned backing stores support fixed native data pointers. Arbitrary
+  addon-owned backing stores are explicitly rejected with
+  `napi_no_external_buffers_allowed`; no silent copy or ownership transfer.
+  Pointers become invalid when their backing store is detached or destroyed.
+- Libuv is not the runtime event loop. `napi_get_uv_event_loop` returns a
+  failure, not a fake `uv_loop_t` pointer.
+- Version queries and negotiation, legacy constructor registration, async
+  cleanup hooks, newer APIs, ESM native addon loading, and full async-hooks
+  semantics still need work. Windows loading requires real delay-load tests.
+- Native addons execute arbitrary machine code in-process; this is not a sandbox.
 
-## Initial acceptance criteria
+## Tests
 
-- A C addon exports a function which adds numbers and throws a JS exception.
-- Nested native-to-JS-to-native calls preserve scopes and pending exceptions.
-- GC stress does not collect live handles; scope closure releases their roots.
-- Foreign environments and out-of-order scope closure cannot corrupt state.
-- Repeated require returns cached exports; two Tuki instances remain isolated.
-- Tests execute on Linux, macOS and Windows before claiming portability.
+```sh
+cargo test -p tuki-napi
+cargo build -p tuki-cli
+bash extensions/napi/tests/smoke.sh target/debug/tuki /path/to/node/include/node
+```
 
-Native addons execute arbitrary machine code in-process. Node-API support is
-not a sandbox for untrusted addons.
+The C fixture exercises actual ABI calls, module registration, caching,
+exception identity, nested calls, escaped handles, references, native classes,
+BigInt, Buffer and typed array writes, async work, and thread-safe callbacks.
+The smoke runner requires a completion marker, so a prematurely exited event
+loop cannot silently pass.
+
+## Upstream references
+
+Deno's Node-API implementation: https://github.com/denoland/deno/tree/main/ext/napi
+(`lib.rs`, `value.rs`, `js_native_api.rs`, `node_api.rs`).
+Deno's V8 handles, weak references, task dispatch, and export list were design
+references. The LibJS implementation is independent; no Deno source was copied.
+When porting upstream code, retain copyright headers and applicable MIT license
+text (https://github.com/denoland/deno/blob/main/LICENSE).
+
+Node's public Node-API headers define the ABI signatures, layouts and statuses:
+https://github.com/nodejs/node/tree/main/src.
