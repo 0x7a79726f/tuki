@@ -1036,7 +1036,7 @@
     "mode": "npm",
     "runtimes": ["tuki"],
     "file": "tests/npm-smoke/smoke.mjs",
-    "lines": 36
+    "lines": 37
   },
   {
     "id": "npm/smoke.cjs",

@@ -5,6 +5,7 @@ import { customAlphabet } from 'nanoid/non-secure';
 import { nanoid } from 'nanoid';
 import { Hono } from 'hono';
 import { streamText } from 'hono/streaming';
+import { contextStorage, getContext, tryGetContext } from 'hono/context-storage';
 import { Readable } from 'node:stream';
 import { text as consumeText } from 'node:stream/consumers';
 import { RegExpRouter } from 'hono/router/reg-exp-router';
@@ -115,6 +116,28 @@ await check('hono streaming through Node Web adapters', async () => {
         status: response.status,
         text: await consumeText(Readable.fromWeb(response.body)),
     };
+});
+
+await check('hono context storage isolates concurrent requests', async () => {
+    const app = new Hono();
+    app.use(contextStorage());
+    app.get('/requests/:id', async (context) => {
+        await new Promise((resolve) => setImmediate(resolve));
+        const before = getContext().req.param('id');
+        await Promise.resolve();
+
+        return context.json([before, getContext().req.param('id')]);
+    });
+
+    const responses = await Promise.all(
+        ['first', 'second'].map(async (id) => {
+            const response = await app.request(`/requests/${id}`);
+
+            return response.json();
+        }),
+    );
+
+    return [responses, tryGetContext() === undefined];
 });
 
 await check('hono require', () => typeof require('hono').Hono);
