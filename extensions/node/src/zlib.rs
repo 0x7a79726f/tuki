@@ -243,7 +243,7 @@ fn zlib_async<'js>(
 
 extension! {
     name = "node-zlib",
-    dependencies = ["node", "node-stream"],
+    dependencies = ["node", "node-stream", "encoding"],
     state = initialize,
     ops = [zlib_create, zlib_process, zlib_sync, zlib_async],
     modules = { node { "zlib" => ts("zlib/mod.ts"), } },
