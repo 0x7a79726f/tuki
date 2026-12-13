@@ -200,9 +200,7 @@ fn open_library(path: Option<String>) -> Result<Library> {
             None => {
                 #[cfg(unix)]
                 {
-                    libloading::os::unix::Library::this()
-                        .map(Into::into)
-                        .map_err(|e| Error::message(e.to_string()))
+                    Ok(libloading::os::unix::Library::this().into())
                 }
                 #[cfg(windows)]
                 {
