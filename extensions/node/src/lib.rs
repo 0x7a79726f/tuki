@@ -245,6 +245,7 @@ extension! {
             "process" => ts("process.ts"),
             "util" => ts("util.ts"),
             "events" => ts("events.ts"),
+            "async_hooks" => ts("async_hooks.ts"),
             "assert" => ts("assert.ts"),
             "assert/strict" => ts("assert_strict.ts"),
             "string_decoder" => ts("string_decoder.ts"),

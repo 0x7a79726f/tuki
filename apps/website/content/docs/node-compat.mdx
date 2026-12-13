@@ -277,3 +277,7 @@ The independent `performance` extension installs the global `performance` object
 ## `node:string_decoder`
 
 `StringDecoder` preserves incomplete multibyte sequences across `write()` calls and flushes them on `end()`. Supported encodings are the same as Buffer, including UTF-8, UTF-16LE, Latin-1, ASCII, hex, Base64 and Base64url. A string passed to `write()` is returned unchanged. The implementation keeps a four-byte pending buffer and reuses Buffer's codecs. The undocumented native decoder state and exact error-message parity are not implemented.
+
+## `node:async_hooks`
+
+`AsyncLocalStorage` is a synchronous compatibility subset. `run()` and `exit()` scope a store to the immediate callback; `getStore()` reads that scope. `AsyncLocalStorage.bind()` and `AsyncLocalStorage.snapshot()` capture all currently active stores and restore them during explicit invocation. An instance `snapshot()` alias is also available. Scope restoration occurs when the callback returns or throws, even if the return value is a promise. There is no automatic propagation across `await`, promise reactions, timers or native operations. `AsyncResource`, hooks and other AsyncLocalStorage methods are not implemented. This subset is unsuitable for asynchronous request isolation.
