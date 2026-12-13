@@ -1,0 +1,22 @@
+{
+  "pages": [
+    "index",
+    "getting-started",
+    "modules",
+    "encoding",
+    "url",
+    "glob",
+    "crypto",
+    "events",
+    "structured-clone",
+    "webidl",
+    "node-compat",
+    "extensions",
+    "architecture",
+    "libjs",
+    "builds",
+    "runtime-testing",
+    "compatibility-reporting",
+    "benchmarks"
+  ]
+}

@@ -1,4 +1,7 @@
-# The JavaScript engine
+---
+title: 'The JavaScript engine'
+description: 'The JavaScript engine in Tuki.'
+---
 
 Tuki uses Ladybird's LibJS through its Rust embedding API at revision
 `6a723286c2e4fe07ae6b2029812530e47e8799e7`. Cargo resolves the upstream Rust crates from Git and
@@ -167,7 +170,7 @@ These come from the pinned LibJS revision. The assertions remain unchanged. The 
 matches their complete failure output against `tests/libjs-expectations.json`, after
 normalizing temporary and repository paths. Changed failures and unexpected passes fail
 validation. The Rust crypto test likewise requires its exact pinned-engine exception.
-See [runtime testing](runtime-testing.md).
+See [runtime testing](/docs/runtime-testing).
 
 - A module with top-level await settles its evaluation by resolving a promise with
   another promise, which calls `Promise.prototype.then`. Code that replaces that method
@@ -188,7 +191,7 @@ See [runtime testing](runtime-testing.md).
   `at async caller` frame.
 - Linking a module that is still evaluating fails a LibJS assertion and aborts the process.
   Tuki checks module status before every synchronous load, so JavaScript cannot trigger
-  this. See [module loading](modules.md).
+  this. See [module loading](/docs/modules).
 - The engine's module status type is not part of the embedding API. Tuki reads it through
   its `Debug` name. Only the seven known names are accepted. Unknown names reject a
   synchronous graph before linking, just like a graph that may still be evaluating.

@@ -1,4 +1,7 @@
-# Cryptography
+---
+title: 'Cryptography'
+description: 'Cryptography in Tuki.'
+---
 
 The `crypto` extension provides random number generation, message digests, HMAC,
 PBKDF2, scrypt, and a Web Crypto subset. The `node-crypto` extension in `tuki-node`
@@ -37,7 +40,7 @@ and `crypto` Cargo features are enabled. The `crypto` extension grants `node-cry
 to its private modules, of which it uses `tuki:crypto/ops` and `tuki:crypto/interfaces`.
 Userland cannot import any of them.
 
-Web IDL conversions come from the shared [`webidl` extension](webidl.md). Web Crypto
+Web IDL conversions come from the shared [`webidl` extension](/docs/webidl). Web Crypto
 declares its dictionaries, such as `HmacImportParams` and `JsonWebKey`, with its
 dictionary converter. `JsonWebKey` conversion reads every member of the dictionary,
 including the ones HMAC does not use, because the reads are observable.
@@ -45,7 +48,7 @@ including the ones HMAC does not use, because the reads are observable.
 `tuki:crypto/interfaces` defines the `Crypto`, `SubtleCrypto`, and `CryptoKey` classes and
 their internal slots. Node defines the three globals as data properties, so the crypto
 bootstrap evaluates this module before user code runs. Everything else loads on first use
-through [`tuki:core/lazy`](extensions.md#lazy-built-in-modules):
+through [`tuki:core/lazy`](/docs/extensions#lazy-built-in-modules):
 
 | Module                    | Contents                                               | Loaded by                   |
 | ------------------------- | ------------------------------------------------------ | --------------------------- |
@@ -62,7 +65,7 @@ call as on later ones. Synchronous failures still become rejected promises, and
 conversions. `getRandomValues()` loads only the small random module and Web IDL, which keeps
 packages such as nanoid and uuid away from the algorithm code. `node:crypto` stays lazy
 until imported, and importing it does not load the Web Crypto algorithms. See
-[lazy loading benchmarks](lazy-loading-benchmarks.md).
+[lazy loading benchmarks](/docs/benchmarks/lazy-loading).
 
 ## Web Crypto
 
@@ -230,7 +233,7 @@ and format text, because `Uuid::new_v4()` panics when the RNG fails.
   algorithms. These methods validate arguments and reject with `NotSupportedError`.
 - `spki` and `pkcs8` key formats.
 - `structuredClone()` of `CryptoKey`. Tuki's `CryptoKey` is a JavaScript class, so it clones
-  as an ordinary object rather than a usable key. See [structured cloning](structured-clone.md).
+  as an ordinary object rather than a usable key. See [structured cloning](/docs/structured-clone).
 - FIPS mode, engines, and secure heap APIs.
 
 ## Testing
@@ -252,4 +255,4 @@ The npm smoke suite runs nanoid's secure generator, uuid, jose HS256 compact sig
 jose's JWT helpers, and crypto-js under both runtimes. The JWT helpers call
 `structuredClone()` on their claims.
 
-See [the milestone measurements](crypto-benchmarks.md) for size, startup, and throughput.
+See [the milestone measurements](/docs/benchmarks/crypto) for size, startup, and throughput.

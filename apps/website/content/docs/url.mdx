@@ -1,4 +1,7 @@
-# URLs
+---
+title: 'URLs'
+description: 'URLs in Tuki.'
+---
 
 Tuki provides the WHATWG `URL`, `URLSearchParams`, and `URLPattern` globals. URL
 parsing includes relative resolution, origins, IDNA host conversion, all component
@@ -82,8 +85,8 @@ fixtures. The Ada bridge retains those results, improves compilation and `test()
 in the measured workload, and reduces release executable size. `exec()` is slightly
 slower. The migration replaces an external pattern parser and its Rust regex
 dependencies with a maintained local ABI, callback ownership and pinned native
-sources. See [the measured comparison](url-benchmarks.md#ada-consolidation) and
-[native maintenance instructions](../crates/tuki-url-native/README.md).
+sources. See [the measured comparison](/docs/benchmarks/url#ada-consolidation) and
+[native maintenance instructions](https://github.com/tukijs/tuki/blob/main/crates/tuki-url-native/README.md).
 
 ## Ownership and loading
 

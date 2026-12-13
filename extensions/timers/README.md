@@ -20,4 +20,4 @@ import { setTimeout as sleep } from 'node:timers/promises';
 await sleep(100);
 ```
 
-See [runtime extensions](../../docs/extensions.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx).

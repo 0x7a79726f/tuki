@@ -1,4 +1,7 @@
-# Node.js process, Buffer, and scheduling
+---
+title: 'Node.js process, Buffer, and scheduling'
+description: 'Node.js process, Buffer, and scheduling in Tuki.'
+---
 
 The `node` extension provides a subset of Node's process model: `Buffer` and `process`
 globals, `node:process`, `process.nextTick()`, and exit requests. Minimal runtimes built
@@ -86,7 +89,7 @@ arguments after the script. `argv0` is the original first argument, and `execArg
 `tukiCommitHash`, and `libjs`, and `process.release.name` is `tuki`. `libjs` is the
 40-character Ladybird commit that Tuki's LibJS was built from. `tukiCommitHash` is
 the full Git commit hash resolved when Tuki was built. It is absent when the build had no
-repository metadata. See [builds and diagnostics](builds.md). There is no `versions.node` or
+repository metadata. See [builds and diagnostics](/docs/builds). There is no `versions.node` or
 `versions.v8`. Libraries that check `process.versions.node` to detect Node treat Tuki as
 another runtime, which is accurate.
 
@@ -190,8 +193,8 @@ is enabled only when the Node URL descriptor is installed.
 
 Blob object URLs and legacy deprecation warnings are deferred. Engine-generated
 error wording and Node's platform-dependent URLPattern group enumeration can differ.
-See [URLs](url.md), [the test manifests](../tests/node/url/manifest.json), and
-[URL measurements](url-benchmarks.md) for exact coverage and limitations.
+See [URLs](/docs/url), [the test manifests](https://github.com/tukijs/tuki/blob/main/tests/node/url/manifest.json), and
+[URL measurements](/docs/benchmarks/url) for exact coverage and limitations.
 
 ## npm packages
 
@@ -202,7 +205,7 @@ with timers, zod transforms and async refinements, hono routing, and semver rang
 
 lodash now detects the global `Buffer`. nanoid's secure generator uses
 `crypto.getRandomValues()` and matches Node. The suite also covers uuid, crypto-js, and jose
-HS256 signatures and JWT helpers. See [cryptography](crypto.md).
+HS256 signatures and JWT helpers. See [cryptography](/docs/crypto).
 
 ```sh
 pnpm test:npm:install
@@ -211,7 +214,7 @@ pnpm test:npm
 
 ## Limitations
 
-See [the milestone measurements](node-compat-benchmarks.md) for size, startup, and
+See [the milestone measurements](/docs/benchmarks/node-compat) for size, startup, and
 scheduling costs.
 
 Only the members listed above exist. `process.on`, `emit`, `stdout`, `stderr`, `stdin`,

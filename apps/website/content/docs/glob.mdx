@@ -1,4 +1,7 @@
-# Glob APIs
+---
+title: 'Glob APIs'
+description: 'Glob APIs in Tuki.'
+---
 
 Glob patterns select paths using wildcards. `path.matchesGlob()` tests a path without
 accessing the filesystem. The filesystem APIs find existing paths:
@@ -75,5 +78,5 @@ alternatives and 4,000,000 expanded units. Brace and extglob parsing additionall
 
 Filesystem paths retain the fs extension's UTF-8 limitation. File URL objects are accepted
 as `cwd`, but Tuki does not provide a `URL` constructor yet. These APIs do not add a
-filesystem permission sandbox. See [filesystem limitations](../extensions/fs/README.md)
-and [the matcher evaluation](glob-evaluation.md).
+filesystem permission sandbox. See [filesystem limitations](https://github.com/tukijs/tuki/blob/main/extensions/fs/README.md)
+and [the matcher evaluation](/docs/benchmarks/glob).

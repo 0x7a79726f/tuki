@@ -4,6 +4,12 @@ Tuki is a lightweight, embeddable JavaScript and TypeScript runtime written in R
 
 The project prioritizes low startup latency, low memory consumption, predictable execution, embeddability, and standards compliance.
 
+## Documentation location
+
+User-facing documentation lives under `apps/website/content/docs` and is published through
+the existing Fumadocs website. Update those MDX files when behavior changes. Do not add
+redirect documents under `docs`; that directory retains machine-readable benchmark results.
+
 ## Project structure
 
 - `crates/tuki-core`: Engine lifecycle, event loop, module pipeline, extension registry, native state, source maps, primordials, and microtasks.
@@ -30,7 +36,7 @@ Do not claim full compatibility when only a subset of an API is implemented.
 ## JavaScript engine
 
 LibJS Rust crates come from a pinned Ladybird Git revision; `libjs-sys` provides the
-matching immutable native archives. Keep both pins and `docs/libjs.md` aligned.
+matching immutable native archives. Keep both pins and `apps/website/content/docs/libjs.mdx` aligned.
 Do not fork or patch Ladybird. Source builds are explicit opt-in.
 
 Use only `libjs_rust::api` to embed LibJS. The LibCore event-loop adapter in
@@ -45,7 +51,7 @@ the only host scheduler, and LibCore work must never keep a runtime alive. Dropp
 runtime cancels host work and releases roots before the VM is destroyed. Keep the design
 compatible with a future LibWeb integration, but do not add browser APIs.
 
-Upstream limitations are documented in `docs/libjs.md`. Keep their tests failing rather
+Upstream limitations are documented in `apps/website/content/docs/libjs.mdx`. Keep their tests failing rather
 than weakening them, so a newer LibJS revision shows the fix.
 
 ## Runtime architecture
@@ -179,7 +185,7 @@ Each extension owns its private ops module. Do not add API operations to `tuki:c
 Native state uses `state::with_state` and extension-specific Rust types. Release state guards
 before invoking JavaScript. Extract owned Send resources before spawning futures. Retained
 JS values use Persistent and must be released before engine destruction, including failed
-initialization. State itself need not be Send or Sync. See `docs/extensions.md`.
+initialization. State itself need not be Send or Sync. See `apps/website/content/docs/extensions.mdx`.
 
 Keep resolution/canonical identity, source loading, media analysis, transformation,
 and LibJS parsing/evaluation separate. Media type is a source language or data
@@ -206,7 +212,7 @@ Source maps belong to the owning runtime and use canonical module identity. Buil
 from the structured frames LibJS saves on errors, never by parsing stack strings. Preserve
 `Error.prepareStackTrace` CallSites, cached mapping lookups, original/unmapped/native
 frames, and correct code point/UTF-16 and zero/one-based positions. Do not add per-instruction instrumentation. Release persistent
-mapping intrinsics before destroying the runtime. See `docs/modules.md` for hook limits.
+mapping intrinsics before destroying the runtime. See `apps/website/content/docs/modules.mdx` for hook limits.
 
 Package resolution uses `oxc_resolver` with separate import and require configurations.
 Reuse per-runtime resolver and package-scope caches. Resolve registered built-ins and
@@ -235,7 +241,7 @@ exports follow Node's `cjs-module-lexer` rules and are found without executing c
 linking or evaluating modules before linking. LibJS aborts the process when it links an
 evaluating module. ES modules
 that use a free `require` get a module-local one through an appended hidden import, never
-a global. See `docs/modules.md` for interop rules and limitations.
+a global. See `apps/website/content/docs/modules.mdx` for interop rules and limitations.
 
 Keep one module record per canonical identity. LibJS keeps evaluated namespaces and
 evaluation errors on those records, so repeated loads reuse them. Do not add probe
@@ -251,7 +257,7 @@ argument. Public built-ins must not get the loader. Lazy loads check built-in gr
 top-level await and for built-ins that may still be evaluating before linking. Call getters
 only after the importer has finished evaluating, never from module top level. Lazily loaded
 modules evaluate after user code, so their top-level code must use only primordials. Defer
-a module only when measurements show a startup benefit. See `docs/extensions.md`.
+a module only when measurements show a startup benefit. See `apps/website/content/docs/extensions.mdx`.
 
 The default stack formatter hides frames from the `tuki:core/commonjs` loader identity and
 the native frame they call. Classify frames by CallSite file name, never by function name
@@ -281,7 +287,7 @@ loop stops before more ticks, jobs, or host callbacks run. LibJS interrupts are 
 so later executions return `TukiError::Terminated`. Embedders receive
 `TukiError::Exit`. Only the CLI calls `std::process::exit`. `process.version` and
 `process.versions` report Tuki, its build commit as `tukiCommitHash`, and the LibJS revision. Never
-claim Node or V8 versions or V8 heap statistics. See `docs/node-compat.md`.
+claim Node or V8 versions or V8 heap statistics. See `apps/website/content/docs/node-compat.mdx`.
 
 ## Build metadata and diagnostics
 
@@ -296,7 +302,7 @@ thread, panic message, location, and a backtrace to stderr, then exits with stat
 must not print arguments, environment variables, source, or runtime state, must not panic,
 and must not send reports anywhere. Embedders keep their own hooks. Test real panics in
 child processes, and never add a production path that panics on purpose. See
-`docs/builds.md`.
+`apps/website/content/docs/builds.mdx`.
 
 ## Web IDL
 
@@ -310,7 +316,7 @@ converters.
 Keep `tuki:webidl/interfaces` small, because bootstrap modules import it. Load
 `tuki:webidl/conversions` lazily from APIs that bootstrap, before reading any argument.
 Copy functions out of a lazily loaded namespace once instead of reading the namespace on
-every call. `DOMException` and `QuotaExceededError` stay in core. See `docs/webidl.md`.
+every call. `DOMException` and `QuotaExceededError` stay in core. See `apps/website/content/docs/webidl.mdx`.
 
 ## Events
 
@@ -324,7 +330,7 @@ from `AbortSignal.any()` are weak in their sources unless they have abort listen
 algorithms. Bootstrap evaluates only the interface shells. Argument conversion, dispatch,
 and abort logic live in `tuki:events/algorithms`, which members load through
 `tuki:core/lazy` before reading any argument. Future Fetch and Streams extensions use the
-helpers exported there through a grant from `events`. See `docs/events.md`.
+helpers exported there through a grant from `events`. See `apps/website/content/docs/events.mdx`.
 
 ## Structured cloning
 
@@ -335,7 +341,7 @@ Future message channels must reuse the core algorithms instead of adding a publi
 serialization API. Detect values by internal slots, never by globals or prototypes.
 Core registers the `DOMException` interfaces at bootstrap for cloning and for
 `DataCloneError`. Transfers move data blocks without copying and detach nothing when
-validation or serialization fails. See `docs/structured-clone.md`.
+validation or serialization fails. See `apps/website/content/docs/structured-clone.mdx`.
 
 ## Cryptography
 
@@ -359,7 +365,7 @@ before calling crates that can panic or allocate infallibly.
 Inputs up to 16 KiB are processed inline and settle from the event loop. Larger inputs and
 all KDF work run on the blocking pool behind the per-runtime job limit. Copy inputs into
 owned buffers before spawning. Match Node 24 validation order, error classes, and codes.
-Do not claim FIPS compliance or OpenSSL behavior. See `docs/crypto.md`.
+Do not claim FIPS compliance or OpenSSL behavior. See `apps/website/content/docs/crypto.mdx`.
 
 ## Error handling
 
@@ -440,7 +446,7 @@ Run `pnpm test:runtime` for public behavior, `pnpm test:harness` for runner reli
 and `cargo test --workspace` for Rust contracts. Use `pnpm test:differential` for the
 pinned Node comparison and `pnpm test:wpt` for the separate upstream subset. Install
 the pinned npm fixtures with `pnpm test:npm:install` before `pnpm test:npm`.
-See `docs/runtime-testing.md` and `tests/migration-inventory.json`.
+See `apps/website/content/docs/runtime-testing.mdx` and `tests/migration-inventory.json`.
 
 For asynchronous APIs, also test:
 

@@ -14,4 +14,4 @@ Included by the standard runtime through its `encoding` Cargo feature. Embedders
 
 Native codecs use `encoding_rs` and separate WHATWG and Node encoding behavior. The extension grants access to shared private helpers for filesystem and Node compatibility, but does not itself install Buffer.
 
-See [runtime extensions](../../docs/extensions.md), and [encoding and binary data](../../docs/encoding.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx), and [encoding and binary data](../../apps/website/content/docs/encoding.mdx).

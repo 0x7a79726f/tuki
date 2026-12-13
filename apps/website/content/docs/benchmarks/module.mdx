@@ -1,4 +1,9 @@
-# Module loading benchmarks
+---
+title: 'Module loading benchmarks'
+description: 'Module loading benchmarks in Tuki.'
+---
+
+These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
 
 December 10, 2026. macOS arm64, Rust 1.99.1. All executables use the same default
 Cargo release profile. The baseline was built from `81c1518` and preserved before
@@ -34,7 +39,7 @@ baseline comparison because the previous runtime could not parse the fixture.
 
 ## Method
 
-The script [module_loading.py](../examples/bench/module_loading.py) executes release
+The script [module_loading.py](https://github.com/tukijs/tuki/blob/main/examples/bench/module_loading.py) executes release
 binaries directly. Each supported workload receives a capability probe and five
 warmup runs, followed by 30 timed runs. Variant order rotates on every timed run.
 Five additional RSS runs per workload also rotate order. `/usr/bin/time -l` reports
@@ -60,8 +65,8 @@ python3 examples/bench/module_loading.py \
   --output /tmp/module-loading.json
 ```
 
-[Raw comparison samples and executable hashes](benchmarks/module-loading.json)
-are included. [Initial pre-edit samples](benchmarks/module-loading-before.json)
+[Raw comparison samples and executable hashes](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/module-loading.json)
+are included. [Initial pre-edit samples](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/module-loading-before.json)
 are also retained. Those initial baseline medians were 2.761 ms for JavaScript
 startup, 26.369 ms for chained immediates, and 43.233 ms for queued immediates.
 The table uses the interleaved baseline rerun to reduce time-of-session drift.

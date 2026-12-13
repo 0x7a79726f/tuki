@@ -14,4 +14,4 @@ Included by the standard runtime through its `webidl` Cargo feature. Embedders u
 
 Used by crypto, encoding, events and structured cloning. API implementations call converters in the order specified by their IDL declarations. Node-specific argument validation remains separate. There is no IDL parser or binding generator.
 
-See [runtime extensions](../../docs/extensions.md), and [Web IDL conversions](../../docs/webidl.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx), and [Web IDL conversions](../../apps/website/content/docs/webidl.mdx).

@@ -1,4 +1,7 @@
-# Runtime testing
+---
+title: 'Runtime testing'
+description: 'Runtime testing in Tuki.'
+---
 
 Public JavaScript behavior runs in standalone files under `tests`, through a small
 JavaScript harness and a Node.js subprocess runner. Cargo tests cover embedding,
@@ -206,8 +209,8 @@ expects Tuki's exact identity result and Node's specific `ERR_REQUIRE_ESM_RACE_C
 termination. It was previously omitted from the Node comparison. Other scenarios
 have no compatibility exemption.
 
-The npm suite still has 44 named checks across `smoke.mjs` and `smoke.cjs`, using
-unchanged dependency versions and lockfile. It covers lodash, lodash-es, zod,
+The npm suite compares named checks across `smoke.mjs` and `smoke.cjs`, using
+pinned dependency versions and a committed lockfile. It covers lodash, lodash-es, zod,
 nanoid, hono, semver, uuid, jose, and crypto-js. Every check compares normally,
 including jose's JWT claims, which need `structuredClone`. Installation is a separate,
 explicit pnpm command.
@@ -234,15 +237,12 @@ variants. See the upstream
 [testharness guide](https://web-platform-tests.org/writing-tests/testharness.html)
 and [harness API](https://web-platform-tests.org/writing-tests/testharness-api.html).
 
-The original subset contains 454 subtests: 86 Encoding tests, 39 Web Crypto random-value
-tests, 116 Web IDL `DOMException` tests, 137 structured clone tests, and 76 DOM event and
-abort signal tests. The structured clone battery refers to `Blob` and `File` while it
-loads, so its manifest entry lists them as `placeholders`: the adapter defines empty
-classes for missing names. The 31 subtests that need those or other absent APIs, or a
-global `EventTarget`, are expected failures.
-Expected failures must also match the diagnostic. Timeouts, unrelated
-failures, and unexpected passes fail the suite. `encoding/encodeInto-tail-unmodified.any.js`
-is left out because it takes most of the 10-second limit in debug builds.
+The curated manifest records its selected files, fixture resources, unsupported cases,
+and exact expected failures. Some structured-clone fixtures use placeholder constructors
+to register tests whose APIs are absent. Curated fixture reads also use a test-only Fetch
+replacement. These adapters support regression checks and must not establish public API
+implementation or overall WPT compatibility. Comprehensive measurement uses neither shim.
+See [compatibility reporting](/docs/compatibility-reporting).
 
 ## Cargo and CI
 
@@ -256,8 +256,8 @@ fixture and declaration checks retain their existing configuration coverage.
 IDL converters. A test extension that the webidl descriptor grants access to exposes
 them, because standalone conformance files cannot import private modules.
 
-CI runs Linux x86-64 and macOS, debug and release, with and without runtime
-TypeScript. Windows validation is deferred until the LibJS build supports it. Every job
+CI runs Linux x86-64, macOS, and Windows x86-64, in debug and release, with and without
+runtime TypeScript. Windows uses clang-cl and the Windows SDK. Every job
 prepares the compiler and caches checksum-pinned native archives through
 `.github/actions/libjs`. Cargo downloads missing archives through `libjs-sys`. Each matrix cell runs Cargo checks/tests, explicitly builds its selected
 CLI configuration, and runs conformance and WPT against that precise executable.
@@ -281,8 +281,7 @@ including committed `node_modules` fixtures. Only deliberately malformed inputs,
 the Unicode fixture's significant original column layout, and unmodified upstream
 WPT files are excluded. Installed npm dependencies are also excluded.
 
-See [the migration inventory](test-migration.md) for before/after coverage and the
-per-test mapping.
+The machine-readable [migration inventory](https://github.com/tukijs/tuki/blob/main/tests/migration-inventory.json) retains the original Rust-to-JavaScript test mapping.
 
 URL coverage adds the WPT URL and URLPattern corpora, and Node 24.22.1's snapshot of
 those suites. Additional upstream prefixes and revisions are recorded in

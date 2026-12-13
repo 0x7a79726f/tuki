@@ -1,4 +1,7 @@
-# Module loading and TypeScript
+---
+title: 'Module loading and TypeScript'
+description: 'Module loading and TypeScript in Tuki.'
+---
 
 Tuki executes ECMAScript modules and CommonJS modules. JavaScript and TypeScript
 entrypoints, static imports, dynamic imports, and `require()` use the same loading
@@ -271,7 +274,7 @@ module per identity, which stays until the runtime is dropped.
 
 Trusted built-ins use the same mechanism to load other built-ins on first use. Those loads
 also check built-in graphs and report `ERR_LAZY_MODULE_ASYNC` and `ERR_LAZY_MODULE_CYCLE`.
-See [lazy built-in modules](extensions.md#lazy-built-in-modules).
+See [lazy built-in modules](/docs/extensions#lazy-built-in-modules).
 
 ### `require` inside ES modules
 
@@ -422,7 +425,7 @@ builtin_modules! {
 `ts()` embeds the generated JavaScript and map using `OUT_DIR`. The per-runtime extension registry
 owns names, aliases, access policy, and lazy loading. Private built-ins can defer other
 built-ins with `tuki:core/lazy`, which works the same in JavaScript-only executables because
-built-ins are compiled at build time. See [extensions](extensions.md)
+built-ins are compiled at build time. See [extensions](/docs/extensions)
 for the owning descriptors, initialization, and external package examples. `native()` and `js()`
 remain supported. Declaration files such as `core/ops.d.ts` describe private
 native operations for tooling. No type checker runs during the build.
@@ -434,7 +437,7 @@ remain available in either executable. Generated JavaScript and maps stay in
 Cargo's target directory and must not be committed.
 
 Building Tuki needs Rust/Cargo and the LibJS native dependencies described in
-[the JavaScript engine](libjs.md). It does not need Node.js, npm, pnpm, or tsc. pnpm/Oxfmt remain development formatting tools.
+[the JavaScript engine](/docs/libjs). It does not need Node.js, npm, pnpm, or tsc. pnpm/Oxfmt remain development formatting tools.
 
 ## Native source mapping
 
@@ -522,6 +525,6 @@ retain independent caches and native memory-retention checks, and
 `crates/tuki-core/tests/module_syntax.rs` covers format detection and export analysis.
 The optional Node comparisons exercise runtime, encoding, package resolution, JSON, and
 CommonJS interop through `tests/differential/fixtures/commonjs-differential`.
-See [package benchmarks](package-benchmarks.md) and [CommonJS benchmarks](commonjs-benchmarks.md).
-See [module benchmarks](module-benchmarks.md) for measured size, startup, memory,
+See [package benchmarks](/docs/benchmarks/package) and [CommonJS benchmarks](/docs/benchmarks/commonjs).
+See [module benchmarks](/docs/benchmarks/module) for measured size, startup, memory,
 and immediate scheduling results and methodology.

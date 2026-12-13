@@ -28,4 +28,4 @@ Run this inside an active Tokio runtime on the thread that owns the VM. The mini
 
 The default `typescript` Cargo feature enables runtime TypeScript transformation. Disabling it does not remove build-time compilation of built-ins.
 
-See [engine setup](../../docs/libjs.md), [extensions](../../docs/extensions.md), and [module loading](../../docs/modules.md).
+See [engine setup](../../apps/website/content/docs/libjs.mdx), [extensions](../../apps/website/content/docs/extensions.mdx), and [module loading](../../apps/website/content/docs/modules.mdx).

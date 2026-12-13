@@ -6,7 +6,7 @@ A subset of Node's filesystem API.
 
 `node:fs` provides synchronous and callback-based file reads, writes, append, access, chmod, copyFile, link, lstat, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, truncate and unlink. `exists` and `existsSync` are also available. `node:fs/promises` and `fs.promises` expose the promise versions (except exists). Both modules have default exports.
 
-`fs.globSync()` returns matching paths, `fs.glob()` delivers them through a callback, and `fs.promises.glob()` returns an async iterator. They support `cwd`, `exclude`, `withFileTypes` and `followSymlinks`. Matching uses the native matcher shared with `path.matchesGlob()`. See [glob APIs](../../docs/glob.md).
+`fs.globSync()` returns matching paths, `fs.glob()` delivers them through a callback, and `fs.promises.glob()` returns an async iterator. They support `cwd`, `exclude`, `withFileTypes` and `followSymlinks`. Matching uses the native matcher shared with `path.matchesGlob()`. See [glob APIs](../../apps/website/content/docs/glob.mdx).
 
 Errors follow Node 24. System errors are ordinary `Error` objects with Node's `errno`, `code`, `syscall`, `path` and `dest` properties, and they name the same system call Node reports. For example, `readFileSync()` on a missing file fails in `open`, and `realpathSync()` fails in `lstat` while `realpathSync.native()` and `fs.promises.realpath()` fail in `realpath`. `rm()` on a directory without `recursive` throws a `SystemError` with the code `ERR_FS_EISDIR`. Invalid arguments throw Node's `ERR_INVALID_ARG_TYPE`, `ERR_INVALID_ARG_VALUE` and `ERR_OUT_OF_RANGE` errors.
 
@@ -22,4 +22,4 @@ Included by the standard runtime through its `fs` Cargo feature. Embedders using
 
 Synchronous operations use Rust filesystem access. Asynchronous operations run the same code on Tokio's blocking thread pool. The TypeScript wrappers handle callback dispatch, Buffer results and encoding conversion. This is not the complete Node filesystem API and does not provide filesystem permission isolation.
 
-See [runtime extensions](../../docs/extensions.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx).

@@ -25,4 +25,4 @@ Included by the standard runtime through its `console` Cargo feature. Embedders 
 
 The TypeScript implementation uses Node inspection and color configuration. A native `print` operation writes formatted lines to stdout or stderr, and `monotonicNow` provides the clock for `console.time()`. Console is not available in a minimal runtime unless installed.
 
-See [runtime extensions](../../docs/extensions.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx).

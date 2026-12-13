@@ -1,4 +1,7 @@
-# Web IDL conversions
+---
+title: 'Web IDL conversions'
+description: 'Web IDL conversions in Tuki.'
+---
 
 Web APIs such as `TextDecoder` and `SubtleCrypto` are specified in
 [Web IDL](https://webidl.spec.whatwg.org/), a language for describing interfaces. Web IDL
@@ -40,7 +43,7 @@ in `grants`, which currently names `crypto`, `encoding`, `events`, and `structur
 
 `tuki:webidl/interfaces` is small because interface modules import it while
 bootstrapping. Encoding loads the conversions through
-[`tuki:core/lazy`](extensions.md#lazy-built-in-modules) on the first call that converts an
+[`tuki:core/lazy`](/docs/extensions#lazy-built-in-modules) on the first call that converts an
 argument, and Web Crypto loads them with its algorithm and random modules. A program that
 only calls `crypto.randomUUID()` never compiles them.
 

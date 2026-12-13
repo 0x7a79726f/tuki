@@ -1,0 +1,40 @@
+---
+title: Architecture
+description: Engine ownership, scheduling, and runtime boundaries.
+---
+
+LibJS executes JavaScript and owns promise jobs. Tokio performs asynchronous native work.
+Tuki's host event loop dispatches completions on the VM thread, tracks referenced work,
+and runs microtask checkpoints between callbacks.
+
+A runtime owns its module registry, native state, roots, and source maps. Independent
+runtimes do not share mutable process state. Runtime and context-bound JavaScript values
+stay on their owning thread. Native asynchronous operations copy their inputs into owned
+Rust values before spawning work, and return owned results to the event loop.
+
+The [engine guide](/docs/libjs) describes tracing, persistent roots, LibCore integration,
+shutdown ordering, and known upstream limitations. [Module loading](/docs/modules)
+describes canonical identities, access checks, transformation, and evaluation.
+
+## Repository layout
+
+| Location                 | Responsibility                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `crates/tuki-core`       | Engine lifecycle, modules, host event loop, state, source maps, and microtasks |
+| `crates/tuki-runtime`    | Standard runtime builder and extension selection                               |
+| `crates/tuki-cli`        | Command-line policy, host process configuration, and panic diagnostics         |
+| `crates/tuki-macros`     | Native operation and built-in module macros                                    |
+| `crates/tuki-transpiler` | TypeScript transformation and build-time built-in compilation                  |
+| `extensions`             | Statically linked Web and Node.js APIs                                         |
+| `tests`                  | Runtime behavior, upstream adapters, and compatibility reporting               |
+| `apps/website`           | Static documentation and compatibility dashboards                              |
+
+## Extension boundaries
+
+Core depends on no extension. An extension declares its modules, dependencies, private
+access grants, operations, and bootstrap entrypoints through `extension!`. The builder
+validates the whole registry before initialization. Modules without bootstrap entries stay
+lazy. See [extension development](/docs/extensions) for registration and access rules.
+
+Extension selection controls available capabilities. It is not a hardened security sandbox.
+Tuki does not fork LibJS or provide a second engine backend.

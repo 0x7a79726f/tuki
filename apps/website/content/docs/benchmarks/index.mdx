@@ -1,0 +1,45 @@
+---
+title: Benchmarks
+description: Methods, historical measurements, and reproducible inputs.
+---
+
+Benchmark results describe a particular workload, revision, build configuration, and host.
+Use release executables directly, and compare equivalent work with equivalent settings.
+Startup latency, throughput, process RSS, and live engine allocations measure different things.
+
+```sh
+cargo build -p tuki-cli --release
+
+hyperfine --warmup 5 \
+    'node examples/bench/immediate-batch.js' \
+    './target/release/tuki examples/bench/immediate-batch.js'
+```
+
+Preserve the baseline executable before editing. Run repeated, interleaved samples and
+keep binary hashes, raw observations, tool versions, and unsupported workloads.
+Do not change thread counts, quality settings, or work performed to improve a comparison.
+
+## Measurements
+
+The pages in this section retain their original methods and revision boundaries. Several
+predate the LibJS migration and describe the earlier QuickJS implementation. They do not
+measure today's runtime. The [engine guide](/docs/libjs) describes the current engine.
+
+- [LibJS memory](/docs/benchmarks/libjs-memory)
+- [URL implementations](/docs/benchmarks/url)
+- [Glob matching and candidate crates](/docs/benchmarks/glob)
+- [Module loading](/docs/benchmarks/module)
+- [Package resolution](/docs/benchmarks/package)
+- [CommonJS interop](/docs/benchmarks/commonjs)
+- [Extension architecture](/docs/benchmarks/extension)
+- [Lazy loading](/docs/benchmarks/lazy-loading)
+- [Node.js APIs](/docs/benchmarks/node-compat)
+- [Cryptography](/docs/benchmarks/crypto)
+- [Structured cloning](/docs/benchmarks/structured-clone)
+- [Events](/docs/benchmarks/events)
+
+The [benchmark scripts](https://github.com/tukijs/tuki/tree/main/examples/bench) and
+[raw results](https://github.com/tukijs/tuki/tree/main/docs/benchmarks) remain in the repository.
+The URL and glob evaluation projects are retained because they reproduce those comparisons.
+Compatibility percentages come from [upstream compatibility reports](/compatibility),
+not from benchmark corpora or selected API examples.

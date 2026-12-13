@@ -14,4 +14,4 @@ Included by the standard runtime through its `structured-clone` Cargo feature. E
 
 This extension handles Web IDL argument conversion and installs the global. Serialization and transfer algorithms live in `tuki_core::structured_data`, so other extensions can reuse them. It does not expose a separate public serialization format.
 
-See [runtime extensions](../../docs/extensions.md), and [structured cloning](../../docs/structured-clone.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx), and [structured cloning](../../apps/website/content/docs/structured-clone.mdx).

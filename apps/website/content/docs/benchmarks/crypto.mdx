@@ -1,8 +1,13 @@
-# Cryptography milestone measurements
+---
+title: 'Cryptography milestone measurements'
+description: 'Cryptography milestone measurements in Tuki.'
+---
+
+These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
 
 Baseline commit: `d7a479e`. Release executables were built from it before this milestone.
 The after executables use the milestone working tree. Binary hashes and every sample are in
-[the raw results](benchmarks/crypto.json). `examples/bench/crypto.py` generates the fixtures
+[the raw results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/crypto.json). `examples/bench/crypto.py` generates the fixtures
 and runs the measurements:
 
 ```sh
@@ -45,7 +50,7 @@ per binary counted 31.3 million instructions for an empty module before this mil
 so about 7.8 million instructions come from compiling and evaluating the Web Crypto modules.
 Moving the algorithm code to a lazily loaded module reduced that to 2.7 million, but core
 cannot load a private module synchronously, so that version was not kept. See
-[cryptography](crypto.md#architecture).
+[cryptography](/docs/crypto#architecture).
 
 ## Throughput
 

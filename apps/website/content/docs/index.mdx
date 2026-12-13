@@ -1,13 +1,18 @@
 ---
-title: Hello World
-description: Your first document
+title: Tuki
+description: Build, run, and embed the Tuki runtime.
 ---
 
-Welcome to the docs! You can start writing documents in `/content/docs`.
+Tuki runs JavaScript and TypeScript from the command line or inside a Rust application.
+It uses Ladybird's LibJS engine and Tokio for asynchronous native work.
 
-## What is Next?
+Start with [building and running a script](/docs/getting-started). For existing Node.js
+programs, read [module resolution](/docs/modules) and the [supported Node.js APIs](/docs/node-compat).
 
-<Cards>
-    <Card title="Learn more about Next.js" href="https://nextjs.org/docs" />
-    <Card title="Learn more about Fumadocs" href="https://fumadocs.dev" />
-</Cards>
+[Compatibility reports](/compatibility) distinguish passing tests, missing functionality,
+and infrastructure barriers. Tuki is experimental and does not provide a complete Node.js
+or browser environment.
+
+Rust applications can [select runtime extensions](/docs/extensions), define native operations,
+and maintain state independently in each runtime. The [architecture guide](/docs/architecture)
+explains how LibJS, Tokio, and the host event loop work together.

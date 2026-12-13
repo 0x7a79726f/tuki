@@ -1,4 +1,7 @@
-# Encoding and binary data
+---
+title: 'Encoding and binary data'
+description: 'Encoding and binary data in Tuki.'
+---
 
 ## Web APIs
 
@@ -37,7 +40,7 @@ standard library and the existing codecs do not provide the WHATWG legacy
 encoding tables or incremental decoder states. JavaScript handles Web IDL
 conversion, brands, options, and the public interfaces; private macro-registered
 Rust operations handle native codecs. Argument conversion uses the shared
-[Web IDL extension](webidl.md), loaded on the first call that converts an argument.
+[Web IDL extension](/docs/webidl), loaded on the first call that converts an argument.
 
 Arguments follow the IDL types. `decode()` accepts `AllowSharedBufferSource`, and
 `encodeInto()` takes an `[AllowShared] Uint8Array`. Both reject buffers that are

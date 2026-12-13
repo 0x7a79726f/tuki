@@ -1,4 +1,9 @@
-# Extension architecture benchmarks
+---
+title: 'Extension architecture benchmarks'
+description: 'Extension architecture benchmarks in Tuki.'
+---
+
+These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
 
 December 10, 2026. macOS arm64, Rust 1.99.1. Baseline executables were preserved
 from `612f237` before extraction. All builds use the default Cargo release profile.
@@ -43,7 +48,7 @@ dispatch. Native bindings use ordinary core adapter functions.
 
 An intermediate build showed a roughly 5% JavaScript-only chained-callback slowdown.
 Inline hints on the two timer adapters did not consistently improve both builds,
-so they were removed. [Adapter experiment samples](benchmarks/extensions-adapters.json)
+so they were removed. [Adapter experiment samples](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/extensions-adapters.json)
 record that isolated comparison.
 
 The dependency review then found that core still enabled Tokio full features,
@@ -53,7 +58,7 @@ current-thread Tokio runtime with the same blocking-pool defaults. No scheduler
 batch sizes, thread counts, optimization profiles, or benchmark workload sizes changed.
 
 An isolated build of the same refactor with `--features tokio/full` reproduced the
-slower callback results. [Tokio feature experiment samples](benchmarks/extensions-tokio-features.json)
+slower callback results. [Tokio feature experiment samples](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/extensions-tokio-features.json)
 compare that build against the narrower dependency configuration. The final build
 no longer shows the intermediate regression. Embedders that enable more Tokio
 features can produce different results. These experiments were collected before
@@ -61,13 +66,13 @@ the final bootstrap-cache fix. The table above uses the final implementation.
 
 ## Method
 
-The [benchmark script](../examples/bench/module_loading.py) executes binaries directly.
+The [benchmark script](https://github.com/tukijs/tuki/blob/main/examples/bench/module_loading.py) executes binaries directly.
 It performs a capability probe and five warmups per supported workload, 30 timed
 runs with rotating variant order, and five separate RSS runs. Startup inputs are
 `void 0;` and a typed constant. Callback workloads are the unchanged immediate
 benchmark files. `/usr/bin/time -l` reports RSS in bytes.
 
-[Final raw samples and executable hashes](benchmarks/extensions.json) are included.
+[Final raw samples and executable hashes](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/extensions.json) are included.
 The package boundaries and required Tokio features changed during this refactor.
 The source workload, public standard APIs, CLI execution policy, and compiler
 release profile remain equivalent in the before/after comparisons.

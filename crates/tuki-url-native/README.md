@@ -17,7 +17,7 @@ Keep the exact `ada-url` version and `vendor/manifest.json` revision aligned. Co
 `ada.h`, `ada.cpp`, `ada_c.h` and `LICENSE-MIT` unchanged from that official Rust
 release, and update their SHA-256 hashes. The build verifies each hash offline.
 Rerun both pinned URL WPT snapshots, Node URL tests, native lifetime tests and the
-release comparison documented in [URL measurements](../../docs/url-benchmarks.md).
+release comparison documented in [URL measurements](../../apps/website/content/docs/benchmarks/url.mdx).
 
 ## Bridge ownership
 

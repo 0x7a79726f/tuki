@@ -18,15 +18,15 @@ The `node-crypto` descriptor, registered using `tuki_node::crypto::init()`, requ
 
 `node:os` collects CPU times, memory, network interfaces, account information and other host data only when requested. Like Node, `cpus()` returns a fresh array of plain objects on every call, so reading only `length` still collects a full snapshot. On macOS the processor model and nominal speed are read once, because they do not change while the process runs. `availableParallelism()` independently uses Rust's affinity-aware system estimate. Only stable OS identity is cached. `tmpdir()` and `homedir()` respect the per-runtime process environment, and a set but empty `HOME` or `USERPROFILE` is returned as is, as in libuv. Failed system calls throw Node's `SystemError` with the libuv error name, number and message. The constant groups have null prototypes and Node's key order. Windows load averages are zero, as in Node. Apple Silicon CPU frequency is estimated at 2400 MHz if unavailable, as in libuv. Linux ARM model labels and Windows machine/edition names may differ from Node.
 
-The path API is lexical and independent of filesystem access. The standard operations use Node 24's implementation. `matchesGlob()` validates arguments in JavaScript and uses a native Rust port of Node 24.22.1's minimatch, with a bounded cache per runtime. It supports extglobs, brace alternatives and ranges, globstar, POSIX classes, Unicode and explicit POSIX/Windows paths. Large compiled patterns bypass the cache. See [glob APIs](../../docs/glob.md) for limits and [matcher evaluation](../../docs/glob-evaluation.md) for the crate comparison and measurements.
+The path API is lexical and independent of filesystem access. The standard operations use Node 24's implementation. `matchesGlob()` validates arguments in JavaScript and uses a native Rust port of Node 24.22.1's minimatch, with a bounded cache per runtime. It supports extglobs, brace alternatives and ranges, globstar, POSIX classes, Unicode and explicit POSIX/Windows paths. Large compiled patterns bypass the cache. See [glob APIs](../../apps/website/content/docs/glob.mdx) for limits and [matcher evaluation](../../apps/website/content/docs/benchmarks/glob.mdx) for the crate comparison and measurements.
 
 These modules implement subsets of Node's APIs. Tuki reports its own version, not a Node or V8 version.
 
-See [runtime extensions](../../docs/extensions.md), and [Node compatibility](../../docs/node-compat.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx), and [Node compatibility](../../apps/website/content/docs/node-compat.mdx).
 
 The `node-url` descriptor, registered using `tuki_node::url::init()`, requires `url`
 and `node`. The standard runtime installs it when both features are enabled.
 Its exported constructors share identity with the Web globals. Legacy URL parsing
 and `node:querystring` follow Node 24.22.1 independently of WHATWG parsing. File URL
 helpers support explicit POSIX/Windows selection, and `fileURLToPathBuffer()`
-preserves decoded bytes. See [URLs](../../docs/url.md) for supported APIs and limits.
+preserves decoded bytes. See [URLs](../../apps/website/content/docs/url.mdx) for supported APIs and limits.

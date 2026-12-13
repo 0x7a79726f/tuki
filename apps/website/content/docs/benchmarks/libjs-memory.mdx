@@ -1,90 +1,9 @@
-# LibJS migration stabilization
+---
+title: 'LibJS memory measurements'
+description: 'LibJS memory measurements in Tuki.'
+---
 
-The migration now enforces value ownership in the Rust API. Persistent handles and
-exceptions can safely outlive their VM, ordinary handles remain rooted in Rust containers,
-and synchronous module loading rejects unknown engine statuses before linking. The
-Ladybird pin remains `6a723286c2e4fe07ae6b2029812530e47e8799e7`; no engine sources were
-patched. PR #1 must remain unmerged until native Linux CI finishes successfully.
-
-## Value ownership
-
-Each cell-bearing handle owns a shared root registered with its VM. Converting a handle
-to another wrapper shares that root. Dropping the last handle unregisters it. VM shutdown
-revokes all remaining roots before destroying the heap, including externally retained
-handles and handles leaked with `std::mem::forget`.
-
-`Persistent::restore`, exception restoration, conversions, property writes, calls, promise
-settlement, exports, and callback scheduling check the owning VM. A stale or foreign handle
-cannot restore a raw engine value into another VM. Handles implement `Clone` rather than
-`Copy`; `Persistent::value` and promise settlement now return checked results.
-
-Native state stays rooted while borrowed. Re-entry reports a borrow conflict instead of
-panicking or releasing the borrowed object. Function calls release argument-list borrows
-before invoking JavaScript. Context-bound handles remain unable to cross threads or escape
-their context lifetime. Persistent handles do not keep a VM alive.
-
-Built-in module factories return opaque, rooted `ModuleRecord` handles instead of raw
-engine pointers. These handles also enforce their context lifetime and VM ownership.
-
-Regression tests cover restoration after shutdown, a replacement VM, cross-VM conversions
-and calls, heap-stored wrappers during collection without stack scanning, forgotten handles,
-callback re-entry, and 20,000 native destructors running on their owning thread. Existing
-multiple-VM, cancellation, module-cycle subprocess, and native-operation tests remain.
-
-## Build and CI
-
-The build and CI fixes address these problems:
-
-- Ubuntu 24.04 provides CMake 3.28, while the pinned sources require at least 3.30. CI
-  installs CMake 3.31.6 and Clang 22.
-- Some jobs hit Rustup conflicts while installing missing formatter/linter components.
-  Every job now installs rustfmt and Clippy explicitly before native compilation.
-- Git's Cargo-output ignore rule excluded the resolver fixture's package named `target`.
-  Its manifest is now tracked, with a narrow ignore exception. The unchanged error-code
-  assertions pass from a checkout containing only tracked test files.
-- The Linux component runner exhausted its disk while building feature combinations.
-  CI disables incremental compilation and uses level 1 Rust debug information, retaining
-  backtrace source locations while avoiding full type-level debug data in every binary.
-  Component jobs also discard completed package artifacts between feature combinations,
-  while retaining shared engine dependencies. Reduced debug data alone did not keep the
-  final combined-extension build within the runner's disk limit.
-  Workspace jobs likewise release core, runtime, and CLI test artifacts before building
-  the standalone CLI, whose feature graph differs from the workspace test graph.
-- Python represented native source fingerprints as tuples, which became lists after JSON
-  serialization. The comparison always missed the cache. The configuration now survives
-  an exact JSON round trip, with regression tests for reuse and changed inputs.
-- Cargo used source timestamps to validate archives, which rejects valid restored builds
-  after a fresh checkout. It now compares exact source contents, including added and
-  removed inputs.
-
-CI cache keys include the complete native configuration, including compiler and CMake
-versions. Successful native builds are cached before the test suites execute. Cargo uses
-`--no-fail-fast`; independent Rust, JavaScript, WPT, differential, and npm suites continue
-when an earlier suite fails, provided their build succeeded. Failures still fail the job.
-Windows jobs are deferred rather than reported as allowed failures.
-
-## Remaining conformance differences
-
-Assertions remain in place. `tests/libjs-expectations.json` accepts only exact recorded
-exit statuses, signals, output, and test records, with temporary/repository file URL prefixes
-and line endings normalized. A changed failure, timeout, abort, or unexpected pass fails
-validation. The Rust crypto test likewise requires its exact pinned-engine exception.
-
-The remaining differences are:
-
-- Top-level await settlement reads a replaced `Promise.prototype.then`. The pinned engine
-  implements module execution using an async function, then resolves another capability
-  with that function's promise. The ordinary async filesystem callback and Web Crypto
-  tests pass separately. The module-level tests retain the failing assertions.
-- Unknown import attribute names are rejected before the host loading hook, without
-  Node's `ERR_IMPORT_ATTRIBUTE_UNSUPPORTED` code. Unsupported attribute values and other
-  package/JSON checks remain covered normally.
-- The structured engine traceback omits `JSON.parse`'s native frame.
-- LibJS exposes no heap statistics. The positive heap-usage assertion is a separate
-  expected failure, so all other process timing and memory assertions still execute.
-
-See [the engine limitations](libjs.md#known-libjs-limitations) for affected tests. The
-pre-existing WPT quota-error and npm `structuredClone` expectations remain unchanged.
+These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
 
 ## Sustained memory
 
@@ -137,8 +56,8 @@ when idle. Its raw data is retained, but it is excluded from the timing comparis
 results show a plateau for the long workload and substantial variation in resident-page
 retention. They do not establish a general RSS ceiling for arbitrary programs.
 
-[Raw samples and compressed collector/mapping logs](benchmarks/migration-stabilization/)
-and the [interactive memory plot](benchmarks/migration-stabilization/memory.html) are
+[Raw samples and compressed collector/mapping logs](https://github.com/tukijs/tuki/tree/main/docs/benchmarks/migration-stabilization)
+and the [interactive memory plot](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/migration-stabilization/memory.html) are
 included. Each result records the executable SHA-256 and instrumentation settings.
 
 Reproduce with a release binary, using a new output directory for each invocation:
@@ -174,7 +93,7 @@ Random-fill batches increased from 24.26 to 25.54 ms and byte-length batches fro
 20.71 ms. Promise timings have substantial overlapping variability; their process median
 alone does not establish a stable regression. This change prioritizes enforced ownership.
 
-[Timing samples, variability, binary hashes, and configuration](benchmarks/migration-stabilization/ownership-final/)
+[Timing samples, variability, binary hashes, and configuration](https://github.com/tukijs/tuki/tree/main/docs/benchmarks/migration-stabilization/ownership-final)
 are included. The initial implementation's additional duplicate-root costs are retained
 in `ownership-initial` as well.
 

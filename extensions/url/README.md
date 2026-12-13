@@ -24,8 +24,8 @@ All extension modules and native operations are private. Trusted dependents use
 module because applications use the standardized globals.
 
 Object URL creation and revocation are deferred until Blob exists. Neither method
-is exposed. See [URL behavior and backend choices](../../docs/url.md),
-[Node compatibility](../../docs/node-compat.md), and [measurements](../../docs/url-benchmarks.md).
+is exposed. See [URL behavior and backend choices](../../apps/website/content/docs/url.mdx),
+[Node compatibility](../../apps/website/content/docs/node-compat.mdx), and [measurements](../../apps/website/content/docs/benchmarks/url.mdx).
 
 The extension shares Ada with the module loader through `tuki-url-native`. Ada's
 URLPattern implementation uses LibRegex for ECMAScript regular expressions. The

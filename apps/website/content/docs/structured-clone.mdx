@@ -1,4 +1,7 @@
-# Structured cloning
+---
+title: 'Structured cloning'
+description: 'Structured cloning in Tuki.'
+---
 
 `structuredClone(value, options)` returns a deep copy of a JavaScript value. It follows the
 [HTML structured serialization](https://html.spec.whatwg.org/multipage/structured-data.html)
@@ -128,4 +131,4 @@ run under Node. The WPT suite runs the upstream `structured-clone.any.js` batter
 expected failures need `Blob`, `File`, `MessageChannel`, `OffscreenCanvas`, `Response`,
 `ReadableStream`, or `WebAssembly.Memory`, which Tuki does not provide.
 
-See [the measurements](structured-clone-benchmarks.md) for size, startup, and throughput.
+See [the measurements](/docs/benchmarks/structured-clone) for size, startup, and throughput.

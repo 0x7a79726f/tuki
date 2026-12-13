@@ -8,4 +8,4 @@ The `build` module contains helpers for compiling built-in TypeScript into Cargo
 
 Ordinary runtime JavaScript bypasses this transformer. Disabling the core `typescript` feature removes the runtime dependency on this crate, while Cargo can still use it as a build dependency.
 
-See [module loading and TypeScript](../../docs/modules.md) and [build metadata](../../docs/builds.md).
+See [module loading and TypeScript](../../apps/website/content/docs/modules.mdx) and [build metadata](../../apps/website/content/docs/builds.mdx).

@@ -1,4 +1,9 @@
-# Glob matcher evaluation
+---
+title: 'Glob matcher evaluation'
+description: 'Glob matcher evaluation in Tuki.'
+---
+
+These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
 
 No evaluated crate implements Node 24.22.1's minimatch behavior closely enough to replace
 the matcher directly. Tuki now uses a native Rust port of that bundled minimatch release,
@@ -43,8 +48,8 @@ BRACE, DOUBLESTAR_RECURSIVE, EXTGLOB and NOESCAPE, without PERIOD, which would e
 wildcard matching of dotfiles. Parse failures count as nonmatches. The evaluator contains
 candidate panics; Tuki does not use those candidates or such a fallback.
 
-[Raw category counts and example disagreements](benchmarks/glob-crates-compatibility.txt)
-and the [isolated evaluator](../examples/bench/glob-evaluation/README.md) preserve the
+[Raw category counts and example disagreements](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/glob-crates-compatibility.txt)
+and the [isolated evaluator](https://github.com/tukijs/tuki/blob/main/examples/bench/glob-evaluation/README.md) preserve the
 configuration and reproduction commands. Runtime tests retain the upstream path cases
 and targeted regressions. Filesystem tests compare sync, callback and async iteration,
 argument validation, module identities, exclusions, Dirents and symlink cycles with Node.
@@ -62,7 +67,7 @@ The historical JavaScript implementation comes from `110d0db^`. The benchmark lo
 matching code in the current Tuki release with equivalent captured public intrinsics.
 The previous native release was preserved from `235afc8` before the glob replacement.
 Exact binary SHA-256 values, samples and ranges are in
-[the raw results](benchmarks/node-api-audit.json).
+[the raw results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/node-api-audit.json).
 
 | Workload    | Patterns | Previous JS | Previous native |  Tuki |   Node |   Bun |
 | ----------- | -------- | ----------: | --------------: | ----: | -----: | ----: |
@@ -121,7 +126,7 @@ numbers are not directly comparable with the public API table.
 Times are microseconds per call. Each cell is repeated / unique. A dash means the compiler
 rejects the extglob or the matcher returns the wrong answer. All reported matches have
 2,000 hits. Raw samples, including the incorrect answers, are in
-[the crate timing results](benchmarks/glob-crates-timing.json). fast-glob and glob-match
+[the crate timing results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/glob-crates-timing.json). fast-glob and glob-match
 interpret patterns directly; globset and wax pay substantially more when compiling unique
 patterns. Their speed does not resolve the compatibility gaps.
 
@@ -129,7 +134,7 @@ The native port keeps a bounded per-runtime FIFO cache for lexical matching and 
 handles for filesystem traversal. Large patterns bypass the lexical cache. Regex storage
 is boxed so simple segments do not each reserve the space of a full compiled regex.
 Expansion deduplication uses a hash set instead of quadratic scans. See
-[glob limits](glob.md#implementation-and-limits).
+[glob limits](/docs/glob#implementation-and-limits).
 
 ## Validation boundary
 

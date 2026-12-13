@@ -14,4 +14,4 @@ Included by the standard runtime through its `crypto` Cargo feature. Embedders u
 
 RustCrypto implements the algorithms, and `getrandom` supplies OS randomness. The interface shells initialize at bootstrap; random and algorithm modules load on first use. Node-specific validation and exports live in the separate `node-crypto` descriptor in [`tuki-node`](../node). No OpenSSL or FIPS compatibility is claimed.
 
-See [runtime extensions](../../docs/extensions.md), and [cryptography](../../docs/crypto.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx), and [cryptography](../../apps/website/content/docs/crypto.mdx).

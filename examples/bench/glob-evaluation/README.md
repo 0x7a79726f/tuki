@@ -28,4 +28,4 @@ compiled matchers where the crate exposes them. Unique cases compile each patter
 the timed region. Pattern strings and paths are prepared beforehand. Every result includes
 a hit count; a fast incorrect answer is not a compatible implementation.
 
-See [the evaluation and measurements](../../../docs/glob-evaluation.md).
+See [the evaluation and measurements](../../../apps/website/content/docs/benchmarks/glob.mdx).

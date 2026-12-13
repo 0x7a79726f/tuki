@@ -1,4 +1,7 @@
-# Extensions and runtime construction
+---
+title: 'Extensions and runtime construction'
+description: 'Extensions and runtime construction in Tuki.'
+---
 
 `tuki-core` provides the engine, module pipeline, source maps, microtasks, rejection
 tracking, and host scheduling. It has no dependency on an API extension or on
@@ -48,7 +51,7 @@ and Node behavior. Core owns only the binary interop needed to transfer owned
 bytes and borrow rooted typed-array views across native calls.
 
 Web Crypto, Encoding, events, URLs, and `structuredClone()` convert arguments with the shared
-[Web IDL extension](webidl.md).
+[Web IDL extension](/docs/webidl).
 Node APIs keep their own validation. Console uses the existing Node inspection implementation. Filesystem wrappers use
 Buffer and encoding helpers. Those dependencies are explicit rather than duplicated.
 Node's initializer preserves the `Tuki.noColor` global and environment behavior.
@@ -57,7 +60,7 @@ Timer operations delegate to core scheduling without changing dispatch or checkp
 `tuki-node` also exports `tuki_node::crypto::init()`, the `node-crypto` extension. It
 depends on `crypto`, `encoding`, and `node` and provides `node:crypto`. The standard
 runtime installs it when both the `crypto` and `node` Cargo features are enabled, so
-neither `crypto` nor `node` depends on the other. See [cryptography](crypto.md).
+neither `crypto` nor `node` depends on the other. See [cryptography](/docs/crypto).
 
 ## Registration and access
 
@@ -318,7 +321,7 @@ Runtime TypeScript can be disabled without affecting TypeScript-authored extensi
 Native source mapping remains per runtime and uses canonical module identities.
 Extension maps use the same cached structured-frame mapping as user TypeScript.
 `Error.stackTraceLimit` and `Error.prepareStackTrace` overrides apply to them too. See
-[module loading](modules.md).
+[module loading](/docs/modules).
 
 ## Rust embedding changes
 
@@ -337,10 +340,10 @@ Extension maps use the same cached structured-frame mapping as user TypeScript.
 - `TukiError::Exit(code)` reports `process.exit()`. `Tuki::exit_code()` returns
   `process.exitCode` after normal completion. `tuki_core::termination`, `tuki_core::engine`,
   and `tuki_core::scheduling::queue_tick` are the core interfaces behind them. See
-  [Node.js process support](node-compat.md).
+  [Node.js process support](/docs/node-compat).
 
 - `tuki_core::version::{version, commit_hash}` report the Tuki version and the build's Git
-  commit. `tuki_runtime::version` re-exports them. See [builds and diagnostics](builds.md).
+  commit. `tuki_runtime::version` re-exports them. See [builds and diagnostics](/docs/builds).
 - `js()` built-ins are declared through `module_loader::source::declare_builtin_script`,
   which records their source for lazy loading checks and installs `import.meta` handling
   through the same path as `ts()` built-ins.
@@ -351,16 +354,16 @@ Extension maps use the same cached structured-frame mapping as user TypeScript.
   uses `tuki_core::values`: `Ctx` is a copyable handle passed by value, values carry the
   `'js` lifetime of the call that produced them, and `Persistent` holds a value across
   calls. Extension initializers and built-in module loaders take `Ctx<'_>` by value. See
-  [the JavaScript engine](libjs.md).
+  [the JavaScript engine](/docs/libjs).
 
 There is no dynamic extension loading, runtime unloading, package resolution,
 CommonJS execution, networking API, permission system, or new standard JavaScript API.
 
-See [extension benchmarks](extension-benchmarks.md) for measurements and validation boundaries.
+See [extension benchmarks](/docs/benchmarks/extension) for measurements and validation boundaries.
 
 The `url` Cargo feature installs the standalone Web URL extension and Web IDL.
 When `node` is also enabled, the standard builder registers `tuki_node::url::init()`
 for `node:url`. That descriptor depends on `url` and `node`. The filesystem
 extension depends on `node-url` and reuses its file URL conversions. The `node`
 extension itself remains independent of Web URLs and registers `node:querystring`.
-See [URLs](url.md) for private helpers, lifecycle and backend choices.
+See [URLs](/docs/url) for private helpers, lifecycle and backend choices.

@@ -19,4 +19,4 @@ The collection probe installs only the Web URL extension, then constructs and dr
 10,000 URL and pattern objects in each of ten rounds. It explicitly collects between
 rounds and prints current RSS through `ps` on Unix. It does not expose a production
 `gc()` global. Native destructor counts are checked by `cargo test -p tuki-url`.
-See [the measurements](../../../docs/url-benchmarks.md).
+See [the measurements](../../../apps/website/content/docs/benchmarks/url.mdx).

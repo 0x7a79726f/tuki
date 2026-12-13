@@ -4,7 +4,7 @@ The standalone `tuki` executable. It uses the standard runtime, creates a curren
 
 ## Build and run
 
-From the repository root, after preparing the [native build prerequisites](../../docs/libjs.md):
+From the repository root, after preparing the [native build prerequisites](../../apps/website/content/docs/libjs.mdx):
 
 ```sh
 python3 tools/libjs/bootstrap.py
@@ -20,4 +20,4 @@ The CLI prints runtime errors to stderr, maps explicit exit requests to process 
 
 Build with `--no-default-features` to disable runtime TypeScript support while retaining the standard extensions.
 
-See [build diagnostics](../../docs/builds.md) and [runtime testing](../../docs/runtime-testing.md).
+See [build diagnostics](../../apps/website/content/docs/builds.mdx) and [runtime testing](../../apps/website/content/docs/runtime-testing.mdx).

@@ -1,0 +1,82 @@
+---
+title: Getting started
+description: Build Tuki and run JavaScript or TypeScript.
+---
+
+Install the pinned Rust toolchain and your platform's compiler and linker. Linux CI uses
+Clang 22 and LLD. macOS uses the Xcode command line tools. Windows needs clang-cl, the
+Windows SDK, and the MSVC toolchain. See [engine setup](/docs/libjs) for platform limits.
+
+```sh
+git clone https://github.com/tukijs/tuki.git
+cd tuki
+cargo build --release -p tuki-cli
+```
+
+Cargo downloads checksum-verified native archives through `libjs-sys`. Building Tuki does
+not require Node.js, pnpm, or a separate native dependency bootstrap.
+
+Create `example.ts`:
+
+```ts
+const greet = (name: string) => `Hello, ${name}!`;
+
+console.log(greet('Tuki'));
+```
+
+Run it on macOS or Linux:
+
+```sh
+./target/release/tuki example.ts
+```
+
+On Windows:
+
+```powershell
+.\target\release\tuki.exe example.ts
+```
+
+JavaScript files work the same way. Tuki transforms TypeScript syntax but does not typecheck
+it or read `tsconfig.json`. JSX and decorator semantics are not selected implicitly.
+See [module loading](/docs/modules) for file formats, package lookup, and CommonJS interop.
+
+Build a JavaScript-only executable when runtime TypeScript support is unnecessary:
+
+```sh
+cargo build --release -p tuki-cli --no-default-features
+```
+
+## Command-line arguments
+
+```sh
+./target/release/tuki application.mjs first --second
+./target/release/tuki --help
+./target/release/tuki --version
+```
+
+Arguments after the file appear in `process.argv.slice(2)`. Tuki does not accept Node.js's
+runtime flags. `process.version` identifies Tuki, and `process.versions.libjs` identifies
+the engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.
+
+## Embedding
+
+Run the standard runtime on its owning thread inside an active Tokio runtime:
+
+```rust
+let mut runtime = tuki_runtime::builder().build()?;
+
+runtime.execute_main_module("example.ts").await?;
+```
+
+The minimal core builder installs no standard API extensions:
+
+```rust
+use tuki_core::Tuki;
+
+let mut runtime = Tuki::builder()
+    .extension(tuki_timers::init())
+    .build()?;
+```
+
+See [extensions and native operations](/docs/extensions) for Cargo dependencies, state,
+registration macros, and complete external-extension examples.

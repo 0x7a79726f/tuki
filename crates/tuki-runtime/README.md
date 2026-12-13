@@ -19,4 +19,4 @@ Cargo features decide what is compiled into the runtime. For different API sets 
 
 When Node compatibility is enabled, embedders can supply `ProcessConfig` through builder state. Arguments and environment variables are not inherited automatically.
 
-See [runtime construction](../../docs/extensions.md) and [process configuration](../../docs/node-compat.md).
+See [runtime construction](../../apps/website/content/docs/extensions.mdx) and [process configuration](../../apps/website/content/docs/node-compat.mdx).

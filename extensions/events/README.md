@@ -14,4 +14,4 @@ Included by the standard runtime through its `events` Cargo feature. Embedders u
 
 Interface shells initialize at bootstrap; dispatch and abort algorithms load on demand. Native operations supply timestamps and unreferenced timeout scheduling for `AbortSignal.timeout()`. The global object is not an EventTarget, and this extension does not implement Node's EventEmitter.
 
-See [runtime extensions](../../docs/extensions.md), and [events and abort signals](../../docs/events.md).
+See [runtime extensions](../../apps/website/content/docs/extensions.mdx), and [events and abort signals](../../apps/website/content/docs/events.mdx).

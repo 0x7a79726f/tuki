@@ -1,4 +1,7 @@
-# Events and abort signals
+---
+title: 'Events and abort signals'
+description: 'Events and abort signals in Tuki.'
+---
 
 Tuki provides the event and abort interfaces of the
 [DOM Standard](https://dom.spec.whatwg.org/): `Event`, `CustomEvent`, `EventTarget`,
@@ -160,4 +163,4 @@ Node. The WPT subset runs the shell-compatible `dom/events` and `dom/abort` test
 expected failure needs the global object to be an `EventTarget`. The differential tests
 compare exception reporting and timeout liveness with Node.
 
-See [the measurements](events-benchmarks.md) for startup and throughput.
+See [the measurements](/docs/benchmarks/events) for startup and throughput.

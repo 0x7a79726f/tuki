@@ -27,4 +27,4 @@ Native operations belong to the extension's private ops module. Asynchronous ope
 
 The generated code supports renamed core dependencies. The [external extension fixture](../../tests/extension-fixture) exercises this contract.
 
-See [extension authoring](../../docs/extensions.md) for registration, native state and module access rules.
+See [extension authoring](../../apps/website/content/docs/extensions.mdx) for registration, native state and module access rules.
