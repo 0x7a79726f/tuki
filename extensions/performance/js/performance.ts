@@ -1,4 +1,5 @@
 import { primordials } from 'tuki:core/primordials';
+import { lazyModule } from 'tuki:core/lazy';
 import { queueMicrotask } from 'tuki:core/microtasks';
 import { EventTarget } from 'tuki:events/interfaces';
 import { defineInterface, requiredArguments } from 'tuki:webidl/interfaces';
@@ -21,7 +22,6 @@ const {
     TypeError,
     DOMException,
     NumberIsFinite,
-    Number: NumberCtor,
     String: StringCtor,
 } = primordials;
 
@@ -29,15 +29,49 @@ const internal = {};
 const origin = performanceTimeOrigin();
 let timeline: PerformanceEntry[] = [];
 
+type Conversions = typeof import('tuki:webidl/conversions');
+type DictionaryConverter<T> = import('tuki:webidl/conversions').DictionaryConverter<T>;
+
+const loadConversions = lazyModule<Conversions>('tuki:webidl/conversions');
+let toMarkOptions: DictionaryConverter<MarkOptions> | undefined;
+let toMeasureOptions: DictionaryConverter<MeasureOptions> | undefined;
+
+function markOptionsConverter(): DictionaryConverter<MarkOptions> {
+    if (toMarkOptions === undefined) {
+        const { createDictionaryConverter, toDouble } = loadConversions();
+        toMarkOptions = createDictionaryConverter<MarkOptions>('PerformanceMarkOptions', [
+            { key: 'detail', converter: (value) => value, defaultValue: null },
+            { key: 'startTime', converter: toDouble },
+        ]);
+    }
+
+    return toMarkOptions;
+}
+
+function measureOptionsConverter(): DictionaryConverter<MeasureOptions> {
+    if (toMeasureOptions === undefined) {
+        const { createDictionaryConverter, toDouble, toDOMString } = loadConversions();
+        const toMark = (value: unknown, context: string) =>
+            typeof value === 'number' ? toDouble(value, context) : toDOMString(value, context);
+        toMeasureOptions = createDictionaryConverter<MeasureOptions>('PerformanceMeasureOptions', [
+            { key: 'detail', converter: (value) => value },
+            { key: 'duration', converter: toDouble },
+            { key: 'end', converter: toMark },
+            { key: 'start', converter: toMark },
+        ]);
+    }
+
+    return toMeasureOptions;
+}
+
 function string(value: unknown): string {
     if (typeof value === 'symbol') throw new TypeError('Cannot convert a Symbol value to a string');
     return StringCtor(value);
 }
 
-function timestamp(value: unknown): number {
-    const result = NumberCtor(value);
-    if (!NumberIsFinite(result) || result < 0) throw new TypeError('Invalid performance timestamp');
-    return result;
+function timestamp(value: number): number {
+    if (!NumberIsFinite(value) || value < 0) throw new TypeError('Invalid performance timestamp');
+    return value;
 }
 
 function sorted(entries: PerformanceEntry[]): PerformanceEntry[] {
@@ -97,11 +131,13 @@ export class PerformanceMark extends PerformanceEntry {
     #detail: unknown;
     constructor(name: unknown, options?: MarkOptions) {
         requiredArguments(arguments.length, 1, 'PerformanceMark');
+        const convert = markOptionsConverter();
         const text = string(name);
+        const converted = convert(options, 'PerformanceMark options');
         const start =
-            options?.startTime === undefined ? performanceNow() : timestamp(options.startTime);
+            converted.startTime === undefined ? performanceNow() : timestamp(converted.startTime);
         super(internal, text, 'mark', start, 0);
-        this.#detail = options?.detail == null ? null : cloneDetail(options.detail);
+        this.#detail = converted.detail == null ? null : cloneDetail(converted.detail);
     }
     get detail() {
         return this.#detail;
@@ -178,31 +214,44 @@ export class Performance extends EventTarget {
         endMark?: string,
     ): PerformanceMeasure {
         requiredArguments(arguments.length, 1, 'Performance.measure');
+        const convert = measureOptionsConverter();
         const text = string(name);
+        const dictionary =
+            startOrOptions == null ||
+            typeof startOrOptions === 'object' ||
+            typeof startOrOptions === 'function';
+        const options = dictionary
+            ? convert(startOrOptions, 'Performance.measure options')
+            : undefined;
+        const firstMark = dictionary ? undefined : string(startOrOptions);
+        const lastMark = endMark === undefined ? undefined : string(endMark);
         let start = 0;
         let end = performanceNow();
         let detail: unknown = null;
-        if (typeof startOrOptions === 'object' && startOrOptions !== null) {
-            if (endMark !== undefined)
-                throw new TypeError('Cannot combine measure options and an end mark');
-            const options = startOrOptions;
+        if (options !== undefined) {
             const hasStart = options.start !== undefined;
             const hasEnd = options.end !== undefined;
             const hasDuration = options.duration !== undefined;
-            if ((hasStart && hasEnd && hasDuration) || (hasDuration && !hasStart && !hasEnd)) {
-                throw new TypeError('Invalid measure options');
+            if (hasStart || hasEnd || hasDuration || options.detail !== undefined) {
+                if (lastMark !== undefined)
+                    throw new TypeError('Cannot combine measure options and an end mark');
+                if ((!hasStart && !hasEnd) || (hasStart && hasEnd && hasDuration)) {
+                    throw new TypeError('Invalid measure options');
+                }
             }
+
+            if (lastMark !== undefined) end = findMark(lastMark);
+            else if (hasEnd) end = resolveTime(options.end!);
+            else if (hasStart && hasDuration) {
+                end = resolveTime(options.start!) + timestamp(options.duration!);
+            }
+
             if (hasStart) start = resolveTime(options.start!);
-            if (hasEnd) end = resolveTime(options.end!);
-            if (hasDuration) {
-                const duration = timestamp(options.duration);
-                if (hasStart) end = start + duration;
-                else start = end - duration;
-            }
+            else if (hasDuration && hasEnd) start = end - timestamp(options.duration!);
             detail = options.detail;
         } else {
-            if (startOrOptions !== undefined) start = findMark(string(startOrOptions));
-            if (endMark !== undefined) end = findMark(string(endMark));
+            if (lastMark !== undefined) end = findMark(lastMark);
+            if (firstMark !== undefined) start = findMark(firstMark);
         }
         const entry = new PerformanceMeasure(internal, text, start, end - start, detail);
         publish(entry);

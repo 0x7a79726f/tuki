@@ -29,6 +29,16 @@ test('marks, measures, details and timeline', () => {
     assertThrows(() => performance.measure('missing', 'a'), { name: 'SyntaxError' });
 });
 
+test('mark options reject primitives and accept null or absent dictionaries', () => {
+    for (const options of [1, NaN, Infinity, 'options', false, 1n, Symbol('options')]) {
+        assertThrows(() => new PerformanceMark('invalid-options', options), TypeError);
+        assertThrows(() => performance.mark('invalid-options', options), TypeError);
+    }
+    equal(performance.getEntriesByName('invalid-options').length, 0);
+    equal(new PerformanceMark('null-options', null).detail, null);
+    equal(new PerformanceMark('absent-options').detail, null);
+});
+
 test('observer batches marks and disconnects', async () => {
     const result = await new Promise((resolve) => {
         const observer = new PerformanceObserver((list, self) => {

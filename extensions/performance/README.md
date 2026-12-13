@@ -16,6 +16,11 @@ resolution is retained; browser clock coarsening and shared Event.timeStamp orig
 are not implemented. Resource timing, GC observations, event loop utilization,
 histograms, timerify, nodeTiming and other engine-specific metrics are not exposed.
 
+Mark and measure options follow Web IDL dictionary conversion. Members are read once
+in dictionary order before timestamps are validated and details are cloned. Null and
+empty measure dictionaries accept a separate end mark. The Web APIs and `node:perf_hooks`
+share these conversions, which can differ from Node's argument type restrictions.
+
 ## Integration
 
 Runtime extension name: `performance`. Required extensions: `events` and `webidl`.

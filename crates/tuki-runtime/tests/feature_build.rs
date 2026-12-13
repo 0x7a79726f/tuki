@@ -28,6 +28,12 @@ async fn selected_extensions_initialize_and_keep_builtin_identity() {
         "#,
         #[cfg(feature = "fetch")]
         "if (await new Response('ok').text() !== 'ok') throw new Error('Fetch body');",
+        #[cfg(feature = "performance")]
+        r#"
+        const mark = performance.mark('feature', { startTime: 1 });
+        const measure = performance.measure('feature', { start: 'feature', end: 3 });
+        if (mark.startTime !== 1 || measure.duration !== 2) throw new Error('User Timing');
+        "#,
         #[cfg(feature = "http")]
         r#"
         const { serve } = await import('tuki:http');
