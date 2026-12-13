@@ -7,7 +7,8 @@ test('descriptor offsets, vectors, metadata and close', () => {
         equal(fs.writeSync(fd, 'abc'), 3);
         equal(fs.writeSync(fd, 'X', 1), 1);
         equal(fs.writeSync(fd, 'd'), 1);
-        const a = Buffer.alloc(2), b = Buffer.alloc(2);
+        const a = Buffer.alloc(2),
+            b = Buffer.alloc(2);
         equal(fs.readvSync(fd, [a, b], 0), 4);
         equal(a.toString() + b.toString(), 'aXcd');
         equal(fs.fstatSync(fd).size, 4);

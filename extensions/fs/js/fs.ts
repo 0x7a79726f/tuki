@@ -1,7 +1,61 @@
 import { ReadStream, WriteStream, createReadStream, createWriteStream } from 'tuki:fs/file_streams';
 export { ReadStream, WriteStream, createReadStream, createWriteStream };
-import { open, openSync, close, closeSync, read, readSync, write, writeSync, readv, readvSync, writev, writevSync, fstat, fstatSync, fsync, fsyncSync, fdatasync, fdatasyncSync, ftruncate, ftruncateSync, fchmod, fchmodSync, fchown, fchownSync, futimes, futimesSync } from 'tuki:fs/fd_api';
-export { open, openSync, close, closeSync, read, readSync, write, writeSync, readv, readvSync, writev, writevSync, fstat, fstatSync, fsync, fsyncSync, fdatasync, fdatasyncSync, ftruncate, ftruncateSync, fchmod, fchmodSync, fchown, fchownSync, futimes, futimesSync };
+import {
+    open,
+    openSync,
+    close,
+    closeSync,
+    read,
+    readSync,
+    write,
+    writeSync,
+    readv,
+    readvSync,
+    writev,
+    writevSync,
+    fstat,
+    fstatSync,
+    fsync,
+    fsyncSync,
+    fdatasync,
+    fdatasyncSync,
+    ftruncate,
+    ftruncateSync,
+    fchmod,
+    fchmodSync,
+    fchown,
+    fchownSync,
+    futimes,
+    futimesSync,
+} from 'tuki:fs/fd_api';
+export {
+    open,
+    openSync,
+    close,
+    closeSync,
+    read,
+    readSync,
+    write,
+    writeSync,
+    readv,
+    readvSync,
+    writev,
+    writevSync,
+    fstat,
+    fstatSync,
+    fsync,
+    fsyncSync,
+    fdatasync,
+    fdatasyncSync,
+    ftruncate,
+    ftruncateSync,
+    fchmod,
+    fchmodSync,
+    fchown,
+    fchownSync,
+    futimes,
+    futimesSync,
+};
 import { primordials } from 'tuki:core/primordials';
 import { constants, validateCallback } from 'tuki:fs/helpers';
 import { validateInteger } from 'tuki:node/errors';

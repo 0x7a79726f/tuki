@@ -33,8 +33,22 @@ declare module 'tuki:fs/ops' {
     export function fdOpenAsync(path: string, flags: number, mode: number): Promise<number>;
     export function fdClose(fd: number): void;
     export function fdCloseAsync(fd: number): Promise<void>;
-    export function fdSync(fd: number, op: string, pos: number, a: number, b: number, bytes: Uint8Array): any;
-    export function fdAsync(fd: number, op: string, pos: number, a: number, b: number, bytes: Uint8Array): Promise<any>;
+    export function fdSync(
+        fd: number,
+        op: string,
+        pos: number,
+        a: number,
+        b: number,
+        bytes: Uint8Array,
+    ): any;
+    export function fdAsync(
+        fd: number,
+        op: string,
+        pos: number,
+        a: number,
+        b: number,
+        bytes: Uint8Array,
+    ): Promise<any>;
     export function fsConstants(): Record<string, number>;
     export function internalModuleStat(path: string): number;
 }

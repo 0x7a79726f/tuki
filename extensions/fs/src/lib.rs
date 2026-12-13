@@ -1,6 +1,6 @@
 mod constants;
 mod fd;
-use fd::{fd_open, fd_open_async, fd_close, fd_close_async, fd_sync, fd_async};
+use fd::{fd_async, fd_close, fd_close_async, fd_open, fd_open_async, fd_sync};
 mod ops;
 mod path_ops;
 

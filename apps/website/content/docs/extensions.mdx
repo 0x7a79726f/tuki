@@ -28,20 +28,20 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 
 ## Workspace and dependencies
 
-| Crate                   | Responsibility                                                                     | Required extensions            |
-| ----------------------- | ---------------------------------------------------------------------------------- | ------------------------------ |
-| `tuki-core`             | LibJS, lifecycle, event loop, modules, state, source maps, primordials, microtasks | None                           |
-| `tuki-runtime`          | Standard builder and feature selection                                             | Selected by features           |
-| `tuki-console`          | Console globals and `node:console`                                                 | `node`                         |
-| `tuki-webidl`           | Shared Web IDL conversions and interface helpers                                   | None                           |
-| `tuki-crypto`           | Randomness, digests, HMAC, PBKDF2, scrypt, and Web Crypto                          | `webidl`                       |
-| `tuki-encoding`         | Web encoding, Base64, and shared native codecs                                     | `webidl`                       |
-| `tuki-events`           | `Event`, `EventTarget`, `CustomEvent`, `AbortController`, and `AbortSignal`        | `webidl`                       |
-| `tuki-structured-clone` | `structuredClone()`, using core's structured serialization                         | `webidl`                       |
-| `tuki-timers`           | Timer globals, `node:timers`, and promise timers                                   | None                           |
-| `tuki-url`              | `URL`, `URLSearchParams`, `URLPattern`, and shared native IDNA                     | `webidl`                       |
+| Crate                   | Responsibility                                                                     | Required extensions                           |
+| ----------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------- |
+| `tuki-core`             | LibJS, lifecycle, event loop, modules, state, source maps, primordials, microtasks | None                                          |
+| `tuki-runtime`          | Standard builder and feature selection                                             | Selected by features                          |
+| `tuki-console`          | Console globals and `node:console`                                                 | `node`                                        |
+| `tuki-webidl`           | Shared Web IDL conversions and interface helpers                                   | None                                          |
+| `tuki-crypto`           | Randomness, digests, HMAC, PBKDF2, scrypt, and Web Crypto                          | `webidl`                                      |
+| `tuki-encoding`         | Web encoding, Base64, and shared native codecs                                     | `webidl`                                      |
+| `tuki-events`           | `Event`, `EventTarget`, `CustomEvent`, `AbortController`, and `AbortSignal`        | `webidl`                                      |
+| `tuki-structured-clone` | `structuredClone()`, using core's structured serialization                         | `webidl`                                      |
+| `tuki-timers`           | Timer globals, `node:timers`, and promise timers                                   | None                                          |
+| `tuki-url`              | `URL`, `URLSearchParams`, `URLPattern`, and shared native IDNA                     | `webidl`                                      |
 | `tuki-fs`               | Filesystem operations and `node:fs` modules                                        | `node`, `encoding`, `node-url`, `node-stream` |
-| `tuki-node`             | Buffer, `node:util`, and formatting defaults                                       | `encoding`                     |
+| `tuki-node`             | Buffer, `node:util`, and formatting defaults                                       | `encoding`                                    |
 
 | `tuki-performance` | Monotonic clock, user timing and `node:perf_hooks` | `events`, `webidl` |
 | `tuki-streams` | Web Streams and native byte sources and sinks | `webidl`, `events` |

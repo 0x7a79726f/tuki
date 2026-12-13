@@ -22,7 +22,9 @@ export async function access(path, mode = constants.F_OK) {
 
 export async function appendFile(path, data, options) {
     if (typeof path === 'number') throw invalidArgType('path', 'a path or FileHandle', path);
-    return primordials.FunctionPrototypeSymbolHasInstance(FileHandle, path) ? path.appendFile(data, options) : api.appendFileAsync(path, data, options);
+    return primordials.FunctionPrototypeSymbolHasInstance(FileHandle, path)
+        ? path.appendFile(data, options)
+        : api.appendFileAsync(path, data, options);
 }
 
 export async function chmod(path, mode) {
@@ -55,7 +57,9 @@ export async function readdir(path, options) {
 
 export async function readFile(path, options) {
     if (typeof path === 'number') throw invalidArgType('path', 'a path or FileHandle', path);
-    return primordials.FunctionPrototypeSymbolHasInstance(FileHandle, path) ? path.readFile(options) : api.readFileAsync(path, options);
+    return primordials.FunctionPrototypeSymbolHasInstance(FileHandle, path)
+        ? path.readFile(options)
+        : api.readFileAsync(path, options);
 }
 
 export async function readlink(path, options) {
@@ -96,7 +100,9 @@ export async function unlink(path) {
 
 export async function writeFile(path, data, options) {
     if (typeof path === 'number') throw invalidArgType('path', 'a path or FileHandle', path);
-    return primordials.FunctionPrototypeSymbolHasInstance(FileHandle, path) ? path.writeFile(data, options) : api.writeFileAsync(path, data, options);
+    return primordials.FunctionPrototypeSymbolHasInstance(FileHandle, path)
+        ? path.writeFile(data, options)
+        : api.writeFileAsync(path, data, options);
 }
 
 export { constants };
