@@ -270,6 +270,12 @@ configuration/resolution system without a concrete request.
 
 ## Node process model
 
+Expose implemented APIs by default whenever their runtime extension is enabled. Do not port
+Node's experimental, no-experimental, or release-transition CLI switches merely for flag
+parity. Tuki has no released versions to maintain backwards compatibility with yet.
+Keep flags that configure behavior or explicitly opt into capabilities (such as
+`--localstorage-file`, `--random-seed`, and `--expose-gc`).
+
 The `node` extension defines lazy `Buffer` and `process` accessors that match Node's
 descriptors. The globals and `node:buffer`/`node:process` imports and requires must share
 one object. Minimal runtimes define neither global.

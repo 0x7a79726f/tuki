@@ -31,14 +31,6 @@ struct Cli {
     #[arg(long, value_name = "FILE")]
     localstorage_file: Option<String>,
 
-    /// Enable Web Storage (enabled by default)
-    #[arg(long, conflicts_with = "no_experimental_webstorage")]
-    experimental_webstorage: bool,
-
-    /// Disable Web Storage globals
-    #[arg(long)]
-    no_experimental_webstorage: bool,
-
     /// Suppress default warning output (warning events still fire)
     #[arg(long)]
     no_warnings: bool,
@@ -205,8 +197,6 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
     }
     for (enabled, flag) in [
         (cli.expose_gc, "--expose-gc"),
-        (cli.experimental_webstorage, "--experimental-webstorage"),
-        (cli.no_experimental_webstorage, "--no-experimental-webstorage"),
         (cli.no_warnings, "--no-warnings"),
         (cli.trace_warnings, "--trace-warnings"),
         (cli.no_deprecation, "--no-deprecation"),

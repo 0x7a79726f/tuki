@@ -433,7 +433,7 @@ port allocation are not implemented.
 
 ### Web Storage and deterministic execution
 
-The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `localStorage` (a file configured using `--localstorage-file=FILE`). The globals are enabled by default; `--no-experimental-webstorage` disables them. Storage is synchronous and limited to 10 MiB of UTF-16 key/value data. Local storage is unencrypted. Its database schema is Tuki-specific. Storage events are not implemented.
+The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `localStorage` (a file configured using `--localstorage-file=FILE`). The globals are installed without feature flags. Storage is synchronous and limited to 10 MiB of UTF-16 key/value data. Local storage is unencrypted. Its database schema is Tuki-specific. Storage events are not implemented.
 
 `--random-seed=SEED` selects a deterministic SplitMix64 sequence for the primary realm's `Math.random()` (not V8's sequence). Cryptographic randomness is unchanged. `--expose-gc` exposes synchronous `gc()`; `-v` is an alias for `--version`.
 
