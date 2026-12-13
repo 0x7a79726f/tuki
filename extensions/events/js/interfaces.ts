@@ -114,6 +114,15 @@ export let isEvent: (value: unknown) => value is Event;
 export let eventState: (value: unknown) => EventState;
 export let isEventTarget: (value: unknown) => value is EventTarget;
 export let targetState: (value: unknown) => TargetState;
+let globalEventTarget: object | undefined;
+let globalTargetState: TargetState | undefined;
+
+// A worker global is an existing host object, not an EventTarget constructed by JS.
+export function registerGlobalEventTarget(target: object): void {
+    if (globalEventTarget !== undefined) throw new TypeError('Global event target already registered');
+    globalEventTarget = target;
+    globalTargetState = { listeners: null, handlers: null };
+}
 export let isAbortSignal: (value: unknown) => value is AbortSignal;
 export let signalState: (value: unknown) => SignalState;
 export let createAbortSignal: () => AbortSignal;
@@ -319,8 +328,9 @@ export class EventTarget {
     constructor() {}
 
     static {
-        isEventTarget = (value): value is EventTarget => isObject(value) && #state in value;
+        isEventTarget = (value): value is EventTarget => isObject(value) && (#state in value || value === globalEventTarget);
         targetState = (value) => {
+            if (globalTargetState !== undefined && value === globalEventTarget) return globalTargetState;
             if (!isEventTarget(value)) {
                 throw illegalInvocation('EventTarget');
             }

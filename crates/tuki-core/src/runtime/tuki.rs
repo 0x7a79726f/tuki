@@ -1,4 +1,8 @@
-use std::{borrow::Cow, rc::Rc};
+use std::{
+    borrow::Cow,
+    rc::Rc,
+    sync::{Arc, Mutex},
+};
 
 use super::{
     engine::Engine,
@@ -29,6 +33,21 @@ struct FetchHandler {
     dispatch: Persistent,
 }
 
+/// A revocable cross-thread interrupt capability. It never grants access to JS values.
+#[derive(Clone)]
+pub struct InterruptHandle(Arc<Mutex<Option<usize>>>);
+
+impl InterruptHandle {
+    pub fn request(&self) {
+        let slot = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(address) = *slot {
+            // SAFETY: Tuki revokes the slot under this same lock before destroying
+            // the VM. LibJS explicitly permits request_interrupt on other threads.
+            unsafe { (&*(address as *const libjs_rust::api::Vm)).request_interrupt() };
+        }
+    }
+}
+
 pub struct Tuki {
     // Rust services drop before the engine. Drop releases every JavaScript value they or
     // the host state retain while the VM still exists.
@@ -38,6 +57,7 @@ pub struct Tuki {
     event_loop: EventLoop,
     fetch_handler: Option<FetchHandler>,
     engine: Engine,
+    interrupt: InterruptHandle,
 }
 
 impl Tuki {
@@ -79,6 +99,9 @@ impl Tuki {
         loader::install(engine.vm());
 
         // From here on, Drop releases whatever a failed initialization retained.
+        let interrupt = InterruptHandle(Arc::new(Mutex::new(Some(
+            engine.vm() as *const _ as usize,
+        ))));
         let runtime = Self {
             state,
             resolution,
@@ -86,6 +109,7 @@ impl Tuki {
             event_loop,
             fetch_handler: None,
             engine,
+            interrupt,
         };
 
         runtime.initialize()?;
@@ -306,6 +330,25 @@ impl Tuki {
         self.run_evaluation(evaluation, entry).await
     }
 
+    /// Run a classic Web Worker entry as a script rather than a module.
+    pub async fn execute_classic_script(&mut self, path: &str) -> Result<()> {
+        self.ensure_usable()?;
+        let identity = source::canonical_source_identity(path)?;
+        let code = std::fs::read_to_string(crate::module_loader::identity::file_path(&identity)?)?;
+        let evaluation = self.engine.with(|ctx| -> Result<Persistent> {
+            let source = ak::Utf16String::from_utf8(&code);
+            let script = libjs_rust::api::Script::parse_with_filename(ctx.vm(), &source, ctx.realm()?, &identity)
+                .map_err(|errors| event_loop::exception(ctx, evaluation::parse_error(&identity, &errors)))?;
+            if let Err(error) = ctx.vm().run_script(script, None) {
+                event_loop::handle_exception(ctx, values::Error::from_throw(ctx, error), "uncaughtException")?;
+            }
+            let promise = Promise::new(ctx)?;
+            promise.resolve(ctx.undefined())?;
+            Ok(Persistent::save(promise.as_value()))
+        });
+        self.run_evaluation(evaluation, EntryKind::Script).await
+    }
+
     pub async fn execute_main(&mut self, code: &str, path: Option<&str>) -> Result<()> {
         // Built-in names are trusted by the resolver, including for cached modules.
         if path.is_some_and(|path| path.starts_with("tuki:") || path.starts_with("node:")) {
@@ -433,6 +476,11 @@ impl Tuki {
         result
     }
 
+    /// Obtain a revocable handle that can interrupt this runtime from another thread.
+    pub fn interrupt_handle(&self) -> InterruptHandle {
+        self.interrupt.clone()
+    }
+
     /// The exit code JavaScript set for normal completion, such as `process.exitCode`.
     /// An explicit exit request is reported as [`TukiError::Exit`] instead.
     pub fn exit_code(&self) -> Option<i32> {
@@ -442,6 +490,7 @@ impl Tuki {
 
 impl Drop for Tuki {
     fn drop(&mut self) {
+        *self.interrupt.0.lock().unwrap_or_else(|error| error.into_inner()) = None;
         let vm = self.engine.vm();
 
         // Abort native futures first so none completes into a VM that is going away.

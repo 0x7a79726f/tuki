@@ -7,7 +7,7 @@ publish.workspace = true
 [features]
 libjs-from-source = ["tuki-core/libjs-from-source"]
 default = ["standard", "typescript"]
-standard = ["napi", "console", "crypto", "encoding", "events", "structured-clone", "timers", "fs", "node", "url", "streams", "blob", "fetch", "performance", "http", "tcp", "udp", "wasm"]
+standard = ["workers", "napi", "console", "crypto", "encoding", "events", "structured-clone", "timers", "fs", "node", "url", "streams", "blob", "fetch", "performance", "http", "tcp", "udp", "wasm"]
 typescript = ["tuki-core/typescript"]
 console = ["dep:tuki-console", "node"]
 crypto = ["dep:tuki-crypto", "webidl"]
@@ -17,7 +17,8 @@ structured-clone = ["dep:tuki-structured-clone", "webidl"]
 timers = ["dep:tuki-timers"]
 performance = ["dep:tuki-performance", "events", "webidl"]
 fs = ["dep:tuki-fs", "node", "encoding", "url", "blob"]
-node = ["dep:tuki-node", "encoding", "blob"]
+node = ["dep:tuki-node", "encoding", "blob", "workers"]
+workers = ["dep:tuki-workers", "events", "webidl"]
 napi = ["dep:tuki-napi"]
 webidl = ["dep:tuki-webidl"]
 url = ["dep:tuki-url", "webidl"]
@@ -41,6 +42,7 @@ tuki-timers = { path = "../../extensions/timers", optional = true }
 tuki-performance = { path = "../../extensions/performance", optional = true }
 tuki-fs = { path = "../../extensions/fs", optional = true }
 tuki-node = { path = "../../extensions/node", optional = true }
+tuki-workers = { path = "../../extensions/workers", optional = true }
 tuki-napi = { path = "../../extensions/napi", optional = true }
 tuki-webidl = { path = "../../extensions/webidl", optional = true }
 tuki-url = { path = "../../extensions/url", optional = true }

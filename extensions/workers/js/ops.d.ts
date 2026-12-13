@@ -1,0 +1,14 @@
+declare module 'tuki:workers/ops' {
+    export function workerInfo(): { id: number; name: string; parent?: number; data: any };
+    export function workerChannel(): [number, number];
+    export function workerBroadcast(name: string): number;
+    export function workerSend(id: number, value: unknown): void;
+    export function workerWait(id: number): Promise<boolean>;
+    export function workerTake(id: number): { kind: string; value?: any } | undefined;
+    export function workerRef(id: number, referenced: boolean): void;
+    export function workerClose(id: number): void;
+    export function workerTerminate(id: number): void;
+    export function workerScopePort(): number | undefined;
+    export function workerScopeClose(): never;
+    export function workerSpawnWeb(entry: string, name: string, classic: boolean): [number, number];
+}
