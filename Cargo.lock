@@ -3198,6 +3198,7 @@ name = "tuki-napi"
 version = "0.1.0"
 dependencies = [
  "libloading",
+ "tokio",
  "tuki-core",
 ]
 
