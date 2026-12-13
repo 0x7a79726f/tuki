@@ -942,7 +942,8 @@ fn tty_redirected_descriptors_and_module_identity() {
 #[test]
 fn child_process_spawn_and_sync() {
     let child = Script::new("console.log('child output')");
-    let source = format!(r#"
+    let source = format!(
+        r#"
         import {{ spawn, spawnSync }} from 'node:child_process';
         import {{ once }} from 'node:events';
         const child = spawn(process.execPath, [{:?}]);
@@ -952,7 +953,10 @@ fn child_process_spawn_and_sync() {
         if (code !== 0 || output.trim() !== 'child output') throw new Error('async child: ' + output);
         const result = spawnSync(process.execPath, [{:?}], {{ encoding: 'utf8' }});
         if (result.status !== 0 || result.stdout.trim() !== 'child output') throw new Error('sync child');
-    "#, child.0.to_string_lossy(), child.0.to_string_lossy());
+    "#,
+        child.0.to_string_lossy(),
+        child.0.to_string_lossy()
+    );
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
@@ -960,7 +964,8 @@ fn child_process_spawn_and_sync() {
 #[test]
 fn child_process_exec_file_and_promisify() {
     let child = Script::new("console.log('hello'); console.error('world');");
-    let source = format!(r#"
+    let source = format!(
+        r#"
         import {{ execFile, execFileSync, exec, execSync }} from 'node:child_process';
         import {{ promisify }} from 'node:util';
         const pending = promisify(execFile)(process.execPath, [{:?}]);
@@ -972,18 +977,24 @@ fn child_process_exec_file_and_promisify() {
         const shell = await promisify(exec)('echo tuki');
         if (shell.stdout.trim() !== 'tuki' || execSync('echo tuki', {{ encoding: 'utf8' }}).trim() !== 'tuki')
             throw new Error('shell');
-    "#, child.0.to_string_lossy(), child.0.to_string_lossy());
+    "#,
+        child.0.to_string_lossy(),
+        child.0.to_string_lossy()
+    );
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
 
 #[test]
 fn child_process_input_limits_and_failed_spawn() {
-    let echo = Script::new(r#"
+    let echo = Script::new(
+        r#"
         for await (const chunk of process.stdin) process.stdout.write(chunk);
-    "#);
+    "#,
+    );
     let noisy = Script::new("process.stdout.write('0123456789');");
-    let source = format!(r#"
+    let source = format!(
+        r#"
         import {{ spawn, spawnSync, execFile }} from 'node:child_process';
         import {{ once }} from 'node:events';
         const child = spawn(process.execPath, [{:?}]);
@@ -1006,7 +1017,12 @@ fn child_process_input_limits_and_failed_spawn() {
         const missing = spawn('tuki-nonexistent-command-fixture-7ad89d');
         const [failure] = await once(missing, 'error');
         if (failure.code !== 'ENOENT') throw new Error('spawn failure');
-    "#, echo.0.to_string_lossy(), echo.0.to_string_lossy(), noisy.0.to_string_lossy(), noisy.0.to_string_lossy());
+    "#,
+        echo.0.to_string_lossy(),
+        echo.0.to_string_lossy(),
+        noisy.0.to_string_lossy(),
+        noisy.0.to_string_lossy()
+    );
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }

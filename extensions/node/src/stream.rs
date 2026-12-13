@@ -1,9 +1,11 @@
 //! Node streams bridge the independent WHATWG Streams extension and Node primitives.
 use tuki_core::extension;
 
-mod stdio;
 mod child_process;
-use child_process::{child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref};
+mod stdio;
+use child_process::{
+    child_close_pipe, child_kill, child_read, child_ref, child_spawn, child_spawn_sync, child_write,
+};
 mod tty;
 use stdio::{stdio_is_terminal, stdio_read, stdio_read_cancel, stdio_read_ref, stdio_write};
 use tty::{tty_isatty, tty_raw_mode, tty_size, tty_watch_size};

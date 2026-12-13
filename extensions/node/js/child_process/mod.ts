@@ -4,31 +4,73 @@ import { Readable, Writable } from 'tuki:node-stream/core';
 import { constants } from 'node:os';
 import { env as processEnv, platform } from 'tuki:node/process-core';
 import { bufferFrom, fromBytes, bufferToString, bufferConcat, Buffer } from 'tuki:node/buffer';
-import { invalidArgType, invalidArgValue, outOfRange, codedError, isErrorContext, uvException } from 'tuki:node/errors';
+import {
+    invalidArgType,
+    invalidArgValue,
+    outOfRange,
+    codedError,
+    isErrorContext,
+    uvException,
+} from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
-import { isAbortSignal, isAborted, abortReason, addAbortAlgorithm, removeAbortAlgorithm } from 'tuki:events/algorithms';
-import { childSpawn, childSpawnSync, childRead, childWrite, childClosePipe, childKill, childRef } from 'tuki:node-stream/ops';
+import {
+    isAbortSignal,
+    isAborted,
+    abortReason,
+    addAbortAlgorithm,
+    removeAbortAlgorithm,
+} from 'tuki:events/algorithms';
+import {
+    childSpawn,
+    childSpawnSync,
+    childRead,
+    childWrite,
+    childClosePipe,
+    childKill,
+    childRef,
+} from 'tuki:node-stream/ops';
 
-const { ArrayIsArray, ArrayPrototypePush, ArrayPrototypeJoin, ObjectKeys,
-    ObjectPrototypeHasOwnProperty, NumberIsSafeInteger, String, StringPrototypeIncludes,
-    StringPrototypeToUpperCase, TypedArrayByteLength, Uint8Array, PromisePrototypeThen,
-    ReflectApply, Error, TypeError, ObjectDefineProperty, SymbolFor, Promise: PromiseCtor,
-    MathMin, TypedArraySubarray } = primordials;
+const {
+    ArrayIsArray,
+    ArrayPrototypePush,
+    ArrayPrototypeJoin,
+    ObjectKeys,
+    ObjectPrototypeHasOwnProperty,
+    NumberIsSafeInteger,
+    String,
+    StringPrototypeIncludes,
+    StringPrototypeToUpperCase,
+    TypedArrayByteLength,
+    Uint8Array,
+    PromisePrototypeThen,
+    ReflectApply,
+    Error,
+    TypeError,
+    ObjectDefineProperty,
+    SymbolFor,
+    Promise: PromiseCtor,
+    MathMin,
+    TypedArraySubarray,
+} = primordials;
 const Emitter = EventEmitter as any;
 const signals = constants.signals;
 const windows = platform === 'win32';
 const defaultBuffer = 1024 * 1024;
 const isEncoding = Buffer.isEncoding;
-function normalizeError(error: any) { return isErrorContext(error) ? uvException(error) : error; }
+function normalizeError(error: any) {
+    return isErrorContext(error) ? uvException(error) : error;
+}
 
 function text(value, name) {
     if (typeof value !== 'string') throw invalidArgType(name, 'of type string', value);
-    if (StringPrototypeIncludes(value, '\0')) throw invalidArgValue(name, value, 'must not contain null bytes');
+    if (StringPrototypeIncludes(value, '\0'))
+        throw invalidArgValue(name, value, 'must not contain null bytes');
     return value;
 }
 function uint(value, name, max = 0xffffffff) {
     if (typeof value !== 'number') throw invalidArgType(name, 'of type number', value);
-    if (!NumberIsSafeInteger(value) || value < 0 || value > max) throw outOfRange(name, '>= 0 and <= ' + max, value);
+    if (!NumberIsSafeInteger(value) || value < 0 || value > max)
+        throw outOfRange(name, '>= 0 and <= ' + max, value);
     return value;
 }
 function signalNumber(signal: any = 'SIGTERM'): number {
@@ -51,13 +93,18 @@ function signalName(number: number | undefined): string | null {
 function stdio(value): string[] {
     if (value === undefined) return ['pipe', 'pipe', 'pipe'];
     const items = typeof value === 'string' ? [value, value, value] : value;
-    if (!ArrayIsArray(items) || items.length > 3) throw invalidArgValue('stdio', value, 'only the three standard streams are supported');
+    if (!ArrayIsArray(items) || items.length > 3)
+        throw invalidArgValue('stdio', value, 'only the three standard streams are supported');
     const result = [];
     for (let i = 0; i < 3; i++) {
         let item = items[i] ?? 'pipe';
         if (item === i) item = 'inherit';
         if (item !== 'pipe' && item !== 'inherit' && item !== 'ignore')
-            throw invalidArgValue('stdio', item, 'only pipe, inherit, ignore and matching standard descriptors are supported');
+            throw invalidArgValue(
+                'stdio',
+                item,
+                'only pipe, inherit, ignore and matching standard descriptors are supported',
+            );
         result[i] = item;
     }
     return result;
@@ -65,60 +112,105 @@ function stdio(value): string[] {
 function optionsFor(file, args, options) {
     file = text(file, 'file');
     if (file.length === 0) throw invalidArgValue('file', file, 'cannot be empty');
-    if (!ArrayIsArray(args)) { options = args ?? options; args = []; }
+    if (!ArrayIsArray(args)) {
+        options = args ?? options;
+        args = [];
+    }
     if (options == null) options = {};
     if (typeof options !== 'object') throw invalidArgType('options', 'of type object', options);
     const argv: string[] = [];
     for (let i = 0; i < args.length; i++) argv[i] = text(String(args[i]), 'args');
     const source = options.env ?? processEnv;
-    if (typeof source !== 'object' || source === null) throw invalidArgType('env', 'of type object', source);
+    if (typeof source !== 'object' || source === null)
+        throw invalidArgType('env', 'of type object', source);
     const keys = ObjectKeys(source);
     const env: string[] = [];
     for (let i = 0; i < keys.length; i++) {
         const key = text(keys[i], 'env key');
-        if (StringPrototypeIncludes(key, '=')) throw invalidArgValue('env key', key, 'must not contain =');
-        if (source[key] !== undefined) { ArrayPrototypePush(env, key); ArrayPrototypePush(env, text(String(source[key]), 'env value')); }
+        if (StringPrototypeIncludes(key, '='))
+            throw invalidArgValue('env key', key, 'must not contain =');
+        if (source[key] !== undefined) {
+            ArrayPrototypePush(env, key);
+            ArrayPrototypePush(env, text(String(source[key]), 'env value'));
+        }
     }
     const cwd = options.cwd === undefined ? undefined : text(options.cwd, 'cwd');
     let shellFile = file;
     let shellArgs = argv;
     if (options.shell) {
-        shellFile = typeof options.shell === 'string' ? text(options.shell, 'shell') :
-            windows ? (source.ComSpec ?? source.COMSPEC ?? 'cmd.exe') : '/bin/sh';
+        shellFile =
+            typeof options.shell === 'string'
+                ? text(options.shell, 'shell')
+                : windows
+                  ? (source.ComSpec ?? source.COMSPEC ?? 'cmd.exe')
+                  : '/bin/sh';
         const line = file + (argv.length ? ' ' + ArrayPrototypeJoin(argv, ' ') : '');
         shellArgs = windows ? ['/d', '/s', '/c', line] : ['-c', line];
     }
     const modes = stdio(options.stdio);
     const timeout = uint(options.timeout ?? 0, 'timeout');
     const killSignal = signalNumber(options.killSignal);
-    if (killSignal === 0) throw invalidArgValue('killSignal', 0, 'must terminate or signal a child');
+    if (killSignal === 0)
+        throw invalidArgValue('killSignal', 0, 'must terminate or signal a child');
     if (options.signal !== undefined && !isAbortSignal(options.signal))
         throw invalidArgType('signal', 'an AbortSignal', options.signal);
-    return { file: shellFile, args: shellArgs, cwd, env, modes, timeout, killSignal, options,
-        detached: !!options.detached, hide: !!options.windowsHide,
+    return {
+        file: shellFile,
+        args: shellArgs,
+        cwd,
+        env,
+        modes,
+        timeout,
+        killSignal,
+        options,
+        detached: !!options.detached,
+        hide: !!options.windowsHide,
         uid: options.uid === undefined ? undefined : uint(options.uid, 'uid'),
-        gid: options.gid === undefined ? undefined : uint(options.gid, 'gid') };
+        gid: options.gid === undefined ? undefined : uint(options.gid, 'gid'),
+    };
 }
 
 class Output extends Readable {
     #handle: unknown;
     #fd: number;
-    constructor(handle, fd) { super(); this.#handle = handle; this.#fd = fd; }
-    _read(size) {
-        PromisePrototypeThen(childRead(this.#handle, this.#fd, size), bytes => {
-            if (!this.destroyed) this.push(TypedArrayByteLength(bytes) === 0 ? null : bytes);
-        }, error => { if (!this.destroyed) this.destroy(error); });
+    constructor(handle, fd) {
+        super();
+        this.#handle = handle;
+        this.#fd = fd;
     }
-    _destroy(error, callback) { childClosePipe(this.#handle, this.#fd); callback(error); }
+    _read(size) {
+        PromisePrototypeThen(
+            childRead(this.#handle, this.#fd, size),
+            (bytes) => {
+                if (!this.destroyed) this.push(TypedArrayByteLength(bytes) === 0 ? null : bytes);
+            },
+            (error) => {
+                if (!this.destroyed) this.destroy(error);
+            },
+        );
+    }
+    _destroy(error, callback) {
+        childClosePipe(this.#handle, this.#fd);
+        callback(error);
+    }
 }
 class Input extends Writable {
     #handle: unknown;
-    constructor(handle) { super(); this.#handle = handle; }
+    constructor(handle) {
+        super();
+        this.#handle = handle;
+    }
     _write(chunk, _encoding, callback) {
         PromisePrototypeThen(childWrite(this.#handle, chunk), () => callback(), callback);
     }
-    _final(callback) { childClosePipe(this.#handle, 0); callback(); }
-    _destroy(error, callback) { childClosePipe(this.#handle, 0); callback(error); }
+    _final(callback) {
+        childClosePipe(this.#handle, 0);
+        callback();
+    }
+    _destroy(error, callback) {
+        childClosePipe(this.#handle, 0);
+        callback(error);
+    }
 }
 
 export class ChildProcess extends Emitter {
@@ -139,7 +231,9 @@ export class ChildProcess extends Emitter {
     #closed = false;
     #pipes = 0;
 
-    constructor() { super(); }
+    constructor() {
+        super();
+    }
 
     spawn(file, args?, options?): this {
         const config = optionsFor(file, args, options);
@@ -154,9 +248,22 @@ export class ChildProcess extends Emitter {
         for (let i = 0; i < config.args.length; i++) this.spawnargs[i + 1] = config.args[i];
         let wait;
         try {
-            const result = childSpawn(config.file, config.args, config.cwd, config.env, config.modes,
-                config.detached, config.hide, config.uid, config.gid, config.timeout, config.killSignal);
-            this.#handle = result[0]; this.pid = result[1]; wait = result[2];
+            const result = childSpawn(
+                config.file,
+                config.args,
+                config.cwd,
+                config.env,
+                config.modes,
+                config.detached,
+                config.hide,
+                config.uid,
+                config.gid,
+                config.timeout,
+                config.killSignal,
+            );
+            this.#handle = result[0];
+            this.pid = result[1];
+            wait = result[2];
         } catch (error) {
             const failure = normalizeError(error);
             queueNextTick(() => {
@@ -174,7 +281,10 @@ export class ChildProcess extends Emitter {
             const pipe = this.stdio[i];
             if (pipe === null) continue;
             this.#pipes++;
-            pipe.once('close', () => { this.#pipes--; this.#finish(); });
+            pipe.once('close', () => {
+                this.#pipes--;
+                this.#finish();
+            });
         }
         queueNextTick(() => this.emit('spawn'));
         const signal = config.options.signal;
@@ -204,7 +314,11 @@ export class ChildProcess extends Emitter {
             if (this.stderr !== null && !this.stderr.destroyed) this.stderr.resume();
             this.#finish();
         };
-        PromisePrototypeThen(wait, status => complete(status), error => complete(undefined, error));
+        PromisePrototypeThen(
+            wait,
+            (status) => complete(status),
+            (error) => complete(undefined, error),
+        );
         return this;
     }
 
@@ -221,47 +335,98 @@ export class ChildProcess extends Emitter {
         if (result && number !== 0) this.killed = true;
         return result;
     }
-    ref(): void { if (this.#handle !== undefined) childRef(this.#handle, true); }
-    unref(): void { if (this.#handle !== undefined) childRef(this.#handle, false); }
+    ref(): void {
+        if (this.#handle !== undefined) childRef(this.#handle, true);
+    }
+    unref(): void {
+        if (this.#handle !== undefined) childRef(this.#handle, false);
+    }
 }
 
-export function spawn(file, args?, options?) { return new ChildProcess().spawn(file, args, options); }
+export function spawn(file, args?, options?) {
+    return new ChildProcess().spawn(file, args, options);
+}
 function decode(bytes, encoding) {
     if (bytes === undefined) return null;
     const buffer = fromBytes(bytes);
-    return encoding === undefined || encoding === null || encoding === 'buffer' ? buffer :
-        ReflectApply(bufferToString, buffer, [encoding]);
+    return encoding === undefined || encoding === null || encoding === 'buffer'
+        ? buffer
+        : ReflectApply(bufferToString, buffer, [encoding]);
 }
 export function spawnSync(file, args?, options?) {
     const config = optionsFor(file, args, options);
     const o = config.options;
-    const input = o.input === undefined ? new Uint8Array(0) : bufferFrom(o.input, o.encoding === 'buffer' ? undefined : o.encoding);
+    const input =
+        o.input === undefined
+            ? new Uint8Array(0)
+            : bufferFrom(o.input, o.encoding === 'buffer' ? undefined : o.encoding);
     const max = bufferLimit(o.maxBuffer);
     if (o.encoding != null && o.encoding !== 'buffer' && !isEncoding(o.encoding))
         throw invalidArgValue('encoding', o.encoding, 'is invalid');
     try {
-        const result = childSpawnSync(config.file, config.args, config.cwd, config.env, config.modes,
-            config.detached, config.hide, config.uid, config.gid, config.timeout, config.killSignal, input, max);
-        const stdout = decode(result[3], o.encoding), stderr = decode(result[4], o.encoding);
-        const value: any = { pid: result[0], status: result[1] ?? null, signal: signalName(result[2]),
-            output: [null, stdout, stderr], stdout, stderr };
-        if (result[5] !== undefined) value.error = codedError(Error, result[5], 'spawnSync ' + config.file + ' ' + result[5]);
+        const result = childSpawnSync(
+            config.file,
+            config.args,
+            config.cwd,
+            config.env,
+            config.modes,
+            config.detached,
+            config.hide,
+            config.uid,
+            config.gid,
+            config.timeout,
+            config.killSignal,
+            input,
+            max,
+        );
+        const stdout = decode(result[3], o.encoding),
+            stderr = decode(result[4], o.encoding);
+        const value: any = {
+            pid: result[0],
+            status: result[1] ?? null,
+            signal: signalName(result[2]),
+            output: [null, stdout, stderr],
+            stdout,
+            stderr,
+        };
+        if (result[5] !== undefined)
+            value.error = codedError(
+                Error,
+                result[5],
+                'spawnSync ' + config.file + ' ' + result[5],
+            );
         return value;
     } catch (error) {
-        return { pid: 0, status: null, signal: null, output: null, stdout: null, stderr: null, error: normalizeError(error) };
+        return {
+            pid: 0,
+            status: null,
+            signal: null,
+            output: null,
+            stdout: null,
+            stderr: null,
+            error: normalizeError(error),
+        };
     }
 }
 
 // Buffered convenience functions deliberately share the same spawn and stream machinery.
 function execArguments(args, options, callback) {
-    if (typeof args === 'function') { callback = args; args = []; options = {}; }
-    else if (!ArrayIsArray(args)) {
-        if (typeof options === 'function') { callback = options; options = undefined; }
-        else if (typeof args !== 'object' && args !== undefined && args !== null)
+    if (typeof args === 'function') {
+        callback = args;
+        args = [];
+        options = {};
+    } else if (!ArrayIsArray(args)) {
+        if (typeof options === 'function') {
+            callback = options;
+            options = undefined;
+        } else if (typeof args !== 'object' && args !== undefined && args !== null)
             throw invalidArgType('args', 'an Array', args);
         options = args ?? options;
         args = [];
-    } else if (typeof options === 'function') { callback = options; options = {}; }
+    } else if (typeof options === 'function') {
+        callback = options;
+        options = {};
+    }
     if (options == null) options = {};
     if (typeof options !== 'object') throw invalidArgType('options', 'of type object', options);
     if (callback !== undefined && callback !== null && typeof callback !== 'function')
@@ -279,7 +444,9 @@ function executionError(command, code, signal, stderr, killed) {
 }
 
 function encoded(buffer, encoding) {
-    return encoding === 'buffer' || encoding === null ? buffer : ReflectApply(bufferToString, buffer, [encoding]);
+    return encoding === 'buffer' || encoding === null
+        ? buffer
+        : ReflectApply(bufferToString, buffer, [encoding]);
 }
 
 function bufferLimit(value) {
@@ -307,21 +474,29 @@ export function execFile(file, args?, options?, callback?) {
         const n = TypedArrayByteLength(chunk);
         const room = MathMin(n, MathMin(limit - sizes[index], 0xffffffff));
         if (room > 0) {
-            ArrayPrototypePush(parts[index], room === n ? chunk : fromBytes(TypedArraySubarray(chunk, 0, room)));
+            ArrayPrototypePush(
+                parts[index],
+                room === n ? chunk : fromBytes(TypedArraySubarray(chunk, 0, room)),
+            );
             sizes[index] += room;
         }
         if (n > room && failure === undefined) {
-            failure = codedError(primordials.RangeError, 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
-                (index === 0 ? 'stdout' : 'stderr') + ' maxBuffer length exceeded');
+            failure = codedError(
+                primordials.RangeError,
+                'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
+                (index === 0 ? 'stdout' : 'stderr') + ' maxBuffer length exceeded',
+            );
             child.kill(o.killSignal);
             child.stdout?.destroy();
             child.stderr?.destroy();
         }
     }
 
-    child.stdout?.on('data', chunk => collect(0, chunk));
-    child.stderr?.on('data', chunk => collect(1, chunk));
-    child.on('error', error => { failure ??= error; });
+    child.stdout?.on('data', (chunk) => collect(0, chunk));
+    child.stderr?.on('data', (chunk) => collect(1, chunk));
+    child.on('error', (error) => {
+        failure ??= error;
+    });
     child.once('close', (code, signal) => {
         if (completed) return;
         completed = true;
@@ -341,17 +516,27 @@ export function execFile(file, args?, options?, callback?) {
 }
 
 export function exec(command, options?, callback?) {
-    if (typeof options === 'function') { callback = options; options = undefined; }
+    if (typeof options === 'function') {
+        callback = options;
+        options = undefined;
+    }
     if (options != null && typeof options !== 'object')
         throw invalidArgType('options', 'of type object', options);
-    return execFile(command, [], { ...options, shell: typeof options?.shell === 'string' ? options.shell : true }, callback);
+    return execFile(
+        command,
+        [],
+        { ...options, shell: typeof options?.shell === 'string' ? options.shell : true },
+        callback,
+    );
 }
 
 export function execFileSync(file, args?, options?) {
     const parsed = execArguments(args, options, undefined);
     const result = spawnSync(file, parsed.args, parsed.options);
     if (result.error !== undefined || result.status !== 0 || result.signal !== null) {
-        const error = result.error ?? executionError(file, result.status, result.signal, result.stderr ?? '', false);
+        const error =
+            result.error ??
+            executionError(file, result.status, result.signal, result.stderr ?? '', false);
         error.status = result.status;
         error.signal = result.signal;
         error.output = result.output;
@@ -366,14 +551,20 @@ export function execFileSync(file, args?, options?) {
 export function execSync(command, options?) {
     if (options != null && typeof options !== 'object')
         throw invalidArgType('options', 'of type object', options);
-    return execFileSync(command, [], { ...options, shell: typeof options?.shell === 'string' ? options.shell : true });
+    return execFileSync(command, [], {
+        ...options,
+        shell: typeof options?.shell === 'string' ? options.shell : true,
+    });
 }
 
 const customPromisify = SymbolFor('nodejs.util.promisify.custom');
 function promisified(fn) {
     return function (...args: any[]) {
         let resolve, reject;
-        const promise = new PromiseCtor((yes, no) => { resolve = yes; reject = no; });
+        const promise = new PromiseCtor((yes, no) => {
+            resolve = yes;
+            reject = no;
+        });
         try {
             ArrayPrototypePush(args, (error, stdout, stderr) => {
                 if (error !== null && error !== undefined) {
@@ -383,12 +574,21 @@ function promisified(fn) {
                 } else resolve({ stdout, stderr });
             });
             const child = ReflectApply(fn, undefined, args);
-            ObjectDefineProperty(promise, 'child', { value: child, enumerable: true, configurable: true });
-        } catch (error) { reject(error); }
+            ObjectDefineProperty(promise, 'child', {
+                value: child,
+                enumerable: true,
+                configurable: true,
+            });
+        } catch (error) {
+            reject(error);
+        }
         return promise;
     };
 }
 ObjectDefineProperty(exec, customPromisify, { value: promisified(exec), configurable: true });
-ObjectDefineProperty(execFile, customPromisify, { value: promisified(execFile), configurable: true });
+ObjectDefineProperty(execFile, customPromisify, {
+    value: promisified(execFile),
+    configurable: true,
+});
 
 export default { ChildProcess, spawn, spawnSync, exec, execSync, execFile, execFileSync };
