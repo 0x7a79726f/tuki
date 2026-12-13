@@ -736,15 +736,6 @@ fn retain_symbols() {
 }
 
 pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path, exports: Value<'js>) -> Result<Value<'js>> {
-    if std::env::var_os("TUKI_EXPERIMENTAL_NAPI").as_deref() != Some(std::ffi::OsStr::new("1")) {
-        return Err(Error::message("Experimental Node-API support requires TUKI_EXPERIMENTAL_NAPI=1").with_code("ERR_DLOPEN_DISABLED"));
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (ctx, path, exports);
-        Err(Error::message("Experimental Node-API loading is currently Unix-only").with_code("ERR_DLOPEN_FAILED"))
-    }
-    #[cfg(unix)]
     {
         use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
         retain_symbols();
