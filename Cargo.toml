@@ -9,7 +9,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-libjs-sys = { git = "https://github.com/tukijs/libjs-sys", rev = "9efd9c096f6d8ae62f7f67024aeeef3f88c075c1", default-features = false }
+libjs-sys = { version = "=0.1.2", default-features = false }
 tokio = { version = "1.54.1" }
 ak = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 libjs_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }

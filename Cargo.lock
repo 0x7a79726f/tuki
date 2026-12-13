@@ -1112,8 +1112,9 @@ dependencies = [
 
 [[package]]
 name = "libjs-sys"
-version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=9efd9c096f6d8ae62f7f67024aeeef3f88c075c1#9efd9c096f6d8ae62f7f67024aeeef3f88c075c1"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "99024c45d6d40f4fcbd89fc0b0951085f1fb4bb210d4d587bc8e48f192b955c3"
 dependencies = [
  "flate2",
  "fs2",
