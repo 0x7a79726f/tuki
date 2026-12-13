@@ -332,6 +332,11 @@ impl<'js> Object<'js> {
         Ok(Self::from_raw(ctx, object))
     }
 
+    pub fn new_null_prototype(ctx: Ctx<'js>) -> Result<Self> {
+        let object = api::Object::create(ctx.vm, ctx.realm()?, None);
+        Ok(Self::from_raw(ctx, object))
+    }
+
     pub fn ctx(&self) -> Ctx<'js> {
         self.ctx
     }
@@ -414,10 +419,10 @@ impl<'js> Object<'js> {
             ..Default::default()
         };
         if accessor {
-            descriptor.get = Some(get.and_then(|f| f.raw().downcast::<api::FunctionObject>()));
-            descriptor.set = Some(set.and_then(|f| f.raw().downcast::<api::FunctionObject>()));
+            descriptor.get = Some(get.as_ref().and_then(|f| f.raw().downcast::<api::FunctionObject>()));
+            descriptor.set = Some(set.as_ref().and_then(|f| f.raw().downcast::<api::FunctionObject>()));
         } else {
-            descriptor.value = Some(value.unwrap_or_else(|| self.ctx.undefined()).raw());
+            descriptor.value = Some(value.as_ref().map_or(api::Value::UNDEFINED, Value::raw));
             descriptor.writable = Some(writable);
         }
         self.raw.define_property_or_throw(self.ctx.vm, &key, &mut descriptor)
