@@ -78,3 +78,13 @@ pub fn has_extension(ctx: Ctx<'_>, name: &str) -> Result<bool> {
         .iter()
         .any(|extension| extension.name == name))
 }
+
+/// Load a native addon into an existing CommonJS exports object.
+/// Experimental: the implementation does not yet cover a full Node-API version.
+pub fn load_native_addon<'js>(
+    ctx: Ctx<'js>,
+    path: &std::path::Path,
+    exports: crate::values::Value<'js>,
+) -> Result<crate::values::Value<'js>> {
+    crate::napi::load_addon(ctx, path, exports)
+}
