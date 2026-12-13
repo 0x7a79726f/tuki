@@ -1,4 +1,6 @@
 import * as timers from 'tuki:timers/mod';
+import promises from 'node:timers/promises';
+export { promises };
 
 export {
     setTimeout,
@@ -11,4 +13,5 @@ export {
 
 export default {
     ...timers,
+    promises,
 };

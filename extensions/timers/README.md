@@ -21,3 +21,5 @@ await sleep(100);
 ```
 
 See [runtime extensions](../../apps/website/content/docs/extensions.mdx).
+
+`node:timers`.promises is the same object as the default export of `node:timers/promises`.

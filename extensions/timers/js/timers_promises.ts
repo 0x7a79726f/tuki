@@ -3,7 +3,7 @@ import {
     setImmediate as setImmediateCb,
     setInterval as setIntervalCb,
     clearInterval,
-} from 'node:timers';
+} from 'tuki:timers/mod';
 
 import { primordials } from 'tuki:core/primordials';
 
