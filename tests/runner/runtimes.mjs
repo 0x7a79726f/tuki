@@ -1,9 +1,17 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 export const pinnedNode = 'v24.22.1';
+
+export async function executableSha256(filename) {
+    const hash = createHash('sha256');
+    for await (const chunk of createReadStream(filename)) hash.update(chunk);
+    return hash.digest('hex');
+}
 
 export async function runtimeAdapter(options) {
     const name = options.adapter ?? (options.runtime === 'node' ? 'node' : 'tuki');

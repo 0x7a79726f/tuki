@@ -10,3 +10,218 @@ html > body[data-scroll-locked] {
     margin-right: 0px !important;
     --removed-body-scroll-bar-size: 0px !important;
 }
+
+body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.site-content {
+    width: min(100% - 2.5rem, 76rem);
+    margin: 3rem auto 5rem;
+    line-height: 1.65;
+}
+
+.home-content {
+    max-width: 48rem;
+    margin-top: 5rem;
+}
+
+.site-content h1 {
+    font-size: 2rem;
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    margin-bottom: 1rem;
+}
+
+.site-content h2 {
+    font-size: 1.3rem;
+    font-weight: 600;
+    margin: 2.5rem 0 1rem;
+}
+
+.site-content p {
+    margin: 0.8rem 0;
+}
+
+.site-content a,
+.compatibility-text-button {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.site-content pre {
+    overflow-x: auto;
+    border: 1px solid var(--color-fd-border);
+    background: var(--color-fd-muted);
+    padding: 1rem;
+    margin: 1.8rem 0;
+    font-size: 0.9rem;
+}
+
+.home-description {
+    font-size: 1.25rem;
+}
+
+.home-links,
+.compatibility-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 1.5rem;
+    margin: 1.5rem 0;
+}
+
+.compatibility-controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    max-width: 100%;
+}
+
+.compatibility-controls select,
+.compatibility-controls input,
+.compatibility-controls button {
+    border: 1px solid var(--color-fd-border);
+    background: var(--color-fd-background);
+    color: inherit;
+    border-radius: 0.25rem;
+    padding: 0.4rem 0.65rem;
+    max-width: 100%;
+}
+
+.compatibility-controls button:disabled {
+    opacity: 0.45;
+}
+
+.compatibility-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1.25rem 2rem;
+    margin: 2rem 0;
+    border-block: 1px solid var(--color-fd-border);
+    padding-block: 1.5rem;
+}
+
+.compatibility-metrics dt {
+    font-size: 0.85rem;
+    color: var(--color-fd-muted-foreground);
+}
+
+.compatibility-metrics dd {
+    font-variant-numeric: tabular-nums;
+}
+
+.compatibility-provenance,
+.compatibility-results {
+    overflow-wrap: anywhere;
+}
+
+.compatibility-chart {
+    margin: 2rem 0;
+}
+
+.compatibility-chart figcaption {
+    margin-bottom: 0.7rem;
+    font-weight: 600;
+}
+
+.compatibility-chart svg {
+    width: 100%;
+    height: auto;
+}
+
+.compatibility-chart svg text {
+    fill: currentColor;
+    font-size: 12px;
+}
+
+.outcome-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.2rem;
+    font-size: 0.85rem;
+    margin-top: 0.75rem;
+}
+
+.outcome-swatch {
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.4rem;
+}
+
+.outcome-passed,
+.outcome-unexpected-pass {
+    fill: #15803d;
+    background: #15803d;
+}
+.outcome-failed,
+.outcome-crash {
+    fill: #b91c1c;
+    background: #b91c1c;
+}
+.outcome-expected-failure,
+.outcome-timeout {
+    fill: #a16207;
+    background: #a16207;
+}
+.outcome-unsupported {
+    fill: #7c3aed;
+    background: #7c3aed;
+}
+.outcome-blocked {
+    fill: #64748b;
+    background: #64748b;
+}
+.outcome-platform-skip,
+.outcome-not-applicable {
+    fill: #a3a3a3;
+    background: #a3a3a3;
+}
+.outcome-not-executed {
+    fill: #d4d4d4;
+    background: #d4d4d4;
+}
+
+.compatibility-table {
+    overflow-x: auto;
+}
+
+.site-content table {
+    width: 100%;
+    font-size: 0.9rem;
+    margin: 1rem 0;
+    border-collapse: collapse;
+}
+
+.site-content th,
+.site-content td {
+    text-align: left;
+    padding: 0.6rem 0.8rem;
+    border-bottom: 1px solid var(--color-fd-border);
+    vertical-align: top;
+}
+
+.compatibility-results > li,
+.compatibility-navigation > li {
+    border-bottom: 1px solid var(--color-fd-border);
+    padding: 1rem 0;
+}
+
+.site-content details > summary {
+    cursor: pointer;
+}
+
+.compatibility-results details ul {
+    padding-left: 1.25rem;
+    list-style: disc;
+    font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+    .home-content {
+        margin-top: 3rem;
+    }
+    .compatibility-controls label {
+        width: 100%;
+    }
+}

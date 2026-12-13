@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { conformanceCases } from './discover.mjs';
 import { execute, parseProtocol, processFailure } from './execute.mjs';
-import { pinnedNode, root, runtimeAdapter } from './runtimes.mjs';
+import { executableSha256, pinnedNode, root, runtimeAdapter } from './runtimes.mjs';
 import { applyExpectation, failureSnapshot, libjsExpectation } from './expectations.mjs';
 import { runPool } from './pool.mjs';
 
@@ -273,6 +273,9 @@ export async function main(arguments_ = process.argv.slice(2)) {
             `Differential tests require Node ${pinnedNode}, received ${process.version}`,
         );
     const runtime = await runtimeAdapter(options);
+    if (options.report && runtime.name === 'tuki') {
+        runtime.binarySha256 = await executableSha256(runtime.executable);
+    }
 
     if (options.mode === 'npm') {
         try {

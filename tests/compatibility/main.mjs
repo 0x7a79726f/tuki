@@ -7,11 +7,11 @@ import { executeUpstream, executionBarrier, controlledEnvironment } from './exec
 import { finishReport, writeJson } from './report.mjs';
 import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
-import { pinnedNode, root, runtimeAdapter } from '../runner/runtimes.mjs';
+import { executableSha256, pinnedNode, root, runtimeAdapter } from '../runner/runtimes.mjs';
 
 function optionsFrom(arguments_) {
     const options = {
-        jobs: 2,
+        jobs: 1,
         timeout: 10000,
         shard: '1/1',
         runtimeArguments: [],
@@ -104,7 +104,7 @@ async function metadata(runtime, options) {
             architecture: process.arch,
             build: {
                 configuration: options.buildConfig,
-                binarySha256: hash(await fs.readFile(runtime.executable)),
+                binarySha256: await executableSha256(runtime.executable),
                 typescript: options.javascriptOnly ? false : null,
             },
             harnessCommit: await command('git', ['rev-parse', 'HEAD'], { cwd: root }),
@@ -261,8 +261,8 @@ export async function main(arguments_) {
                 if (completed % 100 === 0) {
                     console.log(`${completed}/${selected.length} selected files classified`);
                     if (performance.now() - checkpointAt > 30000) {
-                        await writeJson(options.report, report());
                         checkpointAt = performance.now();
+                        await writeJson(options.report, report());
                     }
                 }
             },

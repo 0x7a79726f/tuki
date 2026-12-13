@@ -93,7 +93,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: node tests/compatibility/acquire.mjs "$SUITE"
       - name: Prepare isolated execution image
-        run: docker build -t tuki-compatibility -f tests/compatibility/Dockerfile .
+        run: docker build -t tuki-compatibility -f tests/compatibility/Dockerfile tests/compatibility
       - name: Classify and execute the complete shard offline
         env:
           SUITE: ${{ matrix.suite }}
@@ -120,7 +120,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: compatibility-${{ matrix.suite }}-${{ strategy.job-index }}
+          name: compatibility-results-${{ matrix.suite }}-${{ strategy.job-index }}
           path: |
             compatibility-results/*.json
             compatibility-results/*.jsonl
@@ -150,7 +150,7 @@ jobs:
           node-version: 24.22.1
       - uses: actions/download-artifact@v4
         with:
-          pattern: compatibility-*
+          pattern: compatibility-results-*
           path: downloaded
       - name: Restore previous static history
         uses: actions/github-script@v7

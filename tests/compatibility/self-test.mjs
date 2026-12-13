@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
-import { classifyProcess, controlledEnvironment, wptOutcome } from './execute.mjs';
-import { manifestFiles, wptRelevance } from './inventory.mjs';
+import { classifyProcess, controlledEnvironment, executeUpstream, wptOutcome } from './execute.mjs';
+import { hash, manifestFiles, wptRelevance } from './inventory.mjs';
 import { selectedForShard } from './main.mjs';
 import { summarize, finishReport, mergeReports, exportSnapshot } from './report.mjs';
+import { prepareWebsite } from './prepare-website.mjs';
+import { publicResult } from './public-data.mjs';
+import { executableSha256, root } from '../runner/runtimes.mjs';
 
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-self-'));
 const result = (id, status, extra = {}) => ({
@@ -62,6 +66,11 @@ try {
     const b = report([result('a', 'not-executed'), result('b', 'failed')]);
     assert.deepEqual(mergeReports([a, b]), mergeReports([b, a]));
     assert.equal(mergeReports([a, b]).completeness.execution, 'complete');
+    assert.throws(() => mergeReports([{ ...a, schemaVersion: 2 }]), /Unsupported report schema/);
+    await assert.rejects(
+        exportSnapshot({ ...a, schemaVersion: 2 }, temporary),
+        /Unsupported report schema/,
+    );
     assert.throws(
         () => mergeReports([a, report([result('a', 'failed'), result('b', 'failed')])]),
         /Overlapping/,
@@ -81,10 +90,45 @@ try {
     assert.equal(catalog.latest[complete.key], complete.snapshotId);
     assert.notEqual(complete.snapshotId, partial.snapshotId);
     assert.equal(catalog.reports.length, 2);
+    const changedBinary = await exportSnapshot(
+        report(a.results, {
+            generatedAt: '2026-01-03T00:00:00.000Z',
+            metadata: { ...a.metadata, build: { ...a.metadata.build, binarySha256: 'new binary' } },
+        }),
+        temporary,
+    );
+    assert.equal(changedBinary.key, complete.key, 'Binary updates must stay in one history series');
     assert.equal(
         'results' in JSON.parse(await fs.readFile(path.join(temporary, complete.summary), 'utf8')),
         false,
     );
+
+    const publicDirectory = path.join(temporary, 'public');
+    await fs.mkdir(publicDirectory);
+    await assert.rejects(prepareWebsite(temporary, publicDirectory), /must not overlap/);
+    const externalPublic = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-public-'));
+    try {
+        await fs.writeFile(path.join(temporary, 'private-log.json'), '{"token":"private"}');
+        await prepareWebsite(temporary, path.join(externalPublic, 'data'));
+        await assert.rejects(fs.access(path.join(externalPublic, 'data/private-log.json')));
+        const exportedCatalog = JSON.parse(
+            await fs.readFile(path.join(externalPublic, 'data/catalog.json'), 'utf8'),
+        );
+        assert.equal(exportedCatalog.reports.length, 3);
+    } finally {
+        await fs.rm(externalPublic, { recursive: true, force: true });
+    }
+    const safe = publicResult(
+        result('safe', 'failed', {
+            output: { stderr: 'credential' },
+            command: ['private'],
+            subtests: [{ name: `${os.homedir()}/secret/file`, status: 'failed', error: 'private' }],
+        }),
+    );
+    assert.equal(safe.output, undefined);
+    assert.equal(safe.command, undefined);
+    assert.equal(safe.subtests[0].error, undefined);
+    assert(!safe.subtests[0].name.includes(os.homedir()));
 
     const manifest = {
         items: {
@@ -114,6 +158,111 @@ try {
     }
 
     const environment = controlledEnvironment(temporary);
+    const sourceDirectory = path.join(temporary, 'source');
+    await fs.mkdir(path.join(sourceDirectory, 'test/parallel'), { recursive: true });
+    const fixtureSource = [
+        "const fs = require('node:fs');",
+        "const path = require('node:path');",
+        "const marker = path.join(__dirname, 'mutation');",
+        "if (fs.existsSync(marker)) throw new Error('Contaminated fixture');",
+        "fs.writeFileSync(marker, 'changed');",
+    ].join('\n');
+    const fixtureFile = 'test/parallel/test-isolation.js';
+    await fs.writeFile(path.join(sourceDirectory, fixtureFile), fixtureSource);
+    const isolated = await executeUpstream(
+        {
+            suite: 'node',
+            id: 'isolation',
+            file: fixtureFile,
+            flags: [],
+            sha256: hash(fixtureSource),
+        },
+        {
+            directory: sourceDirectory,
+            node: process.execPath,
+            runtime: { executable: process.execPath },
+            timeout: 5000,
+            signal: new AbortController().signal,
+        },
+    );
+    assert.equal(
+        isolated.status,
+        'passed',
+        'Reference mutations must not reach the runtime fixture',
+    );
+    assert.equal(
+        await executableSha256(path.join(sourceDirectory, fixtureFile)),
+        hash(fixtureSource),
+    );
+
+    const wptDriver = path.join(temporary, 'wpt-driver.mjs');
+    const adapter = pathToFileURL(path.join(root, 'tests/wpt/adapter.mjs')).href;
+    const harnessSource = await fs.readFile(
+        path.join(root, 'tests/wpt/vendor/resources/testharness.js'),
+        'utf8',
+    );
+    await fs.writeFile(
+        wptDriver,
+        [
+            `import { runWptComprehensive } from ${JSON.stringify(adapter)};`,
+            'delete globalThis.fetch;',
+            'delete globalThis.Blob;',
+            'delete globalThis.File;',
+            `await runWptComprehensive(${JSON.stringify({
+                harnessSource,
+                search: '',
+                scripts: [
+                    "test(() => assert_true('fetch' in globalThis), 'Missing Fetch must not pass');",
+                    "test(() => assert_false('Blob' in globalThis), 'No Blob placeholder');",
+                    "test(() => assert_false('File' in globalThis), 'No File placeholder');",
+                ],
+            })});`,
+        ].join('\n'),
+    );
+    const wptOutput = await execute(process.execPath, [wptDriver], { timeout: 5000 });
+    const wptResult = wptOutcome(wptOutput);
+    assert.equal(wptResult.status, 'failed');
+    assert.equal(wptResult.subtests.filter((test) => test.status === 'passed').length, 2);
+
+    const npmRaw = path.join(temporary, 'npm-raw.json');
+    const companionFile = path.join(temporary, 'companion.json');
+    const npmFile = path.join(temporary, 'npm.json');
+    const binaryHash = 'c'.repeat(64);
+    await fs.writeFile(
+        npmRaw,
+        JSON.stringify({
+            options: { mode: 'npm' },
+            runtime: { name: 'tuki', binarySha256: binaryHash },
+            results: [
+                {
+                    id: 'npm/smoke.mjs',
+                    status: 'xfail',
+                    records: [{ name: 'package check', status: 'fail' }],
+                },
+            ],
+        }),
+    );
+    await fs.writeFile(
+        companionFile,
+        JSON.stringify({
+            ...a,
+            metadata: {
+                ...a.metadata,
+                harnessCommit: 'd'.repeat(40),
+                build: { binarySha256: binaryHash },
+            },
+        }),
+    );
+    const imported = await execute(process.execPath, [
+        path.join(root, 'tests/compatibility/import-npm.mjs'),
+        npmRaw,
+        companionFile,
+        npmFile,
+    ]);
+    assert.equal(imported.code, 0, imported.stderr);
+    const npm = JSON.parse(await fs.readFile(npmFile, 'utf8'));
+    assert.equal(npm.totals.counts['expected-failure'], 1);
+    assert.equal(npm.totals.metrics.overallProgress.numerator, 0);
     assert.equal(environment.GITHUB_TOKEN, undefined);
     assert.equal(environment.NODE_OPTIONS, undefined);
     assert.equal(environment.HOME, temporary);

@@ -6,6 +6,7 @@ const withMDX = createMDX();
 const config = {
     output: 'export',
     reactStrictMode: true,
+    experimental: { cpus: 1 },
 };
 
 export default withMDX(config);

@@ -28,3 +28,25 @@ historical comparison point. Never edit an acquired checkout to make a test pass
 
 See the website's compatibility measurement guide for execution, scoring, report
 storage, and infrastructure limitations.
+
+## Commands
+
+```sh
+pnpm test:compatibility --suite node --runtime ./target/release/tuki \
+    --node-reference /path/to/node-24.22.1 --jobs 1 \
+    --build-config release-default --report target/compatibility/node.json
+
+pnpm test:compatibility --suite wpt --runtime ./target/release/tuki --jobs 1 \
+    --build-config release-default --report target/compatibility/wpt.json
+
+node tests/compatibility/manage.mjs export /path/to/data \
+    target/compatibility/node.json target/compatibility/wpt.json
+
+COMPATIBILITY_DATA_DIR=/path/to/data pnpm --dir apps/website build
+```
+
+Use `--inventory-only`, `--filter`, `--limit`, and `--shard 1/N` for partial runs.
+Start with one worker on a workstation. Node fixture copies cause substantial CPU
+and filesystem activity. The dedicated workflow applies container resource limits.
+
+The full guide is [compatibility reporting](../../apps/website/content/docs/compatibility-reporting.mdx).

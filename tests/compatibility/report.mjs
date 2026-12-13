@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { hash } from './inventory.mjs';
+import { publicResult } from './public-data.mjs';
 
 export const statuses = [
     'passed',
@@ -136,6 +137,8 @@ export function finishReport(report) {
 
 export function mergeReports(reports) {
     if (!reports.length) throw new Error('No reports to merge');
+    if (reports.some((report) => report.schemaVersion !== 1))
+        throw new Error('Unsupported report schema');
     const first = reports[0];
     const identity = (report) =>
         JSON.stringify({
@@ -195,10 +198,15 @@ export async function writeJson(filename, value) {
     await fs.rename(temporary, filename);
 }
 
-export async function exportSnapshot(report, directory) {
-    if (report.schemaVersion !== 1) throw new Error('Unsupported report schema');
+export async function exportSnapshot(input, directory) {
+    if (input.schemaVersion !== 1) throw new Error('Unsupported report schema');
+    const report = finishReport({ ...input, results: input.results.map(publicResult) });
     const { metadata } = report;
-    const key = `${report.inventory.source.suite}-${metadata.platform}-${metadata.architecture}-${hash(JSON.stringify(metadata.build)).slice(0, 12)}`;
+    const seriesBuild = {
+        configuration: metadata.build.configuration,
+        typescript: metadata.build.typescript ?? null,
+    };
+    const key = `${report.inventory.source.suite}-${metadata.platform}-${metadata.architecture}-${hash(JSON.stringify(seriesBuild)).slice(0, 12)}`;
     const snapshotId = `${report.generatedAt.replaceAll(/[^0-9TZ]/g, '')}-${metadata.tuki.commit.slice(0, 12)}-${hash(JSON.stringify(report)).slice(0, 12)}`;
     const relative = `snapshots/${key}/${snapshotId}`;
     const details = {};

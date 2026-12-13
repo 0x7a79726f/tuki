@@ -58,7 +58,11 @@ export function classifyProcess(output) {
     if (output.failure === 'cancelled') return { status: 'not-executed', reason: 'Run cancelled' };
     if (output.failure === 'timeout')
         return { status: 'timeout', reason: 'Process deadline exceeded' };
-    if (output.signal || output.code === 101 || /panicked at/.test(output.stderr)) {
+    if (
+        output.signal ||
+        output.code === 101 ||
+        /panicked at|----- Native stack trace -----/.test(output.stderr)
+    ) {
         return { status: 'crash', reason: 'Process signal or native panic' };
     }
     if (output.failure)
@@ -233,14 +237,30 @@ export async function executeUpstream(entry, context) {
         if (entry.suite === 'node') {
             // Copy only Node's test tree. Every process gets independent fixtures and
             // common helpers, including __dirname writes and subprocess fixtures.
-            const testDirectory = path.join(temporary, 'test');
-            await fs.cp(path.join(context.directory, 'test'), testDirectory, { recursive: true });
-            const file = path.join(temporary, entry.file);
-            if (hash(await fs.readFile(file)) !== entry.sha256)
-                throw new Error('Source changed after inventory');
-            const baseline = await execute(context.node, [...entry.flags, file], options);
+            async function prepareTree(name) {
+                const work = path.join(temporary, name);
+                await fs.mkdir(work);
+                await fs.cp(path.join(context.directory, 'test'), path.join(work, 'test'), {
+                    recursive: true,
+                });
+                const file = path.join(work, entry.file);
+                if (hash(await fs.readFile(file)) !== entry.sha256) {
+                    throw new Error('Source changed after inventory');
+                }
+                return {
+                    file,
+                    options: { ...options, cwd: work, env: controlledEnvironment(work) },
+                };
+            }
+            const referenceTree = await prepareTree('reference');
+            const baseline = await execute(
+                context.node,
+                [...entry.flags, referenceTree.file],
+                referenceTree.options,
+            );
             logs.push({ runtime: 'node', output: baseline });
             const reference = classifyProcess(baseline);
+            if (reference.status === 'not-executed') return reference;
             if (reference.status !== 'passed') {
                 return {
                     status: reference.status === 'platform-skip' ? 'platform-skip' : 'blocked',
@@ -253,7 +273,12 @@ export async function executeUpstream(entry, context) {
                     attempted: false,
                 };
             }
-            const output = await execute(context.runtime.executable, [file], options);
+            const runtimeTree = await prepareTree('runtime');
+            const output = await execute(
+                context.runtime.executable,
+                [runtimeTree.file],
+                runtimeTree.options,
+            );
             logs.push({ runtime: 'tuki', output });
             return {
                 ...classifyProcess(output),
@@ -298,17 +323,16 @@ export async function executeUpstream(entry, context) {
             variants: results.map(({ search, status }) => ({ search, status })),
         };
     } finally {
-        if (context.logs) {
-            await fs.mkdir(context.logs, { recursive: true });
-            await fs.writeFile(
-                path.join(context.logs, `${hash(entry.id)}.json`),
-                JSON.stringify({
-                    id: entry.id,
-                    durationMs: performance.now() - started,
-                    logs,
-                }),
-            );
+        try {
+            if (context.logs) {
+                await fs.mkdir(context.logs, { recursive: true });
+                await fs.writeFile(
+                    path.join(context.logs, `${hash(entry.id)}.json`),
+                    JSON.stringify({ id: entry.id, durationMs: performance.now() - started, logs }),
+                );
+            }
+        } finally {
+            await fs.rm(temporary, { recursive: true, force: true });
         }
-        await fs.rm(temporary, { recursive: true, force: true });
     }
 }

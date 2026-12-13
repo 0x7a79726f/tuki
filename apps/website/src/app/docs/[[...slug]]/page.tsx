@@ -29,7 +29,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
                 <MarkdownCopyButton markdownUrl={markdownUrl} />
                 <ViewOptionsPopover
                     markdownUrl={markdownUrl}
-                    githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/content/docs/${encodeURI(page.path)}`}
+                    githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/apps/website/content/docs/${encodeURI(page.path)}`}
                 />
             </div>
             <DocsBody>
@@ -56,8 +56,10 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
     return {
         title: page.data.title,
         description: page.data.description,
-        openGraph: {
-            images: getPageImageUrl(page).url,
-        },
+        ...(process.env.NEXT_PUBLIC_SITE_URL
+            ? {
+                  openGraph: { images: getPageImageUrl(page).url },
+              }
+            : {}),
     };
 }

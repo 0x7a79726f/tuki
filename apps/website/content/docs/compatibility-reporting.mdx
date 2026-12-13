@@ -1,0 +1,265 @@
+---
+title: Compatibility reporting
+description: Acquire upstream tests, measure behavior, and publish static reports.
+---
+
+Comprehensive measurement is separate from the curated regression suites. It inventories
+missing functionality as well as implemented APIs. The dashboards distinguish test success,
+implementation gaps, infrastructure barriers, and work that has not run.
+
+## Sources and inventory
+
+Node.js uses the version pinned in `tests/runner/runtimes.mjs`, currently 24.22.1, and the
+source commit in `tests/node/url/manifest.json`. WPT uses the initial revision in
+`tests/wpt/manifest.json`. Full shallow Git checkouts are cached under
+`target/compatibility/sources`; they are not committed to Tuki.
+
+```sh
+node tests/compatibility/acquire.mjs node wpt
+```
+
+Acquisition verifies the remote, exact commit, tracked contents, license file, and Node's
+source version. Upstream license notices remain in the checkout. Inventory and execution
+use those files offline. Git, Python 3.9 or newer, and a Node.js host are required.
+WPT's manifest generator uses vendored Python libraries without pip or a manifest download.
+
+Node inventory calls the pinned official runner's suite configurations through
+`TestRepository` and `ListTests`. It includes parallel, sequential, platform, native addon,
+output-comparison, and other registered sections. Native implementation translation units
+are accounted for separately. Fixtures and helper resources contribute to the source-file
+count but do not become independent test cases.
+
+WPT inventory uses its official manifest, including test types, generated URLs, execution
+environments, and variants. Every manifest test file has a status. Browser-only rendering,
+CSS, document, and browsing-context tests stay inventoried with exclusion reasons.
+Missing runtime APIs stay applicable. Relevance that has not been reviewed stays in the
+provisional applicable denominator and is counted separately.
+
+To update sources, update the existing curated manifest pins and checksums first. For Node,
+also update the reference version in the runner and workflows. Acquire the new revision and
+regenerate reports. Keep old source pins in historical snapshots rather than relabeling them.
+
+## Running a measurement
+
+Build a release executable once. The reference executable must be exactly the pinned Node
+version. Pass its path explicitly if the host Node has a different version.
+
+```sh
+cargo build -p tuki-cli --release
+
+pnpm test:compatibility --suite node \
+    --runtime ./target/release/tuki \
+    --node-reference /path/to/node-24.22.1 \
+    --build-config release-default \
+    --jobs 1 --timeout 10000 \
+    --report target/compatibility/node.json \
+    --logs target/compatibility/logs/node
+
+pnpm test:compatibility --suite wpt \
+    --runtime ./target/release/tuki \
+    --build-config release-default \
+    --jobs 1 --timeout 10000 \
+    --report target/compatibility/wpt.json \
+    --logs target/compatibility/logs/wpt
+```
+
+Start with one worker on a workstation. Full Node fixture copies cause substantial CPU,
+filesystem activity, and temporary disk usage. CI limits CPU, memory, and process counts
+inside a disposable container. Fixture preparation and cleanup are included in the reported
+file duration. The process timeout applies to each reference or runtime invocation.
+
+`--filter test-url` selects identifiers, `--limit 10` bounds a trial, and `--inventory-only`
+records the full inventory without executing tests. These runs leave unselected applicable
+files as `not-executed`. They remain partial, even if every selected test passed.
+The complete inventory is always retained, independently of selection.
+
+Shard selection hashes stable identifiers, independently of worker count or discovery
+completion order:
+
+```sh
+pnpm test:compatibility --suite node --shard 1/4 \
+    --runtime ./target/release/tuki --node-reference /path/to/node-24.22.1 \
+    --build-config release-default --report target/compatibility/node-1.json
+
+node tests/compatibility/manage.mjs merge target/compatibility/node.json \
+    target/compatibility/node-1.json target/compatibility/node-2.json \
+    target/compatibility/node-3.json target/compatibility/node-4.json
+```
+
+Merging rejects different binaries, build configurations, platforms, source revisions,
+inventories, and conflicting overlapping results. Given the same input reports, merge
+ordering does not change the result. Execution durations and generation times describe
+actual runs and are not expected to repeat exactly.
+
+A JSON Lines journal records completed files incrementally. The runner writes an initial
+inventory checkpoint, periodic checkpoints, and a final report. SIGINT or SIGTERM cancels
+process groups, cleans temporary fixture trees, and writes a partial report. A hard kill can
+leave only the checkpoint and journal. Do not treat that checkpoint as a complete run.
+
+## Execution boundaries
+
+Node tests run from independent copies of the upstream test tree with original assertions,
+common helpers, and fixtures. Each eligible file runs under pinned Node first. A reference
+failure is an environment or infrastructure barrier, and does not become a Tuki failure.
+Reference skips remain explicit. Successful reference files then run under Tuki.
+
+The limited URL regression adapter in `tests/upstream/node.mjs` is preserved for curated
+tests. Its hand-written assertions and helper implementations are not used for comprehensive
+measurement. Upstream common helpers can require modules such as `assert`, `net`, and
+`worker_threads` before the nominal API assertions run. Missing dependencies are reported
+as unsupported modules; a subsystem's result does not establish the behavior of its API
+behind that barrier. No Node internal modules or test-only production APIs are installed.
+
+Node tests needing unverified CLI flags, environment metadata, the official message-output
+comparator, pseudo-terminal interaction, uncontrolled internet access, or the nested Node
+WPT runner are blocked. Native ABI, V8 private-internal, and implementation tests are
+inventoried separately from public API compatibility. Public API tests that happen to
+import an internal helper remain applicable and can fail or be blocked.
+
+WPT `.any.js` testharness sources execute with the unmodified official harness and declared
+support scripts. Distinct query variants run independently. The report calls this a
+standalone shell projection: it does not certify Window or Worker behavior. Worker-only
+sources, HTML wrappers, server substitutions, missing local resources, and other upstream
+drivers are blocked. Test262 files in WPT stay applicable but need a separate Test262
+harness adapter and currently remain blocked.
+
+Comprehensive WPT execution never installs the curated adapter's fixture `fetch` replacement
+or placeholder constructors. Real Fetch assertions exercise Tuki's Fetch capability, which
+is currently absent. A completed official harness status and valid result protocol are
+required before a file can pass. Harness errors are blocked; process timeouts and crashes
+remain distinct. A missing global is labeled unsupported only when the diagnostic identifies
+a recognized Web API. Other assertion failures remain failures.
+
+Local WPT HTTP/WebSocket server integration, browser and Worker drivers, Test262 execution,
+and complete Node flag and helper support remain infrastructure limitations. These tests
+are visible in reports rather than silently excluded or counted as passes. Upstream harness
+conventions are documented in the [WPT testharness guide](https://web-platform-tests.org/writing-tests/testharness.html).
+
+## Metrics and units
+
+The main denominator uses **upstream test files**, not registered subtests or generated
+WPT environment URLs. WPT URL variant counts remain attached to their files. A file passes
+only when every attempted standalone query variant completes and passes.
+
+| Metric                     | Numerator                                                                                           | Denominator                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Upstream inventory         | All inventoried upstream test files                                                                 | No percentage                           |
+| Applicable coverage        | Applicable and unreviewed files, excluding explicit platform skips                                  | All inventoried test files              |
+| Execution coverage         | Files with determinate outcomes, including attempted missing-module failures, timeouts, and crashes | Applicable files                        |
+| Executed pass rate         | Passed files and raw passing unexpected passes                                                      | Executed files                          |
+| Overall progress           | Passed files and raw passing unexpected passes                                                      | Applicable files                        |
+| Public API member coverage | Implemented API members, if reliably inventoried                                                    | Complete versioned API member inventory |
+
+Blocked files remain in the applicable denominator. Expected failures remain failures.
+Unexpected passes have raw passing behavior but violate regression expectations. Neither
+kind is silently removed. Comprehensive runs currently apply no curated snapshots because
+their original execution context differs from the comprehensive upstream context.
+
+Observed registered subtests have separate counts and percentages. A source that fails
+before registration has an unknown full subtest inventory. Observed subtest pass rates
+therefore describe the registered subset, not the complete upstream subtest inventory.
+Every percentage contains its exact numerator and denominator. Zero denominators produce
+`null`, not an invented percentage. Public API coverage is unavailable until a reliable
+versioned API inventory exists; test-file counts are not a substitute.
+
+## Report format
+
+Schema version 1 contains:
+
+| Field                     | Contents                                                                                                                                              |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`           | Integer format version                                                                                                                                |
+| `metadata`                | Binary Tuki commit and version, LibJS revision, pinned Node and WPT sources, host platform and architecture, build label, binary hash, harness commit |
+| `generatedAt`             | UTC generation timestamp                                                                                                                              |
+| `inventory`               | Source identity, source and test file counts, discovery method, inventory digest, WPT manifest hash                                                   |
+| `selection`               | Shard, filter, trial limit, or merged selections                                                                                                      |
+| `totals`, `groups`        | File and observed-subtest counts, status distributions, exact metric denominators                                                                     |
+| `results`                 | Stable upstream identifiers, classifications, outcomes, variants, observed subtests, reasons, and file duration                                       |
+| `wallTimeMs`, `resources` | Total duration, coordinator peak RSS, and explicit unavailable child-process peak RSS                                                                 |
+| `completeness`            | Inventory completeness, run completion, execution coverage, applicability review, and subtest inventory completeness                                  |
+| `limitations`             | Execution and interpretation boundaries                                                                                                               |
+
+Statuses are `passed`, `failed`, `expected-failure`, `unexpected-pass`, `unsupported`,
+`blocked`, `timeout`, `crash`, `platform-skip`, `not-applicable`, and `not-executed`.
+Results retain their raw outcome independently of expectations. Public reasons use
+controlled descriptions. Raw stdout, stderr, process commands, local paths, and diagnostic
+messages remain in the private log directory, not in exported website data.
+
+`completeness.run: complete` means every applicable file received an outcome or explicit
+barrier. `completeness.execution: partial` still applies when some files could not execute.
+A filtered, cancelled, or missing-shard run has `completeness.run: partial`. Provisional
+applicability and unknown subtest inventories are independent limitations.
+
+## Selected npm smoke reports
+
+The `/compatibility/npm` page uses the existing pinned smoke suite. Run it with the same
+retained Tuki binary as a companion compatibility measurement, then import its report:
+
+```sh
+pnpm test:npm:install
+pnpm test:npm --runtime ./target/release/tuki --report target/compatibility/npm-raw.json
+
+node tests/compatibility/import-npm.mjs target/compatibility/npm-raw.json \
+    target/compatibility/node.json target/compatibility/npm.json
+```
+
+The importer compares the binary hashes recorded by the strict runner and companion
+measurement. Its inventory contains only selected smoke fixtures. It never presents that selected
+pass rate as overall npm compatibility. Keep raw runner reports private; export the imported
+schema version 1 report for the website. Import timing does not measure npm test execution.
+
+## Static reports and history
+
+```sh
+node tests/compatibility/manage.mjs export /path/to/compatibility-data \
+    target/compatibility/node.json target/compatibility/wpt.json
+
+COMPATIBILITY_DATA_DIR=/path/to/compatibility-data pnpm --dir apps/website build
+```
+
+The exporter writes a compact catalog, aggregate summaries, and separate detail chunks of
+up to 250 files. The website loads details on demand. It does not bundle upstream test
+sources or raw logs. Without supplied data, the site renders an explicit empty state.
+
+Each platform, architecture, and build configuration has an independent history series.
+Snapshots preserve passing-file counts and percentages. Revision and denominator changes
+are marked because more tests or a new pin can lower progress without a runtime regression.
+Partial runs stay visible in history and never replace a completed run's latest pointer.
+A completed run can still have partial execution coverage, which the dashboard displays.
+
+The dedicated `compatibility.yml` workflow supports manual suite, shard, and filter
+selection, and weekly measurements. It builds one binary for all shards, verifies cached
+sources, and runs tests offline in containers without network access or publishing
+credentials. No compatibility test receives the checkout token, host home, proxies,
+`NODE_OPTIONS`, or registry credentials. Local execution uses controlled environments and
+temporary directories; these are not an operating-system security sandbox.
+
+Compatibility failures become report data. Orchestration failures still fail the job.
+Reports and journals upload even after a failed step. Raw logs are separate artifacts with
+14-day retention; reports use 90-day retention. Aggregation restores a previous successful
+run's static-data artifact when available and retains up to 52 recent snapshots per series,
+plus the latest completed snapshot. Missing historical artifacts start a new history.
+
+For longer retention, maintain the exported directory in a separate data branch or external
+static storage and supply it through `COMPATIBILITY_DATA_DIR`. Generated data is ignored in
+the main checkout. No database, application server, external hosting account, credential,
+or automatic Git push is configured. Exporting an artifact and building the website do not
+trigger another compatibility run.
+
+## Validation
+
+```sh
+pnpm test:harness
+pnpm test:runtime
+pnpm test:wpt
+pnpm test:differential
+pnpm test:npm:install
+pnpm test:npm
+pnpm --dir apps/website types:check
+pnpm --dir apps/website build
+```
+
+The compatibility self-tests cover inventories, denominators, expected failures, missing
+modules, malformed completion, crashes, timeouts, cancellation, bounded workers, conflicting
+shards, and partial-history behavior. The ordinary regression suites retain their own exact
+expectations. Full upstream execution requires resolving the infrastructure barriers above.
