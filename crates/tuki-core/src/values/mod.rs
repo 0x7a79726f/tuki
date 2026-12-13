@@ -91,6 +91,13 @@ impl<'js> Ctx<'js> {
         Value::from_raw(*self, api::Value::from_string(string))
     }
 
+    /// A string of UTF-16 code units, which may include unpaired surrogates.
+    pub fn string_from_utf16(&self, units: &[u16]) -> Value<'js> {
+        let string = PrimitiveString::create(self.vm, Utf16String::from_utf16(units));
+
+        Value::from_raw(*self, api::Value::from_string(string))
+    }
+
     pub fn number(&self, number: f64) -> Value<'js> {
         Value::from_raw(*self, api::Value::from_f64(number))
     }

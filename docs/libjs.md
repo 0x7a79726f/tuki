@@ -192,3 +192,9 @@ See [runtime testing](runtime-testing.md).
 - The engine's module status type is not part of the embedding API. Tuki reads it through
   its `Debug` name. Only the seven known names are accepted. Unknown names reject a
   synchronous graph before linking, just like a graph that may still be evaluating.
+- LibRegex expands some nested quantified groups rapidly during compilation. For example,
+  construct a source with `'(?:x|'.repeat(depth) + 'a' + ')+b'.repeat(depth)` and compile it
+  with `new RegExp('^' + source + '$', 'i')`. On the audited macOS release build,
+  depths 10, 14 and 18 took about 0.15 ms, 2.0 ms and 33 ms respectively, before matching.
+  Deeper inputs can exhaust the engine's allocation zone. Native glob segment regexes
+  use this compiler too; minimatch's flattening does not fix the general engine limitation.

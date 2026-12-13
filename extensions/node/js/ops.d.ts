@@ -43,6 +43,19 @@ declare module 'tuki:node/ops' {
     export function osGetPriority(pid: number): number;
     export function osSetPriority(pid: number, priority: number): void;
     export function pathMatchGlob(path: string, pattern: string, windows: boolean): boolean;
+    export interface GlobHandle {
+        readonly __globHandle: unique symbol;
+    }
+    export function globCompile(
+        pattern: string,
+        windows: boolean,
+        nocase: boolean,
+        nocaseMagicOnly: boolean,
+    ): GlobHandle;
+    export function globSets(handle: GlobHandle): (string | null | true)[][];
+    export function globParts(handle: GlobHandle): string[][];
+    export function globTest(handle: GlobHandle, set: number, index: number, name: string): boolean;
+    export function globMatch(handle: GlobHandle, path: string): boolean;
     export function osConstants(): {
         signals: Record<string, number>;
         errno: Record<string, number>;

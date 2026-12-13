@@ -765,3 +765,17 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Native glob matching
+
+`extensions/node/src/glob` adapts minimatch 10.2.6 from Node.js v24.22.1.
+Source: https://github.com/nodejs/node/blob/v24.22.1/deps/minimatch/index.js
+
+minimatch is Copyright (c) Isaac Z. Schlueter and Contributors and is licensed under
+the [Blue Oak Model License 1.0.0](https://blueoakcouncil.org/license/1.0.0).
+The native port uses the same license for the adapted code.
+
+The brace expansion code also adapts brace-expansion and balanced-match from that
+bundle. Both are Copyright (c) Julian Gruber and are licensed under the MIT License
+reproduced above. Their sources are https://github.com/juliangruber/brace-expansion
+and https://github.com/juliangruber/balanced-match.

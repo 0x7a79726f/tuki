@@ -2524,6 +2524,8 @@ name = "tuki-node"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "libregex_compiler",
+ "libregex_rust",
  "tuki-core",
  "tuki-transpiler",
  "windows-sys 0.61.2",

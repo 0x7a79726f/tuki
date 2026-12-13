@@ -16,6 +16,8 @@ libjs_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723
 libgc_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 libtextcodec_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 libunicode_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
+libregex_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
+libregex_compiler = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 
 # LibJS generates its bytecode interpreter with flapc at build time. Ladybird builds it
 # optimized in every profile because an unoptimized flapc is very slow.

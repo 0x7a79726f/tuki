@@ -6,6 +6,8 @@ publish.workspace = true
 
 [dependencies]
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
+libregex_rust = { workspace = true }
+libregex_compiler = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
