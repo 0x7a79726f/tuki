@@ -1,7 +1,8 @@
 // Stream algorithms for trusted extensions, such as Blob, Fetch, and future HTTP bodies.
 //
 // Only extensions that the streams extension grants can import this module. Functions load
-// the algorithms on first use, so importing it costs nothing at bootstrap.
+// the algorithms on first use, so importing it costs nothing at bootstrap. Native handles
+// come from `tuki_streams::native::readable_handle()` and `writable_handle()` in Rust.
 import { lazyModule } from 'tuki:core/lazy';
 import {
     ReadableStream,
@@ -25,6 +26,19 @@ function internal(): Internal {
 }
 
 export { ReadableStream, WritableStream, TransformStream, isReadableStream, isWritableStream };
+
+/** Create a readable byte stream over a native source handle. */
+export function createNativeReadableStream(handle: unknown): ReadableStream {
+    return internal().createNativeReadableStream(handle);
+}
+
+/** Create a writable stream over a native sink handle. */
+export function createNativeWritableStream(
+    handle: unknown,
+    highWaterMark?: number,
+): WritableStream {
+    return internal().createNativeWritableStream(handle, highWaterMark);
+}
 
 /** Create a readable byte stream that yields `bytes` once, without copying them. */
 export function createBytesReadableStream(bytes: Uint8Array): ReadableStream {
@@ -74,6 +88,11 @@ export function isReadableStreamClosed(stream: ReadableStream): boolean {
 
 export function readableStreamStoredError(stream: ReadableStream): unknown {
     return internal().readableStreamStoredError(stream);
+}
+
+/** The native source handle of a stream from `createNativeReadableStream()`. */
+export function readableStreamNativeHandle(stream: ReadableStream): unknown {
+    return internal().readableStreamNativeHandle(stream);
 }
 
 export function cancelReadableStream(stream: ReadableStream, reason: unknown): Promise<undefined> {

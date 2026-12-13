@@ -6,6 +6,13 @@ publish.workspace = true
 
 [dependencies]
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
+bytes = "1.12.2"
+tokio = { workspace = true, features = ["rt", "sync", "macros"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
+tuki-webidl = { path = "../webidl" }
+tuki-events = { path = "../events" }
 
 [build-dependencies]
 tuki-transpiler = { path = "../../crates/tuki-transpiler" }

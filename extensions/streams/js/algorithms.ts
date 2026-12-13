@@ -48,7 +48,18 @@ import {
     readableStreamRecord,
     writableStreamRecord,
 } from 'tuki:streams/interfaces';
-import { cloneChunk } from 'tuki:streams/ops';
+import {
+    cloneChunk,
+    nativePipe,
+    nativePipeControl,
+    nativePipeStop,
+    nativeSinkAbort,
+    nativeSinkClose,
+    nativeSinkWrite,
+    nativeSourceCancel,
+    nativeSourceRead,
+    nativeSourceReadInto,
+} from 'tuki:streams/ops';
 
 const {
     ArrayBuffer,
@@ -585,6 +596,8 @@ function createStreamRecord(): any {
         storedError: undefined,
         disturbed: false,
         controller: undefined,
+        // The native source handle of a stream that `createNativeReadableStream()` created.
+        native: undefined,
     };
 }
 
@@ -3212,6 +3225,29 @@ function publicPipeTo(
 
 // Piping
 
+// Native piping requires both ends to be native, started, idle, and empty, so that moving
+// bytes in Rust is indistinguishable from reading and writing each chunk here.
+function canPipeNatively(source: any, dest: any): boolean {
+    const readController = source.controller;
+    const writeController = dest.controller;
+
+    return (
+        source.native !== undefined &&
+        dest.native !== undefined &&
+        source.state === READABLE &&
+        readController.started &&
+        !readController.pulling &&
+        !readController.closeRequested &&
+        readController.queueTotalSize === 0 &&
+        readController.pendingPullIntos.length === 0 &&
+        dest.state === WRITABLE &&
+        writeController.started &&
+        dest.inFlightWriteRequest === undefined &&
+        !writableStreamCloseQueuedOrInFlight(dest) &&
+        writeController.queue.length === 0
+    );
+}
+
 // https://streams.spec.whatwg.org/#readable-stream-pipe-to
 function readableStreamPipeTo(
     source: any,
@@ -3228,6 +3264,7 @@ function readableStreamPipeTo(
 
     let shuttingDown = false;
     let currentWrite = resolvedPromise();
+    let nativeControl: unknown = undefined;
     const result = newPromise();
     let abortAlgorithm: (() => void) | undefined;
 
@@ -3321,6 +3358,41 @@ function readableStreamPipeTo(
         errorSteps: noop,
     };
 
+    function startNativePipe(): void {
+        const control = nativePipeControl();
+
+        nativeControl = control;
+        currentWrite = transformPromiseWith(
+            nativePipe(source.native, dest.native, control),
+            (outcome: [string, string | null]) => {
+                nativeControl = undefined;
+
+                const kind = outcome[0];
+
+                if (kind === 'done') {
+                    byteControllerClose(source.controller);
+                } else if (kind === 'source') {
+                    byteControllerError(source.controller, new TypeError(outcome[1]));
+                } else if (kind === 'sink') {
+                    writableStreamDefaultControllerErrorIfNeeded(
+                        dest.controller,
+                        new TypeError(outcome[1]),
+                    );
+                }
+            },
+            (error) => {
+                nativeControl = undefined;
+                byteControllerError(source.controller, error);
+            },
+        );
+    }
+
+    function stopNativePipe(): void {
+        if (nativeControl !== undefined) {
+            nativePipeStop(nativeControl);
+        }
+    }
+
     // Errors must be propagated forward.
     isOrBecomesErrored(source, reader.closedPromise, (storedError) => {
         if (!preventAbort) {
@@ -3367,7 +3439,23 @@ function readableStreamPipeTo(
         }
     }
 
-    pipeLoop();
+    if (source.native !== undefined && dest.native !== undefined) {
+        // Both controllers finish starting in reactions queued when the streams were created,
+        // so the decision waits for one microtask.
+        uponFulfillment(resolvedPromise(), () => {
+            if (shuttingDown) {
+                return;
+            }
+
+            if (canPipeNatively(source, dest)) {
+                startNativePipe();
+            } else {
+                pipeLoop();
+            }
+        });
+    } else {
+        pipeLoop();
+    }
 
     function waitForWritesToFinish(): Promise<undefined> {
         const oldCurrentWrite = currentWrite;
@@ -3405,6 +3493,7 @@ function readableStreamPipeTo(
         }
 
         shuttingDown = true;
+        stopNativePipe();
 
         if (dest.state === WRITABLE && !writableStreamCloseQueuedOrInFlight(dest)) {
             uponFulfillment(waitForWritesToFinish(), doTheRest);
@@ -3427,6 +3516,7 @@ function readableStreamPipeTo(
         }
 
         shuttingDown = true;
+        stopNativePipe();
 
         if (dest.state === WRITABLE && !writableStreamCloseQueuedOrInFlight(dest)) {
             uponFulfillment(waitForWritesToFinish(), () => finalize(isError, error));
@@ -3502,6 +3592,8 @@ function createWritableStreamRecord(): any {
         pendingAbortRequest: undefined,
         writeRequests: new Queue(),
         backpressure: false,
+        // The native sink handle of a stream that `createNativeWritableStream()` created.
+        native: undefined,
     };
 }
 
@@ -5011,6 +5103,161 @@ function createTransformStream(
     return stream;
 }
 
+// Native byte streams
+
+// The pull algorithm of a native readable byte stream. A read that the source can satisfy
+// immediately completes in the same call. Otherwise the returned promise settles once the
+// source is ready, and pulling again reads the stashed result.
+function nativeReadablePull(controller: any): Promise<undefined> {
+    const stream = controller.stream;
+    const handle = stream.native;
+
+    for (;;) {
+        const byobRequest = byteControllerGetBYOBRequest(controller);
+        let result;
+
+        try {
+            result =
+                byobRequest === null
+                    ? nativeSourceRead(handle, 65536)
+                    : nativeSourceReadInto(handle, controller.byobRequest.view);
+        } catch (error) {
+            return promiseRejectedWith(error);
+        }
+
+        if (result === null) {
+            byteControllerClose(controller);
+
+            if (controller.pendingPullIntos.length > 0) {
+                byteControllerRespond(controller, 0);
+            }
+
+            return resolvedPromise();
+        }
+
+        if (typeof result === 'number') {
+            if (result === 0) {
+                continue;
+            }
+
+            byteControllerRespond(controller, result);
+
+            return resolvedPromise();
+        }
+
+        if (ArrayBufferIsView(result)) {
+            byteControllerEnqueue(controller, result);
+
+            return resolvedPromise();
+        }
+
+        return transformPromiseWith(result, () => {
+            if (stream.state !== READABLE) {
+                return undefined;
+            }
+
+            return nativeReadablePull(controller);
+        });
+    }
+}
+
+function nativeReadableCancel(controller: any): Promise<undefined> {
+    nativeSourceCancel(controller.stream.native);
+
+    return resolvedPromise();
+}
+
+// Create a readable byte stream over a native source handle. It never reads ahead: the
+// source is only read while a reader waits for bytes.
+function createNativeReadableStream(handle: unknown): ReadableStream {
+    const stream = createStreamRecord();
+    const controller = createByteControllerRecord();
+
+    stream.native = handle;
+    controller.pullAlgorithm = nativeReadablePull;
+    controller.cancelAlgorithm = nativeReadableCancel;
+    createObject(ReadableStream, stream);
+    setUpByteController(stream, controller, noStart, 0, undefined);
+
+    return stream.object;
+}
+
+function toNativeChunk(chunk: unknown): Uint8Array {
+    if (!ArrayBufferIsView(chunk)) {
+        // ArrayBuffer chunks are accepted like views of their whole contents.
+        try {
+            ArrayBufferByteLength(chunk);
+        } catch {
+            throw new TypeError('The chunk must be an ArrayBuffer or ArrayBufferView');
+        }
+
+        return new Uint8Array(ArrayBufferPrototypeSlice(chunk as ArrayBuffer, 0));
+    }
+
+    const info = viewInfo(chunk as ArrayBufferView);
+
+    if (isDetached(info.buffer)) {
+        throw new TypeError("The chunk's buffer is detached");
+    }
+
+    // A copy is required for shared memory, which another agent could change while Rust
+    // reads it.
+    try {
+        ArrayBufferByteLength(info.buffer);
+    } catch {
+        return new Uint8Array(
+            ArrayBufferPrototypeSlice(
+                info.buffer,
+                info.byteOffset,
+                info.byteOffset + info.byteLength,
+            ),
+        );
+    }
+
+    return new Uint8Array(info.buffer, info.byteOffset, info.byteLength);
+}
+
+function nativeWritableWrite(controller: any, chunk: unknown): Promise<undefined> {
+    try {
+        const result = nativeSinkWrite(controller.stream.native, toNativeChunk(chunk));
+
+        return result === undefined ? resolvedPromise() : result;
+    } catch (error) {
+        return promiseRejectedWith(error);
+    }
+}
+
+function nativeWritableClose(controller: any): Promise<undefined> {
+    try {
+        const result = nativeSinkClose(controller.stream.native);
+
+        return result === undefined ? resolvedPromise() : result;
+    } catch (error) {
+        return promiseRejectedWith(error);
+    }
+}
+
+function nativeWritableAbort(controller: any): Promise<undefined> {
+    nativeSinkAbort(controller.stream.native);
+
+    return resolvedPromise();
+}
+
+// Create a writable stream over a native sink handle. Chunks must be buffer sources.
+function createNativeWritableStream(handle: unknown, highWaterMark = 1): WritableStream {
+    const stream = createWritableStreamRecord();
+    const controller = createWritableControllerRecord();
+
+    stream.native = handle;
+    controller.writeAlgorithm = nativeWritableWrite;
+    controller.closeAlgorithm = nativeWritableClose;
+    controller.abortAlgorithm = nativeWritableAbort;
+    createObject(WritableStream, stream);
+    setUpWritableController(stream, controller, noStart, highWaterMark, undefined);
+
+    return stream.object;
+}
+
 // Create a readable byte stream that yields `bytes` once. The view is not copied, so the
 // caller must not modify it afterwards.
 function createBytesReadableStream(bytes: Uint8Array): ReadableStream {
@@ -5065,6 +5312,10 @@ function isReadableStreamClosed(stream: ReadableStream): boolean {
 
 function readableStreamStoredError(stream: ReadableStream): unknown {
     return readableStreamRecord(stream).storedError;
+}
+
+function readableStreamNativeHandle(stream: ReadableStream): unknown {
+    return readableStreamRecord(stream).native;
 }
 
 function cancelReadableStream(stream: ReadableStream, reason: unknown): Promise<undefined> {
@@ -5190,6 +5441,8 @@ export const internal = ObjectFreeze({
     __proto__: null,
     createReadableStreamFromIterable: (iterable: unknown) =>
         readableStreamFromIterable(iterable).object,
+    createNativeReadableStream,
+    createNativeWritableStream,
     createBytesReadableStream,
     createTransformStream,
     transformControllerEnqueue,
@@ -5200,6 +5453,7 @@ export const internal = ObjectFreeze({
     isReadableStreamErrored,
     isReadableStreamClosed,
     readableStreamStoredError,
+    readableStreamNativeHandle,
     cancelReadableStream,
     teeReadableStream,
     readAllBytes,

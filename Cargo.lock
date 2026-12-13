@@ -211,6 +211,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "175812e0be2bccb6abe50bb8d566126198344f707e304f45c648fd8f2cc0365e"
 
 [[package]]
+name = "bytes"
+version = "1.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
+
+[[package]]
 name = "calendrical_calculations"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2623,8 +2629,12 @@ dependencies = [
 name = "tuki-streams"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "tokio",
  "tuki-core",
+ "tuki-events",
  "tuki-transpiler",
+ "tuki-webidl",
 ]
 
 [[package]]

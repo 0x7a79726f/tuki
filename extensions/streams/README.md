@@ -23,4 +23,11 @@ Interface shells initialize at bootstrap; the stream algorithms load on first us
 that the streams extension grants can create and inspect streams through the private
 `tuki:streams/private` module. User code cannot import it.
 
+Rust extensions can back a stream with a native byte source or sink. Implement
+`tuki_streams::native::ByteSource` or `ByteSink`, create a handle with `readable_handle()` or
+`writable_handle()`, and pass it to `createNativeReadableStream()` or
+`createNativeWritableStream()`. Reads that the source can satisfy immediately complete without
+a Tokio task. Piping a native readable stream into a native writable stream moves bytes in Rust
+without running JavaScript for each chunk.
+
 See [runtime extensions](../../apps/website/content/docs/extensions.mdx).

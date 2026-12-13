@@ -1,9 +1,16 @@
 //! The WHATWG Streams Standard: readable, writable, and transform streams, their readers,
 //! writers, controllers, and queuing strategies.
 //!
-//! The interfaces and algorithms are written in TypeScript. A native operation clones
-//! chunks for `tee()`. Trusted extensions create streams through `tuki:streams/private`.
+//! The interfaces and algorithms are written in TypeScript. Native operations clone chunks
+//! for `tee()` and connect streams to the native byte sources and sinks of [`native`], which
+//! other extensions create through `tuki:streams/private`.
 
+pub mod native;
+
+use native::{
+    native_pipe, native_pipe_control, native_pipe_stop, native_sink_abort, native_sink_close,
+    native_sink_write, native_source_cancel, native_source_read, native_source_read_into,
+};
 use tuki_core::{
     extension, op,
     structured_data::{deserialize_with_transfer, serialize_with_transfer},
@@ -21,7 +28,18 @@ pub fn clone_chunk<'js>(ctx: Ctx<'js>, chunk: Value<'js>) -> Result<Value<'js>> 
 extension! {
     name = "streams",
     dependencies = ["webidl", "events"],
-    ops = [clone_chunk],
+    ops = [
+        clone_chunk,
+        native_source_read,
+        native_source_read_into,
+        native_source_cancel,
+        native_sink_write,
+        native_sink_close,
+        native_sink_abort,
+        native_pipe_control,
+        native_pipe_stop,
+        native_pipe,
+    ],
     modules = {
         tuki {
             Private "streams/interfaces" => ts("interfaces.ts"),
