@@ -293,10 +293,11 @@ fn saved_frames<'js>(
     let frames = error_data
         .script_visible_traceback()
         .iter()
+        // `skip` counts the VM's stack frames, so it applies before the filter below.
+        .skip(skip)
         // The execution context that the host pushes to evaluate a module or call a
         // callback has neither a source range nor a name. It is not a call frame.
         .filter(|frame| frame.cached_source_range.is_some() || !frame.function_name.is_empty())
-        .skip(skip)
         .take(limit)
         .map(|frame| {
             let (filename, line, column) = frame.source_position();
