@@ -92,7 +92,9 @@ struct NativeAddonSupport(NativeAddonLoader);
 pub fn register_native_addon_loader(ctx: Ctx<'_>, loader: NativeAddonLoader) -> Result<()> {
     crate::state::with_state(ctx, |state| {
         if state.contains::<NativeAddonSupport>()? {
-            return Err(crate::values::Error::message("Native addon loader already registered"));
+            return Err(crate::values::Error::message(
+                "Native addon loader already registered",
+            ));
         }
         state.insert(NativeAddonSupport(loader))?;
         Ok(())
@@ -106,14 +108,16 @@ pub fn load_native_addon<'js>(
     exports: crate::values::Value<'js>,
 ) -> Result<crate::values::Value<'js>> {
     let loader = crate::state::with_state(ctx, |state| {
-        state.get::<NativeAddonSupport>().map(|support| support.0).map_err(|_| {
-            crate::values::Error::message("Native addon support is not enabled")
-                .with_code("ERR_DLOPEN_DISABLED")
-        })
+        state
+            .get::<NativeAddonSupport>()
+            .map(|support| support.0)
+            .map_err(|_| {
+                crate::values::Error::message("Native addon support is not enabled")
+                    .with_code("ERR_DLOPEN_DISABLED")
+            })
     })?;
     loader(ctx, path, exports)
 }
-
 
 type NativeAddonCallback = for<'js> fn(Ctx<'js>) -> Result<()>;
 
@@ -131,33 +135,42 @@ pub fn register_native_addon_lifecycle(
 ) -> Result<()> {
     crate::state::with_state(ctx, |state| {
         if state.contains::<NativeAddonLifecycle>()? {
-            return Err(crate::values::Error::message("Native addon lifecycle already registered"));
+            return Err(crate::values::Error::message(
+                "Native addon lifecycle already registered",
+            ));
         }
-        state.insert(NativeAddonLifecycle { checkpoint, shutdown })?;
+        state.insert(NativeAddonLifecycle {
+            checkpoint,
+            shutdown,
+        })?;
         Ok(())
     })
 }
 
 pub(crate) fn native_addon_checkpoint(ctx: Ctx<'_>) -> Result<()> {
     let callback = crate::state::with_state(ctx, |state| {
-        Ok(state.get::<NativeAddonLifecycle>().ok().map(|hooks| hooks.checkpoint))
+        Ok(state
+            .get::<NativeAddonLifecycle>()
+            .ok()
+            .map(|hooks| hooks.checkpoint))
     })?;
     callback.map_or(Ok(()), |callback| callback(ctx))
 }
 
 pub(crate) fn native_addon_shutdown(ctx: Ctx<'_>) -> Result<()> {
     let callback = crate::state::with_state(ctx, |state| {
-        Ok(state.get::<NativeAddonLifecycle>().ok().map(|hooks| hooks.shutdown))
+        Ok(state
+            .get::<NativeAddonLifecycle>()
+            .ok()
+            .map(|hooks| hooks.shutdown))
     })?;
     callback.map_or(Ok(()), |callback| callback(ctx))
 }
-
 
 /// Resolve a public built-in namespace without looking up a mutable JS global.
 pub fn builtin_namespace<'js>(ctx: Ctx<'js>, name: &str) -> Result<crate::values::Object<'js>> {
     crate::module_loader::commonjs::require_builtin(ctx, name)
 }
-
 
 /// A GC-rooted snapshot of the runtime's AsyncLocalStorage context.
 #[derive(Clone)]
@@ -165,21 +178,31 @@ pub struct AsyncContextSnapshot(crate::values::Persistent);
 
 pub fn capture_async_context(ctx: Ctx<'_>) -> Result<AsyncContextSnapshot> {
     let host = crate::runtime::host::HostState::get(ctx.vm())?;
-    let value = host.async_context.get().map_or_else(|| ctx.undefined(), |object| {
-        crate::values::Value::from_raw(ctx, libjs_rust::api::Value::from_object(object))
-    });
+    let value = host.async_context.get().map_or_else(
+        || ctx.undefined(),
+        |object| crate::values::Value::from_raw(ctx, libjs_rust::api::Value::from_object(object)),
+    );
     Ok(AsyncContextSnapshot(crate::values::Persistent::save(value)))
 }
 
-pub fn replace_async_context(ctx: Ctx<'_>, snapshot: &AsyncContextSnapshot) -> Result<AsyncContextSnapshot> {
+pub fn replace_async_context(
+    ctx: Ctx<'_>,
+    snapshot: &AsyncContextSnapshot,
+) -> Result<AsyncContextSnapshot> {
     let previous = capture_async_context(ctx)?;
     let value = snapshot.0.value(ctx)?;
     let context = value.as_object().map(|object| object.raw());
-    crate::runtime::host::HostState::get(ctx.vm())?.async_context.set(context);
+    crate::runtime::host::HostState::get(ctx.vm())?
+        .async_context
+        .set(context);
     Ok(previous)
 }
 
-pub fn with_async_context<T>(ctx: Ctx<'_>, snapshot: &AsyncContextSnapshot, f: impl FnOnce() -> Result<T>) -> Result<T> {
+pub fn with_async_context<T>(
+    ctx: Ctx<'_>,
+    snapshot: &AsyncContextSnapshot,
+    f: impl FnOnce() -> Result<T>,
+) -> Result<T> {
     let value = snapshot.0.value(ctx)?;
     let host = crate::runtime::host::HostState::get(ctx.vm())?;
     let _guard = host.enter_context(value.as_object().map(|object| object.raw()));

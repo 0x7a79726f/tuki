@@ -30,16 +30,29 @@ struct Queue {
     context: usize,
 }
 
-enum Event { Item(usize), Abort(usize), Close, Empty }
+enum Event {
+    Item(usize),
+    Abort(usize),
+    Close,
+    Empty,
+}
 
 impl Queue {
     fn call(&self, data: usize, blocking: bool) -> Status {
         let mut state = self.state.lock().unwrap();
         loop {
-            if state.abort || state.threads == 0 { return CLOSING; }
-            if self.max_size == 0 || state.items.len() < self.max_size { break; }
-            if !blocking { return QUEUE_FULL; }
-            if thread::current().id() == self.owner { return WOULD_DEADLOCK; }
+            if state.abort || state.threads == 0 {
+                return CLOSING;
+            }
+            if self.max_size == 0 || state.items.len() < self.max_size {
+                break;
+            }
+            if !blocking {
+                return QUEUE_FULL;
+            }
+            if thread::current().id() == self.owner {
+                return WOULD_DEADLOCK;
+            }
             state = self.available.wait(state).unwrap();
         }
         state.items.push_back(data);
@@ -50,17 +63,25 @@ impl Queue {
 
     fn acquire(&self) -> Status {
         let mut state = self.state.lock().unwrap();
-        if state.abort || state.threads == 0 { return CLOSING; }
-        let Some(threads) = state.threads.checked_add(1) else { return FAILURE; };
+        if state.abort || state.threads == 0 {
+            return CLOSING;
+        }
+        let Some(threads) = state.threads.checked_add(1) else {
+            return FAILURE;
+        };
         state.threads = threads;
         OK
     }
 
     fn release(&self, abort: bool) -> Status {
         let mut state = self.state.lock().unwrap();
-        if state.threads == 0 { return CLOSING; }
+        if state.threads == 0 {
+            return CLOSING;
+        }
         state.threads -= 1;
-        if abort { state.abort = true; }
+        if abort {
+            state.abort = true;
+        }
         drop(state);
         self.available.notify_all();
         self.notify.notify_one();
@@ -78,9 +99,16 @@ impl Queue {
         if let Some(data) = state.items.pop_front() {
             let abort = state.abort;
             self.available.notify_one();
-            if abort { Event::Abort(data) } else { Event::Item(data) }
-        } else if state.abort || state.threads == 0 { Event::Close }
-        else { Event::Empty }
+            if abort {
+                Event::Abort(data)
+            } else {
+                Event::Item(data)
+            }
+        } else if state.abort || state.threads == 0 {
+            Event::Close
+        } else {
+            Event::Empty
+        }
     }
 
     async fn wait(&self) {
@@ -89,7 +117,9 @@ impl Queue {
                 let state = self.state.lock().unwrap();
                 state.abort || state.threads == 0 || !state.items.is_empty()
             };
-            if ready { return; }
+            if ready {
+                return;
+            }
             self.notify.notified().await;
         }
     }
@@ -101,7 +131,11 @@ fn registry() -> &'static Mutex<HashMap<NonZeroUsize, Arc<Queue>>> {
 }
 
 fn lookup(handle: Handle) -> Option<Arc<Queue>> {
-    registry().lock().unwrap().get(&NonZeroUsize::new(handle.addr())?).cloned()
+    registry()
+        .lock()
+        .unwrap()
+        .get(&NonZeroUsize::new(handle.addr())?)
+        .cloned()
 }
 
 pub(super) struct ThreadsafeOwner {
@@ -122,15 +156,20 @@ fn discard(owner: &ThreadsafeOwner, data: usize) {
     if let Some(call_js) = owner.call_js {
         // The null env and JS callback indicate that only native data cleanup is possible.
         unsafe {
-            call_js(ptr::null_mut(), ptr::null_mut(),
+            call_js(
+                ptr::null_mut(),
+                ptr::null_mut(),
                 ptr::with_exposed_provenance_mut(owner.queue.context),
-                ptr::with_exposed_provenance_mut(data));
+                ptr::with_exposed_provenance_mut(data),
+            );
         }
     }
 }
 
 fn close(env: &Rc<Environment>, owner: &ThreadsafeOwner, ctx: Ctx<'_>) -> Result<()> {
-    if owner.closed.replace(true) { return Ok(()); }
+    if owner.closed.replace(true) {
+        return Ok(());
+    }
     owner.queue.abort();
     registry().lock().unwrap().remove(&owner.id);
     env.threadsafe.borrow_mut().remove(&owner.id);
@@ -140,8 +179,11 @@ fn close(env: &Rc<Environment>, owner: &ThreadsafeOwner, ctx: Ctx<'_>) -> Result
     if let Some(finalize) = owner.finalize {
         enter(env, ctx, || {
             unsafe {
-                finalize(env.handle(), owner.finalize_data,
-                    ptr::with_exposed_provenance_mut(owner.queue.context));
+                finalize(
+                    env.handle(),
+                    owner.finalize_data,
+                    ptr::with_exposed_provenance_mut(owner.queue.context),
+                );
             }
             Ok(())
         })?;
@@ -160,27 +202,44 @@ pub(super) fn finish_threadsafe_shutdown(env: &Rc<Environment>, ctx: Ctx<'_>) ->
     let owners: Vec<_> = env.threadsafe.borrow().values().cloned().collect();
     let mut error = None;
     for owner in owners {
-        if let Err(e) = close(env, &owner, ctx) { error.get_or_insert(e); }
+        if let Err(e) = close(env, &owner, ctx) {
+            error.get_or_insert(e);
+        }
     }
     error.map_or(Ok(()), Err)
 }
 
 fn dispatch(env: &Rc<Environment>, owner: &Rc<ThreadsafeOwner>, ctx: Ctx<'_>) -> Result<()> {
     owner.task.set(None);
-    if env.closing.get() || owner.closed.get() { return Ok(()); }
+    if env.closing.get() || owner.closed.get() {
+        return Ok(());
+    }
     let result = match owner.queue.next() {
         Event::Close => return close(env, owner, ctx),
         Event::Empty => Ok(()),
-        Event::Abort(data) => { discard(owner, data); Ok(()) }
+        Event::Abort(data) => {
+            discard(owner, data);
+            Ok(())
+        }
         Event::Item(data) => enter(env, ctx, || {
-            let callback = owner.callback.as_ref().map(|cb| cb.value(ctx)).transpose()?;
+            let callback = owner
+                .callback
+                .as_ref()
+                .map(|cb| cb.value(ctx))
+                .transpose()?;
             if let Some(call_js) = owner.call_js {
-                let handle = callback.map(|value| env.save(value)).transpose()
-                    .map_err(fail_status)?.unwrap_or(ptr::null_mut());
+                let handle = callback
+                    .map(|value| env.save(value))
+                    .transpose()
+                    .map_err(fail_status)?
+                    .unwrap_or(ptr::null_mut());
                 unsafe {
-                    call_js(env.handle(), handle,
+                    call_js(
+                        env.handle(),
+                        handle,
                         ptr::with_exposed_provenance_mut(owner.queue.context),
-                        ptr::with_exposed_provenance_mut(data));
+                        ptr::with_exposed_provenance_mut(data),
+                    );
                 }
             } else if let Some(function) = callback.and_then(|value| value.as_function()) {
                 function.call(ctx.undefined(), &[])?;
@@ -215,37 +274,66 @@ fn schedule(env: &Rc<Environment>, owner: &Rc<ThreadsafeOwner>, ctx: Ctx<'_>) ->
         Ok(args.ctx().undefined())
     })?;
     let queue = owner.queue.clone();
-    let (promise, task) = ops::spawn_tracked(ctx, async move {
-        queue.wait().await;
-        Ok::<(), String>(())
-    }, owner.referenced.get())?;
+    let (promise, task) = ops::spawn_tracked(
+        ctx,
+        async move {
+            queue.wait().await;
+            Ok::<(), String>(())
+        },
+        owner.referenced.get(),
+    )?;
     owner.task.set(Some(task));
     promise.observe(success, failure)
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_create_threadsafe_function(
-    env: Handle, func: Handle, resource: Handle, name: Handle,
-    max_queue_size: usize, initial_thread_count: usize,
-    finalize_data: Handle, finalize: Option<Finalize>, context: Handle,
-    call_js: Option<CallJs>, result: *mut Handle,
+    env: Handle,
+    func: Handle,
+    resource: Handle,
+    name: Handle,
+    max_queue_size: usize,
+    initial_thread_count: usize,
+    finalize_data: Handle,
+    finalize: Option<Finalize>,
+    context: Handle,
+    call_js: Option<CallJs>,
+    result: *mut Handle,
 ) -> Status {
     active(env, false, |e, ctx| {
-        if result.is_null() || initial_thread_count == 0 || e.closing.get() { return Err(INVALID); }
-        let callback = if func.is_null() { None } else {
+        if result.is_null() || initial_thread_count == 0 || e.closing.get() {
+            return Err(INVALID);
+        }
+        let callback = if func.is_null() {
+            None
+        } else {
             let value = e.value(ctx, func)?;
-            if !value.is_function() { return Err(FUNCTION_EXPECTED); }
+            if !value.is_function() {
+                return Err(FUNCTION_EXPECTED);
+            }
             Some(Persistent::save(value))
         };
-        if callback.is_none() && call_js.is_none() { return Err(INVALID); }
+        if callback.is_none() && call_js.is_none() {
+            return Err(INVALID);
+        }
         let name = e.value(ctx, name)?;
-        if !name.is_string() { return Err(STRING_EXPECTED); }
-        let resource = if resource.is_null() { None } else {
-            Some(Persistent::save(e.js(e.value(ctx, resource)?.to_object())?.as_value()))
+        if !name.is_string() {
+            return Err(STRING_EXPECTED);
+        }
+        let resource = if resource.is_null() {
+            None
+        } else {
+            Some(Persistent::save(
+                e.js(e.value(ctx, resource)?.to_object())?.as_value(),
+            ))
         };
         let id = allocate_id().ok_or(FAILURE)?;
         let queue = Arc::new(Queue {
-            state: Mutex::new(QueueState { threads: initial_thread_count, abort: false, items: VecDeque::new() }),
+            state: Mutex::new(QueueState {
+                threads: initial_thread_count,
+                abort: false,
+                items: VecDeque::new(),
+            }),
             available: Condvar::new(),
             notify: Notify::new(),
             max_size: max_queue_size,
@@ -253,9 +341,17 @@ pub unsafe extern "C" fn napi_create_threadsafe_function(
             context: context.expose_provenance(),
         });
         let owner = Rc::new(ThreadsafeOwner {
-            id, queue: queue.clone(), callback, call_js, finalize, finalize_data,
-            referenced: Cell::new(true), task: Cell::new(None), closed: Cell::new(false),
-            _resource: resource, _name: Persistent::save(name),
+            id,
+            queue: queue.clone(),
+            callback,
+            call_js,
+            finalize,
+            finalize_data,
+            referenced: Cell::new(true),
+            task: Cell::new(None),
+            closed: Cell::new(false),
+            _resource: resource,
+            _name: Persistent::save(name),
         });
         let environment = FRAMES.with(|frames| frames.borrow().last().unwrap().env.clone());
         e.js(schedule(&environment, &owner, ctx))?;
@@ -266,9 +362,17 @@ pub unsafe extern "C" fn napi_create_threadsafe_function(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_call_threadsafe_function(func: Handle, data: Handle, mode: i32) -> Status {
-    if !matches!(mode, 0 | 1) { return INVALID; }
-    lookup(func).map_or(CLOSING, |queue| queue.call(data.expose_provenance(), mode == 1))
+pub unsafe extern "C" fn napi_call_threadsafe_function(
+    func: Handle,
+    data: Handle,
+    mode: i32,
+) -> Status {
+    if !matches!(mode, 0 | 1) {
+        return INVALID;
+    }
+    lookup(func).map_or(CLOSING, |queue| {
+        queue.call(data.expose_provenance(), mode == 1)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -278,15 +382,23 @@ pub unsafe extern "C" fn napi_acquire_threadsafe_function(func: Handle) -> Statu
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_release_threadsafe_function(func: Handle, mode: i32) -> Status {
-    if !matches!(mode, 0 | 1) { return INVALID; }
+    if !matches!(mode, 0 | 1) {
+        return INVALID;
+    }
     lookup(func).map_or(CLOSING, |queue| queue.release(mode == 1))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_threadsafe_function_context(func: Handle, result: *mut Handle) -> Status {
-    let Some(queue) = lookup(func) else { return CLOSING; };
+pub unsafe extern "C" fn napi_get_threadsafe_function_context(
+    func: Handle,
+    result: *mut Handle,
+) -> Status {
+    let Some(queue) = lookup(func) else {
+        return CLOSING;
+    };
     match unsafe { output(result, ptr::with_exposed_provenance_mut(queue.context)) } {
-        Ok(()) => OK, Err(status) => status,
+        Ok(()) => OK,
+        Err(status) => status,
     }
 }
 
@@ -318,9 +430,16 @@ mod tests {
 
     fn queue(max_size: usize) -> Queue {
         Queue {
-            state: Mutex::new(QueueState { threads: 1, abort: false, items: VecDeque::new() }),
-            available: Condvar::new(), notify: Notify::new(), max_size,
-            owner: thread::current().id(), context: 0,
+            state: Mutex::new(QueueState {
+                threads: 1,
+                abort: false,
+                items: VecDeque::new(),
+            }),
+            available: Condvar::new(),
+            notify: Notify::new(),
+            max_size,
+            owner: thread::current().id(),
+            context: 0,
         }
     }
 

@@ -34,9 +34,9 @@ use os::{
 };
 pub use process::ProcessConfig;
 use process::{
-    navigator_identity, process_config, process_cwd, process_dlopen, process_exit, process_hrtime, process_kill,
-    process_memory_usage, process_print_warning, process_register_lifecycle, process_rss,
-    process_set_exit_code, process_uptime, queue_next_tick,
+    navigator_identity, process_config, process_cwd, process_dlopen, process_exit, process_hrtime,
+    process_kill, process_memory_usage, process_print_warning, process_register_lifecycle,
+    process_rss, process_set_exit_code, process_uptime, queue_next_tick,
 };
 
 #[op]

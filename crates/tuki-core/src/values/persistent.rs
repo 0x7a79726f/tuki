@@ -149,7 +149,6 @@ impl Persistent {
     }
 }
 
-
 type WeakRestore = dyn for<'js> Fn(Ctx<'js>) -> Option<Value<'js>>;
 
 struct WeakSlot {
@@ -160,7 +159,10 @@ struct WeakSlot {
 impl Drop for WeakSlot {
     fn drop(&mut self) {
         if let Some(registry) = self.registry.upgrade() {
-            registry.weak_values.borrow_mut().remove(&(std::ptr::from_ref(self) as usize));
+            registry
+                .weak_values
+                .borrow_mut()
+                .remove(&(std::ptr::from_ref(self) as usize));
         }
     }
 }
@@ -179,10 +181,16 @@ impl WeakPersistent {
         }
         let restore: Box<WeakRestore> = if raw.is_object() {
             let weak = GcWeak::new(ctx.vm().heap(), raw.as_object());
-            Box::new(move |ctx| weak.get().map(|cell| Value::from_raw(ctx, api::Value::from_object(cell))))
+            Box::new(move |ctx| {
+                weak.get()
+                    .map(|cell| Value::from_raw(ctx, api::Value::from_object(cell)))
+            })
         } else if raw.is_symbol() {
             let weak = GcWeak::new(ctx.vm().heap(), raw.as_symbol());
-            Box::new(move |ctx| weak.get().map(|cell| Value::from_raw(ctx, api::Value::from_symbol(cell))))
+            Box::new(move |ctx| {
+                weak.get()
+                    .map(|cell| Value::from_raw(ctx, api::Value::from_symbol(cell)))
+            })
         } else {
             return None;
         };
@@ -191,16 +199,27 @@ impl WeakPersistent {
             restore: RefCell::new(Some(restore)),
             registry: Rc::downgrade(registry),
         });
-        registry.weak_values.borrow_mut().insert(Rc::as_ptr(&slot) as usize, Rc::downgrade(&slot));
+        registry
+            .weak_values
+            .borrow_mut()
+            .insert(Rc::as_ptr(&slot) as usize, Rc::downgrade(&slot));
         Some(Self(slot))
     }
 
     pub fn value<'js>(&self, ctx: Ctx<'js>) -> Result<Option<Value<'js>>> {
-        let registry = self.0.registry.upgrade()
+        let registry = self
+            .0
+            .registry
+            .upgrade()
             .ok_or_else(|| Error::type_error("The JavaScript runtime was dropped"))?;
         if registry.revoked.get() || !Rc::ptr_eq(&registry, ctx.roots()) {
             return Err(Error::type_error("Invalid weak reference runtime"));
         }
-        Ok(self.0.restore.borrow().as_ref().and_then(|restore| restore(ctx)))
+        Ok(self
+            .0
+            .restore
+            .borrow()
+            .as_ref()
+            .and_then(|restore| restore(ctx)))
     }
 }

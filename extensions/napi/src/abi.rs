@@ -27,8 +27,8 @@ use objects::*;
 mod callbacks;
 use callbacks::*;
 mod lifecycle;
-use lifecycle::*;
 pub(crate) use lifecycle::initialize_lifecycle;
+use lifecycle::*;
 
 type Handle = *mut c_void;
 type Status = i32;
@@ -103,7 +103,11 @@ impl Environment {
     }
 
     fn value<'js>(&self, ctx: Ctx<'js>, handle: Handle) -> std::result::Result<Value<'js>, Status> {
-        let value = self.handles.borrow().restore(ctx, handle).map_err(|_| INVALID)?;
+        let value = self
+            .handles
+            .borrow()
+            .restore(ctx, handle)
+            .map_err(|_| INVALID)?;
         value.ok_or(INVALID)
     }
 
@@ -159,13 +163,19 @@ struct EntryGuard {
 
 impl Drop for EntryGuard {
     fn drop(&mut self) {
-        let frame = FRAMES.with(|frames| frames.borrow_mut().pop()).expect("native frame");
+        let frame = FRAMES
+            .with(|frames| frames.borrow_mut().pop())
+            .expect("native frame");
         // SAFETY: the entry frame's Ctx remains live until this guard drops.
         let ctx = unsafe { *frame.context.cast::<Ctx<'_>>() };
         for (_, previous) in frame.callback_scopes.into_iter().rev() {
             let _ = tuki_core::ops::replace_async_context(ctx, &previous);
         }
-        self.env.handles.borrow_mut().arena.unwind_to(self.original_depth);
+        self.env
+            .handles
+            .borrow_mut()
+            .arena
+            .unwind_to(self.original_depth);
     }
 }
 
@@ -173,17 +183,24 @@ fn enter<T>(env: &Rc<Environment>, ctx: Ctx<'_>, f: impl FnOnce() -> Result<T>) 
     let original_depth = {
         let mut handles = env.handles.borrow_mut();
         let depth = handles.arena.scopes.len();
-        handles.open_scope().ok_or_else(|| Error::message("Cannot open Node-API scope"))?;
+        handles
+            .open_scope()
+            .ok_or_else(|| Error::message("Cannot open Node-API scope"))?;
         depth
     };
-    FRAMES.with(|frames| frames.borrow_mut().push(Frame {
+    FRAMES.with(|frames| {
+        frames.borrow_mut().push(Frame {
+            env: env.clone(),
+            context: ptr::from_ref(&ctx).cast(),
+            implicit_depth: original_depth + 1,
+            info: None,
+            callback_scopes: Vec::new(),
+        })
+    });
+    let _guard = EntryGuard {
         env: env.clone(),
-        context: ptr::from_ref(&ctx).cast(),
-        implicit_depth: original_depth + 1,
-        info: None,
-        callback_scopes: Vec::new(),
-    }));
-    let _guard = EntryGuard { env: env.clone(), original_depth };
+        original_depth,
+    };
     let result = f();
     if let Some(error) = env.pending.borrow_mut().take() {
         return Err(error);
@@ -199,7 +216,9 @@ fn enter<T>(env: &Rc<Environment>, ctx: Ctx<'_>, f: impl FnOnce() -> Result<T>) 
 
 // No foreign pointer is dereferenced to obtain the environment. The active frame
 // proves owner-thread and lifetime; the RefCell borrow is released before running JS.
-fn active(handle: Handle, allow_pending: bool,
+fn active(
+    handle: Handle,
+    allow_pending: bool,
     f: impl for<'js> FnOnce(&Environment, Ctx<'js>) -> std::result::Result<(), Status>,
 ) -> Status {
     let frame = FRAMES.with(|frames| {
@@ -207,51 +226,80 @@ fn active(handle: Handle, allow_pending: bool,
         let frame = frames.last()?;
         (frame.env.handle() == handle).then(|| (frame.env.clone(), frame.context))
     });
-    let Some((env, context)) = frame else { return INVALID; };
+    let Some((env, context)) = frame else {
+        return INVALID;
+    };
     if !allow_pending && env.pending.borrow().is_some() {
         return env.status(PENDING);
     }
     // SAFETY: enter() keeps its Ctx on the owner thread's stack until the
     // frame is popped. The higher-ranked callback cannot return borrowed values.
     let ctx = unsafe { *context.cast::<Ctx<'_>>() };
-    let status = match f(&env, ctx) { Ok(()) => OK, Err(status) => status };
+    let status = match f(&env, ctx) {
+        Ok(()) => OK,
+        Err(status) => status,
+    };
     env.status(status)
 }
 
 // SAFETY: the caller supplies a writable output pointer as specified by Node-API.
 unsafe fn output<T>(out: *mut T, value: T) -> std::result::Result<(), Status> {
-    if out.is_null() { return Err(INVALID); }
-    unsafe { out.write(value); }
+    if out.is_null() {
+        return Err(INVALID);
+    }
+    unsafe {
+        out.write(value);
+    }
     Ok(())
 }
 
 unsafe fn text(ptr: *const c_char, len: usize) -> std::result::Result<String, Status> {
-    if ptr.is_null() { return Err(INVALID); }
+    if ptr.is_null() {
+        return Err(INVALID);
+    }
     let bytes = if len == usize::MAX {
         unsafe { CStr::from_ptr(ptr) }.to_bytes()
     } else {
-        if len > isize::MAX as usize { return Err(INVALID); }
+        if len > isize::MAX as usize {
+            return Err(INVALID);
+        }
         unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len) }
     };
     Ok(String::from_utf8_lossy(bytes).into_owned())
 }
 
-fn fail_status(_: Status) -> Error { Error::message("Invalid native addon handle") }
+fn fail_status(_: Status) -> Error {
+    Error::message("Invalid native addon handle")
+}
 
-fn invoke<'js>(env: &Rc<Environment>, cb: Callback, data: Handle,
+fn invoke<'js>(
+    env: &Rc<Environment>,
+    cb: Callback,
+    data: Handle,
     args: &mut tuki_core::values::Arguments<'js>,
 ) -> Result<Value<'js>> {
     let ctx = args.ctx();
     enter(env, ctx, || {
         let this = env.save(args.this()).map_err(fail_status)?;
-        let argv = (0..args.len()).map(|i| env.save(args.get(i)))
-            .collect::<std::result::Result<Vec<_>, _>>().map_err(fail_status)?;
+        let argv = (0..args.len())
+            .map(|i| env.save(args.get(i)))
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(fail_status)?;
         let id = allocate_id().ok_or_else(|| Error::message("Callback IDs exhausted"))?;
-        FRAMES.with(|frames| frames.borrow_mut().last_mut().unwrap().info =
-            Some(CallbackInfo { id, this, new_target: ptr::null_mut(), args: argv, data }));
+        FRAMES.with(|frames| {
+            frames.borrow_mut().last_mut().unwrap().info = Some(CallbackInfo {
+                id,
+                this,
+                new_target: ptr::null_mut(),
+                args: argv,
+                data,
+            })
+        });
         // SAFETY: the addon registered this C callback, and its library remains loaded.
         let result = unsafe { cb(env.handle(), ptr::without_provenance_mut(id.get())) };
-        if result.is_null() { return Ok(ctx.undefined()); }
+        if result.is_null() {
+            return Ok(ctx.undefined());
+        }
         env.value(ctx, result).map_err(fail_status)
     })
 }
@@ -260,7 +308,9 @@ fn invoke<'js>(env: &Rc<Environment>, cb: Callback, data: Handle,
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_get_undefined(env: Handle, result: *mut Handle) -> Status {
     active(env, false, |e, ctx| {
-        if result.is_null() { return Err(INVALID); }
+        if result.is_null() {
+            return Err(INVALID);
+        }
         unsafe { output(result, e.save(ctx.undefined())?) }
     })
 }
@@ -269,7 +319,9 @@ pub unsafe extern "C" fn napi_get_undefined(env: Handle, result: *mut Handle) ->
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_get_null(env: Handle, result: *mut Handle) -> Status {
     active(env, false, |e, ctx| {
-        if result.is_null() { return Err(INVALID); }
+        if result.is_null() {
+            return Err(INVALID);
+        }
         unsafe { output(result, e.save(ctx.null())?) }
     })
 }
@@ -278,7 +330,9 @@ pub unsafe extern "C" fn napi_get_null(env: Handle, result: *mut Handle) -> Stat
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_get_global(env: Handle, result: *mut Handle) -> Status {
     active(env, false, |e, ctx| {
-        if result.is_null() { return Err(INVALID); }
+        if result.is_null() {
+            return Err(INVALID);
+        }
         unsafe { output(result, e.save(e.js(ctx.global())?.as_value())?) }
     })
 }
@@ -286,46 +340,58 @@ pub unsafe extern "C" fn napi_get_global(env: Handle, result: *mut Handle) -> St
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_get_boolean(env: Handle, value: bool, result: *mut Handle) -> Status {
-    active(env, false, |e, ctx| {
-        unsafe { output(result, e.save(ctx.boolean(value))?) }
+    active(env, false, |e, ctx| unsafe {
+        output(result, e.save(ctx.boolean(value))?)
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_create_double(env: Handle, value: f64, result: *mut Handle) -> Status {
-    active(env, false, |e, ctx| {
-        unsafe { output(result, e.save(ctx.number(value))?) }
+pub unsafe extern "C" fn napi_create_double(
+    env: Handle,
+    value: f64,
+    result: *mut Handle,
+) -> Status {
+    active(env, false, |e, ctx| unsafe {
+        output(result, e.save(ctx.number(value))?)
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_create_int32(env: Handle, value: i32, result: *mut Handle) -> Status {
-    active(env, false, |e, ctx| {
-        unsafe { output(result, e.save(ctx.number(value as f64))?) }
+    active(env, false, |e, ctx| unsafe {
+        output(result, e.save(ctx.number(value as f64))?)
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_create_uint32(env: Handle, value: u32, result: *mut Handle) -> Status {
-    active(env, false, |e, ctx| {
-        unsafe { output(result, e.save(ctx.number(value as f64))?) }
+pub unsafe extern "C" fn napi_create_uint32(
+    env: Handle,
+    value: u32,
+    result: *mut Handle,
+) -> Status {
+    active(env, false, |e, ctx| unsafe {
+        output(result, e.save(ctx.number(value as f64))?)
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_create_int64(env: Handle, value: i64, result: *mut Handle) -> Status {
-    active(env, false, |e, ctx| {
-        unsafe { output(result, e.save(ctx.number(value as f64))?) }
+    active(env, false, |e, ctx| unsafe {
+        output(result, e.save(ctx.number(value as f64))?)
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_value_double(env: Handle, value: Handle, result: *mut f64) -> Status {
+pub unsafe extern "C" fn napi_get_value_double(
+    env: Handle,
+    value: Handle,
+    result: *mut f64,
+) -> Status {
     active(env, false, |e, ctx| {
         let n = e.value(ctx, value)?.as_number().ok_or(NUMBER_EXPECTED)?;
         unsafe { output(result, n) }
@@ -334,7 +400,11 @@ pub unsafe extern "C" fn napi_get_value_double(env: Handle, value: Handle, resul
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_value_int32(env: Handle, value: Handle, result: *mut i32) -> Status {
+pub unsafe extern "C" fn napi_get_value_int32(
+    env: Handle,
+    value: Handle,
+    result: *mut i32,
+) -> Status {
     active(env, false, |e, ctx| {
         let n = e.value(ctx, value)?.as_number().ok_or(NUMBER_EXPECTED)?;
         unsafe { output(result, n.trunc().rem_euclid(4294967296.0) as u32 as i32) }
@@ -343,7 +413,11 @@ pub unsafe extern "C" fn napi_get_value_int32(env: Handle, value: Handle, result
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_value_uint32(env: Handle, value: Handle, result: *mut u32) -> Status {
+pub unsafe extern "C" fn napi_get_value_uint32(
+    env: Handle,
+    value: Handle,
+    result: *mut u32,
+) -> Status {
     active(env, false, |e, ctx| {
         let n = e.value(ctx, value)?.as_number().ok_or(NUMBER_EXPECTED)?;
         unsafe { output(result, n.trunc().rem_euclid(4294967296.0) as u32) }
@@ -352,7 +426,11 @@ pub unsafe extern "C" fn napi_get_value_uint32(env: Handle, value: Handle, resul
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_value_int64(env: Handle, value: Handle, result: *mut i64) -> Status {
+pub unsafe extern "C" fn napi_get_value_int64(
+    env: Handle,
+    value: Handle,
+    result: *mut i64,
+) -> Status {
     active(env, false, |e, ctx| {
         let n = e.value(ctx, value)?.as_number().ok_or(NUMBER_EXPECTED)?;
         unsafe { output(result, if n.is_finite() { n as i64 } else { 0 }) }
@@ -361,7 +439,11 @@ pub unsafe extern "C" fn napi_get_value_int64(env: Handle, value: Handle, result
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_value_bool(env: Handle, value: Handle, result: *mut bool) -> Status {
+pub unsafe extern "C" fn napi_get_value_bool(
+    env: Handle,
+    value: Handle,
+    result: *mut bool,
+) -> Status {
     active(env, false, |e, ctx| {
         let b = e.value(ctx, value)?.as_bool().ok_or(BOOLEAN_EXPECTED)?;
         unsafe { output(result, b) }
@@ -370,7 +452,12 @@ pub unsafe extern "C" fn napi_get_value_bool(env: Handle, value: Handle, result:
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_create_string_utf8(env: Handle, value: *const c_char, length: usize, result: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_create_string_utf8(
+    env: Handle,
+    value: *const c_char,
+    length: usize,
+    result: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let s = unsafe { text(value, length)? };
         unsafe { output(result, e.save(ctx.string(&s))?) }
@@ -379,15 +466,26 @@ pub unsafe extern "C" fn napi_create_string_utf8(env: Handle, value: *const c_ch
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_create_string_utf16(env: Handle, value: *const u16, length: usize, result: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_create_string_utf16(
+    env: Handle,
+    value: *const u16,
+    length: usize,
+    result: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
-        if value.is_null() { return Err(INVALID); }
+        if value.is_null() {
+            return Err(INVALID);
+        }
         let mut len = length;
         if len == usize::MAX {
             len = 0;
-            while unsafe { *value.add(len) } != 0 { len += 1; }
+            while unsafe { *value.add(len) } != 0 {
+                len += 1;
+            }
         }
-        if len > isize::MAX as usize / 2 { return Err(INVALID); }
+        if len > isize::MAX as usize / 2 {
+            return Err(INVALID);
+        }
         let units = unsafe { std::slice::from_raw_parts(value, len) };
         unsafe { output(result, e.save(ctx.string_from_utf16(units))?) }
     })
@@ -395,16 +493,33 @@ pub unsafe extern "C" fn napi_create_string_utf16(env: Handle, value: *const u16
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_value_string_utf8(env: Handle, value: Handle, buf: *mut c_char, size: usize, result: *mut usize) -> Status {
+pub unsafe extern "C" fn napi_get_value_string_utf8(
+    env: Handle,
+    value: Handle,
+    buf: *mut c_char,
+    size: usize,
+    result: *mut usize,
+) -> Status {
     active(env, false, |e, ctx| {
         let s = e.value(ctx, value)?.as_string().ok_or(STRING_EXPECTED)?;
-        if buf.is_null() { return unsafe { output(result, s.len()) }; }
-        let mut len = s.len().min(size.saturating_sub(1));
-        while !s.is_char_boundary(len) { len -= 1; }
-        if size != 0 {
-            unsafe { ptr::copy_nonoverlapping(s.as_ptr(), buf.cast::<u8>(), len); *buf.add(len) = 0; }
+        if buf.is_null() {
+            return unsafe { output(result, s.len()) };
         }
-        if !result.is_null() { unsafe { result.write(len); } }
+        let mut len = s.len().min(size.saturating_sub(1));
+        while !s.is_char_boundary(len) {
+            len -= 1;
+        }
+        if size != 0 {
+            unsafe {
+                ptr::copy_nonoverlapping(s.as_ptr(), buf.cast::<u8>(), len);
+                *buf.add(len) = 0;
+            }
+        }
+        if !result.is_null() {
+            unsafe {
+                result.write(len);
+            }
+        }
         Ok(())
     })
 }
@@ -414,10 +529,29 @@ pub unsafe extern "C" fn napi_get_value_string_utf8(env: Handle, value: Handle, 
 pub unsafe extern "C" fn napi_typeof(env: Handle, value: Handle, result: *mut i32) -> Status {
     active(env, false, |e, ctx| {
         let v = e.value(ctx, value)?;
-        let kind = if v.is_undefined() { 0 } else if v.is_null() { 1 }
-            else if v.as_bool().is_some() { 2 } else if v.is_number() { 3 }
-            else if v.is_string() { 4 } else if v.is_symbol() { 5 } else if v.is_function() { 7 }
-            else if v.is_object() && e.js(is_external(ctx, &v))? { 8 } else if v.is_object() { 6 } else if v.is_bigint() { 9 } else { return Err(FAILURE); };
+        let kind = if v.is_undefined() {
+            0
+        } else if v.is_null() {
+            1
+        } else if v.as_bool().is_some() {
+            2
+        } else if v.is_number() {
+            3
+        } else if v.is_string() {
+            4
+        } else if v.is_symbol() {
+            5
+        } else if v.is_function() {
+            7
+        } else if v.is_object() && e.js(is_external(ctx, &v))? {
+            8
+        } else if v.is_object() {
+            6
+        } else if v.is_bigint() {
+            9
+        } else {
+            return Err(FAILURE);
+        };
         unsafe { output(result, kind) }
     })
 }
@@ -442,9 +576,15 @@ pub unsafe extern "C" fn napi_create_array(env: Handle, result: *mut Handle) -> 
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_create_array_with_length(env: Handle, length: usize, result: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_create_array_with_length(
+    env: Handle,
+    length: usize,
+    result: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
-        if length > u32::MAX as usize { return Err(INVALID); }
+        if length > u32::MAX as usize {
+            return Err(INVALID);
+        }
         let array = e.js(Array::from_iter(ctx, std::iter::empty::<Value<'_>>()))?;
         e.js(array.set("length", ctx.number(length as f64)))?;
         unsafe { output(result, e.save(array.as_value())?) }
@@ -463,10 +603,16 @@ pub unsafe extern "C" fn napi_is_array(env: Handle, value: Handle, result: *mut 
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_array_length(env: Handle, value: Handle, result: *mut u32) -> Status {
+pub unsafe extern "C" fn napi_get_array_length(
+    env: Handle,
+    value: Handle,
+    result: *mut u32,
+) -> Status {
     active(env, false, |e, ctx| {
         let obj = e.value(ctx, value)?.as_object().ok_or(ARRAY_EXPECTED)?;
-        if !e.js(obj.as_value().is_array())? { return Err(ARRAY_EXPECTED); }
+        if !e.js(obj.as_value().is_array())? {
+            return Err(ARRAY_EXPECTED);
+        }
         let length = e.js(Array::length(&obj))?;
         unsafe { output(result, length as u32) }
     })
@@ -474,7 +620,12 @@ pub unsafe extern "C" fn napi_get_array_length(env: Handle, value: Handle, resul
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_named_property(env: Handle, object: Handle, name: *const c_char, result: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_get_named_property(
+    env: Handle,
+    object: Handle,
+    name: *const c_char,
+    result: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let object = e.value(ctx, object)?.as_object().ok_or(OBJECT_EXPECTED)?;
         let name = unsafe { text(name, usize::MAX)? };
@@ -485,7 +636,12 @@ pub unsafe extern "C" fn napi_get_named_property(env: Handle, object: Handle, na
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_set_named_property(env: Handle, object: Handle, name: *const c_char, value: Handle) -> Status {
+pub unsafe extern "C" fn napi_set_named_property(
+    env: Handle,
+    object: Handle,
+    name: *const c_char,
+    value: Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let object = e.value(ctx, object)?.as_object().ok_or(OBJECT_EXPECTED)?;
         let name = unsafe { text(name, usize::MAX)? };
@@ -495,7 +651,12 @@ pub unsafe extern "C" fn napi_set_named_property(env: Handle, object: Handle, na
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_has_named_property(env: Handle, object: Handle, name: *const c_char, result: *mut bool) -> Status {
+pub unsafe extern "C" fn napi_has_named_property(
+    env: Handle,
+    object: Handle,
+    name: *const c_char,
+    result: *mut bool,
+) -> Status {
     active(env, false, |e, ctx| {
         let object = e.value(ctx, object)?.as_object().ok_or(OBJECT_EXPECTED)?;
         let name = unsafe { text(name, usize::MAX)? };
@@ -505,7 +666,12 @@ pub unsafe extern "C" fn napi_has_named_property(env: Handle, object: Handle, na
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_element(env: Handle, object: Handle, index: u32, result: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_get_element(
+    env: Handle,
+    object: Handle,
+    index: u32,
+    result: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let object = e.value(ctx, object)?.as_object().ok_or(OBJECT_EXPECTED)?;
         let value: Value = e.js(object.get_index(index))?;
@@ -515,7 +681,12 @@ pub unsafe extern "C" fn napi_get_element(env: Handle, object: Handle, index: u3
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_set_element(env: Handle, object: Handle, index: u32, value: Handle) -> Status {
+pub unsafe extern "C" fn napi_set_element(
+    env: Handle,
+    object: Handle,
+    index: u32,
+    value: Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let object = e.value(ctx, object)?.as_object().ok_or(OBJECT_EXPECTED)?;
         e.js(object.set(&index.to_string(), e.value(ctx, value)?))
@@ -526,7 +697,9 @@ pub unsafe extern "C" fn napi_set_element(env: Handle, object: Handle, index: u3
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_open_handle_scope(env: Handle, result: *mut Handle) -> Status {
     active(env, true, |e, _ctx| {
-        if result.is_null() { return Err(INVALID); }
+        if result.is_null() {
+            return Err(INVALID);
+        }
         let id = e.handles.borrow_mut().open_scope().ok_or(FAILURE)?;
         unsafe { output(result, ptr::without_provenance_mut(id.get())) }
     })
@@ -539,7 +712,10 @@ pub unsafe extern "C" fn napi_close_handle_scope(env: Handle, scope: Handle) -> 
         let id = NonZeroUsize::new(scope.addr()).ok_or(INVALID)?;
         let base = FRAMES.with(|f| f.borrow().last().unwrap().implicit_depth);
         let mut handles = e.handles.borrow_mut();
-        if handles.arena.scopes.len() <= base || handles.arena.scopes.last().is_none_or(|s| s.2.is_some()) || !handles.close_scope(id) {
+        if handles.arena.scopes.len() <= base
+            || handles.arena.scopes.last().is_none_or(|s| s.2.is_some())
+            || !handles.close_scope(id)
+        {
             return Err(SCOPE_MISMATCH);
         }
         Ok(())
@@ -548,49 +724,112 @@ pub unsafe extern "C" fn napi_close_handle_scope(env: Handle, scope: Handle) -> 
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_create_function(env: Handle, name: *const c_char, length: usize, cb: Option<Callback>, data: Handle, result: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_create_function(
+    env: Handle,
+    name: *const c_char,
+    length: usize,
+    cb: Option<Callback>,
+    data: Handle,
+    result: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let cb = cb.ok_or(INVALID)?;
-        let name = if name.is_null() { String::new() } else { unsafe { text(name, length)? } };
+        let name = if name.is_null() {
+            String::new()
+        } else {
+            unsafe { text(name, length)? }
+        };
         let env = FRAMES.with(|f| f.borrow().last().unwrap().env.clone());
-        let function = e.js(Function::new(ctx, &name, 0, move |args| invoke(&env, cb, data, args)))?;
+        let function = e.js(Function::new(ctx, &name, 0, move |args| {
+            invoke(&env, cb, data, args)
+        }))?;
         unsafe { output(result, e.save(function.as_value())?) }
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_cb_info(env: Handle, info: Handle, argc: *mut usize, argv: *mut Handle, this: *mut Handle, data: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_get_cb_info(
+    env: Handle,
+    info: Handle,
+    argc: *mut usize,
+    argv: *mut Handle,
+    this: *mut Handle,
+    data: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
-        let info = FRAMES.with(|frames| frames.borrow().last()?.info.clone())
-            .filter(|i| i.id.get() == info.addr()).ok_or(INVALID)?;
+        let info = FRAMES
+            .with(|frames| frames.borrow().last()?.info.clone())
+            .filter(|i| i.id.get() == info.addr())
+            .ok_or(INVALID)?;
         if !argv.is_null() {
-            if argc.is_null() { return Err(INVALID); }
+            if argc.is_null() {
+                return Err(INVALID);
+            }
             let capacity = unsafe { argc.read() };
-            if capacity > isize::MAX as usize / std::mem::size_of::<Handle>() { return Err(INVALID); }
+            if capacity > isize::MAX as usize / std::mem::size_of::<Handle>() {
+                return Err(INVALID);
+            }
             for i in 0..capacity {
-                let value = match info.args.get(i) { Some(v) => *v, None => e.save(ctx.undefined())? };
-                unsafe { argv.add(i).write(value); }
+                let value = match info.args.get(i) {
+                    Some(v) => *v,
+                    None => e.save(ctx.undefined())?,
+                };
+                unsafe {
+                    argv.add(i).write(value);
+                }
             }
         }
-        if !argc.is_null() { unsafe { argc.write(info.args.len()); } }
-        if !this.is_null() { unsafe { this.write(info.this); } }
-        if !data.is_null() { unsafe { data.write(info.data); } }
+        if !argc.is_null() {
+            unsafe {
+                argc.write(info.args.len());
+            }
+        }
+        if !this.is_null() {
+            unsafe {
+                this.write(info.this);
+            }
+        }
+        if !data.is_null() {
+            unsafe {
+                data.write(info.data);
+            }
+        }
         Ok(())
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_call_function(env: Handle, recv: Handle, function: Handle, argc: usize, argv: *const Handle, result: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_call_function(
+    env: Handle,
+    recv: Handle,
+    function: Handle,
+    argc: usize,
+    argv: *const Handle,
+    result: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let recv = e.value(ctx, recv)?;
-        let f = e.value(ctx, function)?.as_function().ok_or(FUNCTION_EXPECTED)?;
-        if argc > isize::MAX as usize / std::mem::size_of::<Handle>() || (argc != 0 && argv.is_null()) { return Err(INVALID); }
+        let f = e
+            .value(ctx, function)?
+            .as_function()
+            .ok_or(FUNCTION_EXPECTED)?;
+        if argc > isize::MAX as usize / std::mem::size_of::<Handle>()
+            || (argc != 0 && argv.is_null())
+        {
+            return Err(INVALID);
+        }
         let mut args = Vec::with_capacity(argc);
-        for i in 0..argc { args.push(e.value(ctx, unsafe { argv.add(i).read() })?); }
+        for i in 0..argc {
+            args.push(e.value(ctx, unsafe { argv.add(i).read() })?);
+        }
         let value = e.js(f.call(recv, &args))?;
-        if !result.is_null() { unsafe { output(result, e.save(value)?)?; } }
+        if !result.is_null() {
+            unsafe {
+                output(result, e.save(value)?)?;
+            }
+        }
         Ok(())
     })
 }
@@ -607,13 +846,19 @@ pub unsafe extern "C" fn napi_throw(env: Handle, error: Handle) -> Status {
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_throw_error(env: Handle, code: *const c_char, message: *const c_char) -> Status {
+pub unsafe extern "C" fn napi_throw_error(
+    env: Handle,
+    code: *const c_char,
+    message: *const c_char,
+) -> Status {
     active(env, false, |e, ctx| {
         let message = unsafe { text(message, usize::MAX)? };
         let value = Error::message(message).into_value(ctx);
         if !code.is_null() {
             let code = unsafe { text(code, usize::MAX)? };
-            if let Some(object) = value.as_object() { e.js(object.define_hidden("code", ctx.string(&code)))?; }
+            if let Some(object) = value.as_object() {
+                e.js(object.define_hidden("code", ctx.string(&code)))?;
+            }
         }
         *e.pending.borrow_mut() = Some(Error::throw(value));
         Ok(())
@@ -622,13 +867,19 @@ pub unsafe extern "C" fn napi_throw_error(env: Handle, code: *const c_char, mess
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_throw_type_error(env: Handle, code: *const c_char, message: *const c_char) -> Status {
+pub unsafe extern "C" fn napi_throw_type_error(
+    env: Handle,
+    code: *const c_char,
+    message: *const c_char,
+) -> Status {
     active(env, false, |e, ctx| {
         let message = unsafe { text(message, usize::MAX)? };
         let value = Error::type_error(message).into_value(ctx);
         if !code.is_null() {
             let code = unsafe { text(code, usize::MAX)? };
-            if let Some(object) = value.as_object() { e.js(object.define_hidden("code", ctx.string(&code)))?; }
+            if let Some(object) = value.as_object() {
+                e.js(object.define_hidden("code", ctx.string(&code)))?;
+            }
         }
         *e.pending.borrow_mut() = Some(Error::throw(value));
         Ok(())
@@ -637,13 +888,19 @@ pub unsafe extern "C" fn napi_throw_type_error(env: Handle, code: *const c_char,
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_throw_range_error(env: Handle, code: *const c_char, message: *const c_char) -> Status {
+pub unsafe extern "C" fn napi_throw_range_error(
+    env: Handle,
+    code: *const c_char,
+    message: *const c_char,
+) -> Status {
     active(env, false, |e, ctx| {
         let message = unsafe { text(message, usize::MAX)? };
         let value = Error::range_error(message).into_value(ctx);
         if !code.is_null() {
             let code = unsafe { text(code, usize::MAX)? };
-            if let Some(object) = value.as_object() { e.js(object.define_hidden("code", ctx.string(&code)))?; }
+            if let Some(object) = value.as_object() {
+                e.js(object.define_hidden("code", ctx.string(&code)))?;
+            }
         }
         *e.pending.borrow_mut() = Some(Error::throw(value));
         Ok(())
@@ -653,38 +910,58 @@ pub unsafe extern "C" fn napi_throw_range_error(env: Handle, code: *const c_char
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_is_exception_pending(env: Handle, result: *mut bool) -> Status {
-    active(env, true, |e, _ctx| {
-        unsafe { output(result, e.pending.borrow().is_some()) }
+    active(env, true, |e, _ctx| unsafe {
+        output(result, e.pending.borrow().is_some())
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_and_clear_last_exception(env: Handle, result: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_get_and_clear_last_exception(
+    env: Handle,
+    result: *mut Handle,
+) -> Status {
     active(env, true, |e, ctx| {
-        if result.is_null() { return Err(INVALID); }
+        if result.is_null() {
+            return Err(INVALID);
+        }
         let error = e.pending.borrow_mut().take();
-        let value = error.map(|error| error.into_value(ctx)).unwrap_or_else(|| ctx.undefined());
+        let value = error
+            .map(|error| error.into_value(ctx))
+            .unwrap_or_else(|| ctx.undefined());
         unsafe { output(result, e.save(value)?) }
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_create_promise(env: Handle, deferred: *mut Handle, promise: *mut Handle) -> Status {
+pub unsafe extern "C" fn napi_create_promise(
+    env: Handle,
+    deferred: *mut Handle,
+    promise: *mut Handle,
+) -> Status {
     active(env, false, |e, ctx| {
-        if deferred.is_null() || promise.is_null() { return Err(INVALID); }
+        if deferred.is_null() || promise.is_null() {
+            return Err(INVALID);
+        }
         let value = e.js(Promise::new(ctx))?.as_value();
         let id = allocate_id().ok_or(FAILURE)?;
         let handle = e.save(value.clone())?;
         e.deferred.borrow_mut().insert(id, Persistent::save(value));
-        unsafe { output(deferred, ptr::without_provenance_mut(id.get()))?; output(promise, handle) }
+        unsafe {
+            output(deferred, ptr::without_provenance_mut(id.get()))?;
+            output(promise, handle)
+        }
     })
 }
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_resolve_deferred(env: Handle, deferred: Handle, value: Handle) -> Status {
+pub unsafe extern "C" fn napi_resolve_deferred(
+    env: Handle,
+    deferred: Handle,
+    value: Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let id = NonZeroUsize::new(deferred.addr()).ok_or(INVALID)?;
         let value = e.value(ctx, value)?;
@@ -696,7 +973,11 @@ pub unsafe extern "C" fn napi_resolve_deferred(env: Handle, deferred: Handle, va
 
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_reject_deferred(env: Handle, deferred: Handle, value: Handle) -> Status {
+pub unsafe extern "C" fn napi_reject_deferred(
+    env: Handle,
+    deferred: Handle,
+    value: Handle,
+) -> Status {
     active(env, false, |e, ctx| {
         let id = NonZeroUsize::new(deferred.addr()).ok_or(INVALID)?;
         let value = e.value(ctx, value)?;
@@ -709,18 +990,27 @@ pub unsafe extern "C" fn napi_reject_deferred(env: Handle, deferred: Handle, val
 // SAFETY: callers must obey the public Node-API C pointer and lifetime contracts.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_is_promise(env: Handle, value: Handle, result: *mut bool) -> Status {
-    active(env, false, |e, ctx| {
-        unsafe { output(result, Promise::from_value(e.value(ctx, value)?).is_some()) }
+    active(env, false, |e, ctx| unsafe {
+        output(result, Promise::from_value(e.value(ctx, value)?).is_some())
     })
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn napi_get_last_error_info(env: Handle, result: *mut *const ErrorInfo) -> Status {
+pub unsafe extern "C" fn napi_get_last_error_info(
+    env: Handle,
+    result: *mut *const ErrorInfo,
+) -> Status {
     FRAMES.with(|frames| {
         let frames = frames.borrow();
-        let Some(frame) = frames.last().filter(|frame| frame.env.handle() == env) else { return INVALID; };
-        if result.is_null() { return INVALID; }
-        unsafe { result.write(frame.env.last_error.as_ptr()); }
+        let Some(frame) = frames.last().filter(|frame| frame.env.handle() == env) else {
+            return INVALID;
+        };
+        if result.is_null() {
+            return INVALID;
+        }
+        unsafe {
+            result.write(frame.env.last_error.as_ptr());
+        }
         OK
     })
 }
@@ -872,7 +1162,11 @@ fn retain_symbols() {
     ]);
 }
 
-pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path, exports: Value<'js>) -> Result<Value<'js>> {
+pub(crate) fn load_addon<'js>(
+    ctx: Ctx<'js>,
+    path: &Path,
+    exports: Value<'js>,
+) -> Result<Value<'js>> {
     {
         retain_symbols();
         let path = path.canonicalize()?;
@@ -884,13 +1178,24 @@ pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path, exports: Value<'js>) -
         };
         #[cfg(windows)]
         let library = unsafe {
-            use libloading::os::windows::{Library, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
-            Library::load_with_flags(&path, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR)
+            use libloading::os::windows::{
+                LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, Library,
+            };
+            Library::load_with_flags(
+                &path,
+                LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
+            )
         };
-        let library = library.map_err(|error| Error::message(format!("{}: {error}", path.display())).with_code("ERR_DLOPEN_FAILED"))?;
+        let library = library.map_err(|error| {
+            Error::message(format!("{}: {error}", path.display())).with_code("ERR_DLOPEN_FAILED")
+        })?;
         let register: Registration = unsafe {
-            *library.get::<Registration>(b"napi_register_module_v1\0")
-                .map_err(|error| Error::message(format!("{}: {error}", path.display())).with_code("ERR_DLOPEN_FAILED"))?
+            *library
+                .get::<Registration>(b"napi_register_module_v1\0")
+                .map_err(|error| {
+                    Error::message(format!("{}: {error}", path.display()))
+                        .with_code("ERR_DLOPEN_FAILED")
+                })?
         };
         // Keep the library mapped for the process lifetime, including when registration
         // fails after publishing callbacks or native code retains global function pointers.
@@ -900,7 +1205,11 @@ pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path, exports: Value<'js>) -
         enter(&env, ctx, || {
             let handle = env.save(exports.clone()).map_err(fail_status)?;
             let result = unsafe { register(env.handle(), handle) };
-            if result.is_null() { Ok(exports) } else { env.value(ctx, result).map_err(fail_status) }
+            if result.is_null() {
+                Ok(exports)
+            } else {
+                env.value(ctx, result).map_err(fail_status)
+            }
         })
     }
 }

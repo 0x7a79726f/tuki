@@ -15,7 +15,9 @@ fn main() {
             let abi = "../../extensions/napi/src/abi.rs";
             println!("cargo:rerun-if-changed={abi}");
             let source = std::fs::read_to_string(abi).expect("read Node-API export list");
-            let (_, list) = source.split_once("fn retain_symbols()").expect("Node-API export list");
+            let (_, list) = source
+                .split_once("fn retain_symbols()")
+                .expect("Node-API export list");
             let (list, _) = list.split_once("]);").expect("end of Node-API export list");
             for line in list.lines() {
                 if let Some(symbol) = line.trim().strip_suffix(" as *const (),") {

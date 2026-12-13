@@ -10,7 +10,13 @@ type Complete = unsafe extern "C" fn(Handle, Status, Handle);
 const CANCELLED: Status = 11;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum State { Idle, Queued, Running, Done, Cancelled }
+enum State {
+    Idle,
+    Queued,
+    Running,
+    Done,
+    Cancelled,
+}
 
 struct Worker {
     state: Mutex<State>,
@@ -24,13 +30,18 @@ impl Worker {
     fn run(&self) -> Status {
         {
             let mut state = self.state.lock().unwrap();
-            if *state != State::Queued { return CANCELLED; }
+            if *state != State::Queued {
+                return CANCELLED;
+            }
             *state = State::Running;
         }
         // SAFETY: the addon owns the data until completion or environment shutdown.
         // execute is not allowed to call any VM-thread-only Node-API functions.
         unsafe {
-            (self.execute)(ptr::without_provenance_mut(self.env), ptr::with_exposed_provenance_mut(self.data));
+            (self.execute)(
+                ptr::without_provenance_mut(self.env),
+                ptr::with_exposed_provenance_mut(self.data),
+            );
         }
         *self.state.lock().unwrap() = State::Done;
         self.done.notify_all();
@@ -39,14 +50,18 @@ impl Worker {
 
     fn cancel(&self) -> bool {
         let mut state = self.state.lock().unwrap();
-        if *state != State::Queued { return false; }
+        if *state != State::Queued {
+            return false;
+        }
         *state = State::Cancelled;
         true
     }
 
     fn stop(&self) {
         let mut state = self.state.lock().unwrap();
-        if *state == State::Queued { *state = State::Cancelled; }
+        if *state == State::Queued {
+            *state = State::Cancelled;
+        }
         // Do not free addon data while an uncancellable blocking callback is
         // still executing. A native addon can block process teardown in Node too.
         while *state == State::Running {
@@ -66,17 +81,32 @@ pub(super) struct AsyncWork {
 
 pub(super) fn shutdown_async_work(env: &Environment) {
     let works = std::mem::take(&mut *env.works.borrow_mut());
-    for work in works.into_values() { work.worker.stop(); }
+    for work in works.into_values() {
+        work.worker.stop();
+    }
 }
 
-fn finish<'js>(env: &Rc<Environment>, work: &Rc<AsyncWork>, ctx: Ctx<'js>, status: Status) -> Result<Value<'js>> {
+fn finish<'js>(
+    env: &Rc<Environment>,
+    work: &Rc<AsyncWork>,
+    ctx: Ctx<'js>,
+    status: Status,
+) -> Result<Value<'js>> {
     work.queued.set(false);
-    if env.closing.get() { return Ok(ctx.undefined()); }
+    if env.closing.get() {
+        return Ok(ctx.undefined());
+    }
     if let Some(complete) = work.complete {
         let result = enter(env, ctx, || {
             // SAFETY: registration guarantees that complete is a valid callback
             // and the data has not been deleted while the work is queued.
-            unsafe { complete(env.handle(), status, ptr::with_exposed_provenance_mut(work.worker.data)); }
+            unsafe {
+                complete(
+                    env.handle(),
+                    status,
+                    ptr::with_exposed_provenance_mut(work.worker.data),
+                );
+            }
             Ok(())
         });
         if let Err(error) = result {
@@ -94,16 +124,30 @@ fn finish<'js>(env: &Rc<Environment>, work: &Rc<AsyncWork>, ctx: Ctx<'js>, statu
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_create_async_work(
-    env: Handle, resource: Handle, name: Handle, execute: Option<Execute>,
-    complete: Option<Complete>, data: Handle, result: *mut Handle,
+    env: Handle,
+    resource: Handle,
+    name: Handle,
+    execute: Option<Execute>,
+    complete: Option<Complete>,
+    data: Handle,
+    result: *mut Handle,
 ) -> Status {
     active(env, false, |e, ctx| {
-        if result.is_null() || e.closing.get() { return Err(INVALID); }
+        if result.is_null() || e.closing.get() {
+            return Err(INVALID);
+        }
         let execute = execute.ok_or(INVALID)?;
         let name = e.value(ctx, name)?;
-        if !name.is_string() { return Err(STRING_EXPECTED); }
-        let resource = if resource.is_null() { None }
-            else { Some(Persistent::save(e.js(e.value(ctx, resource)?.to_object())?.as_value())) };
+        if !name.is_string() {
+            return Err(STRING_EXPECTED);
+        }
+        let resource = if resource.is_null() {
+            None
+        } else {
+            Some(Persistent::save(
+                e.js(e.value(ctx, resource)?.to_object())?.as_value(),
+            ))
+        };
         let id = allocate_id().ok_or(FAILURE)?;
         let work = Rc::new(AsyncWork {
             worker: Arc::new(Worker {
@@ -126,10 +170,14 @@ pub unsafe extern "C" fn napi_create_async_work(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_queue_async_work(env: Handle, work: Handle) -> Status {
     active(env, false, |e, ctx| {
-        if e.closing.get() { return Err(16); }
+        if e.closing.get() {
+            return Err(16);
+        }
         let id = NonZeroUsize::new(work.addr()).ok_or(INVALID)?;
         let work = e.works.borrow().get(&id).cloned().ok_or(INVALID)?;
-        if work.queued.get() { return Err(FAILURE); }
+        if work.queued.get() {
+            return Err(FAILURE);
+        }
         let owner = FRAMES.with(|f| f.borrow().last().unwrap().env.clone());
         let success_env = owner.clone();
         let success_work = work.clone();
@@ -145,7 +193,8 @@ pub unsafe extern "C" fn napi_queue_async_work(env: Handle, work: Handle) -> Sta
         *work.worker.state.lock().unwrap() = State::Queued;
         let worker = work.worker.clone();
         let promise = match ops::spawn(ctx, async move {
-            tokio::task::spawn_blocking(move || worker.run()).await
+            tokio::task::spawn_blocking(move || worker.run())
+                .await
                 .map_err(|error| error.to_string())
         }) {
             Ok(promise) => promise,
@@ -164,7 +213,9 @@ pub unsafe extern "C" fn napi_cancel_async_work(env: Handle, work: Handle) -> St
     active(env, false, |e, _ctx| {
         let id = NonZeroUsize::new(work.addr()).ok_or(INVALID)?;
         let work = e.works.borrow().get(&id).cloned().ok_or(INVALID)?;
-        if !work.queued.get() || !work.worker.cancel() { return Err(FAILURE); }
+        if !work.queued.get() || !work.worker.cancel() {
+            return Err(FAILURE);
+        }
         Ok(())
     })
 }
@@ -175,7 +226,9 @@ pub unsafe extern "C" fn napi_delete_async_work(env: Handle, work: Handle) -> St
         let id = NonZeroUsize::new(work.addr()).ok_or(INVALID)?;
         let mut works = e.works.borrow_mut();
         let work = works.get(&id).ok_or(INVALID)?;
-        if work.queued.get() { return Err(FAILURE); }
+        if work.queued.get() {
+            return Err(FAILURE);
+        }
         works.remove(&id);
         Ok(())
     })

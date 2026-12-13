@@ -312,7 +312,9 @@ impl EventLoop {
 
             Self::drain_jobs(ctx)?;
 
-            if (host.ticks.borrow().is_empty() && host.jobs.borrow().is_empty()) || state.exit_requested().is_some() {
+            if (host.ticks.borrow().is_empty() && host.jobs.borrow().is_empty())
+                || state.exit_requested().is_some()
+            {
                 return Ok(());
             }
         }

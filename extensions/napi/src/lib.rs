@@ -3,10 +3,14 @@
 //! A native handle identifies a rooted value, not a LibJS cell or a Rust
 //! `Value<'js>`. Native code must never dereference the handle.
 
-#[cfg(any(unix, windows, test))]
-use std::{collections::HashMap, num::NonZeroUsize, sync::atomic::{AtomicUsize, Ordering}};
 #[cfg(any(unix, windows))]
 use std::ffi::c_void;
+#[cfg(any(unix, windows, test))]
+use std::{
+    collections::HashMap,
+    num::NonZeroUsize,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 #[cfg(any(unix, windows))]
 mod abi;
@@ -19,8 +23,10 @@ fn load_addon<'js>(
     _path: &std::path::Path,
     _exports: Value<'js>,
 ) -> Result<Value<'js>> {
-    Err(tuki_core::values::Error::message("Native addons are not supported on this platform")
-        .with_code("ERR_DLOPEN_DISABLED"))
+    Err(
+        tuki_core::values::Error::message("Native addons are not supported on this platform")
+            .with_code("ERR_DLOPEN_DISABLED"),
+    )
 }
 
 #[cfg(any(unix, windows, test))]
@@ -28,13 +34,15 @@ static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 
 #[cfg(any(unix, windows, test))]
 fn allocate_id() -> Option<NonZeroUsize> {
-    let id = NEXT_ID.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1)).ok()?;
+    let id = NEXT_ID
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .ok()?;
     NonZeroUsize::new(id)
 }
 
-use tuki_core::values::{Ctx, Result, Value};
 #[cfg(any(unix, windows))]
 use tuki_core::values::Persistent;
+use tuki_core::values::{Ctx, Result, Value};
 
 /// A stack of local handle scopes owned by one environment.
 /// IDs are never reused across environments, even after closing a scope.
@@ -47,7 +55,10 @@ pub(crate) struct HandleArena<T> {
 #[cfg(any(unix, windows, test))]
 impl<T> Default for HandleArena<T> {
     fn default() -> Self {
-        Self { scopes: Vec::new(), values: HashMap::new() }
+        Self {
+            scopes: Vec::new(),
+            values: HashMap::new(),
+        }
     }
 }
 
@@ -81,12 +92,24 @@ impl<T> HandleArena<T> {
     }
 
     #[cfg(any(unix, windows))]
-    fn escape(&mut self, scope: NonZeroUsize, value: NonZeroUsize) -> std::result::Result<NonZeroUsize, i32>
-    where T: Clone {
+    fn escape(
+        &mut self,
+        scope: NonZeroUsize,
+        value: NonZeroUsize,
+    ) -> std::result::Result<NonZeroUsize, i32>
+    where
+        T: Clone,
+    {
         let depth = self.scopes.len();
-        let Some((id, _, escaped)) = self.scopes.last() else { return Err(13); };
-        if *id != scope || escaped.is_none() || depth < 2 { return Err(13); }
-        if *escaped == Some(true) { return Err(12); }
+        let Some((id, _, escaped)) = self.scopes.last() else {
+            return Err(13);
+        };
+        if *id != scope || escaped.is_none() || depth < 2 {
+            return Err(13);
+        }
+        if *escaped == Some(true) {
+            return Err(12);
+        }
         let value = self.values.get(&value).cloned().ok_or(1)?;
         let handle = allocate_id().ok_or(9)?;
         self.scopes[depth - 2].1.push(handle);
