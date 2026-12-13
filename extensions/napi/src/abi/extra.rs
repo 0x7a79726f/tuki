@@ -10,7 +10,7 @@ pub(super) struct Reference {
 }
 
 impl Reference {
-    fn new(value: Value<'_>, count: u32) -> Option<Self> {
+    pub(super) fn new(value: Value<'_>, count: u32) -> Option<Self> {
         let weak = WeakPersistent::save(&value)?;
         let strong = (count != 0).then(|| Persistent::save(value));
         Some(Self { count, weak, strong })
