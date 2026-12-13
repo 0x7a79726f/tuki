@@ -35,10 +35,12 @@ const instance = new addon.NativeClass(42);
 check(instance instanceof addon.NativeClass && instance.get() === 42, 'native class');
 async function runAsync() {
     let called = 0;
-    const result = await addon.asyncRoundtrip(() => { called++; });
+    let notify;
+    const notification = new Promise(resolve => { notify = resolve; });
+    const result = await addon.asyncRoundtrip(() => { called++; notify(); });
     check(result === 42, 'native async completion');
     // The worker's thread-safe callback and completion may arrive in either order.
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await notification;
     check(called === 1, 'thread-safe function callback');
     console.log('Node-API smoke passed');
 }
