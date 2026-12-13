@@ -1,0 +1,3 @@
+# node:worker_threads
+
+JS-only no-op stub, not a worker implementation. The runtime reports main-thread metadata. Worker, MessagePort, MessageChannel and BroadcastChannel are inert: no scripts execute, no messages are delivered, no lifecycle events are emitted automatically and no background work keeps the runtime alive. terminate resolves to 0. Environment data and transfer markings are ignored. Cross-thread messaging, profiling and lock acquisition reject with ERR_NOT_IMPLEMENTED; lock queries return empty lists. Packages requiring actual worker results will not work and may wait indefinitely. Intended only for optional imports and feature detection.

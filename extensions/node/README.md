@@ -128,3 +128,9 @@ Process lifecycle dispatch integrates with the core event loop via an optional p
 ### VM contexts
 
 `node:vm` implements `createContext`, `isContext`, `Script`, `runInContext`, `runInNewContext`, `runInThisContext`, `compileFunction` and `constants.DONT_CONTEXTIFY` using real same-VM LibJS realms with independent intrinsics and global environments. Direct contexts expose the actual global object. Ordinary sandboxes synchronize own property descriptors at script execution boundaries; later writes by callbacks and functions are reflected on the next script execution rather than immediately. Unchanged sandbox properties do not overwrite those writes. Existing object references cross realms without serialization. `Script` validates syntax at construction and reparses each run because LibJS script records are single-use. Contexts do not bootstrap Tuki/Node APIs, and dynamic imports from VM scripts and secondary realms reject rather than pollute the main module cache. All realms share the VM's promise job queue. Timeout, breakOnSigint, restricted code generation, custom dynamic imports, contextExtensions, cached data, module classes and memory measurement are unsupported. This is not a security boundary.
+
+### Compatibility-only modules
+
+- [`node:diagnostics_channel`](js/diagnostics_channel/README.md) is a JS-only no-op stub, not a functional implementation.
+- [`node:trace_events`](js/trace_events/README.md) is a JS-only no-op stub, not a functional implementation.
+- [`node:worker_threads`](js/worker_threads/README.md) is a JS-only no-op stub, not a functional implementation.
