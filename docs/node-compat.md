@@ -175,10 +175,28 @@ rules, so it usually prints plain text. Tests cover pipes on every platform and 
 pseudo-terminal on Unix. Windows terminal detection is not tested because there is no POSIX
 pseudo-terminal API there.
 
+## `node:url` and `node:querystring`
+
+`node:url` provides `URL`, `URLSearchParams`, `URLPattern`, `domainToASCII()`,
+`domainToUnicode()`, `fileURLToPath()`, `fileURLToPathBuffer()`, `pathToFileURL()`,
+`urlToHttpOptions()`, `format()`, and the legacy `Url`, `parse()`, `resolve()` and
+`resolveObject()` APIs. Globals, ESM and CommonJS share constructors. File conversion
+supports Windows and POSIX overrides. The filesystem extension reuses the converter.
+
+The legacy parser and `node:querystring` port Node 24.22.1's algorithms. Query strings
+support duplicate keys, custom separators and codecs, and key limits. They are kept
+separate from modern search-parameter semantics. Node-specific argument validation
+is enabled only when the Node URL descriptor is installed.
+
+Blob object URLs and legacy deprecation warnings are deferred. Engine-generated
+error wording and Node's platform-dependent URLPattern group enumeration can differ.
+See [URLs](url.md), [the test manifests](../tests/node/url/manifest.json), and
+[URL measurements](url-benchmarks.md) for exact coverage and limitations.
+
 ## npm packages
 
 The opt-in smoke suite in `tests/npm-smoke` runs pinned versions of lodash, lodash-es, zod,
-nanoid, hono, and semver under Node and Tuki and compares the output line by line. It covers
+nanoid, hono, semver, normalize-url, and ufo under Node and Tuki and compares the output line by line. It covers
 ESM and CommonJS entrypoints, `require()` of ESM, deep cloning, templates, debouncing
 with timers, zod transforms and async refinements, hono routing, and semver ranges.
 

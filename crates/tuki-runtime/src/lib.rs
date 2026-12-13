@@ -34,5 +34,8 @@ pub fn builder() -> RuntimeBuilder {
     #[cfg(all(feature = "crypto", feature = "node"))]
     let builder = builder.extension(tuki_node::crypto::init());
 
+    #[cfg(all(feature = "url", feature = "node"))]
+    let builder = builder.extension(tuki_node::url::init());
+
     builder
 }

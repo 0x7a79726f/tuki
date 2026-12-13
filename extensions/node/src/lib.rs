@@ -7,6 +7,7 @@ pub mod crypto;
 mod glob;
 mod os;
 mod process;
+pub mod url;
 pub mod uv;
 
 use glob::{glob_compile, glob_match, glob_parts, glob_sets, glob_test, path_match_glob};
@@ -172,7 +173,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding"],
-    grants = ["fs", "node-crypto", "console"],
+    grants = ["fs", "node-crypto", "console", "node-url"],
     ops = [
         process_config,
         process_cwd,
@@ -209,6 +210,7 @@ extension! {
             Private "node/buffer" => ts("buffer.ts"),
             Private "node/bootstrap" => ts("bootstrap.ts"),
             Private "node/errors" => ts("errors.ts"),
+            Private "node/querystring-encoding" => ts("querystring_encoding.ts"),
             Private "node/path-impl" => ts("path_impl.ts"),
             Private "node/path-glob" => ts("path_glob.ts"),
         }
@@ -221,6 +223,7 @@ extension! {
             "path/win32" => ts("path_win32.ts"),
             "process" => ts("process.ts"),
             "util" => ts("util.ts"),
+            "querystring" => ts("querystring.ts"),
         }
     },
     bootstrap = ["tuki:node/bootstrap"],

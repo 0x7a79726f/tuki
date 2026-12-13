@@ -836,10 +836,12 @@ export default {
 
 // Trusted filesystem wrappers reuse these identities even if public methods change.
 const bufferAlloc = Buffer.alloc;
-const bufferAllocUnsafe = Buffer.allocUnsafe;
+export const bufferAllocUnsafe = Buffer.allocUnsafe;
 const bufferCompare = Buffer.compare;
 export const bufferFrom = Buffer.from;
 export const bufferToString = methods.toString;
+export const bufferSlice = methods.slice;
+export const bufferConcat = Buffer.concat;
 export const fromBytes = wrap;
 
 export function isUtf8(input) {

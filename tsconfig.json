@@ -3,11 +3,7 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": [
-      "ESNext",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": [],
     "noEmit": true,
     "paths": {
@@ -65,7 +61,16 @@
       "probe:api": ["./tests/extension-fixture/js/mod.ts"],
       "probe": ["./tests/extension-fixture/js/mod.ts"],
       "tuki:url/*": ["./extensions/url/js/*"],
-      "tuki:url/pattern-algorithms": ["./extensions/url/js/pattern_algorithms.ts"]
+      "tuki:url/pattern-algorithms": ["./extensions/url/js/pattern_algorithms.ts"],
+      "tuki:node/querystring-encoding": ["./extensions/node/js/querystring_encoding.ts"],
+      "tuki:node-url/helpers": ["./extensions/node/js/url_helpers.ts"],
+      "tuki:node-url/legacy": ["./extensions/node/js/url_legacy.ts"],
+      "tuki:node-url/errors": ["./extensions/node/js/url_errors.ts"],
+      "node:url": ["./extensions/node/js/url.ts"],
+      "url": ["./extensions/node/js/url.ts"],
+      "node:querystring": ["./extensions/node/js/querystring.ts"],
+      "querystring": ["./extensions/node/js/querystring.ts"],
+      "tuki:node-url/bootstrap": ["./extensions/node/js/url_bootstrap.ts"]
     },
     "strict": false
   },

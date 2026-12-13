@@ -41,6 +41,8 @@ const primordials = Object.freeze({
     Date,
     RegExp,
     Uint8Array,
+    Int8Array,
+    URIError,
     DataView,
     BigInt,
     Symbol,
@@ -91,9 +93,11 @@ const primordials = Object.freeze({
     ArrayPrototypeIndexOf: uncurryThis(Array.prototype.indexOf),
     ArrayPrototypeSplice: uncurryThis(Array.prototype.splice),
     ArrayPrototypeUnshift: uncurryThis(Array.prototype.unshift),
+    ArrayPrototypeShift: uncurryThis(Array.prototype.shift),
 
     // Object
     ObjectIs: Object.is,
+    ObjectAssign: Object.assign,
     ObjectKeys: Object.keys,
     ObjectEntries: Object.entries,
     ObjectValues: Object.values,
@@ -111,6 +115,8 @@ const primordials = Object.freeze({
 
     // String
     StringPrototypeReplace: uncurryThis(String.prototype.replace),
+    StringPrototypeReplaceAll: uncurryThis(String.prototype.replaceAll),
+    StringPrototypeAt: uncurryThis(String.prototype.at),
     StringPrototypeSlice: uncurryThis(String.prototype.slice),
     StringPrototypeSplit: uncurryThis(String.prototype.split),
     StringPrototypeRepeat: uncurryThis(String.prototype.repeat),
@@ -182,6 +188,7 @@ const primordials = Object.freeze({
     ReflectGetOwnPropertyDescriptor: Reflect.getOwnPropertyDescriptor,
     ReflectHas: Reflect.has,
     DecodeURIComponent: decodeURIComponent,
+    EncodeURIComponent: encodeURIComponent,
     JSONStringify: JSON.stringify,
     JSONParse: JSON.parse,
     MathAbs: Math.abs,

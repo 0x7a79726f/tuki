@@ -4,7 +4,7 @@ Selected Node.js compatibility APIs and process configuration.
 
 ## API
 
-The `Buffer` and `process` globals; `node:buffer`, `node:process`, `node:module`, `node:os`, `node:path` (including `node:path/posix` and `node:path/win32`), and `node:util`. The crate also contains the separate `node-crypto` extension for `node:crypto`.
+The `Buffer` and `process` globals; `node:buffer`, `node:process`, `node:module`, `node:os`, `node:path` (including `node:path/posix` and `node:path/win32`), `node:querystring`, and `node:util`. The crate also contains the separate `node-crypto` and `node-url` extensions for `node:crypto` and `node:url`.
 
 ## Integration
 
@@ -23,3 +23,10 @@ The path API is lexical and independent of filesystem access. The standard opera
 These modules implement subsets of Node's APIs. Tuki reports its own version, not a Node or V8 version.
 
 See [runtime extensions](../../docs/extensions.md), and [Node compatibility](../../docs/node-compat.md).
+
+The `node-url` descriptor, registered using `tuki_node::url::init()`, requires `url`
+and `node`. The standard runtime installs it when both features are enabled.
+Its exported constructors share identity with the Web globals. Legacy URL parsing
+and `node:querystring` follow Node 24.22.1 independently of WHATWG parsing. File URL
+helpers support explicit POSIX/Windows selection, and `fileURLToPathBuffer()`
+preserves decoded bytes. See [URLs](../../docs/url.md) for supported APIs and limits.
