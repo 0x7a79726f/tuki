@@ -79,12 +79,37 @@ pub fn has_extension(ctx: Ctx<'_>, name: &str) -> Result<bool> {
         .any(|extension| extension.name == name))
 }
 
-/// Load a native addon into an existing CommonJS exports object.
-/// Experimental: the implementation does not yet cover a full Node-API version.
+/// Native addon loading is supplied by an optional extension, never by core.
+pub type NativeAddonLoader = for<'js> fn(
+    Ctx<'js>,
+    &std::path::Path,
+    crate::values::Value<'js>,
+) -> Result<crate::values::Value<'js>>;
+
+struct NativeAddonSupport(NativeAddonLoader);
+
+/// Register the loader for this runtime. Call during extension initialization.
+pub fn register_native_addon_loader(ctx: Ctx<'_>, loader: NativeAddonLoader) -> Result<()> {
+    crate::state::with_state(ctx, |state| {
+        if state.contains::<NativeAddonSupport>()? {
+            return Err(crate::values::Error::message("Native addon loader already registered"));
+        }
+        state.insert(NativeAddonSupport(loader))?;
+        Ok(())
+    })
+}
+
+/// Dispatch native addon registration without holding a state borrow across JavaScript.
 pub fn load_native_addon<'js>(
     ctx: Ctx<'js>,
     path: &std::path::Path,
     exports: crate::values::Value<'js>,
 ) -> Result<crate::values::Value<'js>> {
-    crate::napi::load_addon(ctx, path, exports)
+    let loader = crate::state::with_state(ctx, |state| {
+        state.get::<NativeAddonSupport>().map(|support| support.0).map_err(|_| {
+            crate::values::Error::message("Native addon support is not enabled")
+                .with_code("ERR_DLOPEN_DISABLED")
+        })
+    })?;
+    loader(ctx, path, exports)
 }
