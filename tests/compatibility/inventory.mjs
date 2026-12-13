@@ -28,7 +28,7 @@ const nodeGroups = [
     ['child processes', /child|spawn|fork|exec/],
     ['worker threads', /worker/],
     ['module loading', /module|require|import|esm/],
-    ['async hooks', /async-hooks|async-context/],
+    ['async hooks', /async-hooks|async-context|async-local-storage/],
     ['vm', /(?:^|-)vm(?:-|\.)/],
 ];
 

@@ -28,10 +28,11 @@ const webApiNames = new Set([
     'MessagePort',
     'EventSource',
     'WebTransport',
+    'WebAssembly',
 ]);
 
 function missingWebApi(message) {
-    const match = /ReferenceError: ['"]?(\w+)['"]? is not defined/.exec(message ?? '');
+    const match = /(?:^|ReferenceError: )['"]?(\w+)['"]? is not defined/.exec(message ?? '');
     return match && webApiNames.has(match[1]) ? match[1] : null;
 }
 
@@ -97,7 +98,8 @@ export function wptOutcome(output) {
     for (const line of output.stdout.split(/\r?\n/)) {
         if (!line.startsWith('@@TUKI_WPT_SUBTEST@@')) continue;
         const record = JSON.parse(line.slice('@@TUKI_WPT_SUBTEST@@'.length));
-        if (typeof record.name !== 'string' || ![0, 1, 2, 3].includes(record.status)) {
+        // PRECONDITION_FAILED (4) reports an unavailable optional feature.
+        if (typeof record.name !== 'string' || ![0, 1, 2, 3, 4].includes(record.status)) {
             throw new Error('Invalid WPT subtest record');
         }
         subtests.push({
@@ -105,7 +107,7 @@ export function wptOutcome(output) {
             status:
                 record.status === 1 && missingWebApi(record.message)
                     ? 'unsupported'
-                    : ['passed', 'failed', 'timeout', 'blocked'][record.status],
+                    : ['passed', 'failed', 'timeout', 'blocked', 'unsupported'][record.status],
         });
     }
     if (process.status !== 'passed') {
@@ -147,8 +149,13 @@ export function wptOutcome(output) {
     );
     return {
         status: failureStatus ?? 'passed',
-        ...(subtests.some((result) => result.status !== 'passed')
-            ? { reason: 'Upstream assertions failed' }
+        ...(failureStatus
+            ? {
+                  reason:
+                      failureStatus === 'unsupported'
+                          ? 'Required API or optional feature is unavailable'
+                          : 'Upstream assertions failed',
+              }
             : {}),
         subtests,
         subtestsComplete: true,

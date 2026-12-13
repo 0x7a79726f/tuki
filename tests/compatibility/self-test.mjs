@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
 import { classifyProcess, controlledEnvironment, executeUpstream, wptOutcome } from './execute.mjs';
-import { hash, manifestFiles, wptRelevance } from './inventory.mjs';
+import { hash, manifestFiles, nodeGroup, wptRelevance } from './inventory.mjs';
 import { selectedForShard } from './main.mjs';
 import { summarize, finishReport, mergeReports, exportSnapshot } from './report.mjs';
 import { prepareWebsite } from './prepare-website.mjs';
@@ -228,6 +228,9 @@ try {
                     "test(() => assert_true('fetch' in globalThis), 'Missing Fetch must not pass');",
                     "test(() => assert_false('Blob' in globalThis), 'No Blob placeholder');",
                     "test(() => assert_false('File' in globalThis), 'No File placeholder');",
+                    "test(() => assert_implements_optional(false, 'Optional feature absent'), 'Optional precondition');",
+                    "test(() => { throw new ReferenceError('WebAssembly is not defined'); }, 'Missing WebAssembly');",
+                    "test(() => { throw new ReferenceError('userVariable is not defined'); }, 'Ordinary missing variable');",
                 ],
             })});`,
         ].join('\n'),
@@ -236,6 +239,19 @@ try {
     const wptResult = wptOutcome(wptOutput);
     assert.equal(wptResult.status, 'failed');
     assert.equal(wptResult.subtests.filter((test) => test.status === 'passed').length, 2);
+    assert.equal(wptResult.subtests.filter((test) => test.status === 'unsupported').length, 2);
+    assert.equal(wptResult.subtests.filter((test) => test.status === 'failed').length, 2);
+    assert.equal(wptResult.subtestsComplete, true);
+    assert.equal(nodeGroup('test/parallel/test-async-local-storage-bind.js'), 'async hooks');
+    assert.throws(
+        () =>
+            wptOutcome({
+                code: 0,
+                stderr: '',
+                stdout: '@@TUKI_WPT_SUBTEST@@{"name":"invalid","status":5}\n',
+            }),
+        /Invalid WPT subtest record/,
+    );
 
     const npmRaw = path.join(temporary, 'npm-raw.json');
     const companionFile = path.join(temporary, 'companion.json');
