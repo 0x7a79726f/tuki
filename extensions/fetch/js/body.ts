@@ -273,6 +273,18 @@ export function isBodyUsed(body: BodyRecord | null): boolean {
     return body.stream === null ? body.disturbed : isReadableStreamDisturbed(body.stream);
 }
 
+/** Consume an unmaterialized, finite body for an owned native transport snapshot.
+ * Existing streams (including exposed or teed streams) and Blobs use the streaming path.
+ */
+export function takeFixedBody(body: BodyRecord): Uint8Array | undefined {
+    if (body.stream !== null || body.disturbed) return undefined;
+    const source = body.source;
+    if (source === null || isBlob(source)) return undefined;
+    const bytes = typeof source === 'string' ? encodeUtf8(source) : source;
+    body.disturbed = true;
+    return bytes;
+}
+
 /** The stream of a body, created from its source on first use. */
 export function bodyStream(body: BodyRecord): ReadableStream {
     if (body.stream !== null) {

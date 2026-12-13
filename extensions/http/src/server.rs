@@ -499,6 +499,7 @@ pub fn server_respond<'js>(
     status: u32,
     headers: Vec<String>,
     has_body: bool,
+    fixed: Option<tuki_core::bytes::Bytes>,
 ) -> Result<Value<'js>> {
     let status = u16::try_from(status)
         .ok()
@@ -525,8 +526,12 @@ pub fn server_respond<'js>(
         headers.remove("content-length");
     }
     let (body, sink) = if has_body && !head && !matches!(status.as_u16(), 204 | 205 | 304) {
-        let (body, sink) = OutgoingBody::channel();
-        (body, Some(sink))
+        if let Some(bytes) = fixed {
+            (OutgoingBody::full(tuki_streams::native::Bytes::from(bytes.0)), None)
+        } else {
+            let (body, sink) = OutgoingBody::channel();
+            (body, Some(sink))
+        }
     } else {
         (OutgoingBody::empty(), None)
     };

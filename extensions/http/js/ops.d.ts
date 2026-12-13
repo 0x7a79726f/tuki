@@ -55,6 +55,7 @@ declare module 'tuki:http/ops' {
         status: number,
         headers: string[],
         hasBody: boolean,
+        fixed?: Uint8Array,
     ): unknown;
     export function requestFail(ticket: unknown): void;
 }
