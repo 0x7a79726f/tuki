@@ -17,8 +17,9 @@ use std::{
 };
 
 use libjs_rust::api::{
-    self, EmbedderCell, EmbedderClass, EmbedderValue, FunctionObject, Gc, GcRefCell, HeapFunction,
-    Module, Object, Promise, Realm, RejectionOperation, Trace, Visitor, Vm, WeakMap,
+    self, CellRoot, EmbedderCell, EmbedderClass, EmbedderValue, ForeignCellSlot, FunctionObject,
+    Gc, GcRefCell, HeapFunction, JobCallback, Module, Object, Promise, Realm, RejectionOperation,
+    ThrowCompletionOr, Trace, Visitor, Vm, WeakMap,
 };
 
 use super::event_loop::{LoopState, TaskId};
@@ -30,22 +31,73 @@ use crate::{
 
 pub(crate) enum Job {
     /// A promise reaction or other job enqueued by LibJS.
-    Engine(Gc<HeapFunction>),
+    Engine(Gc<HeapFunction>, AsyncContext),
     /// A `queueMicrotask` callback.
-    Callback(Gc<Object>),
+    Callback(Gc<Object>, AsyncContext),
 }
 
 // SAFETY: Visits the only cell each variant holds.
 unsafe impl Trace for Job {
     fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
         match self {
-            Self::Engine(job) => job.trace(visitor),
-            Self::Callback(callback) => callback.trace(visitor),
+            Self::Engine(job, context) => {
+                job.trace(visitor);
+                context.trace(visitor);
+            }
+            Self::Callback(callback, context) => {
+                callback.trace(visitor);
+                context.trace(visitor);
+            }
         }
     }
 }
 
+pub(crate) type AsyncContext = Option<Gc<Object>>;
+
+/// Keeps the previous context rooted while JavaScript runs with another context.
+pub(crate) struct ContextGuard<'a> {
+    host: &'a HostState,
+    previous: AsyncContext,
+    _root: Option<CellRoot<Object>>,
+}
+
+impl Drop for ContextGuard<'_> {
+    fn drop(&mut self) {
+        self.host.async_context.set(self.previous);
+    }
+}
+
+pub(crate) struct EngineJobGuard<'a> {
+    host: &'a HostState,
+    previous: bool,
+}
+
+impl Drop for EngineJobGuard<'_> {
+    fn drop(&mut self) {
+        self.host.job_callback_pending.set(self.previous);
+    }
+}
+
+struct JobContext {
+    frame: Gc<Object>,
+}
+
+static JOB_CONTEXT: EmbedderClass<JobContext> =
+    EmbedderClass::new("TukiJobContext").traced_on_owner_thread_only();
+
+// SAFETY: The context map is the only retained JS cell.
+unsafe impl Trace for JobContext {
+    fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
+        self.frame.trace(visitor);
+    }
+}
+
+impl EmbedderValue for JobContext {
+    const CLASS: &'static EmbedderClass<Self> = &JOB_CONTEXT;
+}
+
 pub(crate) struct Tick {
+    pub context: AsyncContext,
     pub callback: Gc<Object>,
     pub arguments: Option<Gc<Object>>,
 }
@@ -55,6 +107,7 @@ unsafe impl Trace for Tick {
     fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
         self.callback.trace(visitor);
         self.arguments.trace(visitor);
+        self.context.trace(visitor);
     }
 }
 
@@ -87,6 +140,10 @@ pub(crate) struct Services {
 pub(crate) struct HostState {
     pub(crate) roots: Rc<crate::values::persistent::RootRegistry>,
     pub jobs: GcRefCell<VecDeque<Job>>,
+    pub async_context: Cell<AsyncContext>,
+    pub task_contexts: GcRefCell<HashMap<TaskId, Gc<Object>>>,
+    /// First HostCallJobCallback in a promise job owns that job's context.
+    job_callback_pending: Cell<bool>,
     pub main_realm: Cell<Option<Gc<Realm>>>,
     pub ticks: GcRefCell<VecDeque<Tick>>,
     pub rejections: GcRefCell<Vec<Gc<Promise>>>,
@@ -118,6 +175,8 @@ static HOST_STATE: EmbedderClass<HostState> =
 unsafe impl Trace for HostState {
     fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
         self.jobs.trace(visitor);
+        self.async_context.trace(visitor);
+        self.task_contexts.trace(visitor);
         self.main_realm.trace(visitor);
         self.ticks.trace(visitor);
         self.rejections.trace(visitor);
@@ -143,6 +202,9 @@ impl HostState {
         let cell = HOST_STATE.allocate(vm, |_| HostState {
             roots: Rc::default(),
             jobs: GcRefCell::default(),
+            async_context: Cell::new(None),
+            task_contexts: GcRefCell::default(),
+            job_callback_pending: Cell::new(false),
             main_realm: Cell::new(None),
             ticks: GcRefCell::default(),
             rejections: GcRefCell::default(),
@@ -160,6 +222,8 @@ impl HostState {
 
         vm.set_agent_data(cell);
         vm.set_host_enqueue_promise_job(enqueue_promise_job);
+        vm.set_host_make_job_callback(make_job_callback);
+        vm.set_host_call_job_callback(call_job_callback);
         vm.set_host_promise_job_queue_is_empty(promise_job_queue_is_empty);
         vm.set_host_promise_rejection_tracker(track_rejection);
     }
@@ -197,6 +261,31 @@ impl HostState {
             .ok_or_else(|| Error::message("Runtime services are unavailable"))
     }
 
+    pub(crate) fn enter_context(&self, context: AsyncContext) -> ContextGuard<'_> {
+        let previous = self.async_context.get();
+        let root = previous.map(CellRoot::new);
+        self.async_context.set(context);
+        ContextGuard {
+            host: self,
+            previous,
+            _root: root,
+        }
+    }
+
+    /// The outer job scope restores context even if the reaction or settlement throws.
+    pub(crate) fn enter_engine_job(&self) -> EngineJobGuard<'_> {
+        EngineJobGuard {
+            host: self,
+            previous: self.job_callback_pending.replace(true),
+        }
+    }
+
+    pub(crate) fn capture_task_context(&self, vm: &Vm, id: TaskId) {
+        if let Some(context) = self.async_context.get() {
+            self.task_contexts.borrow_mut(vm).insert(id, context);
+        }
+    }
+
     /// Drop queued work and the values of pending tasks after an execution stops.
     pub(crate) fn clear_tasks(&self, vm: &Vm) {
         self.jobs.borrow_mut(vm).clear();
@@ -205,11 +294,13 @@ impl HostState {
         self.handled_rejections.borrow_mut(vm).clear();
         self.timers.borrow_mut(vm).clear();
         self.promises.borrow_mut(vm).clear();
+        self.task_contexts.borrow_mut(vm).clear();
     }
 
     /// Release every retained JavaScript value before the VM is destroyed.
     pub(crate) fn release(&self, vm: &Vm) {
         self.clear_tasks(vm);
+        self.async_context.set(None);
         self.modules.borrow_mut(vm).clear();
         self.facades.borrow_mut(vm).clear();
         self.commonjs_loader.set(None);
@@ -244,10 +335,62 @@ pub(crate) fn source_maps(ctx: Ctx<'_>) -> Result<Rc<SourceMapState>> {
 
 fn enqueue_promise_job(vm: &Vm, job: Gc<HeapFunction>, _: Option<Gc<Realm>>) {
     match HostState::get(vm) {
-        Ok(host) => host.jobs.borrow_mut(vm).push_back(Job::Engine(job)),
+        Ok(host) => host
+            .jobs
+            .borrow_mut(vm)
+            .push_back(Job::Engine(job, host.async_context.get())),
         // Without host state no job could ever run. Stop the VM instead of losing it.
         Err(_) => vm.request_interrupt(),
     }
+}
+
+// Promise reactions must inherit the registration context, not the resolver's context.
+fn make_job_callback(vm: &Vm, callback: Gc<FunctionObject>) -> Gc<JobCallback> {
+    let custom_data = ForeignCellSlot::empty();
+    if let Some(context) = HostState::get(vm)
+        .ok()
+        .and_then(|host| host.async_context.get())
+    {
+        let data = JOB_CONTEXT.allocate(vm, |_| JobContext { frame: context });
+        // SAFETY: The slot traces this live embedder cell on the VM heap.
+        unsafe { custom_data.set(Some(data.as_non_null().cast())) };
+        // Keep the embedder cell rooted across allocation of the callback record.
+        let _root = CellRoot::new(data);
+        return JobCallback::create(vm, callback, custom_data);
+    }
+    JobCallback::create(vm, callback, custom_data)
+}
+
+fn call_job_callback(
+    vm: &Vm,
+    callback: Gc<JobCallback>,
+    this_value: api::Value,
+    arguments: &[api::Value],
+) -> ThrowCompletionOr<api::Value> {
+    let context = callback.custom_data().and_then(|data| {
+        // SAFETY: Only this VM's HostMakeJobCallback populates this slot.
+        unsafe { JOB_CONTEXT.downcast(data) }.map(|data| data.frame)
+    });
+    let host = HostState::get(vm).expect("host state is installed before callbacks");
+    // Promise reaction jobs settle their result after HostCallJobCallback returns.
+    // Keep the reaction frame installed for settlement (including thenable jobs).
+    // Nested or non-promise callbacks still use their own scoped restoration.
+    if host.job_callback_pending.replace(false) {
+        host.async_context.set(context);
+        return api::call(
+            vm,
+            api::Value::from_object(callback.callback().upcast()),
+            this_value,
+            arguments,
+        );
+    }
+    let _guard = host.enter_context(context);
+    api::call(
+        vm,
+        api::Value::from_object(callback.callback().upcast()),
+        this_value,
+        arguments,
+    )
 }
 
 fn promise_job_queue_is_empty(vm: &Vm) -> bool {

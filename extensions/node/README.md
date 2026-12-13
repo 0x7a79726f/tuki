@@ -57,7 +57,7 @@ with the same identity as CommonJS exports. The dotenv parser is shared with the
 
 `node:string_decoder` exposes StringDecoder using the shared Buffer codecs and encoding validation. It retains only incomplete UTF-8/UTF-16LE sequences or Base64 groups (at most four bytes), accepts Buffer, typed-array and DataView inputs, and supports reuse after end(). Undocumented native decoder internals are not exposed.
 
-`node:async_hooks` exposes a synchronous-only `AsyncLocalStorage` compatibility subset: `run`, `getStore`, `exit`, static `bind` and static `snapshot` (also available as an instance convenience method). Context is restored after callback return or throw. Promises, timers and other asynchronous operations do not inherit context automatically. AsyncResource and async hooks are not implemented. Do not use this subset for asynchronous request isolation.
+`node:async_hooks` implements `AsyncLocalStorage` with host-backed propagation across promise callbacks, `await`, timers, microtasks, ticks and native tasks. It includes `run`, `getStore`, `enterWith`, `disable`, `exit`, static `bind` and `snapshot` (also available as an instance convenience method). `AsyncResource` implements context scope and binding. Full async hook lifecycle instrumentation and resource ID APIs are not implemented. Async propagation is experimental until the compatibility tests pass.
 
 The shared dotenv parser follows Node 24's actual native parser, including its permissive variable names, quote handling, carriage-return removal and duplicate assignments. Node startup options remain unsupported.
 
