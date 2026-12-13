@@ -52,3 +52,5 @@ paths only. `process.getBuiltinModule(id)` returns only installed public Node mo
 with the same identity as CommonJS exports. The dotenv parser is shared with the CLI.
 
 `node:events` includes the JavaScript EventEmitter, listener management, error monitoring, captureRejections, and promise/async-iterator event consumption. Listener limits are configurable; warning emission, EventTarget listener introspection, backpressure watermarks and async-resource integration are deferred.
+
+`node:assert` and `node:assert/strict` provide callable assertions, equality checks, exception/rejection matching and regex assertions. Deep comparison is shared with `util.isDeepStrictEqual()`. Engine-opaque objects, exact Node diagnostic diffs, partialDeepStrictEqual and Assert configuration are not yet supported.

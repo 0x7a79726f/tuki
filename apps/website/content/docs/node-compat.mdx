@@ -213,7 +213,7 @@ brand-checked ArrayBuffer, typed array, DataView, Date, RegExp, Map, Set, WeakMa
 WeakSet, boxed primitive and native error predicates.
 
 This is a subset of Node's util API. Engine-introspection predicates, transferable abort
-objects, deep strict equality, system error lookup, warning-based helpers and unsupported
+objects, system error lookup, warning-based helpers and unsupported
 inspection options are deferred. `parseArgs()` covers long/short options, string and
 boolean values, defaults, multiple values, positionals, negation and tokens; full Node
 differential parity has not been established. `styleText()` uses Tuki's console color policy
@@ -265,3 +265,7 @@ process event APIs are not implemented. The process object is not an `EventEmitt
 ## `node:events`
 
 `EventEmitter` supports ordinary, prepended and once listeners, listener removal and introspection, error events, error monitoring, and captureRejections. `once()` returns a promise and `on()` returns an async iterator. Both support cancellation by AbortSignal. The emitter is independent of Web EventTarget. Listener limits are stored but warnings are not emitted; EventTarget introspection, iterator backpressure and async-resource integration are not implemented.
+
+## `node:assert` and `node:assert/strict`
+
+Callable assertions support equality, deep equality, exception and rejection matching, `match()`, `doesNotMatch()` and `ifError()`. The strict module aliases loose equality methods to strict versions. `util.isDeepStrictEqual()` shares the comparison algorithm. Deep comparison handles cycles, arrays, ordinary objects, enumerable symbol keys, maps, sets, dates, regular expressions, boxed primitives and binary views. Exact Node diagnostics and engine-opaque object checks remain incomplete.

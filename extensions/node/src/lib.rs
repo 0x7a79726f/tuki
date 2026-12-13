@@ -230,6 +230,7 @@ extension! {
             Private "node/bootstrap" => ts("bootstrap.ts"),
             Private "node/mime" => ts("mime.ts"),
             Private "node/errors" => ts("errors.ts"),
+            Private "node/comparisons" => ts("comparisons.ts"),
             Private "node/querystring-encoding" => ts("querystring_encoding.ts"),
             Private "node/path-impl" => ts("path_impl.ts"),
             Private "node/path-glob" => ts("path_glob.ts"),
@@ -244,6 +245,8 @@ extension! {
             "process" => ts("process.ts"),
             "util" => ts("util.ts"),
             "events" => ts("events.ts"),
+            "assert" => ts("assert.ts"),
+            "assert/strict" => ts("assert_strict.ts"),
             "querystring" => ts("querystring.ts"),
         }
     },

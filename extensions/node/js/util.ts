@@ -1,4 +1,5 @@
 import { commonjsBuiltin } from 'tuki:core/ops';
+import { deepEqual as compareDeep } from 'tuki:node/comparisons';
 import { primordials } from 'tuki:core/primordials';
 import { codedError, invalidArgType, invalidArgValue, quoteString } from 'tuki:node/errors';
 import { consoleColorsEnabled, parseEnvEntries, queueNextTick } from 'tuki:node/ops';
@@ -1017,10 +1018,14 @@ export function styleText(format: string | string[], text: string,
     return text;
 }
 
+export function isDeepStrictEqual(actual: unknown, expected: unknown, skipPrototype: boolean | { skipPrototype?: boolean } = false): boolean {
+    return compareDeep(actual, expected, true, skipPrototype === true || (typeof skipPrototype === 'object' && skipPrototype?.skipPrototype === true));
+}
+
 export { format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError, MIMEType, MIMEParams };
 
 // Like Node, the default export holds the same functions as the named exports.
 export default {
     format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError, MIMEType, MIMEParams,
-    toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types, parseEnv, parseArgs, styleText,
+    isDeepStrictEqual, toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types, parseEnv, parseArgs, styleText,
 };
