@@ -51,6 +51,7 @@ export interface ServerOptions {
     error?: ErrorHandler;
     maxConnections?: number;
     tls?: TLSOptions | boolean;
+    version?: 1 | 2 | 'auto';
 }
 
 export interface SocketAddress {
@@ -90,6 +91,7 @@ export class Server {
     #port: number;
     #hostname: string;
     #maxConnections: number;
+    #version: 1 | 2 | 'auto';
     #tls: PreparedTLS | undefined;
     #handle: unknown = null;
     #completion: Promise<void> | undefined;
@@ -110,10 +112,14 @@ export class Server {
         this.#port = portNumber(options.port ?? 3000);
         this.#hostname = hostnameValue(options.hostname ?? '0.0.0.0');
         this.#maxConnections = connectionLimit(options.maxConnections ?? 1024);
+        this.#version = options.version ?? 1;
+        if (this.#version !== 1 && this.#version !== 2 && this.#version !== 'auto') throw new TypeError('Invalid HTTP version');
+        if (options.tls && options.tls !== true && options.tls.ALPNProtocols !== undefined)
+            throw new TypeError('HTTP server ALPN is selected by version');
         this.#tls =
             options.tls === undefined || options.tls === false
                 ? undefined
-                : prepare(options.tls, true, true);
+                : prepare({ ...(options.tls === true ? {} : options.tls), ALPNProtocols: this.#version === 1 ? ['http/1.1'] : this.#version === 2 ? ['h2'] : ['h2', 'http/1.1'] }, true);
         this.reload(options);
     }
 
@@ -123,6 +129,7 @@ export class Server {
     get hostname(): string {
         return this.#hostname;
     }
+    get version(): 1 | 2 | 'auto' { return this.#version; }
     get protocol(): 'http' | 'https' {
         return this.#tls === undefined ? 'http' : 'https';
     }
@@ -145,6 +152,7 @@ export class Server {
             this.#maxConnections,
             this.#tls?.handle ?? null,
             this.#tls?.timeout ?? 10000,
+            this.#version === 'auto' ? 0 : this.#version,
         );
         this.#port = boundPort;
         this.#hostname = boundHost;

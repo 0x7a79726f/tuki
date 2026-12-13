@@ -87,7 +87,8 @@ export function prepare(value: TLSOptions | true, server: boolean, http = false)
     ]) {
         if (opts[key] !== undefined) throw new TypeError('Unsupported TLS option: ' + key);
     }
-    const name = opts.serverName ?? opts.servername;
+    // Node uses an empty servername to suppress an explicit SNI override (IP hosts).
+    const name = (opts.serverName ?? opts.servername) || undefined;
     if (server && name !== undefined)
         throw new TypeError('Dynamic server SNI selection is not implemented');
     if (name !== undefined && (typeof name !== 'string' || !name))

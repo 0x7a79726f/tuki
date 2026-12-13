@@ -252,7 +252,7 @@ pub use tokio_rustls;
 extension! {
     name = "tls",
     dependencies = ["encoding"],
-    grants = ["tcp", "http", "fetch", "node-tls"],
+    grants = ["tcp", "http", "fetch", "node-tls", "node-http"],
     ops = [tls_config],
     modules = { tuki { Private "tls/private" => ts("private.ts"), } },
 }

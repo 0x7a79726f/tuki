@@ -34,7 +34,7 @@ pub fn clone_chunk<'js>(ctx: Ctx<'js>, chunk: Value<'js>) -> Result<Value<'js>> 
 extension! {
     name = "streams",
     dependencies = ["webidl", "events"],
-    grants = ["encoding-streams", "blob", "fetch", "node-stream", "http"],
+    grants = ["encoding-streams", "blob", "fetch", "node-stream", "http", "node-http"],
     ops = [
         stream_mark_uncloneable,
         clone_chunk,

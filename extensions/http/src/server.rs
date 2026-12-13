@@ -14,10 +14,9 @@ use hyper::{
     Request, Response, StatusCode,
     body::{Body, Incoming},
     header::{HeaderMap, HeaderName, HeaderValue},
-    server::conn::http1,
     service::service_fn,
 };
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::{rt::{TokioExecutor, TokioIo, TokioTimer}, server::conn::auto};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::{TcpListener, TcpStream},
@@ -34,6 +33,7 @@ use tuki_streams::native::{readable_handle, writable_handle};
 struct Shared {
     tls: Option<tuki_tls::Config>,
     tls_timeout: u32,
+    version: u32,
     shutdown: watch::Sender<u8>,
     pending: Arc<AtomicUsize>,
 }
@@ -153,6 +153,7 @@ async fn connection(
     mut shutdown: watch::Receiver<u8>,
 ) {
     let secure = shared.tls.is_some();
+    let mut version = shared.version;
     let socket: Box<dyn HttpIo> = if let Some(config) = shared.tls.clone() {
         if *shutdown.borrow() != 0 {
             return;
@@ -165,6 +166,9 @@ async fn connection(
                 Err(_) => return,
             },
         };
+        let h2 = stream.get_ref().1.alpn_protocol() == Some(b"h2");
+        if version == 2 && !h2 { return; }
+        version = if h2 { 2 } else { 1 };
         Box::new(stream)
     } else {
         Box::new(socket)
@@ -173,10 +177,14 @@ async fn connection(
     let service = service_fn(move |request| {
         dispatch(request, peer, local, tx.clone(), pending.clone(), secure)
     });
-    let mut builder = http1::Builder::new();
-    builder
-        .timer(TokioTimer::new())
-        .header_read_timeout(Duration::from_secs(10));
+    let mut builder = auto::Builder::new(TokioExecutor::new());
+    builder.http1().timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(10));
+    builder.http2().max_concurrent_streams(128);
+    let builder = match version {
+        1 => builder.http1_only(),
+        2 => builder.http2_only(),
+        _ => builder,
+    };
     let connection = builder.serve_connection(TokioIo::new(socket), service);
     tokio::pin!(connection);
     let mut draining = false;
@@ -241,11 +249,13 @@ pub fn server_bind<'js>(
     max_connections: u32,
     tls: Option<NativeObject<'js, tuki_tls::Config>>,
     tls_timeout: u32,
+    version: u32,
 ) -> Result<Value<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     if max_connections == 0 {
         return Err(Error::range_error("maxConnections must be positive"));
     }
+    if version > 2 { return Err(Error::range_error("Invalid HTTP version")); }
     let tls = if let Some(handle) = tls {
         let config = handle.borrow()?.clone();
         config.server()?;
@@ -269,6 +279,7 @@ pub fn server_bind<'js>(
             shared: Arc::new(Shared {
                 tls,
                 tls_timeout,
+                version,
                 shutdown,
                 pending: Arc::new(AtomicUsize::new(0)),
             }),
@@ -338,6 +349,7 @@ impl<'js> IntoJs<'js> for Exchange {
                     .collect::<String>(),
             );
         }
+        let version = match parts.version { http::Version::HTTP_2 => 2, _ => 1 };
         let body = if parts.method == hyper::Method::GET
             || parts.method == hyper::Method::HEAD
             || incoming.is_end_stream()
@@ -356,6 +368,7 @@ impl<'js> IntoJs<'js> for Exchange {
             peer.ip().to_string().into_js(ctx)?,
             (peer.port() as u32).into_js(ctx)?,
             (if peer.is_ipv4() { "IPv4" } else { "IPv6" }).into_js(ctx)?,
+            (version as u32).into_js(ctx)?,
         ]
         .into_js(ctx)
     }

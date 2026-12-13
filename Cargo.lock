@@ -3170,6 +3170,7 @@ name = "tuki-http"
 version = "0.1.0"
 dependencies = [
  "http",
+ "httparse",
  "hyper",
  "hyper-util",
  "tokio",

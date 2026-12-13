@@ -5,13 +5,20 @@ declare module 'tuki:http/ops' {
         maxConnections: number,
         tls: unknown | null,
         tlsTimeout: number,
+        version: number,
     ): [unknown, string, number];
+    export function parseHead(data: Uint8Array, response: boolean): undefined | [number, number, string, string, string[]];
+    export function statusCodes(): string[];
+    export function h2Connect(host: string, port: number, tls: unknown, name: string, timeout: number): Promise<[unknown, Promise<void>]>;
+    export function h2Request(session: unknown, method: string, url: string, pairs: string[], endStream: boolean): [unknown, Promise<[number, string[], unknown]>];
+    export function h2Close(session: unknown, force: boolean): void;
+    export function h2Ref(session: unknown, referenced: boolean): void;
     export function serverRun(handle: unknown): Promise<void>;
     export function serverNext(
         handle: unknown,
     ): Promise<
         | undefined
-        | [unknown, string, string, string[], string[], unknown, string, number, 'IPv4' | 'IPv6']
+        | [unknown, string, string, string[], string[], unknown, string, number, 'IPv4' | 'IPv6', number]
     >;
     export function serverStop(handle: unknown, force: boolean): void;
     export function serverRef(handle: unknown, referenced: boolean): void;

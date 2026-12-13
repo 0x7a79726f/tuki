@@ -1,77 +1,32 @@
-# tuki-http
+# HTTP transport
 
-A standalone HTTP/1.1 server backed by Hyper and Tokio. Use the Fetch Request
-and Response types rather than a separate Node HTTP message model.
+Tuki's Fetch-style server uses Hyper for HTTP/1.1 and HTTP/2. Both
+serve(options) and new Server(options) accept a version option:
 
-## Quick start
+| version | Plaintext | TLS |
+| --- | --- | --- |
+| 1 (default) | HTTP/1.1 | HTTP/1.1 |
+| 2 | HTTP/2 prior knowledge (h2c) | HTTP/2 negotiated with ALPN |
+| "auto" | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiates h2 or http/1.1 |
 
-```ts
-import { serve } from 'tuki:http';
+HTTP/1.1 Upgrade to h2c is not supported. The version option determines ALPN
+for the server; custom ALPN settings are rejected. There is no HTTP/3 or QUIC API.
 
-const server = serve({
-    port: 3000,
-    hostname: '127.0.0.1',
-    async fetch(req, server) {
-        return Response.json({ url: req.url, peer: server.requestIP(req) });
-    },
-});
+The Node HTTP/1.1 adapter uses the existing Node TCP/TLS sockets and httparse
+for request/response heads. It supports streaming bodies, chunked transfer,
+Content-Length validation, informational responses, and raw socket handoff
+for Upgrade and CONNECT. The initial adapter deliberately uses one request
+per connection: Agent connection reuse, pipelining, detailed timeout
+policies, and full Node error/lifecycle parity are not implemented.
 
-console.log(server.url.href);
-```
+The Node HTTP/2 adapter uses persistent Hyper client sessions and the shared
+server dispatcher. It supports multiplexed requests, stream responses and
+the request/response compatibility API, plus TLS ALPN. HTTP/2 settings
+updates, ping, GOAWAY details, stream IDs, full server session lifecycle,
+trailers, server push, extended CONNECT, custom socket factories and exact
+Node compatibility are not yet supported. The HTTP/1 fallback of the
+secure HTTP/2 server uses the shared Hyper dispatcher, not the raw socket
+upgrade adapter.
 
-For manual control, construct a Server without starting it:
-
-```ts
-import { Server } from 'tuki:http';
-
-const server = new Server({ fetch: () => new Response('hello') });
-server.listen(0, '127.0.0.1');
-server.reload({ fetch: () => new Response('updated') });
-await server.stop();
-```
-
-## API
-
-- serve(options): creates and starts a Server synchronously; binding errors throw.
-- new Server(options?): creates an unbound instance.
-- listen(port?, hostname?): binds and starts accepting requests; returns the server.
-- port, hostname, protocol, url, listening: actual bound address and lifecycle.
-- pendingRequests: exchanges still being processed or streamed.
-- requestIP(request): socket peer address, port, and IPv4/IPv6 family, or null.
-  Forwarded headers are deliberately not trusted.
-- fetch(input, init?): invokes the handler directly for testing, without network IO.
-- reload({ fetch?, error? }): updates the handlers without rebinding.
-- ref()/unref(): control the listener and dispatch queue's event-loop references.
-  Existing referenced application work may continue to keep the runtime alive.
-- stop(force = false): stop accepting, gracefully drain connections; force closes them.
-  Returns a promise for shutdown. Do not await graceful stop from the handler of an
-  unfinished request; it waits for that response. A stopped instance can listen again.
-
-Options: port (default 3000, 0 for ephemeral), hostname (default 0.0.0.0),
-fetch, optional error callback, maxConnections (default 1024). Handler errors
-or invalid responses become a generic 500 if the error callback does not
-return a valid Response.
-
-The server dispatches requests via a bounded channel. Hyper parses HTTP messages
-and schedules connections on Tokio. JavaScript runs on the owning VM. Request
-bodies use the existing native ReadableStream source and responses use a bounded
-native writable sink, with backpressure. Dropping the host supervisor cancels its
-connection tasks. The request signal is aborted on an incomplete exchange.
-
-## Scope
-
-The server supports HTTP/1.1 over TCP.
-TLS listeners, HTTP/2, upgrades, WebSocket, Unix sockets, routing, idle timeout
-controls, exact status reason phrases, trailers, and Node's http module are deferred.
-Hyper controls hop-by-hop headers and response framing; explicit Content-Length
-is removed for streamed responses except HEAD. The request head timeout is 10 seconds.
-GET/HEAD bodies are not exposed. No implicit global server, worker pool or CLI mode.
-The server API is inspired by Bun, not a drop-in Bun server implementation.
-
-## Integration
-
-Runtime extension name and Cargo feature: http. The standard runtime includes
-it by default. Minimal embedders register tuki_http::init() with fetch, streams,
-events and url (and their transitive dependencies). Native operations remain private.
-
-Passing `tls`, `unix` or `websocket` options throws before binding a listener.
+These are initial implementations; npm compatibility must be verified by
+running the actual packages.

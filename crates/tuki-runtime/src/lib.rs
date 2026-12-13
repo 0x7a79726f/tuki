@@ -72,6 +72,8 @@ pub fn builder() -> RuntimeBuilder {
 
     #[cfg(all(feature = "tcp", feature = "blob", feature = "node"))]
     let builder = builder.extension(tuki_node::tls::init());
+    #[cfg(all(feature = "http", feature = "tcp", feature = "node"))]
+    let builder = builder.extension(tuki_node::http::init());
 
     #[cfg(all(feature = "udp", feature = "node"))]
     let builder = builder.extension(tuki_node::dgram::init());

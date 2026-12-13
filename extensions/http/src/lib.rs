@@ -1,6 +1,10 @@
-//! HTTP/1.1 server transport. Hyper runs on Tokio, while JavaScript dispatches on the VM thread.
+//! HTTP/1.1 and HTTP/2 server transport. Hyper runs on Tokio, while JavaScript dispatches on the VM thread.
 mod body;
 mod server;
+mod client;
+mod parser;
+use client::{h2_connect, h2_request, h2_close, h2_ref};
+use parser::{parse_head, status_codes};
 
 use server::{
     request_done, request_fail, server_bind, server_next, server_pending, server_ref,
@@ -11,7 +15,8 @@ use tuki_core::extension;
 extension! {
     name = "http",
     dependencies = ["fetch", "streams", "events", "url", "tls"],
-    ops = [server_bind, server_run, server_next, server_stop, server_ref, server_pending, request_done, server_respond, request_fail],
+    grants = ["node-http"],
+    ops = [h2_connect, h2_request, h2_close, h2_ref, parse_head, status_codes, server_bind, server_run, server_next, server_stop, server_ref, server_pending, request_done, server_respond, request_fail],
     modules = {
         tuki {
             Strict "http" => ts("mod.ts"),
