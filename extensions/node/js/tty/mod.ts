@@ -6,7 +6,7 @@ import { env as processEnv, platform } from 'tuki:node/process-core';
 import { queueNextTick } from 'tuki:node/ops';
 
 const { NumberIsInteger, NumberIsFinite, StringPrototypeIncludes, StringPrototypeStartsWith,
-    StringPrototypeToLowerCase, MathTrunc, TypeError, Error, PromisePrototypeThen,
+    StringPrototypeToLowerCase, MathTrunc, Error, PromisePrototypeThen,
     ObjectDefineProperty } = primordials;
 
 export function isatty(fd: unknown): boolean {

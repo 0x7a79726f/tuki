@@ -5,7 +5,7 @@ use tuki_core::{
     bytes::Bytes,
     op, ops,
     scheduling::TaskId,
-    values::{Ctx, Error, IntoJs, NativeObject, Result, Value},
+    values::{Ctx, IntoJs, NativeObject, Result, Value},
 };
 
 pub struct ReadHandle {
@@ -147,9 +147,10 @@ mod platform {
     use tokio::sync::oneshot;
     use windows_sys::Win32::{
         Foundation::{ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, INVALID_HANDLE_VALUE},
-        Storage::FileSystem::{ReadFile, CancelSynchronousIo},
+        Storage::FileSystem::ReadFile,
         System::{
             Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE},
+            IO::CancelSynchronousIo,
         },
     };
 
@@ -219,7 +220,7 @@ mod platform {
         Ok(bytes)
     }
 
-    pub async fn read(size: usize) -> io::Result<Vec<u8>> {
+    pub async fn read(fd: u32, size: usize) -> io::Result<Vec<u8>> {
         let (send, receive) = oneshot::channel();
         let worker = thread::Builder::new()
             .name("tuki-stdin".into())

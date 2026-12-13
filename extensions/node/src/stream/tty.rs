@@ -221,3 +221,36 @@ mod platform {
         pub fn restore(&mut self) -> io::Result<()> { Ok(()) }
     }
 }
+
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+mod tests {
+    use super::platform;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
+    #[test]
+    fn pseudo_terminal_size_and_raw_mode_restoration() {
+        let mut master = -1;
+        let mut slave = -1;
+        let mut size = libc::winsize { ws_row: 30, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
+        // SAFETY: openpty initializes both descriptors and reads the requested size.
+        assert_eq!(unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &mut size) }, 0);
+        let _master = unsafe { OwnedFd::from_raw_fd(master) };
+        let slave = unsafe { OwnedFd::from_raw_fd(slave) };
+        let fd = slave.as_raw_fd();
+        assert!(platform::isatty(fd as u32));
+        assert_eq!(platform::size(fd as u32).unwrap(), (100, 30));
+        let mut before: libc::termios = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::tcgetattr(fd, &mut before) }, 0);
+        {
+            let _raw = platform::RawMode::new(fd as u32).unwrap();
+            let mut current: libc::termios = unsafe { std::mem::zeroed() };
+            assert_eq!(unsafe { libc::tcgetattr(fd, &mut current) }, 0);
+            assert_eq!(current.c_lflag & (libc::ICANON | libc::ECHO), 0);
+        }
+        let mut after: libc::termios = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::tcgetattr(fd, &mut after) }, 0);
+        assert_eq!(after.c_lflag, before.c_lflag);
+        assert_eq!(after.c_iflag, before.c_iflag);
+        assert_eq!(after.c_oflag, before.c_oflag);
+    }
+}
