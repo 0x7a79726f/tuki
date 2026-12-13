@@ -69,9 +69,18 @@ async fn tuki_http_versions_and_tls_negotiation() {
         } finally { await new Promise(resolve => secure.close(resolve)); }
     "#;
     let source = source
-        .replace("__CA__", &format!("{:?}", include_str!("tls-fixtures/ca.pem")))
-        .replace("__CERT__", &format!("{:?}", include_str!("tls-fixtures/server.pem")))
-        .replace("__KEY__", &format!("{:?}", include_str!("tls-fixtures/server-key.pem")));
+        .replace(
+            "__CA__",
+            &format!("{:?}", include_str!("tls-fixtures/ca.pem")),
+        )
+        .replace(
+            "__CERT__",
+            &format!("{:?}", include_str!("tls-fixtures/server.pem")),
+        )
+        .replace(
+            "__KEY__",
+            &format!("{:?}", include_str!("tls-fixtures/server-key.pem")),
+        );
     Fixture::new()
         .run_entry(&mut runtime, "http-versions.mjs", &source)
         .await

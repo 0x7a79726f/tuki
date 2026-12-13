@@ -17,8 +17,8 @@ use process_signals::{process_signal_start, process_signal_stop, process_signal_
 pub mod dgram;
 pub mod dns;
 pub mod ffi;
-pub mod net;
 pub mod http;
+pub mod net;
 pub mod stream;
 pub mod tls;
 pub mod url;

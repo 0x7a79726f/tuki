@@ -16,7 +16,10 @@ use hyper::{
     header::{HeaderMap, HeaderName, HeaderValue},
     service::service_fn,
 };
-use hyper_util::{rt::{TokioExecutor, TokioIo, TokioTimer}, server::conn::auto};
+use hyper_util::{
+    rt::{TokioExecutor, TokioIo, TokioTimer},
+    server::conn::auto,
+};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::{TcpListener, TcpStream},
@@ -167,7 +170,9 @@ async fn connection(
             },
         };
         let h2 = stream.get_ref().1.alpn_protocol() == Some(b"h2");
-        if version == 2 && !h2 { return; }
+        if version == 2 && !h2 {
+            return;
+        }
         version = if h2 { 2 } else { 1 };
         Box::new(stream)
     } else {
@@ -178,7 +183,10 @@ async fn connection(
         dispatch(request, peer, local, tx.clone(), pending.clone(), secure)
     });
     let mut builder = auto::Builder::new(TokioExecutor::new());
-    builder.http1().timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(10));
+    builder
+        .http1()
+        .timer(TokioTimer::new())
+        .header_read_timeout(Duration::from_secs(10));
     builder.http2().max_concurrent_streams(128);
     let builder = match version {
         1 => builder.http1_only(),
@@ -255,7 +263,9 @@ pub fn server_bind<'js>(
     if max_connections == 0 {
         return Err(Error::range_error("maxConnections must be positive"));
     }
-    if version > 2 { return Err(Error::range_error("Invalid HTTP version")); }
+    if version > 2 {
+        return Err(Error::range_error("Invalid HTTP version"));
+    }
     let tls = if let Some(handle) = tls {
         let config = handle.borrow()?.clone();
         config.server()?;
@@ -349,7 +359,10 @@ impl<'js> IntoJs<'js> for Exchange {
                     .collect::<String>(),
             );
         }
-        let version = match parts.version { http::Version::HTTP_2 => 2, _ => 1 };
+        let version = match parts.version {
+            http::Version::HTTP_2 => 2,
+            _ => 1,
+        };
         let body = if parts.method == hyper::Method::GET
             || parts.method == hyper::Method::HEAD
             || incoming.is_end_stream()

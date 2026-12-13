@@ -13,33 +13,67 @@ export function validateHeaderName(name: string): void {
         throw httpError('ERR_INVALID_HTTP_TOKEN', 'Invalid HTTP header name: ' + name);
 }
 export function validateHeaderValue(name: string, value: any): void {
-    if (value === undefined) throw httpError('ERR_HTTP_INVALID_HEADER_VALUE', 'Invalid value for header ' + name);
+    if (value === undefined)
+        throw httpError('ERR_HTTP_INVALID_HEADER_VALUE', 'Invalid value for header ' + name);
     if (/[^\t\x20-\x7e\x80-\xff]/.test(String(value)))
         throw httpError('ERR_INVALID_CHAR', 'Invalid character in header ' + name);
 }
 export function headerObject(pairs: string[]): any {
     const result = Object.create(null);
     for (let i = 0; i < pairs.length; i += 2) {
-        const name = pairs[i].toLowerCase(), value = pairs[i + 1];
+        const name = pairs[i].toLowerCase(),
+            value = pairs[i + 1];
         if (name === 'set-cookie') (result[name] ??= []).push(value);
         else if (result[name] === undefined) result[name] = value;
         else if (name === 'cookie') result[name] += '; ' + value;
-        else if (!['age','authorization','content-length','content-type','etag','expires','from','host','if-modified-since','if-unmodified-since','last-modified','location','max-forwards','proxy-authorization','referer','retry-after','server','user-agent'].includes(name))
+        else if (
+            ![
+                'age',
+                'authorization',
+                'content-length',
+                'content-type',
+                'etag',
+                'expires',
+                'from',
+                'host',
+                'if-modified-since',
+                'if-unmodified-since',
+                'last-modified',
+                'location',
+                'max-forwards',
+                'proxy-authorization',
+                'referer',
+                'retry-after',
+                'server',
+                'user-agent',
+            ].includes(name)
+        )
             result[name] += ', ' + value;
     }
     return result;
 }
 export function tokens(value: any): string[] {
-    return String(value ?? '').toLowerCase().split(',').map(x => x.trim());
+    return String(value ?? '')
+        .toLowerCase()
+        .split(',')
+        .map((x) => x.trim());
 }
 export function framing(pairs: string[]): { chunked: boolean; length: number | undefined } {
     let length: number | undefined;
     let chunked = false;
     for (let i = 0; i < pairs.length; i += 2) {
-        const name = pairs[i].toLowerCase(), value = pairs[i+1].trim();
+        const name = pairs[i].toLowerCase(),
+            value = pairs[i + 1].trim();
         if (name === 'content-length') {
-            if (length !== undefined || !/^[0-9]+$/.test(value) || !Number.isSafeInteger(Number(value)))
-                throw httpError('HPE_UNEXPECTED_CONTENT_LENGTH', 'Invalid or duplicate Content-Length');
+            if (
+                length !== undefined ||
+                !/^[0-9]+$/.test(value) ||
+                !Number.isSafeInteger(Number(value))
+            )
+                throw httpError(
+                    'HPE_UNEXPECTED_CONTENT_LENGTH',
+                    'Invalid or duplicate Content-Length',
+                );
             length = Number(value);
         }
         if (name === 'transfer-encoding') {
@@ -49,11 +83,20 @@ export function framing(pairs: string[]): { chunked: boolean; length: number | u
         }
     }
     if (chunked && length !== undefined)
-        throw httpError('HPE_UNEXPECTED_CONTENT_LENGTH', 'Transfer-Encoding conflicts with Content-Length');
+        throw httpError(
+            'HPE_UNEXPECTED_CONTENT_LENGTH',
+            'Transfer-Encoding conflicts with Content-Length',
+        );
     return { chunked, length };
 }
-export type Head = { version: string; first: string; second: string; pairs: string[]; headers: any };
-type Body = { message: any; mode: 'none'|'length'|'chunked'|'eof'; length?: number };
+export type Head = {
+    version: string;
+    first: string;
+    second: string;
+    pairs: string[];
+    headers: any;
+};
+type Body = { message: any; mode: 'none' | 'length' | 'chunked' | 'eof'; length?: number };
 
 export class Parser {
     private buffer = Buffer.alloc(0);
@@ -66,24 +109,29 @@ export class Parser {
     private eof = false;
     private onData = (bytes: any) => {
         if (this.stopped) return;
-        this.buffer = this.buffer.length === 0 ? Buffer.from(bytes) : Buffer.concat([this.buffer,bytes]);
+        this.buffer =
+            this.buffer.length === 0 ? Buffer.from(bytes) : Buffer.concat([this.buffer, bytes]);
         this.pump();
     };
     private onEnd = () => {
         this.eof = true;
         this.pump();
     };
-    constructor(private socket: any, private response: boolean,
+    constructor(
+        private socket: any,
+        private response: boolean,
         private onHead: (head: Head, parser: Parser) => Body | null,
-        private onComplete: () => void, private onError: (error: any) => void,
-        private limit = maxHeaderSize) {
-        socket.on('data',this.onData);
-        socket.on('end',this.onEnd);
+        private onComplete: () => void,
+        private onError: (error: any) => void,
+        private limit = maxHeaderSize,
+    ) {
+        socket.on('data', this.onData);
+        socket.on('end', this.onEnd);
     }
     detach(): any {
         this.stopped = true;
-        this.socket.removeListener('data',this.onData);
-        this.socket.removeListener('end',this.onEnd);
+        this.socket.removeListener('data', this.onData);
+        this.socket.removeListener('end', this.onEnd);
         const head = this.buffer;
         this.buffer = Buffer.alloc(0);
         return head;
@@ -95,7 +143,7 @@ export class Parser {
         if (!this.blocked && !this.stopped) this.socket.resume();
     }
     private consume(n: number): any {
-        const bytes = this.buffer.subarray(0,n);
+        const bytes = this.buffer.subarray(0, n);
         this.buffer = this.buffer.subarray(n);
         return bytes;
     }
@@ -123,21 +171,36 @@ export class Parser {
                 if (this.mode === 'head') {
                     if (this.buffer.length === 0) break;
                     // Limit bytes passed to the native parser, including on partial heads.
-                    const parsed = parseHead(this.buffer.subarray(0,this.limit+1),this.response);
+                    const parsed = parseHead(
+                        this.buffer.subarray(0, this.limit + 1),
+                        this.response,
+                    );
                     if (parsed === undefined) {
-                        if (this.buffer.length > this.limit) throw httpError('HPE_HEADER_OVERFLOW','HTTP header too large');
+                        if (this.buffer.length > this.limit)
+                            throw httpError('HPE_HEADER_OVERFLOW', 'HTTP header too large');
                         break;
                     }
-                    const [offset,version,first,second,pairs] = parsed;
-                    if (offset > this.limit) throw httpError('HPE_HEADER_OVERFLOW','HTTP header too large');
+                    const [offset, version, first, second, pairs] = parsed;
+                    if (offset > this.limit)
+                        throw httpError('HPE_HEADER_OVERFLOW', 'HTTP header too large');
                     this.consume(offset);
-                    const result = this.onHead({version:'1.'+version,first,second,pairs,headers:headerObject(pairs)},this);
+                    const result = this.onHead(
+                        {
+                            version: '1.' + version,
+                            first,
+                            second,
+                            pairs,
+                            headers: headerObject(pairs),
+                        },
+                        this,
+                    );
                     if (this.stopped) break;
                     if (result === null) continue;
                     this.body = result.message;
                     this.mode = result.mode;
                     this.remaining = result.length ?? 0;
-                    if (this.mode === 'none' || (this.mode === 'length' && this.remaining === 0)) this.complete();
+                    if (this.mode === 'none' || (this.mode === 'length' && this.remaining === 0))
+                        this.complete();
                 } else if (this.mode === 'length' || this.mode === 'chunk-data') {
                     if (this.remaining === 0) {
                         if (this.mode === 'length') this.complete();
@@ -145,69 +208,103 @@ export class Parser {
                         continue;
                     }
                     if (this.buffer.length === 0) break;
-                    const n = Math.min(this.remaining,this.buffer.length,64*1024);
+                    const n = Math.min(this.remaining, this.buffer.length, 64 * 1024);
                     this.remaining -= n;
                     this.push(n);
                 } else if (this.mode === 'eof') {
-                    if (!this.buffer.length) { if (this.eof) this.complete(); break; }
-                    this.push(Math.min(this.buffer.length,64*1024));
+                    if (!this.buffer.length) {
+                        if (this.eof) this.complete();
+                        break;
+                    }
+                    this.push(Math.min(this.buffer.length, 64 * 1024));
                 } else if (this.mode === 'chunked') {
                     const end = this.buffer.indexOf('\r\n');
                     if (end < 0) {
-                        if (this.buffer.length > 1024) throw httpError('HPE_INVALID_CHUNK_SIZE','Chunk size too long');
+                        if (this.buffer.length > 1024)
+                            throw httpError('HPE_INVALID_CHUNK_SIZE', 'Chunk size too long');
                         break;
                     }
-                    if (end > 1024) throw httpError('HPE_INVALID_CHUNK_SIZE','Chunk size too long');
-                    const line = this.consume(end+2).subarray(0,end).toString('latin1');
-                    const size = line.split(';',1)[0];
-                    const n = Number.parseInt(size,16);
+                    if (end > 1024)
+                        throw httpError('HPE_INVALID_CHUNK_SIZE', 'Chunk size too long');
+                    const line = this.consume(end + 2)
+                        .subarray(0, end)
+                        .toString('latin1');
+                    const size = line.split(';', 1)[0];
+                    const n = Number.parseInt(size, 16);
                     if (!/^[0-9a-fA-F]+$/.test(size) || !Number.isSafeInteger(n))
-                        throw httpError('HPE_INVALID_CHUNK_SIZE','Invalid chunk size');
+                        throw httpError('HPE_INVALID_CHUNK_SIZE', 'Invalid chunk size');
                     this.remaining = n;
                     this.mode = n === 0 ? 'trailers' : 'chunk-data';
                 } else if (this.mode === 'chunk-crlf') {
                     if (this.buffer.length < 2) break;
-                    if (this.consume(2).toString('latin1') !== '\r\n') throw httpError('HPE_INVALID_CHUNK_SIZE','Invalid chunk terminator');
+                    if (this.consume(2).toString('latin1') !== '\r\n')
+                        throw httpError('HPE_INVALID_CHUNK_SIZE', 'Invalid chunk terminator');
                     this.mode = 'chunked';
                 } else if (this.mode === 'trailers') {
                     if (this.buffer.length >= 2 && this.buffer[0] === 13 && this.buffer[1] === 10) {
-                        this.consume(2); this.complete(); continue;
+                        this.consume(2);
+                        this.complete();
+                        continue;
                     }
                     const end = this.buffer.indexOf('\r\n\r\n');
                     if (end < 0) {
-                        if (this.buffer.length > this.limit) throw httpError('HPE_HEADER_OVERFLOW','Trailers too large');
+                        if (this.buffer.length > this.limit)
+                            throw httpError('HPE_HEADER_OVERFLOW', 'Trailers too large');
                         break;
                     }
-                    if (end > this.limit) throw httpError('HPE_HEADER_OVERFLOW','Trailers too large');
-                    const lines = this.consume(end+4).subarray(0,end).toString('latin1').split('\r\n');
+                    if (end > this.limit)
+                        throw httpError('HPE_HEADER_OVERFLOW', 'Trailers too large');
+                    const lines = this.consume(end + 4)
+                        .subarray(0, end)
+                        .toString('latin1')
+                        .split('\r\n');
                     const pairs: string[] = [];
                     for (const line of lines) {
                         const colon = line.indexOf(':');
-                        if (colon <= 0) throw httpError('HPE_INVALID_HEADER_TOKEN','Invalid trailer');
-                        const name = line.slice(0,colon), value = line.slice(colon+1).trim();
-                        validateHeaderName(name); validateHeaderValue(name,value);
-                        if (['content-length','transfer-encoding','host','connection','upgrade'].includes(name.toLowerCase()))
-                            throw httpError('HPE_INVALID_HEADER_TOKEN','Forbidden trailer');
-                        pairs.push(name,value);
+                        if (colon <= 0)
+                            throw httpError('HPE_INVALID_HEADER_TOKEN', 'Invalid trailer');
+                        const name = line.slice(0, colon),
+                            value = line.slice(colon + 1).trim();
+                        validateHeaderName(name);
+                        validateHeaderValue(name, value);
+                        if (
+                            [
+                                'content-length',
+                                'transfer-encoding',
+                                'host',
+                                'connection',
+                                'upgrade',
+                            ].includes(name.toLowerCase())
+                        )
+                            throw httpError('HPE_INVALID_HEADER_TOKEN', 'Forbidden trailer');
+                        pairs.push(name, value);
                     }
                     this.body.rawTrailers = pairs;
                     this.body.trailers = headerObject(pairs);
                     this.complete();
                 }
             }
-            if (this.eof && !this.stopped && !this.blocked && (this.mode !== 'head' || this.buffer.length !== 0))
-                throw httpError('HPE_INVALID_EOF_STATE','Unexpected end of HTTP message');
+            if (
+                this.eof &&
+                !this.stopped &&
+                !this.blocked &&
+                (this.mode !== 'head' || this.buffer.length !== 0)
+            )
+                throw httpError('HPE_INVALID_EOF_STATE', 'Unexpected end of HTTP message');
         } catch (error) {
             this.detach();
             this.onError(error);
-        } finally { this.pumping = false; }
+        } finally {
+            this.pumping = false;
+        }
     }
 }
 export function headBytes(line: string, pairs: string[]): any {
     let out = line + '\r\n';
-    for (let i=0;i<pairs.length;i+=2) {
-        validateHeaderName(pairs[i]); validateHeaderValue(pairs[i],pairs[i+1]);
-        out += pairs[i] + ': ' + pairs[i+1] + '\r\n';
+    for (let i = 0; i < pairs.length; i += 2) {
+        validateHeaderName(pairs[i]);
+        validateHeaderValue(pairs[i], pairs[i + 1]);
+        out += pairs[i] + ': ' + pairs[i + 1] + '\r\n';
     }
-    return Buffer.from(out+'\r\n','latin1');
+    return Buffer.from(out + '\r\n', 'latin1');
 }

@@ -1,9 +1,9 @@
 //! HTTP/1.1 and HTTP/2 server transport. Hyper runs on Tokio, while JavaScript dispatches on the VM thread.
 mod body;
-mod server;
 mod client;
 mod parser;
-use client::{h2_connect, h2_request, h2_close, h2_ref};
+mod server;
+use client::{h2_close, h2_connect, h2_ref, h2_request};
 use parser::{parse_head, status_codes};
 
 use server::{

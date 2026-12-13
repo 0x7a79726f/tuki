@@ -113,13 +113,25 @@ export class Server {
         this.#hostname = hostnameValue(options.hostname ?? '0.0.0.0');
         this.#maxConnections = connectionLimit(options.maxConnections ?? 1024);
         this.#version = options.version ?? 1;
-        if (this.#version !== 1 && this.#version !== 2 && this.#version !== 'auto') throw new TypeError('Invalid HTTP version');
+        if (this.#version !== 1 && this.#version !== 2 && this.#version !== 'auto')
+            throw new TypeError('Invalid HTTP version');
         if (options.tls && options.tls !== true && options.tls.ALPNProtocols !== undefined)
             throw new TypeError('HTTP server ALPN is selected by version');
         this.#tls =
             options.tls === undefined || options.tls === false
                 ? undefined
-                : prepare({ ...(options.tls === true ? {} : options.tls), ALPNProtocols: this.#version === 1 ? ['http/1.1'] : this.#version === 2 ? ['h2'] : ['h2', 'http/1.1'] }, true);
+                : prepare(
+                      {
+                          ...(options.tls === true ? {} : options.tls),
+                          ALPNProtocols:
+                              this.#version === 1
+                                  ? ['http/1.1']
+                                  : this.#version === 2
+                                    ? ['h2']
+                                    : ['h2', 'http/1.1'],
+                      },
+                      true,
+                  );
         this.reload(options);
     }
 
@@ -129,7 +141,9 @@ export class Server {
     get hostname(): string {
         return this.#hostname;
     }
-    get version(): 1 | 2 | 'auto' { return this.#version; }
+    get version(): 1 | 2 | 'auto' {
+        return this.#version;
+    }
     get protocol(): 'http' | 'https' {
         return this.#tls === undefined ? 'http' : 'https';
     }

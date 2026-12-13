@@ -3,11 +3,11 @@
 Tuki's Fetch-style server uses Hyper for HTTP/1.1 and HTTP/2. Both
 serve(options) and new Server(options) accept a version option:
 
-| version | Plaintext | TLS |
-| --- | --- | --- |
-| 1 (default) | HTTP/1.1 | HTTP/1.1 |
-| 2 | HTTP/2 prior knowledge (h2c) | HTTP/2 negotiated with ALPN |
-| "auto" | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiates h2 or http/1.1 |
+| version     | Plaintext                          | TLS                            |
+| ----------- | ---------------------------------- | ------------------------------ |
+| 1 (default) | HTTP/1.1                           | HTTP/1.1                       |
+| 2           | HTTP/2 prior knowledge (h2c)       | HTTP/2 negotiated with ALPN    |
+| "auto"      | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiates h2 or http/1.1 |
 
 HTTP/1.1 Upgrade to h2c is not supported. The version option determines ALPN
 for the server; custom ALPN settings are rejected. There is no HTTP/3 or QUIC API.
