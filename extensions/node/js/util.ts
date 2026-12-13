@@ -1,6 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { invalidArgType, quoteString } from 'tuki:node/errors';
-import { consoleColorsEnabled, queueNextTick } from 'tuki:node/ops';
+import { consoleColorsEnabled, parseEnvEntries, queueNextTick } from 'tuki:node/ops';
 import { TextDecoder, TextEncoder } from 'tuki:encoding/mod';
 
 const {
@@ -599,6 +599,18 @@ const {
     WeakMapPrototypeHas,
 } = primordials;
 
+export function parseEnv(content: string): Record<string, string> {
+    if (typeof content !== 'string') throw invalidArgType('content', 'of type string', content);
+    const entries = parseEnvEntries(content);
+    const result = {};
+    for (let i = 0; i < entries.length; i += 2) {
+        ObjectDefineProperty(result, entries[i], {
+            value: entries[i + 1], writable: true, enumerable: true, configurable: true,
+        });
+    }
+    return result;
+}
+
 export function toUSVString(value: unknown): string {
     return StringPrototypeToWellFormed(StringCtor(value));
 }
@@ -777,5 +789,5 @@ export { format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError }
 // Like Node, the default export holds the same functions as the named exports.
 export default {
     format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError,
-    toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types,
+    toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types, parseEnv,
 };

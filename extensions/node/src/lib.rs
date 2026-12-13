@@ -5,6 +5,8 @@ use tuki_core::{extension, op, state};
 
 pub mod crypto;
 mod glob;
+mod dotenv;
+pub use dotenv::parse_env;
 mod os;
 mod process;
 pub mod url;
@@ -21,6 +23,20 @@ use process::{
     navigator_identity, process_config, process_cwd, process_exit, process_hrtime,
     process_memory_usage, process_rss, process_set_exit_code, process_uptime, queue_next_tick,
 };
+
+#[op]
+fn parse_env_entries(content: String) -> Vec<String> {
+    parse_env(&content)
+        .into_iter()
+        .flat_map(|(key, value)| [key, value])
+        .collect()
+}
+
+#[op]
+fn read_env_file(path: String) -> values::Result<String> {
+    let bytes = std::fs::read(&path)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
 
 fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     process::install(ctx)
@@ -175,6 +191,8 @@ extension! {
     ops = [
         console_colors_enabled,
         navigator_identity,
+        parse_env_entries,
+        read_env_file,
         process_config,
         process_cwd,
         process_exit,

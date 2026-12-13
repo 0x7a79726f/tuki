@@ -1,5 +1,7 @@
 import {
     processConfig,
+    parseEnvEntries,
+    readEnvFile,
     processCwd,
     processExit,
     processHrtime,
@@ -27,6 +29,7 @@ const {
     NumberIsNaN,
     NumberIsSafeInteger,
     ObjectDefineProperty,
+    ObjectPrototypeHasOwnProperty,
     ReflectDefineProperty,
     ReflectDeleteProperty,
     ReflectGet,
@@ -241,6 +244,15 @@ export const release = {
 // Like Node, the named export is not synchronized with `process.exitCode`.
 export const exitCode = undefined;
 
+export function loadEnvFile(path: string = '.env'): void {
+    if (typeof path !== 'string') throw invalidType('path', 'of type string', path);
+    const entries = parseEnvEntries(readEnvFile(path));
+    for (let index = 0; index < entries.length; index += 2) {
+        const key = entries[index];
+        if (!ObjectPrototypeHasOwnProperty(env, key)) env[key] = entries[index + 1];
+    }
+}
+
 export function cwd(): string {
     return processCwd();
 }
@@ -328,6 +340,7 @@ const process = {
     versions,
     release,
     cwd,
+    loadEnvFile,
     uptime,
     hrtime,
     memoryUsage,

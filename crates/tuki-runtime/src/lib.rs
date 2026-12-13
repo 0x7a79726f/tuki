@@ -3,7 +3,7 @@
 pub use tuki_core::runtime::tuki::{RuntimeBuilder, Tuki};
 pub use tuki_core::{error, types, version};
 #[cfg(feature = "node")]
-pub use tuki_node::ProcessConfig;
+pub use tuki_node::{ProcessConfig, parse_env};
 
 /// Select the extensions enabled at compile time for this standard runtime.
 /// Use the core builder to select a different set for an individual instance.
