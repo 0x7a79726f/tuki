@@ -5,8 +5,21 @@ declare module 'tuki:tcp/ops' {
     export type Outcome<T> = [T, null] | [undefined, [string, number | undefined, string]];
     export function tcpBind(hostname: string, port: number): Outcome<Listener>;
     export function tcpConnect(hostname: string, port: number): Promise<Outcome<Connection>>;
-    export function tcpBindOptions(hostname: string, port: number, backlog: number, ipv6Only: boolean, reusePort: boolean): Promise<Outcome<Listener>>;
-    export function tcpConnectStart(hostname: string, port: number, local: string, localPort: number, family: number, referenced: boolean): [unknown, Promise<Outcome<Connection | undefined>>];
+    export function tcpBindOptions(
+        hostname: string,
+        port: number,
+        backlog: number,
+        ipv6Only: boolean,
+        reusePort: boolean,
+    ): Promise<Outcome<Listener>>;
+    export function tcpConnectStart(
+        hostname: string,
+        port: number,
+        local: string,
+        localPort: number,
+        family: number,
+        referenced: boolean,
+    ): [unknown, Promise<Outcome<Connection | undefined>>];
     export function tcpConnectCancel(handle: unknown): void;
     export function tcpConnectRef(handle: unknown, referenced: boolean): void;
     export function tcpAccept(handle: unknown): Promise<Outcome<Connection | undefined>>;
@@ -14,11 +27,18 @@ declare module 'tuki:tcp/ops' {
     export function tcpListenerRef(handle: unknown, referenced: boolean): void;
     export function tcpHold(handle: unknown): void;
     export function tcpSocketRef(handle: unknown, referenced: boolean): void;
-    export function tcpRead(handle: unknown, size: number): Promise<Outcome<Uint8Array | undefined>>;
+    export function tcpRead(
+        handle: unknown,
+        size: number,
+    ): Promise<Outcome<Uint8Array | undefined>>;
     export function tcpWrite(handle: unknown, data: Uint8Array): Outcome<number>;
     export function tcpWritable(handle: unknown): Promise<Outcome<boolean>>;
     export function tcpShutdown(handle: unknown): Outcome<boolean>;
     export function tcpClose(handle: unknown): void;
     export function tcpNoDelay(handle: unknown, enabled: boolean): Outcome<boolean>;
-    export function tcpKeepAlive(handle: unknown, enabled: boolean, delayMs: number): Outcome<boolean>;
+    export function tcpKeepAlive(
+        handle: unknown,
+        enabled: boolean,
+        delayMs: number,
+    ): Outcome<boolean>;
 }

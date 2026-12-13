@@ -5,10 +5,25 @@ import { setTimeout, clearTimeout } from 'tuki:timers/mod';
 import * as transport from 'tuki:tcp/private';
 import type { Connection, Payload } from 'tuki:tcp/private';
 
-const { TypeError, RangeError, Error, NumberIsInteger, NumberIsFinite, ReflectApply,
-    PromiseResolve, PromiseWithResolvers, PromisePrototypeThen, ObjectFreeze,
-    Set, SetPrototypeAdd, SetPrototypeDelete, SetPrototypeGetSize, SetPrototypeValues,
-    SetIteratorPrototypeNext, Uint8Array } = primordials;
+const {
+    TypeError,
+    RangeError,
+    Error,
+    NumberIsInteger,
+    NumberIsFinite,
+    ReflectApply,
+    PromiseResolve,
+    PromiseWithResolvers,
+    PromisePrototypeThen,
+    ObjectFreeze,
+    Set,
+    SetPrototypeAdd,
+    SetPrototypeDelete,
+    SetPrototypeGetSize,
+    SetPrototypeValues,
+    SetIteratorPrototypeNext,
+    Uint8Array,
+} = primordials;
 
 export interface SocketHandlers<T = unknown> {
     open?(socket: Socket<T>): void;
@@ -26,9 +41,22 @@ export interface Options<T> {
     port?: number;
     allowHalfOpen?: boolean;
 }
-export interface Endpoint<T = unknown> { hostname?: string; port?: number; data?: T }
+export interface Endpoint<T = unknown> {
+    hostname?: string;
+    port?: number;
+    data?: T;
+}
 type Event = keyof SocketHandlers;
-const names: Event[] = ['open', 'data', 'drain', 'end', 'close', 'error', 'connectError', 'timeout'];
+const names: Event[] = [
+    'open',
+    'data',
+    'drain',
+    'end',
+    'close',
+    'error',
+    'connectError',
+    'timeout',
+];
 function handlers<T>(options: Options<T>): SocketHandlers<T> {
     if (options === null || typeof options !== 'object') throw new TypeError('Invalid options');
     const input = options.socket ?? {};
@@ -37,7 +65,8 @@ function handlers<T>(options: Options<T>): SocketHandlers<T> {
     for (let i = 0; i < names.length; i++) {
         const key = names[i];
         const value = input[key];
-        if (value !== undefined && typeof value !== 'function') throw new TypeError('Invalid socket handler: ' + key);
+        if (value !== undefined && typeof value !== 'function')
+            throw new TypeError('Invalid socket handler: ' + key);
         result[key] = value as never;
     }
     return ObjectFreeze(result);
@@ -74,7 +103,13 @@ export class Socket<T = unknown> {
     #bytesRead = 0;
     #bytesWritten = 0;
     #onClose: () => void;
-    constructor(key: object, callbacks: SocketHandlers<T>, halfOpen: boolean, data: T, onClose = noop) {
+    constructor(
+        key: object,
+        callbacks: SocketHandlers<T>,
+        halfOpen: boolean,
+        data: T,
+        onClose = noop,
+    ) {
         if (key !== token) throw new TypeError('Sockets are created by Server or Client');
         this.#handlers = callbacks;
         this.#context = capture();
@@ -82,14 +117,36 @@ export class Socket<T = unknown> {
         this.data = data;
         this.#onClose = onClose;
     }
-    get localAddress() { return this.#local?.[0]; }
-    get localPort() { return this.#local?.[1]; }
-    get remoteAddress() { return this.#remote?.[0]; }
-    get remotePort() { return this.#remote?.[1]; }
-    get remoteFamily() { return this.#remote?.[2]; }
-    get bytesRead() { return this.#bytesRead; }
-    get bytesWritten() { return this.#bytesWritten; }
-    get readyState() { return this.#closed ? -1 : this.#handle === null ? 0 : this.#readEnded || this.#writeEnded ? 2 : 1; }
+    get localAddress() {
+        return this.#local?.[0];
+    }
+    get localPort() {
+        return this.#local?.[1];
+    }
+    get remoteAddress() {
+        return this.#remote?.[0];
+    }
+    get remotePort() {
+        return this.#remote?.[1];
+    }
+    get remoteFamily() {
+        return this.#remote?.[2];
+    }
+    get bytesRead() {
+        return this.#bytesRead;
+    }
+    get bytesWritten() {
+        return this.#bytesWritten;
+    }
+    get readyState() {
+        return this.#closed
+            ? -1
+            : this.#handle === null
+              ? 0
+              : this.#readEnded || this.#writeEnded
+                ? 2
+                : 1;
+    }
 
     #call(event: Event, ...args: unknown[]) {
         const callback = this.#handlers[event];
@@ -97,8 +154,11 @@ export class Socket<T = unknown> {
     }
     #fail(error: unknown) {
         if (this.#closed) return;
-        try { this.#call('error', error); }
-        finally { this.#finish(error); }
+        try {
+            this.#call('error', error);
+        } finally {
+            this.#finish(error);
+        }
     }
     #finish(error?: unknown) {
         if (this.#closed) return;
@@ -108,8 +168,12 @@ export class Socket<T = unknown> {
         this.#ending = undefined;
         if (this.#handle !== null) transport.closeSocket(this.#handle);
         this.#handle = null;
-        try { this.#call('close', error); }
-        finally { this.#onClose(); this.#context = undefined; }
+        try {
+            this.#call('close', error);
+        } finally {
+            this.#onClose();
+            this.#context = undefined;
+        }
     }
     #touch() {
         if (this.#timer !== undefined) clearTimeout(this.#timer);
@@ -117,38 +181,60 @@ export class Socket<T = unknown> {
         if (!this.#closed && this.#seconds > 0) {
             this.#timer = setTimeout(() => {
                 this.#timer = undefined;
-                try { this.#call('timeout'); } catch (error) { this.#fail(error); }
+                try {
+                    this.#call('timeout');
+                } catch (error) {
+                    this.#fail(error);
+                }
             }, this.#seconds * 1000);
             if (!this.#referenced) this.#timer.unref();
         }
     }
     static {
         attach = (socket, connection) => {
-            if (socket.#closed) { transport.closeSocket(connection[0]); return; }
+            if (socket.#closed) {
+                transport.closeSocket(connection[0]);
+                return;
+            }
             socket.#handle = connection[0];
             socket.#local = connection[1];
             socket.#remote = connection[2];
             transport.refSocket(socket.#handle, socket.#referenced);
             transport.hold(socket.#handle);
             socket.#touch();
-            try { socket.#call('open'); } catch (error) { socket.#fail(error); throw error; }
+            try {
+                socket.#call('open');
+            } catch (error) {
+                socket.#fail(error);
+                throw error;
+            }
             socket.#pump();
         };
         connectFailed = (socket, error) => {
             if (socket.#closed) return;
-            try { socket.#call('connectError', error); }
-            finally { socket.#finish(error); }
+            try {
+                socket.#call('connectError', error);
+            } finally {
+                socket.#finish(error);
+            }
         };
     }
     #pump() {
-        if (this.#reading || this.#closed || this.#paused || this.#readEnded || this.#handle === null) return;
+        if (
+            this.#reading ||
+            this.#closed ||
+            this.#paused ||
+            this.#readEnded ||
+            this.#handle === null
+        )
+            return;
         this.#reading = true;
-        observe(this.#readLoop(), error => this.#fail(error));
+        observe(this.#readLoop(), (error) => this.#fail(error));
     }
     async #readLoop() {
         try {
             while (!this.#closed && !this.#paused && !this.#readEnded) {
-                const data = this.#pending ?? await transport.read(this.#handle);
+                const data = this.#pending ?? (await transport.read(this.#handle));
                 this.#pending = undefined;
                 if (this.#closed) return;
                 if (data === undefined) {
@@ -158,12 +244,17 @@ export class Socket<T = unknown> {
                     if (this.#writeEnded) this.#finish();
                     return;
                 }
-                if (this.#paused) { this.#pending = data; return; }
+                if (this.#paused) {
+                    this.#pending = data;
+                    return;
+                }
                 this.#bytesRead += transport.length(data);
                 this.#touch();
                 this.#call('data', data);
             }
-        } finally { this.#reading = false; }
+        } finally {
+            this.#reading = false;
+        }
     }
     #write(data: Uint8Array): number {
         const count = transport.write(this.#handle, data);
@@ -175,7 +266,7 @@ export class Socket<T = unknown> {
     #wait() {
         if (this.#waiting || this.#closed) return;
         this.#waiting = true;
-        observe(this.#drainLoop(), error => this.#fail(error));
+        observe(this.#drainLoop(), (error) => this.#fail(error));
     }
     async #drainLoop() {
         try {
@@ -192,8 +283,12 @@ export class Socket<T = unknown> {
         if (this.#closed || this.#handle === null || this.#endRequested) return 0;
         const view = transport.bytes(data);
         if (transport.length(view) === 0) return 0;
-        try { return this.#write(view); }
-        catch (error) { this.#fail(error); return 0; }
+        try {
+            return this.#write(view);
+        } catch (error) {
+            this.#fail(error);
+            return 0;
+        }
     }
     #flushEnd() {
         if (this.#closed || this.#writeEnded) return;
@@ -214,13 +309,27 @@ export class Socket<T = unknown> {
         if (this.#closed || this.#endRequested || this.#handle === null) return;
         if (data !== undefined) this.#ending = new Uint8Array(transport.bytes(data));
         this.#endRequested = true;
-        try { this.#flushEnd(); } catch (error) { this.#fail(error); }
+        try {
+            this.#flushEnd();
+        } catch (error) {
+            this.#fail(error);
+        }
     }
-    terminate(): void { this.#finish(); }
-    pause(): this { this.#paused = true; return this; }
-    resume(): this { this.#paused = false; this.#pump(); return this; }
+    terminate(): void {
+        this.#finish();
+    }
+    pause(): this {
+        this.#paused = true;
+        return this;
+    }
+    resume(): this {
+        this.#paused = false;
+        this.#pump();
+        return this;
+    }
     timeout(seconds: number): this {
-        if (!NumberIsFinite(seconds) || seconds < 0 || seconds * 1000 > 2147483647) throw new RangeError('Invalid timeout');
+        if (!NumberIsFinite(seconds) || seconds < 0 || seconds * 1000 > 2147483647)
+            throw new RangeError('Invalid timeout');
         this.#seconds = seconds;
         this.#touch();
         return this;
@@ -230,7 +339,8 @@ export class Socket<T = unknown> {
         return this;
     }
     setKeepAlive(enabled = true, initialDelay = 0): this {
-        if (!NumberIsInteger(initialDelay) || initialDelay < 0 || initialDelay > 0xffffffff) throw new RangeError('Invalid keepalive delay');
+        if (!NumberIsInteger(initialDelay) || initialDelay < 0 || initialDelay > 0xffffffff)
+            throw new RangeError('Invalid keepalive delay');
         if (this.#handle !== null) transport.keepAlive(this.#handle, enabled, initialDelay);
         return this;
     }
@@ -266,13 +376,24 @@ export class Server<T = unknown> {
         this.#port = options.port ?? 3000;
         transport.endpoint(this.#hostname, this.#port);
     }
-    get hostname() { return this.#hostname; }
-    get port() { return this.#port; }
-    get listening() { return this.#handle !== null && !this.#stopping; }
-    get pendingConnections() { return SetPrototypeGetSize(this.#sockets); }
+    get hostname() {
+        return this.#hostname;
+    }
+    get port() {
+        return this.#port;
+    }
+    get listening() {
+        return this.#handle !== null && !this.#stopping;
+    }
+    get pendingConnections() {
+        return SetPrototypeGetSize(this.#sockets);
+    }
     listen(options: Endpoint<T> = {}): this {
         if (this.#handle !== null) throw new TypeError('Server is already running or stopping');
-        const [handle, address] = transport.bind(options.hostname ?? this.#hostname, options.port ?? this.#port);
+        const [handle, address] = transport.bind(
+            options.hostname ?? this.#hostname,
+            options.port ?? this.#port,
+        );
         this.#handle = handle;
         this.#hostname = address[0];
         this.#port = address[1];
@@ -282,7 +403,7 @@ export class Server<T = unknown> {
         // Observe rejection even if stop() is never called.
         observe(this.#completion.promise, noop);
         transport.refListener(handle, this.#referenced);
-        observe(this.#accept(handle), error => {
+        observe(this.#accept(handle), (error) => {
             this.#stopping = true;
             transport.closeListener(handle);
             this.#acceptDone = true;
@@ -295,14 +416,26 @@ export class Server<T = unknown> {
         while (!this.#stopping) {
             const connection = await transport.accept(handle);
             if (connection === undefined) break;
-            if (this.#stopping) { transport.closeSocket(connection[0]); break; }
-            const socket = new Socket<T>(token, this.#handlers, this.#halfOpen, undefined as T, () => {
-                SetPrototypeDelete(this.#sockets, socket);
-                this.#settle();
-            });
+            if (this.#stopping) {
+                transport.closeSocket(connection[0]);
+                break;
+            }
+            const socket = new Socket<T>(
+                token,
+                this.#handlers,
+                this.#halfOpen,
+                undefined as T,
+                () => {
+                    SetPrototypeDelete(this.#sockets, socket);
+                    this.#settle();
+                },
+            );
             SetPrototypeAdd(this.#sockets, socket);
-            try { attach(socket, connection); }
-            catch { socket.terminate(); }
+            try {
+                attach(socket, connection);
+            } catch {
+                socket.terminate();
+            }
         }
         this.#acceptDone = true;
         this.#settle();
@@ -355,8 +488,15 @@ export class Client<T = unknown> {
     async connect(options: Endpoint<T> = {}): Promise<Socket<T>> {
         const socket = new Socket<T>(token, this.#handlers, this.#halfOpen, options.data as T);
         let connection: Connection;
-        try { connection = await transport.connect(options.hostname ?? this.#hostname, options.port ?? this.#port); }
-        catch (error) { connectFailed(socket, error); throw error; }
+        try {
+            connection = await transport.connect(
+                options.hostname ?? this.#hostname,
+                options.port ?? this.#port,
+            );
+        } catch (error) {
+            connectFailed(socket, error);
+            throw error;
+        }
         attach(socket, connection);
         return socket;
     }

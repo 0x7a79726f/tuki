@@ -14,11 +14,11 @@ use vm::{vm_compile_function, vm_create_context, vm_run_script, vm_validate_scri
 mod process_signals;
 pub use process_signals::ProcessSignalEvents;
 use process_signals::{process_signal_start, process_signal_stop, process_signal_wait};
-pub mod stream;
-pub mod net;
 pub mod dgram;
 pub mod dns;
 pub mod ffi;
+pub mod net;
+pub mod stream;
 pub mod url;
 pub mod uv;
 

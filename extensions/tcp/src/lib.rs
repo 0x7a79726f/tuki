@@ -1,9 +1,19 @@
 //! Raw TCP transport. Native handles own sockets; no engine values cross threads.
-use std::{io, net::{Shutdown, SocketAddr, ToSocketAddrs}, sync::Arc, time::Duration};
 use socket2::{SockRef, TcpKeepalive};
-use tokio::{net::{TcpListener, TcpSocket, TcpStream}, sync::watch};
+use std::{
+    io,
+    net::{Shutdown, SocketAddr, ToSocketAddrs},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    net::{TcpListener, TcpSocket, TcpStream},
+    sync::watch,
+};
 use tuki_core::{
-    bytes::Bytes, extension, op, ops, scheduling::TaskId,
+    bytes::Bytes,
+    extension, op, ops,
+    scheduling::TaskId,
     values::{Ctx, Error, IntoJs, NativeObject, Promise, Result, Value},
 };
 
@@ -19,7 +29,8 @@ impl<'js, T: IntoJs<'js>> IntoJs<'js> for Io<T> {
                     error.to_string().into_js(ctx)?,
                     error.raw_os_error().into_js(ctx)?,
                     format!("{:?}", error.kind()).into_js(ctx)?,
-                ].into_js(ctx)?;
+                ]
+                .into_js(ctx)?;
                 vec![ctx.undefined(), detail].into_js(ctx)
             }
         }
@@ -41,12 +52,16 @@ impl SocketHandle {
         }
     }
     fn stream(&self) -> Result<Arc<TcpStream>> {
-        self.stream.clone().ok_or_else(|| Error::message("Socket is closed"))
+        self.stream
+            .clone()
+            .ok_or_else(|| Error::message("Socket is closed"))
     }
 }
 
 impl Drop for SocketHandle {
-    fn drop(&mut self) { self.close(); }
+    fn drop(&mut self) {
+        self.close();
+    }
 }
 
 struct ListenerHandle {
@@ -56,7 +71,9 @@ struct ListenerHandle {
     referenced: bool,
 }
 impl Drop for ListenerHandle {
-    fn drop(&mut self) { self.closed.send_replace(true); }
+    fn drop(&mut self) {
+        self.closed.send_replace(true);
+    }
 }
 
 fn address<'js>(ctx: Ctx<'js>, addr: SocketAddr) -> Result<Value<'js>> {
@@ -64,34 +81,55 @@ fn address<'js>(ctx: Ctx<'js>, addr: SocketAddr) -> Result<Value<'js>> {
         addr.ip().to_string().into_js(ctx)?,
         u32::from(addr.port()).into_js(ctx)?,
         (if addr.is_ipv4() { "IPv4" } else { "IPv6" }).into_js(ctx)?,
-    ].into_js(ctx)
+    ]
+    .into_js(ctx)
 }
 
 struct Connected(TcpStream);
 impl<'js> IntoJs<'js> for Connected {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
-        let local = self.0.local_addr().map_err(|e| Error::message(e.to_string()))?;
-        let peer = self.0.peer_addr().map_err(|e| Error::message(e.to_string()))?;
-        let handle = NativeObject::new(ctx, SocketHandle {
-            stream: Some(Arc::new(self.0)),
-            closed: watch::channel(false).0,
-            hold: None,
-            referenced: true,
-        })?;
-        vec![handle.into_js(ctx)?, address(ctx, local)?, address(ctx, peer)?].into_js(ctx)
+        let local = self
+            .0
+            .local_addr()
+            .map_err(|e| Error::message(e.to_string()))?;
+        let peer = self
+            .0
+            .peer_addr()
+            .map_err(|e| Error::message(e.to_string()))?;
+        let handle = NativeObject::new(
+            ctx,
+            SocketHandle {
+                stream: Some(Arc::new(self.0)),
+                closed: watch::channel(false).0,
+                hold: None,
+                referenced: true,
+            },
+        )?;
+        vec![
+            handle.into_js(ctx)?,
+            address(ctx, local)?,
+            address(ctx, peer)?,
+        ]
+        .into_js(ctx)
     }
 }
 
 struct Bound(TcpListener);
 impl<'js> IntoJs<'js> for Bound {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
-        let local = self.0.local_addr().map_err(|e| Error::message(e.to_string()))?;
-        let handle = NativeObject::new(ctx, ListenerHandle {
-            listener: Some(Arc::new(self.0)),
-            closed: watch::channel(false).0,
-            task: None,
-            referenced: true,
-        })?;
+        let local = self
+            .0
+            .local_addr()
+            .map_err(|e| Error::message(e.to_string()))?;
+        let handle = NativeObject::new(
+            ctx,
+            ListenerHandle {
+                listener: Some(Arc::new(self.0)),
+                closed: watch::channel(false).0,
+                task: None,
+                referenced: true,
+            },
+        )?;
         vec![handle.into_js(ctx)?, address(ctx, local)?].into_js(ctx)
     }
 }
@@ -115,7 +153,11 @@ fn bind_address(address: SocketAddr, backlog: u32, ipv6_only: bool) -> io::Resul
     TcpListener::from_std(socket.into()).map(Bound)
 }
 
-fn bind_addresses(addresses: impl Iterator<Item = SocketAddr>, backlog: u32, ipv6_only: bool) -> io::Result<Bound> {
+fn bind_addresses(
+    addresses: impl Iterator<Item = SocketAddr>,
+    backlog: u32,
+    ipv6_only: bool,
+) -> io::Result<Bound> {
     let mut last = None;
     for address in addresses {
         match bind_address(address, backlog, ipv6_only) {
@@ -131,7 +173,8 @@ fn tcp_bind<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Value<'js
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     // DNS for a bind hostname may block, just as in tuki:http. Node's
     // asynchronous listener API uses tcp_bind_options instead.
-    let result = (hostname.as_str(), port).to_socket_addrs()
+    let result = (hostname.as_str(), port)
+        .to_socket_addrs()
         .and_then(|addresses| bind_addresses(addresses, 511, false));
     Io(result).into_js(ctx)
 }
@@ -143,10 +186,15 @@ fn tcp_connect<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Promis
     ops::spawn(ctx, async move {
         let result = async {
             let addresses = cache.resolve(&hostname, port).await?;
-            let result = TcpStream::connect(addresses.as_slice()).await.map(Connected);
-            if result.is_err() { cache.invalidate(&hostname); }
+            let result = TcpStream::connect(addresses.as_slice())
+                .await
+                .map(Connected);
+            if result.is_err() {
+                cache.invalidate(&hostname);
+            }
             result
-        }.await;
+        }
+        .await;
         Ok::<_, String>(Io(result))
     })
 }
@@ -156,53 +204,88 @@ struct PendingConnect {
     task: TaskId,
 }
 impl Drop for PendingConnect {
-    fn drop(&mut self) { self.cancel.send_replace(true); }
+    fn drop(&mut self) {
+        self.cancel.send_replace(true);
+    }
 }
 
-async fn connect_with_options(cache: tuki_core::dns_cache::Cache, host: String, port: u16, local: String, local_port: u16, family: u32) -> io::Result<Connected> {
+async fn connect_with_options(
+    cache: tuki_core::dns_cache::Cache,
+    host: String,
+    port: u16,
+    local: String,
+    local_port: u16,
+    family: u32,
+) -> io::Result<Connected> {
     let mut last = None;
     for address in cache.resolve(&host, port).await? {
         if (family == 4 && !address.is_ipv4()) || (family == 6 && !address.is_ipv6()) {
             continue;
         }
         let result = async {
-            let socket = if address.is_ipv4() { TcpSocket::new_v4()? } else { TcpSocket::new_v6()? };
+            let socket = if address.is_ipv4() {
+                TcpSocket::new_v4()?
+            } else {
+                TcpSocket::new_v6()?
+            };
             if !local.is_empty() || local_port != 0 {
                 let ip: std::net::IpAddr = if local.is_empty() {
-                    if address.is_ipv4() { std::net::Ipv4Addr::UNSPECIFIED.into() }
-                    else { std::net::Ipv6Addr::UNSPECIFIED.into() }
+                    if address.is_ipv4() {
+                        std::net::Ipv4Addr::UNSPECIFIED.into()
+                    } else {
+                        std::net::Ipv6Addr::UNSPECIFIED.into()
+                    }
                 } else {
-                    local.parse().map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?
+                    local
+                        .parse()
+                        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?
                 };
                 socket.bind(SocketAddr::new(ip, local_port))?;
             }
             socket.connect(address).await.map(Connected)
-        }.await;
+        }
+        .await;
         match result {
             Ok(stream) => return Ok(stream),
             Err(error) => last = Some(error),
         }
     }
     cache.invalidate(&host);
-    Err(last.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "No matching address")))
+    Err(last
+        .unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "No matching address")))
 }
 
 #[op]
-fn tcp_connect_start<'js>(ctx: Ctx<'js>, hostname: String, port: u32, local: String, local_port: u32, family: u32, referenced: bool) -> Result<Value<'js>> {
+fn tcp_connect_start<'js>(
+    ctx: Ctx<'js>,
+    hostname: String,
+    port: u32,
+    local: String,
+    local_port: u32,
+    family: u32,
+    referenced: bool,
+) -> Result<Value<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
-    let local_port = u16::try_from(local_port).map_err(|_| Error::range_error("Invalid local port"))?;
+    let local_port =
+        u16::try_from(local_port).map_err(|_| Error::range_error("Invalid local port"))?;
     let cache = tuki_core::dns_cache::cache(ctx)?;
     let (cancel, mut closed) = watch::channel(false);
-    let (promise, task) = ops::spawn_tracked(ctx, async move {
-        let result = if *closed.borrow() { Ok(None) } else {
-            tokio::select! {
-                biased;
-                _ = closed.changed() => Ok(None),
-                result = connect_with_options(cache, hostname, port, local, local_port, family) => result.map(Some),
-            }
-        };
-        Ok::<_, String>(Io(result))
-    }, referenced)?;
+    let (promise, task) = ops::spawn_tracked(
+        ctx,
+        async move {
+            let result = if *closed.borrow() {
+                Ok(None)
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = closed.changed() => Ok(None),
+                    result = connect_with_options(cache, hostname, port, local, local_port, family) => result.map(Some),
+                }
+            };
+            Ok::<_, String>(Io(result))
+        },
+        referenced,
+    )?;
     let handle = NativeObject::new(ctx, PendingConnect { cancel, task })?;
     vec![handle.into_js(ctx)?, promise.into_js(ctx)?].into_js(ctx)
 }
@@ -214,12 +297,23 @@ fn tcp_connect_cancel(handle: NativeObject<'_, PendingConnect>) -> Result<()> {
 }
 
 #[op]
-fn tcp_connect_ref(ctx: Ctx<'_>, handle: NativeObject<'_, PendingConnect>, referenced: bool) -> Result<()> {
+fn tcp_connect_ref(
+    ctx: Ctx<'_>,
+    handle: NativeObject<'_, PendingConnect>,
+    referenced: bool,
+) -> Result<()> {
     ops::set_referenced(ctx, handle.borrow()?.task, referenced)
 }
 
 #[op]
-fn tcp_bind_options<'js>(ctx: Ctx<'js>, hostname: String, port: u32, backlog: u32, ipv6_only: bool, reuse_port: bool) -> Result<Promise<'js>> {
+fn tcp_bind_options<'js>(
+    ctx: Ctx<'js>,
+    hostname: String,
+    port: u32,
+    backlog: u32,
+    ipv6_only: bool,
+    reuse_port: bool,
+) -> Result<Promise<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     ops::spawn(ctx, async move {
         let result = async {
@@ -228,28 +322,36 @@ fn tcp_bind_options<'js>(ctx: Ctx<'js>, hostname: String, port: u32, backlog: u3
             }
             let addresses = tokio::net::lookup_host((hostname.as_str(), port)).await?;
             bind_addresses(addresses, backlog, ipv6_only)
-        }.await;
+        }
+        .await;
         Ok::<_, String>(Io(result))
     })
 }
 
 #[op]
-fn tcp_accept<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, ListenerHandle>) -> Result<Promise<'js>> {
+fn tcp_accept<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, ListenerHandle>,
+) -> Result<Promise<'js>> {
     let (listener, mut closed, referenced) = {
         let h = handle.borrow()?;
         (h.listener.clone(), h.closed.subscribe(), h.referenced)
     };
-    let (promise, task) = ops::spawn_tracked(ctx, async move {
-        let result = match listener {
-            Some(listener) if !*closed.borrow() => tokio::select! {
-                biased;
-                _ = closed.changed() => Ok(None),
-                result = listener.accept() => result.map(|(stream, _)| Some(Connected(stream))),
-            },
-            _ => Ok(None),
-        };
-        Ok::<_, String>(Io(result))
-    }, referenced)?;
+    let (promise, task) = ops::spawn_tracked(
+        ctx,
+        async move {
+            let result = match listener {
+                Some(listener) if !*closed.borrow() => tokio::select! {
+                    biased;
+                    _ = closed.changed() => Ok(None),
+                    result = listener.accept() => result.map(|(stream, _)| Some(Connected(stream))),
+                },
+                _ => Ok(None),
+            };
+            Ok::<_, String>(Io(result))
+        },
+        referenced,
+    )?;
     handle.borrow_mut()?.task = Some(task);
     Ok(promise)
 }
@@ -259,15 +361,23 @@ fn tcp_listener_close(ctx: Ctx<'_>, handle: NativeObject<'_, ListenerHandle>) ->
     let mut h = handle.borrow_mut()?;
     h.closed.send_replace(true);
     h.listener.take();
-    if let Some(task) = h.task { ops::set_referenced(ctx, task, true)?; }
+    if let Some(task) = h.task {
+        ops::set_referenced(ctx, task, true)?;
+    }
     Ok(())
 }
 
 #[op]
-fn tcp_listener_ref(ctx: Ctx<'_>, handle: NativeObject<'_, ListenerHandle>, referenced: bool) -> Result<()> {
+fn tcp_listener_ref(
+    ctx: Ctx<'_>,
+    handle: NativeObject<'_, ListenerHandle>,
+    referenced: bool,
+) -> Result<()> {
     let mut h = handle.borrow_mut()?;
     h.referenced = referenced;
-    if let Some(task) = h.task { ops::set_referenced(ctx, task, referenced)?; }
+    if let Some(task) = h.task {
+        ops::set_referenced(ctx, task, referenced)?;
+    }
     Ok(())
 }
 
@@ -276,56 +386,84 @@ fn tcp_listener_ref(ctx: Ctx<'_>, handle: NativeObject<'_, ListenerHandle>, refe
 #[op]
 fn tcp_hold(ctx: Ctx<'_>, handle: NativeObject<'_, SocketHandle>) -> Result<()> {
     let mut h = handle.borrow_mut()?;
-    if h.hold.is_some() || h.stream.is_none() { return Ok(()); }
+    if h.hold.is_some() || h.stream.is_none() {
+        return Ok(());
+    }
     let mut closed = h.closed.subscribe();
-    let (_, task) = ops::spawn_tracked(ctx, async move {
-        if !*closed.borrow() { let _ = closed.changed().await; }
-        Ok::<(), String>(())
-    }, h.referenced)?;
+    let (_, task) = ops::spawn_tracked(
+        ctx,
+        async move {
+            if !*closed.borrow() {
+                let _ = closed.changed().await;
+            }
+            Ok::<(), String>(())
+        },
+        h.referenced,
+    )?;
     h.hold = Some(task);
     Ok(())
 }
 
 #[op]
-fn tcp_socket_ref(ctx: Ctx<'_>, handle: NativeObject<'_, SocketHandle>, referenced: bool) -> Result<()> {
+fn tcp_socket_ref(
+    ctx: Ctx<'_>,
+    handle: NativeObject<'_, SocketHandle>,
+    referenced: bool,
+) -> Result<()> {
     let mut h = handle.borrow_mut()?;
     h.referenced = referenced;
-    if let Some(task) = h.hold { ops::set_referenced(ctx, task, referenced)?; }
+    if let Some(task) = h.hold {
+        ops::set_referenced(ctx, task, referenced)?;
+    }
     Ok(())
 }
 
 #[op]
-fn tcp_read<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>, size: u32) -> Result<Promise<'js>> {
+fn tcp_read<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, SocketHandle>,
+    size: u32,
+) -> Result<Promise<'js>> {
     let (stream, mut closed) = {
         let h = handle.borrow()?;
         (h.stream()?, h.closed.subscribe())
     };
-    let (promise, _) = ops::spawn_tracked(ctx, async move {
-        let result = if *closed.borrow() { Ok(None) } else {
-            tokio::select! {
-                biased;
-                _ = closed.changed() => Ok(None),
-                result = async {
-                    let mut bytes = vec![0; size.clamp(1, 64 * 1024) as usize];
-                    loop {
-                        stream.readable().await?;
-                        match stream.try_read(&mut bytes) {
-                            Ok(0) => return Ok(None),
-                            Ok(n) => { bytes.truncate(n); return Ok(Some(Bytes(bytes))); }
-                            Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
-                            Err(e) => return Err(e),
+    let (promise, _) = ops::spawn_tracked(
+        ctx,
+        async move {
+            let result = if *closed.borrow() {
+                Ok(None)
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = closed.changed() => Ok(None),
+                    result = async {
+                        let mut bytes = vec![0; size.clamp(1, 64 * 1024) as usize];
+                        loop {
+                            stream.readable().await?;
+                            match stream.try_read(&mut bytes) {
+                                Ok(0) => return Ok(None),
+                                Ok(n) => { bytes.truncate(n); return Ok(Some(Bytes(bytes))); }
+                                Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
+                                Err(e) => return Err(e),
+                            }
                         }
-                    }
-                } => result,
-            }
-        };
-        Ok::<_, String>(Io(result))
-    }, false)?;
+                    } => result,
+                }
+            };
+            Ok::<_, String>(Io(result))
+        },
+        false,
+    )?;
     Ok(promise)
 }
 
 #[op]
-fn tcp_write<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>, bytes: Bytes) -> Result<Value<'js>> {
+fn tcp_write<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, SocketHandle>,
+    bytes: Bytes,
+) -> Result<Value<'js>> {
     let stream = handle.borrow()?.stream()?;
     let result = match stream.try_write(&bytes.0) {
         Ok(n) => Ok(n as u32),
@@ -336,28 +474,40 @@ fn tcp_write<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>, bytes:
 }
 
 #[op]
-fn tcp_writable<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>) -> Result<Promise<'js>> {
+fn tcp_writable<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, SocketHandle>,
+) -> Result<Promise<'js>> {
     let (stream, mut closed) = {
         let h = handle.borrow()?;
         (h.stream()?, h.closed.subscribe())
     };
-    let (promise, _) = ops::spawn_tracked(ctx, async move {
-        let result = if *closed.borrow() { Ok(false) } else {
-            tokio::select! {
-                biased;
-                _ = closed.changed() => Ok(false),
-                result = stream.writable() => result.map(|_| true),
-            }
-        };
-        Ok::<_, String>(Io(result))
-    }, false)?;
+    let (promise, _) = ops::spawn_tracked(
+        ctx,
+        async move {
+            let result = if *closed.borrow() {
+                Ok(false)
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = closed.changed() => Ok(false),
+                    result = stream.writable() => result.map(|_| true),
+                }
+            };
+            Ok::<_, String>(Io(result))
+        },
+        false,
+    )?;
     Ok(promise)
 }
 
 #[op]
 fn tcp_shutdown<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>) -> Result<Value<'js>> {
     let stream = handle.borrow()?.stream()?;
-    Io(SockRef::from(&*stream).shutdown(Shutdown::Write).map(|_| true)).into_js(ctx)
+    Io(SockRef::from(&*stream)
+        .shutdown(Shutdown::Write)
+        .map(|_| true))
+    .into_js(ctx)
 }
 
 #[op]
@@ -367,19 +517,32 @@ fn tcp_close(handle: NativeObject<'_, SocketHandle>) -> Result<()> {
 }
 
 #[op]
-fn tcp_no_delay<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>, enabled: bool) -> Result<Value<'js>> {
+fn tcp_no_delay<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, SocketHandle>,
+    enabled: bool,
+) -> Result<Value<'js>> {
     let stream = handle.borrow()?.stream()?;
     Io(stream.set_nodelay(enabled).map(|_| true)).into_js(ctx)
 }
 
 #[op]
-fn tcp_keep_alive<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>, enabled: bool, delay_ms: u32) -> Result<Value<'js>> {
+fn tcp_keep_alive<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, SocketHandle>,
+    enabled: bool,
+    delay_ms: u32,
+) -> Result<Value<'js>> {
     let stream = handle.borrow()?.stream()?;
     let socket = SockRef::from(&*stream);
     let result = socket.set_keepalive(enabled).and_then(|_| {
         if enabled && delay_ms != 0 {
-            socket.set_tcp_keepalive(&TcpKeepalive::new().with_time(Duration::from_millis(u64::from(delay_ms))))
-        } else { Ok(()) }
+            socket.set_tcp_keepalive(
+                &TcpKeepalive::new().with_time(Duration::from_millis(u64::from(delay_ms))),
+            )
+        } else {
+            Ok(())
+        }
     });
     Io(result.map(|_| true)).into_js(ctx)
 }

@@ -4,14 +4,37 @@ import { primordials } from 'tuki:core/primordials';
 import { nativeBytes } from 'tuki:encoding/bytes';
 import { encodeUtf8 } from 'tuki:encoding/mod';
 import {
-    tcpBind, tcpBindOptions, tcpConnect, tcpConnectStart, tcpConnectCancel, tcpConnectRef, tcpAccept, tcpListenerClose, tcpListenerRef, tcpHold,
-    tcpSocketRef, tcpRead, tcpWrite, tcpWritable, tcpShutdown, tcpClose,
-    tcpNoDelay, tcpKeepAlive,
+    tcpBind,
+    tcpBindOptions,
+    tcpConnect,
+    tcpConnectStart,
+    tcpConnectCancel,
+    tcpConnectRef,
+    tcpAccept,
+    tcpListenerClose,
+    tcpListenerRef,
+    tcpHold,
+    tcpSocketRef,
+    tcpRead,
+    tcpWrite,
+    tcpWritable,
+    tcpShutdown,
+    tcpClose,
+    tcpNoDelay,
+    tcpKeepAlive,
 } from 'tuki:tcp/ops';
 import type { Address, Connection, Listener, Outcome } from 'tuki:tcp/ops';
 
-const { Error, TypeError, RangeError, NumberIsInteger, Uint8Array,
-    TypedArrayBuffer, TypedArrayByteOffset, TypedArrayByteLength } = primordials;
+const {
+    Error,
+    TypeError,
+    RangeError,
+    NumberIsInteger,
+    Uint8Array,
+    TypedArrayBuffer,
+    TypedArrayByteOffset,
+    TypedArrayByteLength,
+} = primordials;
 
 export type { Address, Connection, Listener };
 export type Payload = string | ArrayBuffer | ArrayBufferView;
@@ -34,7 +57,8 @@ function unwrap<T>(result: Outcome<T>, syscall: string): T {
 }
 
 export function endpoint(hostname: string, port: number): void {
-    if (typeof hostname !== 'string' || hostname.length === 0) throw new TypeError('Invalid hostname');
+    if (typeof hostname !== 'string' || hostname.length === 0)
+        throw new TypeError('Invalid hostname');
     if (!NumberIsInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid port');
 }
 
@@ -42,7 +66,9 @@ export function bytes(data: Payload): Uint8Array {
     return typeof data === 'string' ? encodeUtf8(data) : nativeBytes(data);
 }
 
-export function length(data: Uint8Array): number { return TypedArrayByteLength(data); }
+export function length(data: Uint8Array): number {
+    return TypedArrayByteLength(data);
+}
 export function slice(data: Uint8Array, start: number, end: number): Uint8Array {
     return new Uint8Array(TypedArrayBuffer(data), TypedArrayByteOffset(data) + start, end - start);
 }
@@ -55,11 +81,23 @@ export async function connect(hostname: string, port: number): Promise<Connectio
     endpoint(hostname, port);
     return unwrap(await tcpConnect(hostname, port), 'connect');
 }
-export async function bindOptions(hostname: string, port: number, backlog: number, ipv6Only: boolean) {
+export async function bindOptions(
+    hostname: string,
+    port: number,
+    backlog: number,
+    ipv6Only: boolean,
+) {
     endpoint(hostname, port);
     return unwrap(await tcpBindOptions(hostname, port, backlog, ipv6Only, false), 'listen');
 }
-export function startConnect(hostname: string, port: number, local: string, localPort: number, family: number, referenced: boolean) {
+export function startConnect(
+    hostname: string,
+    port: number,
+    local: string,
+    localPort: number,
+    family: number,
+    referenced: boolean,
+) {
     endpoint(hostname, port);
     const [handle, result] = tcpConnectStart(hostname, port, local, localPort, family, referenced);
     return { handle, result: unwrapConnect(result) };
@@ -88,8 +126,12 @@ export function write(handle: unknown, data: Uint8Array): number {
 export async function writable(handle: unknown): Promise<boolean> {
     return unwrap(await tcpWritable(handle), 'write');
 }
-export function shutdown(handle: unknown): void { unwrap(tcpShutdown(handle), 'shutdown'); }
-export function noDelay(handle: unknown, enabled: boolean): void { unwrap(tcpNoDelay(handle, enabled), 'setsockopt'); }
+export function shutdown(handle: unknown): void {
+    unwrap(tcpShutdown(handle), 'shutdown');
+}
+export function noDelay(handle: unknown, enabled: boolean): void {
+    unwrap(tcpNoDelay(handle, enabled), 'setsockopt');
+}
 export function keepAlive(handle: unknown, enabled: boolean, delayMs: number): void {
     unwrap(tcpKeepAlive(handle, enabled, delayMs), 'setsockopt');
 }

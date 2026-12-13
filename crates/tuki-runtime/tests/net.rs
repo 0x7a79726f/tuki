@@ -119,7 +119,11 @@ async fn node_net_backpressure_and_graceful_server_close() {
 #[tokio::test]
 async fn node_net_destroy_during_connect_and_unref() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "net-cancel.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "net-cancel.mjs",
+            r#"
         import { createServer, connect } from 'node:net';
         import { once } from 'node:events';
         const server = createServer(socket => socket.destroy());
@@ -138,13 +142,20 @@ async fn node_net_destroy_during_connect_and_unref() {
         idle.listen(0, '127.0.0.1');
         await once(idle, 'listening');
         idle.unref();
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn tuki_tcp_convenience_functions() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "tcp-functions.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "tcp-functions.mjs",
+            r#"
         import tcp, { listen, connect, Server, Socket } from 'tuki:tcp';
         equal(tcp.listen, listen);
         equal(tcp.connect, connect);
@@ -170,5 +181,8 @@ async fn tuki_tcp_convenience_functions() {
             await done.promise;
             equal(new TextDecoder().decode(new Uint8Array(chunks)), 'hello');
         } finally { await server.stop(true); }
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }

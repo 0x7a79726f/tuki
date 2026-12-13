@@ -151,7 +151,11 @@ async fn node_dgram_bind_send_connect_disconnect() {
 #[tokio::test]
 async fn node_dgram_ref_and_unreferenced_sockets() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "udp-unref.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "udp-unref.mjs",
+            r#"
         import { createSocket } from 'node:dgram';
         import { udpSocket } from 'tuki:udp';
         import { once } from 'node:events';
@@ -161,13 +165,20 @@ async fn node_dgram_ref_and_unreferenced_sockets() {
         socket.unref();
         const native = await udpSocket({hostname: '127.0.0.1'});
         native.unref();
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn node_dgram_bind_conflict_and_close_during_bind() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "udp-close.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "udp-close.mjs",
+            r#"
         import { createSocket } from 'node:dgram';
         import { once } from 'node:events';
         const a = createSocket('udp4');
@@ -185,5 +196,8 @@ async fn node_dgram_bind_conflict_and_close_during_bind() {
         c.bind(0, '127.0.0.1');
         await new Promise(resolve => c.close(resolve));
         equal(listening, false);
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }

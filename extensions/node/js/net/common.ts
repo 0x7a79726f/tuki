@@ -3,13 +3,28 @@ import { codedError } from 'tuki:node/errors';
 import { netIp, netError } from 'tuki:node-net/ops';
 import { TransportError } from 'tuki:tcp/private';
 const { Error, RangeError, Number, NumberIsInteger, String } = primordials;
-export function isIP(input: unknown): 0 | 4 | 6 { return typeof input === 'string' ? netIp(input) : 0; }
-export function isIPv4(input: unknown): boolean { return isIP(input) === 4; }
-export function isIPv6(input: unknown): boolean { return isIP(input) === 6; }
+export function isIP(input: unknown): 0 | 4 | 6 {
+    return typeof input === 'string' ? netIp(input) : 0;
+}
+export function isIPv4(input: unknown): boolean {
+    return isIP(input) === 4;
+}
+export function isIPv6(input: unknown): boolean {
+    return isIP(input) === 6;
+}
 export function port(value: unknown, name = 'Port'): number {
-    if ((typeof value !== 'number' && typeof value !== 'string') || (typeof value === 'string' && value.trim() === '') ||
-        !NumberIsInteger(Number(value)) || Number(value) < 0 || Number(value) > 65535)
-        throw codedError(RangeError, 'ERR_SOCKET_BAD_PORT', name + ' should be >= 0 and < 65536. Received ' + String(value));
+    if (
+        (typeof value !== 'number' && typeof value !== 'string') ||
+        (typeof value === 'string' && value.trim() === '') ||
+        !NumberIsInteger(Number(value)) ||
+        Number(value) < 0 ||
+        Number(value) > 65535
+    )
+        throw codedError(
+            RangeError,
+            'ERR_SOCKET_BAD_PORT',
+            name + ' should be >= 0 and < 65536. Received ' + String(value),
+        );
     return Number(value);
 }
 export function unsupported(name: string): never {
@@ -20,16 +35,36 @@ export function options(args: any[], server = false): [any, Function | undefined
     const last = args[args.length - 1];
     const callback = typeof last === 'function' ? last : undefined;
     if (first !== null && typeof first === 'object') return [first, callback];
-    if (typeof first === 'string' && (first === '' || !NumberIsInteger(Number(first)))) return [{ path: first }, callback];
-    if (first === undefined || typeof first === 'function') return [server ? {port: 0} : {}, callback];
-    return [{port: first, host: typeof args[1] === 'string' ? args[1] : undefined,
-        backlog: server ? (typeof args[1] === 'number' ? args[1] : typeof args[2] === 'number' ? args[2] : undefined) : undefined}, callback];
+    if (typeof first === 'string' && (first === '' || !NumberIsInteger(Number(first))))
+        return [{ path: first }, callback];
+    if (first === undefined || typeof first === 'function')
+        return [server ? { port: 0 } : {}, callback];
+    return [
+        {
+            port: first,
+            host: typeof args[1] === 'string' ? args[1] : undefined,
+            backlog: server
+                ? typeof args[1] === 'number'
+                    ? args[1]
+                    : typeof args[2] === 'number'
+                      ? args[2]
+                      : undefined
+                : undefined,
+        },
+        callback,
+    ];
 }
-export function systemError(error: unknown, syscall?: string, address?: string, port?: number): any {
+export function systemError(
+    error: unknown,
+    syscall?: string,
+    address?: string,
+    port?: number,
+): any {
     if (!(error instanceof TransportError)) return error;
     const call = syscall ?? error.syscall;
     const context = netError(error.errno ?? 0, error.kind, call);
-    const suffix = address === undefined ? '' : ' ' + address + (port === undefined ? '' : ':' + port);
+    const suffix =
+        address === undefined ? '' : ' ' + address + (port === undefined ? '' : ':' + port);
     const result: any = new Error(call + ' ' + context.code + suffix);
     result.code = context.code;
     result.errno = context.errno;

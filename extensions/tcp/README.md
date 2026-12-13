@@ -22,9 +22,15 @@ const client = new Client({
     hostname: '127.0.0.1',
     port: server.port,
     socket: {
-        open(socket) { socket.end('hello'); },
-        data(socket, bytes) { console.log(new TextDecoder().decode(bytes)); },
-        close() { void server.stop(); },
+        open(socket) {
+            socket.end('hello');
+        },
+        data(socket, bytes) {
+            console.log(new TextDecoder().decode(bytes));
+        },
+        close() {
+            void server.stop();
+        },
     },
 });
 await client.connect();

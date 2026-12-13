@@ -1,10 +1,15 @@
 //! Node UDP compatibility adapter. Datagram I/O lives in the standalone udp extension.
 use std::io;
-use tuki_core::{extension, op, values::{Ctx, Object, Result}};
+use tuki_core::{
+    extension, op,
+    values::{Ctx, Object, Result},
+};
 
 #[op]
 fn dgram_error<'js>(ctx: Ctx<'js>, raw: i32, kind: String, syscall: String) -> Result<Object<'js>> {
-    let error = if raw != 0 { io::Error::from_raw_os_error(raw) } else {
+    let error = if raw != 0 {
+        io::Error::from_raw_os_error(raw)
+    } else {
         use io::ErrorKind::*;
         io::Error::from(match kind.as_str() {
             "ConnectionRefused" => ConnectionRefused,

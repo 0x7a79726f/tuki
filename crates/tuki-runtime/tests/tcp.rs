@@ -6,7 +6,11 @@ use support::Fixture;
 #[tokio::test]
 async fn tcp_echo_and_context_isolation() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "tcp.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "tcp.mjs",
+            r#"
         import { Server, Client, Socket } from 'tuki:tcp';
         import { AsyncLocalStorage } from 'node:async_hooks';
         const als = new AsyncLocalStorage();
@@ -68,24 +72,38 @@ async fn tcp_echo_and_context_isolation() {
         let denied = false;
         try { await import('tuki:tcp/private'); } catch { denied = true; }
         assert(denied);
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn tcp_unreferenced_listener_does_not_keep_runtime_alive() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "unref.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "unref.mjs",
+            r#"
         import { Server } from 'tuki:tcp';
         const server = new Server({ hostname: '127.0.0.1', port: 0 });
         equal(server.listen(), server);
         server.unref();
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn tcp_partial_writes_and_pause_resume() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "pressure.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "pressure.mjs",
+            r#"
         import { Server, Client } from 'tuki:tcp';
         const size = 512 * 1024;
         const done = Promise.withResolvers();
@@ -134,13 +152,20 @@ async fn tcp_partial_writes_and_pause_resume() {
             assert(partial);
             equal(received, size);
         } finally { await server.stop(true); }
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn tcp_listen_is_synchronous_and_reports_bind_errors_immediately() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "listen.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "listen.mjs",
+            r#"
         import { listen, Server } from 'tuki:tcp';
         const server = listen({ hostname: '127.0.0.1', port: 0 });
         try {
@@ -153,5 +178,8 @@ async fn tcp_listen_is_synchronous_and_reports_bind_errors_immediately() {
             assert(failed);
             equal(other.listening, false);
         } finally { await server.stop(true); }
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }

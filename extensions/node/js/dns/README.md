@@ -23,7 +23,7 @@ Record lookups do not use a public fallback resolver when no server is configure
 
 ```js
 import { prefetch, getCacheStats } from 'node:dns/tuki';
-prefetch('example.com',443);
+prefetch('example.com', 443);
 console.log(getCacheStats());
 ```
 

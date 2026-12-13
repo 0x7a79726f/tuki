@@ -109,8 +109,12 @@ impl<'js> FromJs<'js> for Bytes {
 pub fn raw_pointer(array: &Uint8Array<'_>) -> Result<usize> {
     let (buffer, offset, length) = view_range(array)?;
     if buffer.is_shared_array_buffer() {
-        return Err(Error::type_error("SharedArrayBuffer pointers are not supported"));
+        return Err(Error::type_error(
+            "SharedArrayBuffer pointers are not supported",
+        ));
     }
-    if length == 0 { return Ok(0); }
+    if length == 0 {
+        return Ok(0);
+    }
     buffer.with_data_block(|block| Ok(block_start(block, offset, length)? as usize))
 }

@@ -7,7 +7,11 @@ use support::Fixture;
 async fn ffi_calls_and_memory() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
     // These C functions are provided by the platform's system C library.
-    let path = if cfg!(windows) { "'msvcrt.dll'" } else { "null" };
+    let path = if cfg!(windows) {
+        "'msvcrt.dll'"
+    } else {
+        "null"
+    };
     let script = r#"
         import ffi, { DynamicLibrary, dlopen, dlsym, dlclose, getRawPointer } from 'node:ffi';
         import { Buffer } from 'node:buffer';
@@ -69,9 +73,13 @@ async fn ffi_calls_and_memory() {
         let closed=false;
         try{functions.abs(-2);}catch{closed=true;}
         assert(closed);
-    "#.replace("__PATH__",path)
-        .replace("__SIZE__",if usize::BITS==64 {"u64"}else{"u32"})
-        .replace("__FIVE__",if usize::BITS==64 {"5n"}else{"5"})
-        .replace("__FOUR__",if usize::BITS==64 {"4n"}else{"4"});
-    Fixture::new().run_entry(&mut runtime, "ffi.mjs", &script).await.unwrap();
+    "#
+    .replace("__PATH__", path)
+    .replace("__SIZE__", if usize::BITS == 64 { "u64" } else { "u32" })
+    .replace("__FIVE__", if usize::BITS == 64 { "5n" } else { "5" })
+    .replace("__FOUR__", if usize::BITS == 64 { "4n" } else { "4" });
+    Fixture::new()
+        .run_entry(&mut runtime, "ffi.mjs", &script)
+        .await
+        .unwrap();
 }

@@ -26,20 +26,33 @@ export class Server extends Emitter {
     #listenCallback: Function | undefined;
     constructor(opts: any = {}, listener?: Function) {
         super();
-        if (typeof opts === 'function') { listener = opts; opts = {}; }
-        if (opts === null || typeof opts !== 'object') throw invalidArgType('options', 'of type object', opts);
+        if (typeof opts === 'function') {
+            listener = opts;
+            opts = {};
+        }
+        if (opts === null || typeof opts !== 'object')
+            throw invalidArgType('options', 'of type object', opts);
         this.#opts = opts;
         this.allowHalfOpen = opts.allowHalfOpen === true;
         this.pauseOnConnect = opts.pauseOnConnect === true;
         if (listener !== undefined) this.on('connection', listener);
     }
-    get listening() { return this.#handle !== null && !this.#closing; }
-    address() { return this.listening && this.#address ? addressObject(this.#address) : null; }
+    get listening() {
+        return this.#handle !== null && !this.#closing;
+    }
+    address() {
+        return this.listening && this.#address ? addressObject(this.#address) : null;
+    }
     listen(...args: any[]): this {
         if (this.#starting || this.#handle !== null || this.#closing || this.#closeScheduled)
-            throw codedError(Error, 'ERR_SERVER_ALREADY_LISTEN', 'Listen method has been called more than once without closing');
+            throw codedError(
+                Error,
+                'ERR_SERVER_ALREADY_LISTEN',
+                'Listen method has been called more than once without closing',
+            );
         const [opts, callback] = options(args, true);
-        if (opts.path !== undefined || opts.fd !== undefined || opts.handle !== undefined) unsupported('IPC and inherited server handles');
+        if (opts.path !== undefined || opts.fd !== undefined || opts.handle !== undefined)
+            unsupported('IPC and inherited server handles');
         if (opts.reusePort) unsupported('Server reusePort');
         if (opts.signal !== undefined) unsupported('Server listen signal');
         const p = port(opts.port ?? 0);
@@ -53,21 +66,28 @@ export class Server extends Emitter {
         if (callback !== undefined) this.once('listening', callback);
         this.#starting = true;
         this.#acceptDone = false;
-        PromisePrototypeThen(this.#listen(host, p, backlog, opts.ipv6Only === true, opts.host === undefined),
-            noop, error => {
+        PromisePrototypeThen(
+            this.#listen(host, p, backlog, opts.ipv6Only === true, opts.host === undefined),
+            noop,
+            (error) => {
                 this.#starting = false;
                 this.#acceptDone = true;
-                if (this.#closing) { this.#settle(); return; }
+                if (this.#closing) {
+                    this.#settle();
+                    return;
+                }
                 if (callback !== undefined) this.removeListener('listening', callback);
                 this.#listenCallback = undefined;
                 queueNextTick(() => this.emit('error', systemError(error, 'listen', host, p)));
-            });
+            },
+        );
         return this;
     }
     async #listen(host: string, p: number, backlog: number, ipv6Only: boolean, fallback: boolean) {
         let bound: tcp.Listener;
-        try { bound = await tcp.bindOptions(host, p, backlog, ipv6Only); }
-        catch (error) {
+        try {
+            bound = await tcp.bindOptions(host, p, backlog, ipv6Only);
+        } catch (error) {
             if (!fallback) throw error;
             bound = await tcp.bindOptions('0.0.0.0', p, backlog, false);
         }
@@ -85,7 +105,7 @@ export class Server extends Emitter {
         tcp.refListener(handle, this.#referenced);
         // Start the accept task before delivering listening; this preserves liveness
         // even when a listener immediately calls close() or unref().
-        PromisePrototypeThen(this.#accept(handle), noop, error => {
+        PromisePrototypeThen(this.#accept(handle), noop, (error) => {
             if (this.#handle === handle) {
                 tcp.closeListener(handle);
                 this.#handle = null;
@@ -105,12 +125,22 @@ export class Server extends Emitter {
         while (!this.#closing && this.#handle === handle) {
             const connection = await tcp.accept(handle);
             if (connection === undefined) break;
-            if (this.#closing || this.#handle !== handle) { tcp.closeSocket(connection[0]); break; }
+            if (this.#closing || this.#handle !== handle) {
+                tcp.closeSocket(connection[0]);
+                break;
+            }
             if (this.maxConnections !== undefined && this.#connections >= this.maxConnections) {
                 tcp.closeSocket(connection[0]);
-                const local = connection[1], remote = connection[2];
-                this.emit('drop', { localAddress: local[0], localPort: local[1], localFamily: local[2],
-                    remoteAddress: remote[0], remotePort: remote[1], remoteFamily: remote[2] });
+                const local = connection[1],
+                    remote = connection[2];
+                this.emit('drop', {
+                    localAddress: local[0],
+                    localPort: local[1],
+                    localFamily: local[2],
+                    remoteAddress: remote[0],
+                    remotePort: remote[1],
+                    remoteFamily: remote[2],
+                });
                 continue;
             }
             const socket = new Socket({
@@ -123,24 +153,37 @@ export class Server extends Emitter {
             socket.server = this;
             socket._server = this;
             this.#connections++;
-            try { acceptSocket(socket, connection, () => { this.#connections--; this.#settle(); }); }
-            catch (error) { socket.destroy(error); continue; }
+            try {
+                acceptSocket(socket, connection, () => {
+                    this.#connections--;
+                    this.#settle();
+                });
+            } catch (error) {
+                socket.destroy(error);
+                continue;
+            }
             if (this.pauseOnConnect) socket.pause();
             this.emit('connection', socket);
-            if (!socket.destroyed && !this.pauseOnConnect && socket.readableFlowing !== false) socket.read(0);
+            if (!socket.destroyed && !this.pauseOnConnect && socket.readableFlowing !== false)
+                socket.read(0);
         }
         this.#acceptDone = true;
         this.#settle();
     }
     close(callback?: Function): this {
-        if (callback !== undefined && typeof callback !== 'function') throw invalidArgType('callback', 'of type function', callback);
+        if (callback !== undefined && typeof callback !== 'function')
+            throw invalidArgType('callback', 'of type function', callback);
         if (!this.#starting && this.#handle === null && !this.#closing) {
-            if (callback !== undefined) queueNextTick(() => callback(codedError(Error, 'ERR_SERVER_NOT_RUNNING', 'Server is not running.')));
+            if (callback !== undefined)
+                queueNextTick(() =>
+                    callback(codedError(Error, 'ERR_SERVER_NOT_RUNNING', 'Server is not running.')),
+                );
             return this;
         }
         if (callback !== undefined) this.once('close', callback);
         this.#closing = true;
-        if (this.#listenCallback !== undefined) this.removeListener('listening', this.#listenCallback);
+        if (this.#listenCallback !== undefined)
+            this.removeListener('listening', this.#listenCallback);
         this.#listenCallback = undefined;
         if (this.#handle !== null) {
             tcp.closeListener(this.#handle);
@@ -150,7 +193,14 @@ export class Server extends Emitter {
         return this;
     }
     #settle() {
-        if (!this.#closing || !this.#acceptDone || this.#starting || this.#connections !== 0 || this.#closeScheduled) return;
+        if (
+            !this.#closing ||
+            !this.#acceptDone ||
+            this.#starting ||
+            this.#connections !== 0 ||
+            this.#closeScheduled
+        )
+            return;
         this.#closeScheduled = true;
         queueNextTick(() => {
             this.#closeScheduled = false;
@@ -160,7 +210,8 @@ export class Server extends Emitter {
         });
     }
     getConnections(callback: Function): void {
-        if (typeof callback !== 'function') throw invalidArgType('callback', 'of type function', callback);
+        if (typeof callback !== 'function')
+            throw invalidArgType('callback', 'of type function', callback);
         queueNextTick(() => callback(null, this.#connections));
     }
     ref(): this {

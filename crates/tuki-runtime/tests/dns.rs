@@ -14,10 +14,14 @@ async fn fixture_server() -> (u16, tokio::task::JoinHandle<()>) {
         loop {
             let (size, from) = socket.recv_from(&mut bytes).await.unwrap();
             let request = &bytes[..size];
-            if size < 17 { continue; }
+            if size < 17 {
+                continue;
+            }
             let ty = u16::from_be_bytes([request[size - 4], request[size - 3]]);
             // Leave the cancellation case unanswered.
-            if request.get(13..19) == Some(b"cancel".as_slice()) { continue; }
+            if request.get(13..19) == Some(b"cancel".as_slice()) {
+                continue;
+            }
             let mut response = request.to_vec();
             response[2] = 0x81;
             response[3] = 0x80;
@@ -27,33 +31,44 @@ async fn fixture_server() -> (u16, tokio::task::JoinHandle<()>) {
                 continue;
             }
             let records: Vec<(u16, Vec<u8>)> = match ty {
-                1 => vec![(1, vec![192,0,2,1])],
-                28 => vec![(28, vec![0x20,1,0x0d,0xb8,0,0,0,0,0,0,0,0,0,0,0,1])],
-                2 | 5 | 12 => vec![(ty, vec![4,b'h',b'o',b's',b't',0xc0,0x0c])],
-                15 => vec![(15, vec![0,10,4,b'm',b'a',b'i',b'l',0xc0,0x0c])],
-                16 => vec![(16, vec![3,b'f',b'o',b'o',3,b'b',b'a',b'r'])],
-                33 => vec![(33, vec![0,1,0,2,0,80,4,b'h',b'o',b's',b't',0xc0,0x0c])],
-                35 => vec![(35, vec![0,1,0,2,1,b'u',3,b's',b'i',b'p',0,0xc0,0x0c])],
-                257 => vec![(257, vec![0,5,b'i',b's',b's',b'u',b'e',b'c',b'a'])],
-                52 => vec![(52, vec![3,1,1,0xaa,0xbb])],
+                1 => vec![(1, vec![192, 0, 2, 1])],
+                28 => vec![(
+                    28,
+                    vec![0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                )],
+                2 | 5 | 12 => vec![(ty, vec![4, b'h', b'o', b's', b't', 0xc0, 0x0c])],
+                15 => vec![(15, vec![0, 10, 4, b'm', b'a', b'i', b'l', 0xc0, 0x0c])],
+                16 => vec![(16, vec![3, b'f', b'o', b'o', 3, b'b', b'a', b'r'])],
+                33 => vec![(
+                    33,
+                    vec![0, 1, 0, 2, 0, 80, 4, b'h', b'o', b's', b't', 0xc0, 0x0c],
+                )],
+                35 => vec![(
+                    35,
+                    vec![0, 1, 0, 2, 1, b'u', 3, b's', b'i', b'p', 0, 0xc0, 0x0c],
+                )],
+                257 => vec![(257, vec![0, 5, b'i', b's', b's', b'u', b'e', b'c', b'a'])],
+                52 => vec![(52, vec![3, 1, 1, 0xaa, 0xbb])],
                 6 => {
-                    let mut soa = vec![0xc0,0x0c,0xc0,0x0c];
-                    for value in [1u32,2,3,4,5] { soa.extend(value.to_be_bytes()); }
-                    vec![(6,soa)]
-                },
-                255 => vec![(1,vec![192,0,2,1]),(16,vec![3,b'f',b'o',b'o'])],
+                    let mut soa = vec![0xc0, 0x0c, 0xc0, 0x0c];
+                    for value in [1u32, 2, 3, 4, 5] {
+                        soa.extend(value.to_be_bytes());
+                    }
+                    vec![(6, soa)]
+                }
+                255 => vec![(1, vec![192, 0, 2, 1]), (16, vec![3, b'f', b'o', b'o'])],
                 _ => vec![],
             };
             response[6..8].copy_from_slice(&(records.len() as u16).to_be_bytes());
             for (kind, data) in records {
-                response.extend([0xc0,0x0c]);
+                response.extend([0xc0, 0x0c]);
                 response.extend(kind.to_be_bytes());
-                response.extend([0,1]);
+                response.extend([0, 1]);
                 response.extend(60u32.to_be_bytes());
                 response.extend((data.len() as u16).to_be_bytes());
                 response.extend(data);
             }
-            socket.send_to(&response,from).await.unwrap();
+            socket.send_to(&response, from).await.unwrap();
         }
     });
     (port, task)
@@ -133,7 +148,9 @@ async fn dns_callback_promises_resolver_records_and_cancellation() {
             dns.setServers(orig);
         }
     "#.replace("__PORT__", &port.to_string());
-    let result = Fixture::new().run_entry(&mut runtime, "dns.mjs", &script).await;
+    let result = Fixture::new()
+        .run_entry(&mut runtime, "dns.mjs", &script)
+        .await;
     task.abort();
     result.unwrap();
 }
@@ -159,10 +176,17 @@ async fn dns_prefetch_is_consumed_by_tcp_and_runtime_local() {
             equal(stats.totalCount,stats.cacheHitsCompleted+stats.cacheHitsInflight+stats.cacheMisses);
         } finally { await server.stop(true); }
     "#).await.unwrap();
-    let mut other=tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut other, "isolated.mjs", r#"
+    let mut other = tuki_runtime::builder().build().unwrap();
+    Fixture::new()
+        .run_entry(
+            &mut other,
+            "isolated.mjs",
+            r#"
         import { getCacheStats } from 'node:dns/tuki';
         equal(getCacheStats().size,0);
         equal(getCacheStats().totalCount,0);
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }
