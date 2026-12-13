@@ -90,13 +90,18 @@ When adapting Node.js source code, preserve the applicable upstream copyright an
 With the `node-stream` descriptor installed, `process.stdin`, `process.stdout` and
 `process.stderr` expose host-owned standard descriptors (fd 0, 1 and 2). Global
 process access is lazy; explicit named imports construct wrappers but never start
-reading. All access paths share the same per-runtime objects. Output uses synchronous
-native byte writes and flushes. Destroying a wrapper never closes the host descriptor.
+reading. All access paths share the same per-runtime objects. Files write synchronously.
+On POSIX, terminals write synchronously and pipes or sockets write asynchronously; on
+Windows, terminals write asynchronously and pipes write synchronously. Write callbacks
+run after `write()` returns. Pending referenced writes drain on natural termination,
+while `process.exit()` can discard asynchronous output. Destroying a wrapper never
+closes the host descriptor.
+
 Stdin uses demand-driven native reads and tracked references. Pause removes the
 pending read's reference; resume restores it unless explicitly unreferenced. A paused
 read may still buffer one chunk. Unix uses readiness polling without changing descriptor
 flags; Windows uses a dedicated cancellable synchronous I/O worker. The host must
-coordinate other stdin readers. Windows console encoding and device cancellation
+coordinate other stdin readers and pipe writers. Windows console encoding and device cancellation
 parity remain unverified. `isTTY` is true for terminals and absent for redirected
 streams. Terminal streams use the shared `node:tty` implementation.
 

@@ -515,7 +515,12 @@ fn console_colors_follow_the_color_environment_when_piped() {
 /// dependency, so terminal detection is covered on Unix only. Windows terminals also
 /// ignore `TERM`, because Node reports at least 256 colors for them.
 #[cfg(unix)]
-fn run_in_terminal(mut command: Command) -> String {
+fn run_in_terminal(command: Command) -> String {
+    run_terminal_output(command, 1)
+}
+
+#[cfg(unix)]
+fn run_terminal_output(mut command: Command, fd: u32) -> String {
     use std::{
         ffi::CStr,
         fs::{File, OpenOptions},
@@ -546,12 +551,16 @@ fn run_in_terminal(mut command: Command) -> String {
         .write(true)
         .open(terminal)
         .unwrap();
-    let mut child = command
+    command
         .stdin(Stdio::null())
-        .stdout(terminal)
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if fd == 1 {
+        command.stdout(terminal);
+    } else {
+        command.stderr(terminal);
+    }
+    let mut child = command.spawn().unwrap();
 
     // The command owns the parent's terminal descriptor. Closing it leaves the child's
     // copies as the only ones, so reading ends when the child exits. Reading runs while
@@ -1371,4 +1380,27 @@ fn process_warning_cli_flags() {
     assert!(result.status.success(), "{result:?}");
     assert!(result.stderr.is_empty(), "{result:?}");
     assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "Warning");
+}
+
+// POSIX terminals write synchronously. Windows console writes are asynchronous and
+// need a ConPTY test on Windows instead of this POSIX pseudo-terminal fixture.
+#[cfg(unix)]
+#[test]
+fn terminal_stdio_writes_complete_before_forced_exit() {
+    for name in ["stdout", "stderr"] {
+        let script = Script::new(&format!(
+            r#"
+            const stream = process.{name};
+            for (let index = 0; index < 100; index++) {{
+                stream.write('Line ' + index + '\n');
+            }}
+            process.exit();
+            "#,
+        ));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+        command.arg(&script.0);
+        let output = run_terminal_output(command, if name == "stdout" { 1 } else { 2 });
+        let expected: String = (0..100).map(|index| format!("Line {index}\n")).collect();
+        assert_eq!(output, expected, "{name}");
+    }
 }

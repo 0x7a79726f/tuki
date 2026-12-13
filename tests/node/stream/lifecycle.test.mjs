@@ -122,3 +122,52 @@ test('Web readable adapters copy binary chunks and count queue bytes', async () 
     assert(delivered > 0 && delivered <= 2);
     await web.cancel();
 });
+
+test('synchronous writes release the write slot before user callbacks run', async () => {
+    const events = [];
+    const stream = new Writable({
+        highWaterMark: 1,
+        write(chunk, encoding, callback) {
+            events.push(chunk.toString());
+            callback();
+        },
+    });
+    stream.on('drain', () => events.push('drain'));
+
+    equal(
+        stream.write('a', () => events.push('callback a')),
+        true,
+    );
+    equal(
+        stream.write('b', () => events.push('callback b')),
+        true,
+    );
+    equal(stream.writableLength, 0);
+    equal(stream.writableNeedDrain, false);
+    equal(events.join(','), 'a,b');
+
+    await new Promise((resolve) => stream.end(resolve));
+    equal(events.join(','), 'a,b,callback a,callback b');
+});
+
+test('uncorking many synchronous writes preserves callback order without recursion', async () => {
+    let writes = 0;
+    let callbacks = 0;
+    const stream = new Writable({
+        write(chunk, encoding, callback) {
+            equal(Number(chunk.toString()), writes++);
+            callback();
+        },
+    });
+    stream.cork();
+    for (let index = 0; index < 10000; index++) {
+        stream.write(String(index), () => equal(callbacks++, index));
+    }
+
+    stream.uncork();
+    equal(writes, 10000);
+    equal(callbacks, 0);
+    equal(stream.writableLength, 0);
+    await new Promise((resolve) => stream.end(resolve));
+    equal(callbacks, 10000);
+});

@@ -1,12 +1,13 @@
 import { primordials } from 'tuki:core/primordials';
 import { Readable, Writable } from 'tuki:node-stream/core';
+import { uvException, isErrorContext } from 'tuki:node/errors';
 import { lazyModule } from 'tuki:core/lazy';
 import {
     stdioIsTerminal,
     stdioWrite,
     stdioRead,
-    stdioReadRef,
-    stdioReadCancel,
+    stdioRef,
+    stdioCancel,
 } from 'tuki:node-stream/ops';
 
 const loadTty = lazyModule<typeof import('node:tty')>('node:tty');
@@ -62,7 +63,7 @@ export class Stdin extends Readable {
 
     #updateRef(): void {
         if (this.#pending !== undefined) {
-            stdioReadRef(this.#pending, this.#referenced && !this.#paused);
+            stdioRef(this.#pending, this.#referenced && !this.#paused);
         }
     }
 
@@ -93,13 +94,14 @@ export class Stdin extends Readable {
     _destroy(error: unknown, callback: Function): void {
         const pending = this.#pending;
         this.#pending = undefined;
-        if (pending !== undefined) stdioReadCancel(pending);
+        if (pending !== undefined) stdioCancel(pending);
         callback(error);
     }
 }
 
 export class StdioOutput extends Writable {
     #fd: number;
+    #pending: unknown = undefined;
 
     constructor(fd: number) {
         super({ decodeStrings: true, autoDestroy: false });
@@ -108,23 +110,46 @@ export class StdioOutput extends Writable {
     }
 
     _write(chunk: Uint8Array, _encoding: string, callback: Function): void {
+        let pending: ReturnType<typeof stdioWrite>;
         try {
-            stdioWrite(this.#fd, chunk);
+            pending = stdioWrite(this.#fd, chunk);
         } catch (error) {
-            callback(error);
+            callback(isErrorContext(error) ? uvException(error) : error);
             return;
         }
-        callback();
+        if (pending === undefined) {
+            callback();
+            return;
+        }
+        const [handle, promise] = pending;
+        this.#pending = handle;
+        PromisePrototypeThen(
+            promise,
+            (error) => {
+                if (this.#pending !== handle) return;
+                this.#pending = undefined;
+                callback(error === undefined ? undefined : uvException(error));
+            },
+            (error) => {
+                if (this.#pending !== handle) return;
+                this.#pending = undefined;
+                callback(error);
+            },
+        );
     }
 
     // The host owns the descriptor, not this JavaScript stream.
     _destroy(error: unknown, callback: Function): void {
+        const pending = this.#pending;
+        this.#pending = undefined;
+        if (pending !== undefined) stdioCancel(pending);
         callback(error);
     }
 
     ref(): this {
         return this;
     }
+
     unref(): this {
         return this;
     }

@@ -1,5 +1,5 @@
 //! Terminal capabilities shared by process stdio and node:tty.
-use super::stdio::ReadHandle;
+use super::stdio::IoHandle;
 use std::{collections::HashMap, io, time::Duration};
 use tokio::sync::watch;
 use tuki_core::{
@@ -76,7 +76,7 @@ pub fn tty_watch_size<'js>(ctx: Ctx<'js>, fd: u32, columns: u32, rows: u32) -> R
         },
         false,
     )?;
-    let handle = NativeObject::new(ctx, ReadHandle { task, cancel })?;
+    let handle = NativeObject::new(ctx, IoHandle { task, cancel })?;
     vec![handle.into_js(ctx)?, promise.into_js(ctx)?].into_js(ctx)
 }
 

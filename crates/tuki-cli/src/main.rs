@@ -1,9 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    env, fs,
-    io::{self, Write},
-    path::Path,
-};
+use std::{collections::BTreeMap, env, fs, io, path::Path};
 
 mod panic;
 mod scripts;
@@ -383,9 +378,6 @@ fn main() {
             1
         }
     };
-
-    // `process::exit` skips destructors, including the stdout buffer flush.
-    let _ = io::stdout().flush();
 
     // Pending native work is abandoned here, matching `process.exit()` in Node.
     std::process::exit(code);

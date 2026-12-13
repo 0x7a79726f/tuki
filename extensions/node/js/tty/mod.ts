@@ -1,12 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { Stdin, StdioOutput } from 'tuki:node-stream/stdio';
-import {
-    ttyIsatty,
-    ttySize,
-    ttyRawMode,
-    ttyWatchSize,
-    stdioReadCancel,
-} from 'tuki:node-stream/ops';
+import { ttyIsatty, ttySize, ttyRawMode, ttyWatchSize, stdioCancel } from 'tuki:node-stream/ops';
 import { codedError, invalidArgType, outOfRange, rethrowUvException } from 'tuki:node/errors';
 import { env as processEnv, platform } from 'tuki:node/process-core';
 import { queueNextTick } from 'tuki:node/ops';
@@ -264,7 +258,7 @@ export class WriteStream extends StdioOutput {
         if (this.#watch === undefined) return;
         const handle = this.#watch;
         this.#watch = undefined;
-        stdioReadCancel(handle);
+        stdioCancel(handle);
     }
 
     on(name, listener): this {

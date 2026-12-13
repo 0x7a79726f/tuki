@@ -1,5 +1,8 @@
 //! Host-owned standard descriptors. Reads are scheduled only on demand.
-use std::io::{self, IsTerminal, Write};
+use std::{
+    fs::File,
+    io::{self, IsTerminal, Write},
+};
 use tokio::sync::watch;
 use tuki_core::{
     bytes::Bytes,
@@ -8,7 +11,7 @@ use tuki_core::{
     values::{Ctx, IntoJs, NativeObject, Result, Value},
 };
 
-pub struct ReadHandle {
+pub struct IoHandle {
     pub(super) task: TaskId,
     pub(super) cancel: watch::Sender<bool>,
 }
@@ -23,18 +26,49 @@ pub fn stdio_is_terminal(fd: u32) -> bool {
     }
 }
 
-#[op]
-pub fn stdio_write(ctx: Ctx<'_>, fd: u32, bytes: Bytes) -> Result<()> {
-    fn write(mut output: impl Write, bytes: &[u8]) -> io::Result<()> {
-        output.write_all(bytes)?;
-        output.flush()
+struct WriteResult(io::Result<()>);
+
+impl<'js> IntoJs<'js> for WriteResult {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        match self.0 {
+            Ok(()) => ().into_js(ctx),
+            Err(error) => crate::uv::context(ctx, &error, "write", None, None)?.into_js(ctx),
+        }
     }
-    let result = match fd {
-        1 => write(io::stdout().lock(), &bytes.0),
-        2 => write(io::stderr().lock(), &bytes.0),
-        _ => platform::write(fd, &bytes.0),
+}
+
+#[op]
+pub fn stdio_write<'js>(ctx: Ctx<'js>, fd: u32, bytes: Bytes) -> Result<Value<'js>> {
+    let write = || -> io::Result<Option<(File, usize)>> {
+        let mut output = platform::duplicate_output(fd)?;
+        if platform::synchronous(&output)? {
+            output.write_all(&bytes.0)?;
+            return Ok(None);
+        }
+        let written = platform::try_write(&output, &bytes.0)?;
+        Ok((written < bytes.0.len()).then_some((output, written)))
     };
-    result.map_err(|error| crate::uv::throw_context(ctx, &error, "write", None, None))
+    let Some((output, written)) =
+        write().map_err(|error| crate::uv::throw_context(ctx, &error, "write", None, None))?
+    else {
+        return ().into_js(ctx);
+    };
+
+    let (cancel, mut cancelled) = watch::channel(false);
+    let (promise, task) = ops::spawn_tracked(
+        ctx,
+        async move {
+            let result = tokio::select! {
+                biased;
+                _ = cancelled.changed() => Err(io::ErrorKind::Interrupted.into()),
+                result = platform::write_remaining(output, bytes.0, written) => result,
+            };
+            Ok::<_, io::Error>(WriteResult(result))
+        },
+        true,
+    )?;
+    let handle = NativeObject::new(ctx, IoHandle { task, cancel })?;
+    vec![handle.into_js(ctx)?, promise.into_js(ctx)?].into_js(ctx)
 }
 
 #[op]
@@ -55,21 +89,17 @@ pub fn stdio_read<'js>(ctx: Ctx<'js>, fd: u32, size: u32, referenced: bool) -> R
         },
         referenced,
     )?;
-    let handle = NativeObject::new(ctx, ReadHandle { task, cancel })?;
+    let handle = NativeObject::new(ctx, IoHandle { task, cancel })?;
     vec![handle.into_js(ctx)?, promise.into_js(ctx)?].into_js(ctx)
 }
 
 #[op]
-pub fn stdio_read_ref(
-    ctx: Ctx<'_>,
-    handle: NativeObject<'_, ReadHandle>,
-    referenced: bool,
-) -> Result<()> {
+pub fn stdio_ref(ctx: Ctx<'_>, handle: NativeObject<'_, IoHandle>, referenced: bool) -> Result<()> {
     ops::set_referenced(ctx, handle.borrow()?.task, referenced)
 }
 
 #[op]
-pub fn stdio_read_cancel(ctx: Ctx<'_>, handle: NativeObject<'_, ReadHandle>) -> Result<()> {
+pub fn stdio_cancel(ctx: Ctx<'_>, handle: NativeObject<'_, IoHandle>) -> Result<()> {
     let handle = handle.borrow()?;
     handle.cancel.send_replace(true);
     ops::set_referenced(ctx, handle.task, false)
@@ -78,31 +108,134 @@ pub fn stdio_read_cancel(ctx: Ctx<'_>, handle: NativeObject<'_, ReadHandle>) -> 
 #[cfg(unix)]
 mod platform {
     use std::{
+        fs::File,
         io,
         os::{
             fd::{AsRawFd, FromRawFd, OwnedFd},
-            unix::net::UnixStream,
+            unix::{fs::FileTypeExt, net::UnixStream},
         },
     };
 
-    pub fn write(fd: u32, mut bytes: &[u8]) -> io::Result<()> {
+    pub fn duplicate_output(fd: u32) -> io::Result<File> {
+        if fd <= 2 {
+            return crate::descriptor::standard(fd);
+        }
         let fd = i32::try_from(fd).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?;
-        while !bytes.is_empty() {
-            // SAFETY: fd is borrowed and bytes remains valid throughout the write.
-            let count = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
-            if count < 0 {
+        // SAFETY: fcntl checks and duplicates a borrowed descriptor without changing flags.
+        let duplicate = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
+        if duplicate < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: fcntl returned a new descriptor, owned by this File.
+        Ok(unsafe { File::from_raw_fd(duplicate) })
+    }
+
+    pub fn synchronous(output: &File) -> io::Result<bool> {
+        let kind = output.metadata()?.file_type();
+        Ok(!kind.is_fifo() && !kind.is_socket())
+    }
+
+    fn write_once(fd: i32, bytes: &[u8], socket: bool) -> io::Result<usize> {
+        // Socket writes must not block, even if another writer consumes readiness.
+        // Pipes use at most PIPE_BUF after poll reports space. Embedders must
+        // serialize writes to a shared pipe, just as they coordinate stdin reads.
+        let count = unsafe {
+            if socket {
+                // SAFETY: fd is borrowed and bytes is valid for this call.
+                libc::send(fd, bytes.as_ptr().cast(), bytes.len(), libc::MSG_DONTWAIT)
+            } else {
+                // SAFETY: the borrowed pipe is writable and bytes remains valid.
+                libc::write(fd, bytes.as_ptr().cast(), bytes.len().min(libc::PIPE_BUF))
+            }
+        };
+        if count < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if count == 0 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        Ok(count as usize)
+    }
+
+    pub fn try_write(output: &File, bytes: &[u8]) -> io::Result<usize> {
+        let socket = output.metadata()?.file_type().is_socket();
+        let mut written = 0;
+        while written < bytes.len().min(64 * 1024) {
+            let mut descriptor = libc::pollfd {
+                fd: output.as_raw_fd(),
+                events: libc::POLLOUT,
+                revents: 0,
+            };
+            // SAFETY: descriptor is initialized and poll only borrows its fd.
+            let ready = unsafe { libc::poll(&mut descriptor, 1, 0) };
+            if ready == 0 {
+                break;
+            }
+            if ready < 0 {
                 let error = io::Error::last_os_error();
                 if error.kind() == io::ErrorKind::Interrupted {
                     continue;
                 }
                 return Err(error);
             }
-            if count == 0 {
-                return Err(io::ErrorKind::WriteZero.into());
+            match write_once(
+                output.as_raw_fd(),
+                &bytes[written..bytes.len().min(64 * 1024)],
+                socket,
+            ) {
+                Ok(count) => written += count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                Err(error) => return Err(error),
             }
-            bytes = &bytes[count as usize..];
+        }
+        Ok(written)
+    }
+
+    fn write_ready(
+        output: File,
+        cancelled: UnixStream,
+        bytes: Vec<u8>,
+        mut written: usize,
+    ) -> io::Result<()> {
+        let mut descriptors = [
+            libc::pollfd {
+                fd: output.as_raw_fd(),
+                events: libc::POLLOUT,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: cancelled.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        while written < bytes.len() {
+            // SAFETY: both descriptors are owned by this worker and initialized.
+            let ready = unsafe { libc::poll(descriptors.as_mut_ptr(), 2, -1) };
+            if ready < 0 {
+                let error = io::Error::last_os_error();
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(error);
+            }
+            if descriptors[1].revents != 0 {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            written += try_write(&output, &bytes[written..])?;
         }
         Ok(())
+    }
+
+    pub async fn write_remaining(output: File, bytes: Vec<u8>, written: usize) -> io::Result<()> {
+        let (cancel, cancelled) = UnixStream::pair()?;
+        let worker =
+            tokio::task::spawn_blocking(move || write_ready(output, cancelled, bytes, written));
+        let result = worker.await.map_err(io::Error::other)?;
+        // Cancellation drops the socket and wakes a worker blocked in poll.
+        drop(cancel);
+        result
     }
 
     fn read_ready(fd: OwnedFd, cancelled: UnixStream, size: usize) -> io::Result<Vec<u8>> {
@@ -175,26 +308,90 @@ mod platform {
 
 #[cfg(windows)]
 mod platform {
-    use std::{io, os::windows::io::AsRawHandle, thread, time::Duration};
+    use std::{
+        fs::File,
+        io::{self, IsTerminal},
+        os::windows::io::AsRawHandle,
+        thread,
+        time::Duration,
+    };
     use tokio::sync::oneshot;
     use windows_sys::Win32::{
         Foundation::{ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, INVALID_HANDLE_VALUE},
         Storage::FileSystem::ReadFile,
         System::{
-            Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
+            Console::{
+                GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, WriteConsoleW,
+            },
             IO::CancelSynchronousIo,
         },
     };
 
-    pub fn write(_: u32, _: &[u8]) -> io::Result<()> {
-        Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Only standard output descriptors are supported on Windows",
-        ))
+    pub fn duplicate_output(fd: u32) -> io::Result<File> {
+        crate::descriptor::standard(fd)
     }
 
-    // A blocking console read on Tokio's blocking pool can prevent shutdown.
-    // A dedicated worker has no VM state and its OS read can be cancelled.
+    pub fn synchronous(output: &File) -> io::Result<bool> {
+        Ok(!output.is_terminal())
+    }
+
+    pub fn try_write(_: &File, _: &[u8]) -> io::Result<usize> {
+        // Windows terminals write asynchronously; files and pipes write inline.
+        Ok(0)
+    }
+
+    pub async fn write_remaining(output: File, bytes: Vec<u8>, written: usize) -> io::Result<()> {
+        let (send, receive) = oneshot::channel();
+        let worker = thread::Builder::new()
+            .name("tuki-stdio-write".into())
+            .spawn(move || {
+                let result = write_console(output, &bytes[written..]);
+                let _ = send.send(result);
+            })?;
+        let mut worker = Worker(Some(worker));
+        let result = receive
+            .await
+            .map_err(|_| io::Error::other("stdio worker stopped"))?;
+        if let Some(worker) = worker.0.take() {
+            let _ = worker.join();
+        }
+        result
+    }
+
+    fn write_console(output: File, bytes: &[u8]) -> io::Result<()> {
+        let text: Vec<u16> = String::from_utf8_lossy(bytes).encode_utf16().collect();
+        let mut written = 0;
+        while written < text.len() {
+            let mut length = (text.len() - written).min(8192);
+            if (0xd800..=0xdbff).contains(&text[written + length - 1]) {
+                length -= 1;
+            }
+            let mut count = 0;
+            // Use the duplicated console handle directly. Holding Rust's global stdout
+            // lock here would make process::exit wait for an asynchronous console write.
+            // SAFETY: output owns the handle and text is valid for length UTF-16 units.
+            let success = unsafe {
+                WriteConsoleW(
+                    output.as_raw_handle().cast(),
+                    text[written..].as_ptr(),
+                    length as u32,
+                    &mut count,
+                    std::ptr::null(),
+                )
+            };
+            if success == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            if count == 0 {
+                return Err(io::ErrorKind::WriteZero.into());
+            }
+            written += count as usize;
+        }
+        Ok(())
+    }
+
+    // Blocking console I/O on Tokio's blocking pool can prevent shutdown.
+    // A dedicated worker has no VM state and its OS I/O can be cancelled.
     struct Worker(Option<thread::JoinHandle<()>>);
 
     impl Drop for Worker {
@@ -206,10 +403,10 @@ mod platform {
                 let _ = worker.join();
                 return;
             }
-            // Retry briefly in case cancellation precedes ReadFile. A device
+            // Retry briefly in case cancellation precedes the OS call. A device
             // that does not support cancellation must not stall VM shutdown.
             let _ = thread::Builder::new()
-                .name("tuki-stdin-cancel".into())
+                .name("tuki-stdio-cancel".into())
                 .spawn(move || {
                     for _ in 0..100 {
                         if worker.is_finished() {
@@ -285,10 +482,24 @@ mod platform {
 
 #[cfg(not(any(unix, windows)))]
 mod platform {
-    use std::io;
-    pub fn write(_: u32, _: &[u8]) -> io::Result<()> {
+    use std::{fs::File, io};
+
+    pub fn duplicate_output(fd: u32) -> io::Result<File> {
+        crate::descriptor::standard(fd)
+    }
+
+    pub fn synchronous(_: &File) -> io::Result<bool> {
+        Ok(true)
+    }
+
+    pub fn try_write(_: &File, _: &[u8]) -> io::Result<usize> {
         Err(io::ErrorKind::Unsupported.into())
     }
+
+    pub async fn write_remaining(_: File, _: Vec<u8>, _: usize) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     pub async fn read(_: u32, _: usize) -> io::Result<Vec<u8>> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,

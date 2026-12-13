@@ -23,7 +23,7 @@ pub fn duplicate(ctx: Ctx<'_>, fd: u32) -> Result<File> {
     let error = io::Error::from_raw_os_error(6);
     Err(crate::uv::throw_context(ctx, &error, "spawn", None, None))
 }
-fn standard(fd: u32) -> io::Result<File> {
+pub(crate) fn standard(fd: u32) -> io::Result<File> {
     #[cfg(unix)]
     {
         use std::os::fd::AsFd;

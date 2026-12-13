@@ -323,11 +323,27 @@ When the Node Streams descriptor is enabled, `process.stdin` is a Readable and
 `process.stdout` / `process.stderr` are Writables backed by the host standard descriptors.
 They expose `fd`, terminal detection via `isTTY`, and share identity with the named
 exports of `node:process`. Reading begins on demand; pause and unref let the runtime
-exit without waiting for input. Output is synchronous and flushed. Destroying a wrapper
-does not close its descriptor. Unix pending reads use cancellable readiness waits and leave
-host descriptor flags unchanged. Concurrent runtimes must coordinate stdin access.
-Windows console encoding and cancellation behavior are initial implementations;
-terminal mode is handled by `node:tty`.
+exit without waiting for input. Destroying a wrapper does not close its descriptor.
+
+Output follows Node's destination-dependent write behavior:
+
+| Destination    | POSIX        | Windows      |
+| -------------- | ------------ | ------------ |
+| Regular file   | Synchronous  | Synchronous  |
+| Terminal       | Synchronous  | Asynchronous |
+| Pipe or socket | Asynchronous | Synchronous  |
+
+Synchronous writes complete before `write()` returns, but write callbacks run later.
+Asynchronous writes preserve chunk order and retry partial native writes. `write()` returns
+`false` when pending bytes reach the high water mark; wait for `drain` before writing more.
+Pending referenced writes keep natural termination alive, including when `process.exitCode`
+is set. Explicit `process.exit()` stops immediately and can discard pending asynchronous
+output and callbacks. It does not flush asynchronous streams.
+
+Unix pending reads and writes use cancellable readiness waits and leave host descriptor
+flags unchanged. Embedders must coordinate access to shared stdin and pipe output across
+runtimes or other host writers. Windows console encoding and cancellation behavior are
+initial implementations; terminal mode is handled by `node:tty`.
 
 ## `node:readline`
 

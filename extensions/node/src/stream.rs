@@ -9,14 +9,14 @@ use child_process::{
     child_close_pipe, child_kill, child_read, child_ref, child_spawn, child_spawn_sync, child_write,
 };
 mod tty;
-use stdio::{stdio_is_terminal, stdio_read, stdio_read_cancel, stdio_read_ref, stdio_write};
+use stdio::{stdio_cancel, stdio_is_terminal, stdio_read, stdio_ref, stdio_write};
 use tty::{tty_isatty, tty_raw_mode, tty_size, tty_watch_size};
 
 extension! {
     name = "node-stream",
     dependencies = ["node", "streams", "blob", "events", "encoding"],
     state = tty::initialize,
-    ops = [ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref, child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref, stdio_is_terminal, stdio_write, stdio_read, stdio_read_ref, stdio_read_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
+    ops = [ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref, child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref, stdio_is_terminal, stdio_write, stdio_read, stdio_ref, stdio_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
     modules = {
         tuki {
             Private "node-stream/ipc" => ts("child_process/ipc.ts"),

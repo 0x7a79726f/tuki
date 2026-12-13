@@ -822,6 +822,8 @@ function initWritable(stream, options) {
         finalizing: false,
         needDrain: false,
         corked: 0,
+        processing: false,
+        pendingCallbacks: 0,
         endCallbacks: [],
         decodeStrings: options.decodeStrings !== false,
         defaultEncoding: encodingName(options.defaultEncoding),
@@ -838,7 +840,8 @@ function finishWritable(stream) {
         s.finished ||
         s.finalizing ||
         s.active ||
-        s.queue.length
+        s.queue.length ||
+        s.pendingCallbacks
     )
         return;
     s.finalizing = true;
@@ -874,44 +877,70 @@ function finishWritable(stream) {
 }
 function writeNext(stream) {
     const s = stream._writableState;
-    if (!stream._constructed || stream.destroyed || s.active || s.corked) return;
-    const item = ArrayPrototypeShift(s.queue);
-    if (!item) {
-        finishWritable(stream);
+    if (
+        !stream._constructed ||
+        stream.destroyed ||
+        stream.errored ||
+        s.active ||
+        s.corked ||
+        s.processing
+    )
         return;
-    }
-    s.active = item;
-    let synchronous = true;
-    let called = false;
-    const done = (error) => {
-        if (called) return;
-        called = true;
-        const complete = () => {
-            if (item.done) return;
-            item.done = true;
-            s.active = null;
-            s.length -= item.length;
-            if (error) {
-                item.callback(error);
-                stream.destroy(error);
-                return;
-            }
-            if (s.needDrain && s.length === 0 && !s.ending) {
-                s.needDrain = false;
-                stream.emit('drain');
-            }
-            item.callback();
-            writeNext(stream);
-        };
-        if (synchronous) schedule(complete);
-        else complete();
-    };
+    s.processing = true;
+
     try {
-        stream._write(item.chunk, item.encoding, done);
-    } catch (error) {
-        done(error);
+        while (!stream.destroyed && !s.active && !s.corked && s.queue.length) {
+            const item = ArrayPrototypeShift(s.queue);
+            s.active = item;
+            s.pendingCallbacks++;
+            let synchronous = true;
+            let called = false;
+
+            const done = (error) => {
+                if (called || item.done) return;
+                called = true;
+                // Native completion frees the write slot immediately. Only user callbacks
+                // must wait for the next tick when _write completes synchronously.
+                s.active = null;
+                s.length -= item.length;
+                if (error) stream.errored = error;
+
+                const complete = () => {
+                    if (item.done) return;
+                    item.done = true;
+                    s.pendingCallbacks--;
+                    if (error) {
+                        item.callback(error);
+                        stream.destroy(error);
+                        return;
+                    }
+                    if (s.needDrain && s.length === 0 && !s.ending && !stream.destroyed) {
+                        s.needDrain = false;
+                        stream.emit('drain');
+                    }
+                    item.callback();
+                    finishWritable(stream);
+                };
+
+                if (synchronous) schedule(complete);
+                else {
+                    writeNext(stream);
+                    complete();
+                }
+            };
+
+            try {
+                stream._write(item.chunk, item.encoding, done);
+            } catch (error) {
+                done(error);
+            }
+            synchronous = false;
+            if (stream.errored) break;
+        }
+    } finally {
+        s.processing = false;
     }
-    synchronous = false;
+    finishWritable(stream);
 }
 export class Writable extends Stream {
     constructor(options: any = {}) {
@@ -980,10 +1009,10 @@ export class Writable extends Stream {
         const length = chunkSize(chunk, s.objectMode);
         s.length += length;
         ArrayPrototypePush(s.queue, { chunk, encoding, length, callback, done: false });
-        const ok = s.length < s.highWaterMark;
-        if (!ok) s.needDrain = true;
         writeNext(this);
-        return ok;
+        const ok = s.length < s.highWaterMark || s.length === 0;
+        if (!ok) s.needDrain = true;
+        return ok && !this.destroyed && this.errored === null;
     }
     end(chunk?, encoding?, callback?): this {
         const s = this._writableState;
