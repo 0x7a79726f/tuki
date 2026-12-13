@@ -73,6 +73,8 @@ impl Tuki {
         extensions: Vec<Extension>,
         initial_state: State,
         package_resolution: bool,
+        random_seed: Option<u64>,
+        expose_gc: bool,
     ) -> Result<Self> {
         let core = Extension {
             modules: BUILTIN_MODULES,
@@ -112,6 +114,37 @@ impl Tuki {
             interrupt,
         };
 
+        runtime.engine.with(|ctx| -> Result<()> {
+            let configure = (|| -> values::Result<()> {
+                let global = ctx.global()?;
+                if let Some(seed) = random_seed {
+                    // SplitMix64 is deterministic on every target. Only the explicitly
+                    // seeded Math.random path is replaced; crypto keeps its OS CSPRNG.
+                    let state = std::cell::Cell::new(seed);
+                    let random = Function::new(ctx, "random", 0, move |args| {
+                        let next = state.get().wrapping_add(0x9e3779b97f4a7c15);
+                        state.set(next);
+                        let mut z = next;
+                        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+                        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+                        z ^= z >> 31;
+                        Ok(args.ctx().number((z >> 11) as f64 / 9007199254740992.0))
+                    })?;
+                    let math: Object = global.get("Math")?;
+                    math.set("random", random)?;
+                }
+                if expose_gc {
+                    let gc = Function::new(ctx, "gc", 0, |args| {
+                        let ctx = args.ctx();
+                        ctx.vm().heap().collect_garbage();
+                        Ok(ctx.undefined())
+                    })?;
+                    global.define_hidden("gc", gc)?;
+                }
+                Ok(())
+            })();
+            configure.map_err(|error| event_loop::exception(ctx, error))
+        })?;
         runtime.initialize()?;
 
         Ok(runtime)
@@ -517,6 +550,8 @@ pub struct RuntimeBuilder {
     extensions: Vec<Extension>,
     state: State,
     package_resolution: bool,
+    random_seed: Option<u64>,
+    expose_gc: bool,
 }
 
 impl RuntimeBuilder {
@@ -540,7 +575,19 @@ impl RuntimeBuilder {
         self
     }
 
+    /// Use a deterministic Math.random sequence in the primary realm.
+    pub fn random_seed(mut self, seed: Option<u64>) -> Self {
+        self.random_seed = seed;
+        self
+    }
+
+    /// Expose synchronous garbage collection to JavaScript in the primary realm.
+    pub fn expose_gc(mut self, enabled: bool) -> Self {
+        self.expose_gc = enabled;
+        self
+    }
+
     pub fn build(self) -> Result<Tuki> {
-        Tuki::construct(self.extensions, self.state, self.package_resolution)
+        Tuki::construct(self.extensions, self.state, self.package_resolution, self.random_seed, self.expose_gc)
     }
 }

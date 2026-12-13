@@ -19,6 +19,26 @@ struct Cli {
     #[arg(long)]
     jitless: bool,
 
+    /// Seed Math.random() for reproducible execution (does not affect cryptography)
+    #[arg(long, allow_hyphen_values = true, value_name = "SEED")]
+    random_seed: Option<i64>,
+
+    /// Expose the synchronous global gc() function
+    #[arg(long)]
+    expose_gc: bool,
+
+    /// SQLite file used by localStorage
+    #[arg(long, value_name = "FILE")]
+    localstorage_file: Option<String>,
+
+    /// Enable Web Storage (enabled by default)
+    #[arg(long, conflicts_with = "no_experimental_webstorage")]
+    experimental_webstorage: bool,
+
+    /// Disable Web Storage globals
+    #[arg(long)]
+    no_experimental_webstorage: bool,
+
     /// Suppress default warning output (warning events still fire)
     #[arg(long)]
     no_warnings: bool,
@@ -177,7 +197,16 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
     if cli.jitless {
         flags.push("--jitless".into());
     }
+    if let Some(seed) = cli.random_seed {
+        flags.push(format!("--random-seed={seed}"));
+    }
+    if let Some(path) = &cli.localstorage_file {
+        flags.push(format!("--localstorage-file={path}"));
+    }
     for (enabled, flag) in [
+        (cli.expose_gc, "--expose-gc"),
+        (cli.experimental_webstorage, "--experimental-webstorage"),
+        (cli.no_experimental_webstorage, "--no-experimental-webstorage"),
         (cli.no_warnings, "--no-warnings"),
         (cli.trace_warnings, "--trace-warnings"),
         (cli.no_deprecation, "--no-deprecation"),
@@ -239,6 +268,8 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
     let mut tuki = match tuki_runtime::builder()
         .state(process_config(cli, file_env, exec_argv))
         .state(ProcessSignalEvents)
+        .random_seed(cli.random_seed.map(|seed| seed as u64))
+        .expose_gc(cli.expose_gc)
         .build()
     {
         Ok(tuki) => tuki,
@@ -306,7 +337,9 @@ fn main() {
     // Installed first so that panics during startup are reported too.
     panic::install();
 
-    let matches = Cli::command().get_matches();
+    let matches = Cli::command()
+        .mut_arg("version", |arg| arg.short('v').short_alias('V'))
+        .get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
     if !cli.args.is_empty() {
         cli.file = Some(cli.args.remove(0));

@@ -888,6 +888,11 @@ extension! {
         sqlite_prepare, sqlite_statement_close, sqlite_statement_sql, sqlite_columns,
         sqlite_execute, sqlite_iterate, sqlite_next, sqlite_iterator_close],
     modules = {
+        tuki {
+            Private "node-sqlite/storage" => ts("sqlite/storage.ts"),
+            Private "node-sqlite/storage-bootstrap" => ts("sqlite/storage_bootstrap.ts"),
+        }
         node { Strict "sqlite" => ts("sqlite/mod.ts"), }
     },
+    bootstrap = ["tuki:node-sqlite/storage-bootstrap"],
 }

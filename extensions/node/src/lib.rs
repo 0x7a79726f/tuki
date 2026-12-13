@@ -289,6 +289,7 @@ extension! {
         node {
             "buffer" => ts("buffer/mod.ts"),
             "module" => ts("module.ts"),
+            "punycode" => ts("punycode.ts"),
             "os" => ts("os.ts"),
             "path" => ts("path/mod.ts"),
             "path/posix" => ts("path/posix.ts"),

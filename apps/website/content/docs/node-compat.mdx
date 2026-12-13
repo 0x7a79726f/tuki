@@ -430,3 +430,11 @@ distribution depends on the kernel, not Node's primary-owned round-robin algorit
 Exclusive listeners bind independently. Graceful disconnect drains active connections.
 Shared listener handles on Windows, native socket transfer, UDP clustering, inspector
 port allocation are not implemented.
+
+### Web Storage and deterministic execution
+
+The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `localStorage` (a file configured using `--localstorage-file=FILE`). The globals are enabled by default; `--no-experimental-webstorage` disables them. Storage is synchronous and limited to 10 MiB of UTF-16 key/value data. Local storage is unencrypted. Its database schema is Tuki-specific. Storage events are not implemented.
+
+`--random-seed=SEED` selects a deterministic SplitMix64 sequence for the primary realm's `Math.random()` (not V8's sequence). Cryptographic randomness is unchanged. `--expose-gc` exposes synchronous `gc()`; `-v` is an alias for `--version`.
+
+`node:punycode` exposes the legacy Node-compatible Punycode.js 2.1.0 API.
