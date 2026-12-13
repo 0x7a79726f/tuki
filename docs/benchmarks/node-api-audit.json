@@ -1,0 +1,3301 @@
+{
+  "metadata": {
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "node": "v24.22.1",
+    "bun": "1.4.4",
+    "previous_js": "110d0db^:extensions/node/js/path_glob.ts",
+    "binaries": {
+      "previous-native": {
+        "path": "/private/tmp/tuki-api-audit.EN0rmE/tuki-before",
+        "sha256": "e2bedf707a1d5c34c65a99299061c0a5272d3db07df5bd3e51bffc093da956f9"
+      },
+      "tuki": {
+        "path": "/Users/andromeda/Developer/work/projects/tuki/target/release/tuki",
+        "sha256": "327d8de9e81a4f89d54f2d040e37175975a0c5456af347d865341788dc7628dd"
+      },
+      "node": {
+        "path": "/Users/andromeda/.volta/bin/node",
+        "sha256": "75b39f5e8c7aa3dc2c3633d4154aa719dcbfbe41586793ad7fc1df8a7195ba4d"
+      },
+      "bun": {
+        "path": "/Users/andromeda/.bun/bin/bun",
+        "sha256": "0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc"
+      },
+      "previous-js": {
+        "path": "/Users/andromeda/Developer/work/projects/tuki/target/release/tuki",
+        "sha256": "327d8de9e81a4f89d54f2d040e37175975a0c5456af347d865341788dc7628dd"
+      }
+    }
+  },
+  "summary": [
+    {
+      "runtime": "bun",
+      "mode": "cpu-full",
+      "unique": false,
+      "median_ns": 7253.0334,
+      "min_ns": 7059.9166,
+      "max_ns": 7706.5166
+    },
+    {
+      "runtime": "bun",
+      "mode": "cpu-length",
+      "unique": false,
+      "median_ns": 610.175,
+      "min_ns": 582.175,
+      "max_ns": 1788.2
+    },
+    {
+      "runtime": "bun",
+      "mode": "extglob",
+      "unique": false,
+      "median_ns": 71.8667,
+      "min_ns": 70.2959,
+      "max_ns": 77.2333
+    },
+    {
+      "runtime": "bun",
+      "mode": "extglob",
+      "unique": true,
+      "median_ns": 112.2375,
+      "min_ns": 108.9,
+      "max_ns": 118.6417
+    },
+    {
+      "runtime": "bun",
+      "mode": "globstar",
+      "unique": false,
+      "median_ns": 69.0625,
+      "min_ns": 66.775,
+      "max_ns": 77.1959
+    },
+    {
+      "runtime": "bun",
+      "mode": "globstar",
+      "unique": true,
+      "median_ns": 90.8083,
+      "min_ns": 87.3166,
+      "max_ns": 95.2458
+    },
+    {
+      "runtime": "bun",
+      "mode": "simple",
+      "unique": false,
+      "median_ns": 71.8125,
+      "min_ns": 68.8167,
+      "max_ns": 74.3042
+    },
+    {
+      "runtime": "bun",
+      "mode": "simple",
+      "unique": true,
+      "median_ns": 89.6958,
+      "min_ns": 86.8,
+      "max_ns": 90.8625
+    },
+    {
+      "runtime": "bun",
+      "mode": "unicode",
+      "unique": false,
+      "median_ns": 78.6041,
+      "min_ns": 75.4541,
+      "max_ns": 79.6916
+    },
+    {
+      "runtime": "bun",
+      "mode": "unicode",
+      "unique": true,
+      "median_ns": 136.3625,
+      "min_ns": 134.2875,
+      "max_ns": 139.8917
+    },
+    {
+      "runtime": "node",
+      "mode": "cpu-full",
+      "unique": false,
+      "median_ns": 5623.6332,
+      "min_ns": 5090.35,
+      "max_ns": 6928.075
+    },
+    {
+      "runtime": "node",
+      "mode": "cpu-length",
+      "unique": false,
+      "median_ns": 4914.975,
+      "min_ns": 4752.375,
+      "max_ns": 5150.825
+    },
+    {
+      "runtime": "node",
+      "mode": "extglob",
+      "unique": false,
+      "median_ns": 419.4208,
+      "min_ns": 412.2125,
+      "max_ns": 436.2292
+    },
+    {
+      "runtime": "node",
+      "mode": "extglob",
+      "unique": true,
+      "median_ns": 10329.7875,
+      "min_ns": 10161.9167,
+      "max_ns": 10655.1
+    },
+    {
+      "runtime": "node",
+      "mode": "globstar",
+      "unique": false,
+      "median_ns": 449.8416,
+      "min_ns": 429.9042,
+      "max_ns": 482.9375
+    },
+    {
+      "runtime": "node",
+      "mode": "globstar",
+      "unique": true,
+      "median_ns": 3466.5666,
+      "min_ns": 3446.3209,
+      "max_ns": 3624.65
+    },
+    {
+      "runtime": "node",
+      "mode": "simple",
+      "unique": false,
+      "median_ns": 335.075,
+      "min_ns": 329.0833,
+      "max_ns": 363.3584
+    },
+    {
+      "runtime": "node",
+      "mode": "simple",
+      "unique": true,
+      "median_ns": 4192.6417,
+      "min_ns": 4079.1459,
+      "max_ns": 7029.9292
+    },
+    {
+      "runtime": "node",
+      "mode": "unicode",
+      "unique": false,
+      "median_ns": 424.6333,
+      "min_ns": 416.7125,
+      "max_ns": 444.425
+    },
+    {
+      "runtime": "node",
+      "mode": "unicode",
+      "unique": true,
+      "median_ns": 3498.9,
+      "min_ns": 3478.675,
+      "max_ns": 3512.0875
+    },
+    {
+      "runtime": "previous-js",
+      "mode": "extglob",
+      "unique": false,
+      "median_ns": 4472.6167,
+      "min_ns": 4428.5708,
+      "max_ns": 4630.9834
+    },
+    {
+      "runtime": "previous-js",
+      "mode": "extglob",
+      "unique": true,
+      "median_ns": 5858.925,
+      "min_ns": 5788.7542,
+      "max_ns": 6040.5792
+    },
+    {
+      "runtime": "previous-js",
+      "mode": "globstar",
+      "unique": false,
+      "median_ns": 2558.3958,
+      "min_ns": 2525.3166,
+      "max_ns": 2670.9625
+    },
+    {
+      "runtime": "previous-js",
+      "mode": "globstar",
+      "unique": true,
+      "median_ns": 2824.9583,
+      "min_ns": 2752.9875,
+      "max_ns": 2911.8959
+    },
+    {
+      "runtime": "previous-js",
+      "mode": "simple",
+      "unique": false,
+      "median_ns": 1522.3083,
+      "min_ns": 1471.4708,
+      "max_ns": 1541.7167
+    },
+    {
+      "runtime": "previous-js",
+      "mode": "simple",
+      "unique": true,
+      "median_ns": 1545.0625,
+      "min_ns": 1508.9625,
+      "max_ns": 1582.9167
+    },
+    {
+      "runtime": "previous-js",
+      "mode": "unicode",
+      "unique": false,
+      "median_ns": 2378.6833,
+      "min_ns": 2367.975,
+      "max_ns": 2385.8666
+    },
+    {
+      "runtime": "previous-js",
+      "mode": "unicode",
+      "unique": true,
+      "median_ns": 2531.7,
+      "min_ns": 2503.8166,
+      "max_ns": 2555.8166
+    },
+    {
+      "runtime": "previous-native",
+      "mode": "extglob",
+      "unique": false,
+      "median_ns": 348.475,
+      "min_ns": 338.35,
+      "max_ns": 371.0292
+    },
+    {
+      "runtime": "previous-native",
+      "mode": "extglob",
+      "unique": true,
+      "median_ns": 487.2792,
+      "min_ns": 476.6917,
+      "max_ns": 535.2875
+    },
+    {
+      "runtime": "previous-native",
+      "mode": "globstar",
+      "unique": false,
+      "median_ns": 350.525,
+      "min_ns": 343.1208,
+      "max_ns": 357.7584
+    },
+    {
+      "runtime": "previous-native",
+      "mode": "globstar",
+      "unique": true,
+      "median_ns": 492.2625,
+      "min_ns": 476.2958,
+      "max_ns": 502.4834
+    },
+    {
+      "runtime": "previous-native",
+      "mode": "simple",
+      "unique": false,
+      "median_ns": 353.8291,
+      "min_ns": 334.4709,
+      "max_ns": 389.8084
+    },
+    {
+      "runtime": "previous-native",
+      "mode": "simple",
+      "unique": true,
+      "median_ns": 545.4625,
+      "min_ns": 522.8541,
+      "max_ns": 642.5
+    },
+    {
+      "runtime": "previous-native",
+      "mode": "unicode",
+      "unique": false,
+      "median_ns": 402.5042,
+      "min_ns": 397.25,
+      "max_ns": 413.5833
+    },
+    {
+      "runtime": "previous-native",
+      "mode": "unicode",
+      "unique": true,
+      "median_ns": 538.9834,
+      "min_ns": 520.4041,
+      "max_ns": 576.375
+    },
+    {
+      "runtime": "tuki",
+      "mode": "cpu-full",
+      "unique": false,
+      "median_ns": 6344.4,
+      "min_ns": 6180.875,
+      "max_ns": 7307.1
+    },
+    {
+      "runtime": "tuki",
+      "mode": "cpu-length",
+      "unique": false,
+      "median_ns": 5936.3832,
+      "min_ns": 5764.325,
+      "max_ns": 5978.6918
+    },
+    {
+      "runtime": "tuki",
+      "mode": "extglob",
+      "unique": false,
+      "median_ns": 509.3291,
+      "min_ns": 503.4208,
+      "max_ns": 525.4208
+    },
+    {
+      "runtime": "tuki",
+      "mode": "extglob",
+      "unique": true,
+      "median_ns": 4816.6375,
+      "min_ns": 4757.2584,
+      "max_ns": 5299.575
+    },
+    {
+      "runtime": "tuki",
+      "mode": "globstar",
+      "unique": false,
+      "median_ns": 518.2125,
+      "min_ns": 506.5792,
+      "max_ns": 527.4542
+    },
+    {
+      "runtime": "tuki",
+      "mode": "globstar",
+      "unique": true,
+      "median_ns": 1843.1125,
+      "min_ns": 1816.825,
+      "max_ns": 1868.9209
+    },
+    {
+      "runtime": "tuki",
+      "mode": "simple",
+      "unique": false,
+      "median_ns": 474.2125,
+      "min_ns": 458.8833,
+      "max_ns": 503.1042
+    },
+    {
+      "runtime": "tuki",
+      "mode": "simple",
+      "unique": true,
+      "median_ns": 2244.275,
+      "min_ns": 2199.7417,
+      "max_ns": 2311.2042
+    },
+    {
+      "runtime": "tuki",
+      "mode": "unicode",
+      "unique": false,
+      "median_ns": 541.4541,
+      "min_ns": 515.6708,
+      "max_ns": 562.5125
+    },
+    {
+      "runtime": "tuki",
+      "mode": "unicode",
+      "unique": true,
+      "median_ns": 1878.0458,
+      "min_ns": 1861.4084,
+      "max_ns": 1904.8834
+    }
+  ],
+  "samples": [
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5962.0916
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 4999.9
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 1788.2
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5150.825
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 634.55
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5883.3584
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 610.175
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5978.6918
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 4823.25
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5936.3832
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 4770.4916
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 597.2584
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 4914.975
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 595.275
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5764.325
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 582.175
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5794.2084
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5076.85
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 5960.05
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 4752.375
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "cpu-length",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 52000,
+      "ns_per_call": 613.8666
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805517856200,
+      "ns_per_call": 6180.875
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805520814350,
+      "ns_per_call": 5283.2166
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805523245580,
+      "ns_per_call": 7365.7834
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805526263580,
+      "ns_per_call": 5470.4584
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805528509180,
+      "ns_per_call": 7253.0334
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805530832950,
+      "ns_per_call": 6344.4
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805533251540,
+      "ns_per_call": 7640.3418
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805535730410,
+      "ns_per_call": 7043.9916
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805539295280,
+      "ns_per_call": 6928.075
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805541849890,
+      "ns_per_call": 7307.1
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805545116830,
+      "ns_per_call": 5914.325
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805547441120,
+      "ns_per_call": 7706.5166
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805550731970,
+      "ns_per_call": 5956.2168
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805553093010,
+      "ns_per_call": 7210.5416
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805555377210,
+      "ns_per_call": 6381.8
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805557690720,
+      "ns_per_call": 7221.3084
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805560042470,
+      "ns_per_call": 6337.9918
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805562861400,
+      "ns_per_call": 5623.6332
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805565149240,
+      "ns_per_call": 6336.9
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805567941210,
+      "ns_per_call": 5090.35
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "cpu-full",
+      "unique": false,
+      "iterations": 5000,
+      "checksum": 23805570052750,
+      "ns_per_call": 7059.9166
+    },
+    {
+      "runtime": "previous-native",
+      "round": 0,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 389.8084
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 474.2125
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 329.0833
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 72.2333
+    },
+    {
+      "runtime": "previous-js",
+      "round": 0,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1528.9375
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 458.8833
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 345.0875
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 68.8167
+    },
+    {
+      "runtime": "previous-js",
+      "round": 1,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1510.7834
+    },
+    {
+      "runtime": "previous-native",
+      "round": 1,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 358.1083
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 341.9
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 74.3042
+    },
+    {
+      "runtime": "previous-js",
+      "round": 2,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1541.7167
+    },
+    {
+      "runtime": "previous-native",
+      "round": 2,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 349.1958
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 503.1042
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 70.1875
+    },
+    {
+      "runtime": "previous-js",
+      "round": 3,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1529.5834
+    },
+    {
+      "runtime": "previous-native",
+      "round": 3,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 353.8291
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 471.9125
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 329.6917
+    },
+    {
+      "runtime": "previous-js",
+      "round": 4,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1513.6459
+    },
+    {
+      "runtime": "previous-native",
+      "round": 4,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 334.4709
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 496.0916
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 363.3584
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 73.9541
+    },
+    {
+      "runtime": "previous-native",
+      "round": 5,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 343.075
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 477.1292
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 332.6166
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 70.8
+    },
+    {
+      "runtime": "previous-js",
+      "round": 5,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1522.3083
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 467.6333
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 335.075
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 71.8125
+    },
+    {
+      "runtime": "previous-js",
+      "round": 6,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1471.4708
+    },
+    {
+      "runtime": "previous-native",
+      "round": 6,
+      "mode": "simple",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 357.25
+    },
+    {
+      "runtime": "previous-native",
+      "round": 0,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 522.8541
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2311.2042
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4122.5375
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 86.8
+    },
+    {
+      "runtime": "previous-js",
+      "round": 0,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1509.95
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2213.5459
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4079.1459
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 88.2625
+    },
+    {
+      "runtime": "previous-js",
+      "round": 1,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1508.9625
+    },
+    {
+      "runtime": "previous-native",
+      "round": 1,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 530.2417
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 7029.9292
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 90.7875
+    },
+    {
+      "runtime": "previous-js",
+      "round": 2,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1562.9042
+    },
+    {
+      "runtime": "previous-native",
+      "round": 2,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 572.05
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2219.1791
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 90.775
+    },
+    {
+      "runtime": "previous-js",
+      "round": 3,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1526.675
+    },
+    {
+      "runtime": "previous-native",
+      "round": 3,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 525.1042
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2199.7417
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4234.5792
+    },
+    {
+      "runtime": "previous-js",
+      "round": 4,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1559.1542
+    },
+    {
+      "runtime": "previous-native",
+      "round": 4,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 545.4625
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2250.8833
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4146.6375
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 88.075
+    },
+    {
+      "runtime": "previous-native",
+      "round": 5,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 550.5458
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2244.275
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4192.6417
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 90.8625
+    },
+    {
+      "runtime": "previous-js",
+      "round": 5,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1545.0625
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2279.1167
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4589.5583
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 89.6958
+    },
+    {
+      "runtime": "previous-js",
+      "round": 6,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1582.9167
+    },
+    {
+      "runtime": "previous-native",
+      "round": 6,
+      "mode": "simple",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 642.5
+    },
+    {
+      "runtime": "previous-native",
+      "round": 0,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 350.7042
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 526.5833
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 482.9375
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 77.1959
+    },
+    {
+      "runtime": "previous-js",
+      "round": 0,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2670.9625
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 527.4542
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 452.8416
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 69.0625
+    },
+    {
+      "runtime": "previous-js",
+      "round": 1,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2555.2208
+    },
+    {
+      "runtime": "previous-native",
+      "round": 1,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 357.7584
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 449.8416
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 69.0917
+    },
+    {
+      "runtime": "previous-js",
+      "round": 2,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2547.825
+    },
+    {
+      "runtime": "previous-native",
+      "round": 2,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 347.125
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 522.675
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 68.2875
+    },
+    {
+      "runtime": "previous-js",
+      "round": 3,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2586.1583
+    },
+    {
+      "runtime": "previous-native",
+      "round": 3,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 356.3708
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 518.2125
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 470.2791
+    },
+    {
+      "runtime": "previous-js",
+      "round": 4,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2589.9834
+    },
+    {
+      "runtime": "previous-native",
+      "round": 4,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 343.1208
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 512.2792
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 442.175
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 66.775
+    },
+    {
+      "runtime": "previous-native",
+      "round": 5,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 350.525
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 516.0083
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 444.4208
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 75.5167
+    },
+    {
+      "runtime": "previous-js",
+      "round": 5,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2558.3958
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 506.5792
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 429.9042
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 67.9667
+    },
+    {
+      "runtime": "previous-js",
+      "round": 6,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2525.3166
+    },
+    {
+      "runtime": "previous-native",
+      "round": 6,
+      "mode": "globstar",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 346.5583
+    },
+    {
+      "runtime": "previous-native",
+      "round": 0,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 492.2625
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1816.825
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3460.7125
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 90.0667
+    },
+    {
+      "runtime": "previous-js",
+      "round": 0,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2752.9875
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1843.1125
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3478.6708
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 90.1875
+    },
+    {
+      "runtime": "previous-js",
+      "round": 1,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2911.8959
+    },
+    {
+      "runtime": "previous-native",
+      "round": 1,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 492.9583
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3624.65
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 87.3166
+    },
+    {
+      "runtime": "previous-js",
+      "round": 2,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2868.4875
+    },
+    {
+      "runtime": "previous-native",
+      "round": 2,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 478.4709
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1868.9209
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 90.8083
+    },
+    {
+      "runtime": "previous-js",
+      "round": 3,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2824.9583
+    },
+    {
+      "runtime": "previous-native",
+      "round": 3,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 502.4834
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1841.5209
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3466.5666
+    },
+    {
+      "runtime": "previous-js",
+      "round": 4,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2838.9958
+    },
+    {
+      "runtime": "previous-native",
+      "round": 4,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 476.2958
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1855.2125
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3505.4416
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 91.3833
+    },
+    {
+      "runtime": "previous-native",
+      "round": 5,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 493.2792
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1837.8458
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3454.2917
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 92.5
+    },
+    {
+      "runtime": "previous-js",
+      "round": 5,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2790.325
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1859.0125
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3446.3209
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 95.2458
+    },
+    {
+      "runtime": "previous-js",
+      "round": 6,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2803.5875
+    },
+    {
+      "runtime": "previous-native",
+      "round": 6,
+      "mode": "globstar",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 479.7459
+    },
+    {
+      "runtime": "previous-native",
+      "round": 0,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 397.25
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 543.8167
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 416.7125
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 78.7208
+    },
+    {
+      "runtime": "previous-js",
+      "round": 0,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2369.4125
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 545.1583
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 425.775
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 78.6041
+    },
+    {
+      "runtime": "previous-js",
+      "round": 1,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2367.975
+    },
+    {
+      "runtime": "previous-native",
+      "round": 1,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 412.4291
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 421.1041
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 79.6916
+    },
+    {
+      "runtime": "previous-js",
+      "round": 2,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2378.725
+    },
+    {
+      "runtime": "previous-native",
+      "round": 2,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 400.3083
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 515.6708
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 77.4083
+    },
+    {
+      "runtime": "previous-js",
+      "round": 3,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2385.8666
+    },
+    {
+      "runtime": "previous-native",
+      "round": 3,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 402.5042
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 541.4541
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 420.2834
+    },
+    {
+      "runtime": "previous-js",
+      "round": 4,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2376.7708
+    },
+    {
+      "runtime": "previous-native",
+      "round": 4,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 413.5833
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 537.3584
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 444.425
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 79.1
+    },
+    {
+      "runtime": "previous-native",
+      "round": 5,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 402.9208
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 562.5125
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 424.6333
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 78
+    },
+    {
+      "runtime": "previous-js",
+      "round": 5,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2378.6833
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 535.0125
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 433.1041
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 75.4541
+    },
+    {
+      "runtime": "previous-js",
+      "round": 6,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2378.8709
+    },
+    {
+      "runtime": "previous-native",
+      "round": 6,
+      "mode": "unicode",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 401.9042
+    },
+    {
+      "runtime": "previous-native",
+      "round": 0,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 576.375
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1866.8917
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3478.675
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 137.2
+    },
+    {
+      "runtime": "previous-js",
+      "round": 0,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2536.9708
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1898.5167
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3503.3375
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 134.2875
+    },
+    {
+      "runtime": "previous-js",
+      "round": 1,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2555.8166
+    },
+    {
+      "runtime": "previous-native",
+      "round": 1,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 536.9042
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3479.3625
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 136.3625
+    },
+    {
+      "runtime": "previous-js",
+      "round": 2,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2526.2584
+    },
+    {
+      "runtime": "previous-native",
+      "round": 2,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 540.3958
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1900.5375
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 134.85
+    },
+    {
+      "runtime": "previous-js",
+      "round": 3,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2537.6833
+    },
+    {
+      "runtime": "previous-native",
+      "round": 3,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 539.3833
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1874.1834
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3499.9166
+    },
+    {
+      "runtime": "previous-js",
+      "round": 4,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2503.8166
+    },
+    {
+      "runtime": "previous-native",
+      "round": 4,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 538.9834
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1861.4084
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3498.9
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 136.6333
+    },
+    {
+      "runtime": "previous-native",
+      "round": 5,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 520.4041
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1878.0458
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3512.0875
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 136.2417
+    },
+    {
+      "runtime": "previous-js",
+      "round": 5,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2515.6708
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 1904.8834
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 3489.1625
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 139.8917
+    },
+    {
+      "runtime": "previous-js",
+      "round": 6,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 2531.7
+    },
+    {
+      "runtime": "previous-native",
+      "round": 6,
+      "mode": "unicode",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 532.05
+    },
+    {
+      "runtime": "previous-native",
+      "round": 0,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 352.3458
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 503.4208
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 412.2125
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 76.7125
+    },
+    {
+      "runtime": "previous-js",
+      "round": 0,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 4428.5708
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 516.4625
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 425.4416
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 71.775
+    },
+    {
+      "runtime": "previous-js",
+      "round": 1,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 4472.6167
+    },
+    {
+      "runtime": "previous-native",
+      "round": 1,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 342.9667
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 436.2292
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 71.4458
+    },
+    {
+      "runtime": "previous-js",
+      "round": 2,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 4447.9125
+    },
+    {
+      "runtime": "previous-native",
+      "round": 2,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 353.9209
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 525.4208
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 70.2959
+    },
+    {
+      "runtime": "previous-js",
+      "round": 3,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 4447.3583
+    },
+    {
+      "runtime": "previous-native",
+      "round": 3,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 338.35
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 509.3291
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 418.9834
+    },
+    {
+      "runtime": "previous-js",
+      "round": 4,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 4478.6625
+    },
+    {
+      "runtime": "previous-native",
+      "round": 4,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 347.5792
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 524.4167
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 429.7625
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 71.8667
+    },
+    {
+      "runtime": "previous-native",
+      "round": 5,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 348.475
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 506.3917
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 419.4208
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 72.65
+    },
+    {
+      "runtime": "previous-js",
+      "round": 5,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 4495.0292
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 507.1542
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 417.9209
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 77.2333
+    },
+    {
+      "runtime": "previous-js",
+      "round": 6,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 4630.9834
+    },
+    {
+      "runtime": "previous-native",
+      "round": 6,
+      "mode": "extglob",
+      "unique": false,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 371.0292
+    },
+    {
+      "runtime": "previous-native",
+      "round": 0,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 535.2875
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 5299.575
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 10655.1
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 114.6875
+    },
+    {
+      "runtime": "previous-js",
+      "round": 0,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 6040.5792
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4795.5167
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 10161.9167
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 108.9
+    },
+    {
+      "runtime": "previous-js",
+      "round": 1,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 5793.9042
+    },
+    {
+      "runtime": "previous-native",
+      "round": 1,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 487.2792
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 10427.6333
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 109.4917
+    },
+    {
+      "runtime": "previous-js",
+      "round": 2,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 5788.7542
+    },
+    {
+      "runtime": "previous-native",
+      "round": 2,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 487.8542
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4816.6375
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 118.6417
+    },
+    {
+      "runtime": "previous-js",
+      "round": 3,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 5814.1583
+    },
+    {
+      "runtime": "previous-native",
+      "round": 3,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 484.7584
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4820.125
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 10329.7875
+    },
+    {
+      "runtime": "previous-js",
+      "round": 4,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 5933.575
+    },
+    {
+      "runtime": "previous-native",
+      "round": 4,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 481.7208
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4757.2584
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 10530.1917
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 117.25
+    },
+    {
+      "runtime": "previous-native",
+      "round": 5,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 496.9417
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4885.4208
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 10268.9292
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 109.6792
+    },
+    {
+      "runtime": "previous-js",
+      "round": 5,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 5858.925
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 4800.025
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 10293.3208
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 10200,
+      "ns_per_call": 112.2375
+    },
+    {
+      "runtime": "previous-js",
+      "round": 6,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 5878.4625
+    },
+    {
+      "runtime": "previous-native",
+      "round": 6,
+      "mode": "extglob",
+      "unique": true,
+      "iterations": 10000,
+      "checksum": 0,
+      "ns_per_call": 476.6917
+    }
+  ]
+}

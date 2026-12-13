@@ -1,0 +1,20 @@
+[package]
+name = "globeval"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+globset = "0.4.22"
+fast-glob = "1.1.2"
+glob-match = "0.2.1"
+wax = { version = "0.7.0", default-features = false }
+glob = "0.3.4"
+satch = "0.1.0"
+zlob = "1.8.3"
+serde_json = "1"
+
+[profile.release]
+debug = false
+
+[workspace]

@@ -1,0 +1,136 @@
+## tuki-current
+all          134727/140976  95.57%
+brace          6994/  7120  98.23%
+brace-range    3494/  3560  98.15%
+dot           27664/ 27940  99.01%
+extglob       40206/ 45568  88.23%
+globstar      27974/ 28124  99.47%
+posix-class    6180/  6764  91.37%
+unicode       19228/ 20016  96.06%
+windows       67428/ 70488  95.66%
+## globset
+all          268357/281952  95.18%
+brace         13910/ 14240  97.68%
+brace-range    6988/  7120  98.15%
+dot           54403/ 55880  97.36%
+extglob       80518/ 91136  88.35%
+globstar      54402/ 56248  96.72%
+posix-class   13171/ 13528  97.36%
+unicode       38208/ 40032  95.44%
+windows      134341/140976  95.29%
+  e.g. "a/" "a*" want true
+  e.g. "//a" "\\*" want true
+  e.g. "//a" "\\*\\*" want false
+  e.g. ".git/config" "**" want false
+  e.g. "a/.git" "**" want false
+  e.g. "x/.git" "**" want false
+  e.g. ".hidden" "**" want false
+  e.g. "a/.b/b" "**" want false
+## fast-glob
+all          260962/281952  92.56%
+brace         13915/ 14240  97.72%
+brace-range    6988/  7120  98.15%
+dot           52675/ 55880  94.26%
+extglob       74722/ 91136  81.99%
+globstar      54757/ 56248  97.35%
+posix-class   12519/ 13528  92.54%
+unicode       37888/ 40032  94.64%
+windows      130553/140976  92.61%
+  e.g. "a/" "a*" want true
+  e.g. "//a" "\\*" want true
+  e.g. "//a" "\\*\\*" want false
+  e.g. ".git/config" "**" want false
+  e.g. "a/.git" "**" want false
+  e.g. "x/.git" "**" want false
+  e.g. ".hidden" "**" want false
+  e.g. "a/.b/b" "**" want false
+## glob-match
+all          260674/281952  92.45%
+brace         13919/ 14240  97.75%
+brace-range    6988/  7120  98.15%
+dot           52719/ 55880  94.34%
+extglob       74722/ 91136  81.99%
+globstar      54477/ 56248  96.85%
+posix-class   12519/ 13528  92.54%
+unicode       37880/ 40032  94.62%
+windows      130399/140976  92.50%
+  e.g. "a/" "a*" want true
+  e.g. "//a" "\\*" want true
+  e.g. "//a" "\\*\\*" want false
+  e.g. ".git/config" "**" want false
+  e.g. "a/.git" "**" want false
+  e.g. "x/.git" "**" want false
+  e.g. ".hidden" "**" want false
+  e.g. "a/.b/b" "**" want false
+## wax
+all          261371/281952  92.70%
+brace         13108/ 14240  92.05%
+brace-range    6988/  7120  98.15%
+dot           54505/ 55880  97.54%
+extglob       80514/ 91136  88.34%
+globstar      49964/ 56248  88.83%
+posix-class   12527/ 13528  92.60%
+unicode       37616/ 40032  93.96%
+windows      130920/140976  92.87%
+  e.g. "a/" "a*" want true
+  e.g. "//a" "\\*" want true
+  e.g. "foo" "\\**" want false
+  e.g. "fool" "\\**" want false
+  e.g. "oof" "\\**" want false
+  e.g. "foo/bar/baz" "\\**" want false
+  e.g. "foo/bar1/baz" "\\**" want false
+  e.g. "foo/bar5/baz" "\\**" want false
+## glob
+all          265200/281952  94.06%
+brace         13063/ 14240  91.73%
+brace-range    6988/  7120  98.15%
+dot           55227/ 55880  98.83%
+extglob       80514/ 91136  88.34%
+globstar      53277/ 56248  94.72%
+posix-class   12519/ 13528  92.54%
+unicode       37912/ 40032  94.70%
+windows      132830/140976  94.22%
+  e.g. "a/" "a*" want true
+  e.g. "//a" "\\*" want true
+  e.g. "//a" "\\*\\*" want false
+  e.g. "c" "{c*,./c*}" want true
+  e.g. "café" "{c*,./c*}" want true
+  e.g. "cafe\u{301}" "{c*,./c*}" want true
+  e.g. "cd" "{c*,./c*}" want true
+  e.g. "a/./b" "**" want true
+## satch
+all          265082/281952  94.02%
+brace         13063/ 14240  91.73%
+brace-range    6988/  7120  98.15%
+dot           54637/ 55880  97.78%
+extglob       80514/ 91136  88.34%
+globstar      52765/ 56248  93.81%
+posix-class   12519/ 13528  92.54%
+unicode       38004/ 40032  94.93%
+windows      132753/140976  94.17%
+  e.g. "a/" "a*" want true
+  e.g. "//a" "\\*" want true
+  e.g. "//a" "\\**" want true
+  e.g. "//?/C:/foo/x" "\\**" want true
+  e.g. "//server/share/a/b" "\\**" want true
+  e.g. "c" "{c*,./c*}" want true
+  e.g. "café" "{c*,./c*}" want true
+  e.g. "cafe\u{301}" "{c*,./c*}" want true
+## zlob
+all          267194/281952  94.77%
+brace         13587/ 14240  95.41%
+brace-range    6988/  7120  98.15%
+dot           52831/ 55880  94.54%
+extglob       81238/ 91136  89.14%
+globstar      54937/ 56248  97.67%
+posix-class   12809/ 13528  94.69%
+unicode       38916/ 40032  97.21%
+windows      133507/140976  94.70%
+  e.g. "a/b/c" "a*" want false
+  e.g. "a/x/c" "a*" want false
+  e.g. "a/b" "a*" want false
+  e.g. "a/.git" "a*" want false
+  e.g. "a/d" "a*" want false
+  e.g. "a/.b/b" "a*" want false
+  e.g. "a/b/b" "a*" want false
+  e.g. "a/x/y/b" "a*" want false
