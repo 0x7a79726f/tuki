@@ -24,6 +24,8 @@ mod buffers;
 use buffers::*;
 mod objects;
 use objects::*;
+mod callbacks;
+use callbacks::*;
 mod lifecycle;
 use lifecycle::*;
 pub(crate) use lifecycle::initialize_lifecycle;
@@ -63,6 +65,8 @@ struct Environment {
     references: RefCell<std::collections::HashMap<NonZeroUsize, Reference>>,
     lifecycle: Lifecycle,
     closing: Cell<bool>,
+    contexts: RefCell<std::collections::HashMap<NonZeroUsize, NativeAsyncContext>>,
+    external_memory: Cell<i64>,
     works: RefCell<std::collections::HashMap<NonZeroUsize, Rc<AsyncWork>>>,
     threadsafe: RefCell<std::collections::HashMap<NonZeroUsize, Rc<ThreadsafeOwner>>>,
 }
@@ -83,6 +87,8 @@ impl Environment {
             references: RefCell::default(),
             lifecycle: Lifecycle::default(),
             closing: Cell::new(false),
+            contexts: RefCell::default(),
+            external_memory: Cell::new(0),
             works: RefCell::default(),
             threadsafe: RefCell::default(),
         }))
@@ -139,6 +145,7 @@ struct Frame {
     context: *const c_void,
     implicit_depth: usize,
     info: Option<CallbackInfo>,
+    callback_scopes: Vec<(NonZeroUsize, tuki_core::ops::AsyncContextSnapshot)>,
 }
 
 thread_local! {
@@ -152,7 +159,12 @@ struct EntryGuard {
 
 impl Drop for EntryGuard {
     fn drop(&mut self) {
-        FRAMES.with(|frames| { frames.borrow_mut().pop(); });
+        let frame = FRAMES.with(|frames| frames.borrow_mut().pop()).expect("native frame");
+        // SAFETY: the entry frame's Ctx remains live until this guard drops.
+        let ctx = unsafe { *frame.context.cast::<Ctx<'_>>() };
+        for (_, previous) in frame.callback_scopes.into_iter().rev() {
+            let _ = tuki_core::ops::replace_async_context(ctx, &previous);
+        }
         self.env.handles.borrow_mut().arena.unwind_to(self.original_depth);
     }
 }
@@ -169,11 +181,15 @@ fn enter<T>(env: &Rc<Environment>, ctx: Ctx<'_>, f: impl FnOnce() -> Result<T>) 
         context: ptr::from_ref(&ctx).cast(),
         implicit_depth: original_depth + 1,
         info: None,
+        callback_scopes: Vec::new(),
     }));
     let _guard = EntryGuard { env: env.clone(), original_depth };
     let result = f();
     if let Some(error) = env.pending.borrow_mut().take() {
         return Err(error);
+    }
+    if FRAMES.with(|frames| !frames.borrow().last().unwrap().callback_scopes.is_empty()) {
+        return Err(Error::message("Native addon left an open callback scope"));
     }
     if env.handles.borrow().arena.scopes.len() != original_depth + 1 {
         return Err(Error::message("Native addon left an open handle scope"));
