@@ -83,3 +83,52 @@ async fn fetch_abort_before_and_after_headers() {
     Fixture::new().run_entry(&mut tuki_runtime::builder().build().unwrap(), "abort.mjs", &source).await.unwrap();
     server.join().unwrap();
 }
+
+#[tokio::test]
+async fn fetch_post_and_manual_redirect() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let head = request_head(&mut socket);
+        assert!(head.starts_with("POST /post "));
+        assert!(head.to_ascii_lowercase().contains("content-type: application/json"));
+        let mut body = [0; 7];
+        socket.read_exact(&mut body).unwrap();
+        assert_eq!(&body, br#"{"x":1}"#);
+        socket.write_all(b"HTTP/1.1 303 See Other\r\nLocation: /next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        drop(socket);
+
+        let (mut socket, _) = listener.accept().unwrap();
+        let head = request_head(&mut socket);
+        assert!(head.starts_with("GET /next "));
+        assert!(!head.to_ascii_lowercase().contains("content-type:"));
+        socket.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n").unwrap();
+        drop(socket);
+
+        let (mut socket, _) = listener.accept().unwrap();
+        assert!(request_head(&mut socket).starts_with("GET /manual "));
+        socket.write_all(b"HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+    });
+
+    let source = format!(r#"
+        const request = new Request('http://{addr}/post', {{
+            method: 'POST',
+            headers: {{ 'Content-Type': 'application/json' }},
+            body: JSON.stringify({{ x: 1 }}),
+        }});
+        const response = await fetch(request);
+        equal(request.bodyUsed, true);
+        equal(response.status, 204);
+        equal(response.redirected, true);
+        equal(response.body, null);
+        equal(await response.text(), '');
+        const manual = await fetch('http://{addr}/manual', {{ redirect: 'manual' }});
+        equal(manual.status, 302);
+        equal(manual.redirected, false);
+        equal(manual.headers.get('location'), '/next');
+        await manual.text();
+    "#);
+    Fixture::new().run_entry(&mut tuki_runtime::builder().build().unwrap(), "post.mjs", &source).await.unwrap();
+    server.join().unwrap();
+}

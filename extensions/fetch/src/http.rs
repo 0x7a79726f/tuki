@@ -33,7 +33,7 @@ pub fn initialize(ctx: Ctx<'_>) -> Result<()> {
 
 fn client(ctx: Ctx<'_>) -> Result<Client> {
     state::with_state(ctx, |state| {
-        let client = state.get_mut::<FetchClient>()?;
+        let mut client = state.get_mut::<FetchClient>()?;
         if client.0.is_none() {
             client.0 = Some(Client::builder()
                 .redirect(Policy::none())
