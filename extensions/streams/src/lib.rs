@@ -15,8 +15,13 @@ use native::{
 use tuki_core::{
     extension, op,
     structured_data::{deserialize_with_transfer, serialize_with_transfer},
-    values::{Ctx, Result, Value, Values},
+    values::{Ctx, Object, Result, Value, Values},
 };
+
+#[op]
+pub fn stream_mark_uncloneable(object: Object<'_>) -> Result<()> {
+    tuki_core::structured_data::mark_uncloneable(object)
+}
 
 /// StructuredClone(chunk), used when a teed stream clones the chunks of its second branch.
 #[op]
@@ -31,6 +36,7 @@ extension! {
     dependencies = ["webidl", "events"],
     grants = ["encoding-streams", "blob", "fetch", "node-stream", "http"],
     ops = [
+        stream_mark_uncloneable,
         clone_chunk,
         native_source_read,
         native_source_read_into,

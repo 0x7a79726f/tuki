@@ -6,6 +6,7 @@
 // argument, so first calls convert arguments in the same order as later calls.
 import { lazyModule } from 'tuki:core/lazy';
 import { primordials } from 'tuki:core/primordials';
+import { streamMarkUncloneable } from 'tuki:streams/ops';
 import { defineInterface, illegalConstructor, illegalInvocation } from 'tuki:webidl/interfaces';
 
 type Algorithms = (typeof import('tuki:streams/algorithms'))['algorithms'];
@@ -88,6 +89,7 @@ export class ReadableStream {
     #state: any;
 
     constructor(underlyingSource: unknown = undefined, strategy: unknown = undefined) {
+        streamMarkUncloneable(this);
         if (pendingRecord !== undefined) {
             this.#state = takePendingRecord();
             this.#state.object = this;
@@ -127,6 +129,9 @@ export class ReadableStream {
         }
     }
 
+    getReader(): ReadableStreamDefaultReader;
+    getReader(options: { mode: 'byob' }): ReadableStreamBYOBReader;
+    getReader(options: unknown): ReadableStreamDefaultReader | ReadableStreamBYOBReader;
     getReader(
         options: unknown = undefined,
     ): ReadableStreamDefaultReader | ReadableStreamBYOBReader {
@@ -170,6 +175,7 @@ class ReadableStreamAsyncIterator {
     #state: any;
 
     constructor() {
+        streamMarkUncloneable(this);
         if (pendingRecord === undefined) {
             throw illegalConstructor();
         }
@@ -208,6 +214,7 @@ export class ReadableStreamDefaultReader {
     #state: any;
 
     constructor(stream: unknown) {
+        streamMarkUncloneable(this);
         if (pendingRecord !== undefined) {
             this.#state = takePendingRecord();
             this.#state.object = this;
@@ -263,6 +270,7 @@ export class ReadableStreamBYOBReader {
     #state: any;
 
     constructor(stream: unknown) {
+        streamMarkUncloneable(this);
         if (pendingRecord !== undefined) {
             this.#state = takePendingRecord();
             this.#state.object = this;
@@ -318,6 +326,7 @@ export class ReadableStreamDefaultController {
     #state: any;
 
     constructor() {
+        streamMarkUncloneable(this);
         if (pendingRecord === undefined) {
             throw illegalConstructor();
         }
@@ -360,6 +369,7 @@ export class ReadableByteStreamController {
     #state: any;
 
     constructor() {
+        streamMarkUncloneable(this);
         if (pendingRecord === undefined) {
             throw illegalConstructor();
         }
@@ -405,6 +415,7 @@ export class ReadableStreamBYOBRequest {
     #state: any;
 
     constructor() {
+        streamMarkUncloneable(this);
         if (pendingRecord === undefined) {
             throw illegalConstructor();
         }
@@ -444,6 +455,7 @@ export class WritableStream {
     #state: any;
 
     constructor(underlyingSink: unknown = undefined, strategy: unknown = undefined) {
+        streamMarkUncloneable(this);
         if (pendingRecord !== undefined) {
             this.#state = takePendingRecord();
             this.#state.object = this;
@@ -497,6 +509,7 @@ export class WritableStreamDefaultWriter {
     #state: any;
 
     constructor(stream: unknown) {
+        streamMarkUncloneable(this);
         if (pendingRecord !== undefined) {
             this.#state = takePendingRecord();
             this.#state.object = this;
@@ -570,6 +583,7 @@ export class WritableStreamDefaultController {
     #state: any;
 
     constructor() {
+        streamMarkUncloneable(this);
         if (pendingRecord === undefined) {
             throw illegalConstructor();
         }
@@ -605,6 +619,7 @@ export class TransformStream {
         writableStrategy: unknown = undefined,
         readableStrategy: unknown = undefined,
     ) {
+        streamMarkUncloneable(this);
         if (pendingRecord !== undefined) {
             this.#state = takePendingRecord();
             this.#state.object = this;
@@ -644,6 +659,7 @@ export class TransformStreamDefaultController {
     #state: any;
 
     constructor() {
+        streamMarkUncloneable(this);
         if (pendingRecord === undefined) {
             throw illegalConstructor();
         }

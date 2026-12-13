@@ -11,6 +11,16 @@ import {
     isReadableStream,
     isWritableStream,
     transformStreamRecord,
+    algorithms,
+    readableStreamRecord,
+    defaultReaderRecord,
+    writableStreamRecord,
+    writerRecord,
+} from 'tuki:streams/interfaces';
+
+import type {
+    ReadableStreamDefaultReader,
+    WritableStreamDefaultWriter,
 } from 'tuki:streams/interfaces';
 
 type Internal = (typeof import('tuki:streams/algorithms'))['internal'];
@@ -147,4 +157,47 @@ export function pipeReadableToWritable(
     signal?: import('tuki:events/interfaces').AbortSignal,
 ): Promise<undefined> {
     return internal().pipeReadableToWritable(source, destination, signal);
+}
+
+/** Observe completion without acquiring a reader or writer lock. */
+export function streamClosedPromise(stream: ReadableStream | WritableStream): Promise<undefined> {
+    return internal().streamClosedPromise(stream);
+}
+
+/** Default reader operations for trusted callers, independent of public prototypes. */
+export function acquireDefaultReader(stream: ReadableStream): ReadableStreamDefaultReader {
+    return algorithms().publicGetReader(readableStreamRecord(stream), undefined);
+}
+
+export function readDefaultReader(reader: ReadableStreamDefaultReader) {
+    return algorithms().defaultReaderReadPublic(defaultReaderRecord(reader));
+}
+
+export function cancelDefaultReader(reader: ReadableStreamDefaultReader, reason?: unknown) {
+    return algorithms().readerCancel(defaultReaderRecord(reader), reason);
+}
+
+export function releaseDefaultReader(reader: ReadableStreamDefaultReader): void {
+    algorithms().defaultReaderReleaseLock(defaultReaderRecord(reader));
+}
+
+/** Writer operations for trusted callers, independent of public prototypes. */
+export function acquireWriter(stream: WritableStream): WritableStreamDefaultWriter {
+    return algorithms().acquireWriterObject(writableStreamRecord(stream));
+}
+
+export function writeWriter(writer: WritableStreamDefaultWriter, chunk: unknown) {
+    return algorithms().writerWritePublic(writerRecord(writer), chunk);
+}
+
+export function closeWriter(writer: WritableStreamDefaultWriter) {
+    return algorithms().writerClosePublic(writerRecord(writer));
+}
+
+export function abortWriter(writer: WritableStreamDefaultWriter, reason?: unknown) {
+    return algorithms().writerAbortPublic(writerRecord(writer), reason);
+}
+
+export function releaseWriter(writer: WritableStreamDefaultWriter): void {
+    algorithms().writerReleaseLockPublic(writerRecord(writer));
 }

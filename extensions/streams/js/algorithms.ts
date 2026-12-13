@@ -700,6 +700,7 @@ function readableStreamCancel(stream: any, reason: unknown): Promise<undefined> 
 // https://streams.spec.whatwg.org/#readable-stream-close
 function readableStreamClose(stream: any): void {
     stream.state = CLOSED;
+    stream.completion?.resolve(undefined);
     finishNativeReadableStream(stream);
 
     const reader = stream.reader;
@@ -725,6 +726,7 @@ function readableStreamClose(stream: any): void {
 function readableStreamError(stream: any, error: unknown): void {
     stream.state = ERRORED;
     stream.storedError = error;
+    stream.completion?.reject(error);
     finishNativeReadableStream(stream);
 
     const reader = stream.reader;
@@ -3793,6 +3795,7 @@ function writableStreamStartErroring(stream: any, reason: unknown): void {
 // https://streams.spec.whatwg.org/#writable-stream-finish-erroring
 function writableStreamFinishErroring(stream: any): void {
     stream.state = WS_ERRORED;
+    stream.completion?.reject(stream.storedError);
     stream.controller.errorSteps(stream.controller);
 
     const storedError = stream.storedError;
@@ -3853,6 +3856,7 @@ function writableStreamFinishInFlightClose(stream: any): void {
     }
 
     stream.state = WS_CLOSED;
+    stream.completion?.resolve(undefined);
 
     const writer = stream.writer;
 
@@ -5477,8 +5481,22 @@ export const algorithms = ObjectFreeze({
 });
 
 // Algorithms for `tuki:streams/private`.
+// Trusted observers must not acquire a reader or writer and block normal use.
+// Allocate the completion promise only when an extension observes the stream.
+function streamClosedPromise(object: ReadableStream | WritableStream): Promise<undefined> {
+    const readable = isReadableStream(object);
+    const stream = readable ? readableStreamRecord(object) : writableStreamRecord(object);
+    if (stream.state === (readable ? CLOSED : WS_CLOSED)) return resolvedPromise();
+    if (stream.state === (readable ? ERRORED : WS_ERRORED)) {
+        return promiseRejectedWith(stream.storedError);
+    }
+    stream.completion ??= newPromise();
+    return stream.completion.promise;
+}
+
 export const internal = ObjectFreeze({
     __proto__: null,
+    streamClosedPromise,
     createReadableStreamFromIterable: (iterable: unknown) =>
         readableStreamFromIterable(iterable).object,
     createNativeReadableStream,

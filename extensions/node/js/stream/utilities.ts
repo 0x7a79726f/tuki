@@ -2,7 +2,16 @@ import { primordials } from 'tuki:core/primordials';
 import { queueNextTick } from 'tuki:node/ops';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import { Readable, Writable } from 'tuki:node-stream/core';
-import { isReadableStream, isWritableStream } from 'tuki:streams/private';
+import { isReadableStream, isWritableStream, streamClosedPromise } from 'tuki:streams/private';
+
+import {
+    createAbortSignal,
+    signalAbort,
+    addAbortAlgorithm,
+    removeAbortAlgorithm,
+    isAborted,
+    abortReason,
+} from 'tuki:events/algorithms';
 
 const {
     ArrayIsArray,
@@ -24,7 +33,7 @@ function abortError(signal) {
         cause: unknown;
     };
     error.name = 'AbortError';
-    error.cause = signal.reason;
+    error.cause = abortReason(signal);
     return error;
 }
 
@@ -57,24 +66,16 @@ export function finished(stream, options, callback?) {
         settle(abortError(signal));
     }
     if (signal) {
-        signal.addEventListener('abort', aborted, { once: true });
-        ArrayPrototypePush(cleanups, () => signal.removeEventListener('abort', aborted));
-        if (signal.aborted) {
+        addAbortAlgorithm(signal, aborted);
+        ArrayPrototypePush(cleanups, () => removeAbortAlgorithm(signal, aborted));
+        if (isAborted(signal)) {
             queueNextTick(aborted);
             return cleanup;
         }
     }
 
     if (isReadableStream(stream) || isWritableStream(stream)) {
-        // The public Web API does not expose a closed promise without acquiring a lock.
-        // For now observe unlocked Web Streams only, and release our lock on settlement.
-        const handle = isReadableStream(stream) ? stream.getReader() : stream.getWriter();
-        release = () => {
-            handle.releaseLock();
-            release = noop;
-        };
-        ArrayPrototypePush(cleanups, () => release());
-        PromisePrototypeThen(handle.closed, () => settle(), settle);
+        PromisePrototypeThen(streamClosedPromise(stream), () => settle(), settle);
         return cleanup;
     }
 
@@ -155,7 +156,7 @@ function startPipeline(stages, options, callback) {
     if (stages.length < 2) throw invalidArgType('streams', 'at least two pipeline stages', stages);
     const streams = [];
     const cleanups = [];
-    const controller = new AbortController();
+    const pipelineSignal = createAbortSignal();
     const signal = options?.signal;
     let failed = false,
         setup = true,
@@ -165,13 +166,13 @@ function startPipeline(stages, options, callback) {
     const end = options?.end !== false;
     const abort = () => fail(abortError(signal));
     function cleanup() {
-        if (signal) signal.removeEventListener('abort', abort);
+        if (signal) removeAbortAlgorithm(signal, abort);
         for (let i = 0; i < cleanups.length; i++) cleanups[i]();
     }
     function fail(error) {
         if (failed) return;
         failed = true;
-        controller.abort(error);
+        signalAbort(pipelineSignal, error);
         for (let i = 0; i < streams.length; i++) {
             const stream = streams[i];
             // Destroy may deliver the error after cleanup. Keep an error listener
@@ -205,14 +206,14 @@ function startPipeline(stages, options, callback) {
     }
     try {
         const source =
-            typeof stages[0] === 'function' ? stages[0]({ signal: controller.signal }) : stages[0];
+            typeof stages[0] === 'function' ? stages[0]({ signal: pipelineSignal }) : stages[0];
         let current = asReadable(source);
         observe(current, true, false);
         for (let i = 1; i < stages.length; i++) {
             const stage = stages[i];
             const final = i === stages.length - 1;
             if (typeof stage === 'function') {
-                const result = stage(current, { signal: controller.signal });
+                const result = stage(current, { signal: pipelineSignal });
                 if (final && !iterable(result) && !isReadableStream(result)) {
                     pending++;
                     PromisePrototypeThen(
@@ -265,8 +266,8 @@ function startPipeline(stages, options, callback) {
             }
         }
         if (signal) {
-            signal.addEventListener('abort', abort, { once: true });
-            if (signal.aborted) abort();
+            addAbortAlgorithm(signal, abort);
+            if (isAborted(signal)) abort();
         }
     } catch (error) {
         fail(error);

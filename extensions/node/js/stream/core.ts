@@ -13,7 +13,24 @@ import {
     isReadableStreamDisturbed,
     isReadableStreamClosed,
     isReadableStreamErrored,
+    acquireDefaultReader,
+    readDefaultReader,
+    cancelDefaultReader,
+    releaseDefaultReader,
+    acquireWriter,
+    writeWriter,
+    closeWriter,
+    abortWriter,
+    releaseWriter,
 } from 'tuki:streams/private';
+
+import {
+    addAbortAlgorithm,
+    removeAbortAlgorithm,
+    isAborted,
+    abortReason,
+} from 'tuki:events/algorithms';
+import { isAbortSignal } from 'tuki:events/interfaces';
 
 const {
     ArrayPrototypePush,
@@ -34,6 +51,7 @@ const {
     TypedArrayBuffer,
     TypedArrayByteOffset,
     TypedArrayByteLength,
+    Uint8Array,
     MathMin,
     NumberIsInteger,
     RangeError,
@@ -95,6 +113,7 @@ export class Stream extends Emitter {
     _emitClose = true;
     _autoDestroy = true;
     _constructed = true;
+    _destroyAfterConstruct: (() => void) | undefined;
 
     constructor(options: any = {}) {
         super();
@@ -105,13 +124,17 @@ export class Stream extends Emitter {
         if (typeof this._construct === 'function') {
             this._constructed = false;
             schedule(() => {
-                if (this.destroyed) return;
                 let done = false;
                 const callback = (error) => {
                     if (done) return;
                     done = true;
                     this._constructed = true;
-                    if (error) this.destroy(error);
+                    if (this.destroyed) {
+                        if (error != null && this.errored == null) this.errored = error;
+                        const destroy = this._destroyAfterConstruct;
+                        this._destroyAfterConstruct = undefined;
+                        destroy?.();
+                    } else if (error) this.destroy(error);
                     else {
                         this._readableState && scheduleRead(this);
                         this._writableState && writeNext(this);
@@ -126,7 +149,7 @@ export class Stream extends Emitter {
         }
         if (options.signal) attachAbort(options.signal, this);
     }
-    declare _construct?: Function;
+    _construct?(callback: (error?: unknown) => void): void;
     _destroy(error, callback) {
         callback(error);
     }
@@ -172,11 +195,15 @@ export class Stream extends Emitter {
                 if (this._emitClose) this.emit('close');
             });
         };
-        try {
-            this._destroy(error ?? null, complete);
-        } catch (failure) {
-            complete(failure);
-        }
+        const destroy = () => {
+            try {
+                this._destroy(this.errored, complete);
+            } catch (failure) {
+                complete(failure);
+            }
+        };
+        if (this._constructed) destroy();
+        else this._destroyAfterConstruct = destroy;
         return this;
     }
     pipe(destination: any, options?: any): any {
@@ -195,18 +222,19 @@ function autoDestroy(stream) {
         stream.destroy();
 }
 function attachAbort(signal, stream) {
+    if (!isAbortSignal(signal)) throw invalidArgType('signal', 'an AbortSignal', signal);
     const abort = () => {
         const error = streamError('ABORT_ERR', 'The operation was aborted') as Error & {
             cause: unknown;
         };
         error.name = 'AbortError';
-        error.cause = signal.reason;
+        error.cause = abortReason(signal);
         stream.destroy(error);
     };
-    if (signal.aborted) schedule(abort);
+    if (isAborted(signal)) schedule(abort);
     else {
-        signal.addEventListener('abort', abort, { once: true });
-        stream.once('close', () => signal.removeEventListener('abort', abort));
+        addAbortAlgorithm(signal, abort);
+        stream.once('close', () => removeAbortAlgorithm(signal, abort));
     }
 }
 export function addAbortSignal(signal, stream) {
@@ -547,7 +575,9 @@ export class Readable extends Stream {
         const factory = iterable?.[SymbolAsyncIterator] ?? iterable?.[SymbolIterator];
         if (typeof factory !== 'function')
             throw invalidArgType('iterable', 'an iterable', iterable);
-        const iterator = ReflectApply(factory, iterable, []);
+        const iterator = ReflectApply(factory, iterable, []) as
+            | Iterator<unknown>
+            | AsyncIterator<unknown>;
         let finished = false;
         const stream = new Readable({
             objectMode: true,
@@ -577,7 +607,7 @@ export class Readable extends Stream {
                     return;
                 }
                 async function close() {
-                    await iterator.return();
+                    await iterator.return(undefined);
                 }
                 PromisePrototypeThen(close(), () => callback(error), callback);
             },
@@ -587,12 +617,12 @@ export class Readable extends Stream {
     static fromWeb(stream, options: any = {}): Readable {
         if (!isReadableStream(stream))
             throw invalidArgType('readableStream', 'a ReadableStream', stream);
-        const reader = stream.getReader();
+        const reader = acquireDefaultReader(stream);
         let released = false;
         function release() {
             if (!released) {
                 released = true;
-                reader.releaseLock();
+                releaseDefaultReader(reader);
             }
         }
         return new Readable({
@@ -600,7 +630,7 @@ export class Readable extends Stream {
             read() {
                 const self = this;
                 PromisePrototypeThen(
-                    reader.read(),
+                    readDefaultReader(reader),
                     (entry) => {
                         if (self.destroyed) return;
                         if (entry.done) {
@@ -617,7 +647,7 @@ export class Readable extends Stream {
                     return;
                 }
                 PromisePrototypeThen(
-                    reader.cancel(error),
+                    cancelDefaultReader(reader, error),
                     () => {
                         release();
                         callback(error);
@@ -631,19 +661,73 @@ export class Readable extends Stream {
         });
     }
     static toWeb(stream: Readable, options?: any): ReadableStream {
-        const iterator = stream[SymbolAsyncIterator]();
+        if (options !== undefined && (options === null || typeof options !== 'object')) {
+            throw invalidArgType('options', 'of type object', options);
+        }
+        if (options?.type !== undefined) {
+            throw streamError('ERR_NOT_IMPLEMENTED', 'Readable.toWeb type is not supported');
+        }
+        if (typeof stream?.on !== 'function' || typeof stream?.read !== 'function') {
+            throw invalidArgType('streamReadable', 'a Readable', stream);
+        }
+        let cleanup = noop;
         return new ReadableStream(
             {
-                async pull(controller) {
-                    const entry = await iterator.next();
-                    if (entry.done) controller.close();
-                    else controller.enqueue(entry.value);
+                start(controller) {
+                    let ended = false;
+                    const data = (chunk) => {
+                        if (!stream.readableObjectMode && TypedArrayTag(chunk) === 'Uint8Array') {
+                            chunk = new Uint8Array(chunk);
+                        }
+                        controller.enqueue(chunk);
+                        if (controller.desiredSize <= 0) stream.pause();
+                    };
+                    const end = () => {
+                        ended = true;
+                        cleanup();
+                        controller.close();
+                    };
+                    const error = (reason) => {
+                        ended = true;
+                        cleanup();
+                        controller.error(reason);
+                    };
+                    const close = () => {
+                        if (!ended) {
+                            error(
+                                stream.errored ??
+                                    streamError('ERR_STREAM_PREMATURE_CLOSE', 'Premature close'),
+                            );
+                        }
+                    };
+                    cleanup = () => {
+                        stream.removeListener('data', data);
+                        stream.removeListener('end', end);
+                        stream.removeListener('error', error);
+                        stream.removeListener('close', close);
+                    };
+                    stream.pause();
+                    stream.on('data', data);
+                    stream.once('end', end);
+                    stream.once('error', error);
+                    stream.once('close', close);
+                    if (stream.errored != null) error(stream.errored);
+                    else if (stream.readableEnded) end();
+                    else if (stream.destroyed) close();
                 },
-                async cancel() {
-                    await iterator.return(undefined);
+                pull() {
+                    stream.resume();
+                },
+                cancel(reason) {
+                    cleanup();
+                    stream.once('error', noop);
+                    stream.destroy(reason);
                 },
             },
-            options?.strategy,
+            options?.strategy ?? {
+                highWaterMark: stream.readableHighWaterMark,
+                size: (chunk) => chunkSize(chunk, stream.readableObjectMode),
+            },
         );
     }
     static isDisturbed(stream) {
@@ -975,21 +1059,21 @@ export class Writable extends Stream {
 }
 
 function webWriterOptions(stream: WritableStream) {
-    const writer = stream.getWriter();
+    const writer = acquireWriter(stream);
     let released = false;
     function release() {
         if (!released) {
             released = true;
-            writer.releaseLock();
+            releaseWriter(writer);
         }
     }
     return {
         write(chunk, encoding, callback) {
-            PromisePrototypeThen(writer.write(chunk), () => callback(), callback);
+            PromisePrototypeThen(writeWriter(writer, chunk), () => callback(), callback);
         },
         final(callback) {
             PromisePrototypeThen(
-                writer.close(),
+                closeWriter(writer),
                 () => {
                     release();
                     callback();
@@ -1006,7 +1090,7 @@ function webWriterOptions(stream: WritableStream) {
                 return;
             }
             PromisePrototypeThen(
-                writer.abort(error),
+                abortWriter(writer, error),
                 () => {
                     release();
                     callback(error);
@@ -1035,13 +1119,13 @@ export class Duplex extends Readable {
         if (!isReadableStream(pair?.readable) || !isWritableStream(pair?.writable)) {
             throw invalidArgType('pair', 'a readable/writable Web Stream pair', pair);
         }
-        const reader = pair.readable.getReader();
+        const reader = acquireDefaultReader(pair.readable);
         const writer = webWriterOptions(pair.writable);
         let released = false;
         function release() {
             if (!released) {
                 released = true;
-                reader.releaseLock();
+                releaseDefaultReader(reader);
             }
         }
         return new Duplex({
@@ -1050,7 +1134,7 @@ export class Duplex extends Readable {
             read() {
                 const self = this;
                 PromisePrototypeThen(
-                    reader.read(),
+                    readDefaultReader(reader),
                     (entry) => {
                         if (self.destroyed) return;
                         if (entry.done) {
@@ -1068,7 +1152,7 @@ export class Duplex extends Readable {
                     return;
                 }
                 PromisePrototypeThen(
-                    reader.cancel(error),
+                    cancelDefaultReader(reader, error),
                     () => {
                         release();
                         finish(error);

@@ -11,7 +11,7 @@ use tuki_core::extension;
 extension! {
     name = "encoding",
     dependencies = ["webidl"],
-    grants = ["fs", "node", "node-crypto", "encoding-streams", "blob", "fetch"],
+    grants = ["node-stream", "fs", "node", "node-crypto", "encoding-streams", "blob", "fetch"],
     ops = [node_encode, node_decode, create_text_decoder, text_decode,
         text_decoder_encoding, utf8_byte_length, validate_bytes],
     modules = {
