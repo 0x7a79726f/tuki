@@ -738,13 +738,13 @@ fn retain_symbols() {
     ]);
 }
 
-pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path) -> Result<Value<'js>> {
+pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path, exports: Value<'js>) -> Result<Value<'js>> {
     if std::env::var_os("TUKI_EXPERIMENTAL_NAPI").as_deref() != Some(std::ffi::OsStr::new("1")) {
         return Err(Error::message("Experimental Node-API support requires TUKI_EXPERIMENTAL_NAPI=1").with_code("ERR_DLOPEN_DISABLED"));
     }
     #[cfg(not(unix))]
     {
-        let _ = (ctx, path);
+        let _ = (ctx, path, exports);
         Err(Error::message("Experimental Node-API loading is currently Unix-only").with_code("ERR_DLOPEN_FAILED"))
     }
     #[cfg(unix)]
@@ -756,7 +756,7 @@ pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path) -> Result<Value<'js>> 
         let library = unsafe { Library::open(Some(&path), RTLD_NOW | RTLD_LOCAL) }
             .map_err(|error| Error::message(format!("{}: {error}", path.display())).with_code("ERR_DLOPEN_FAILED"))?;
         let register: Registration = unsafe {
-            *library.get::<Registration>(b"napi_register_module_v1\\0")
+            *library.get::<Registration>(b"napi_register_module_v1\0")
                 .map_err(|error| Error::message(format!("{}: {error}", path.display())).with_code("ERR_DLOPEN_FAILED"))?
         };
         // Keep the library mapped for the process lifetime, including when registration
@@ -764,7 +764,6 @@ pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path) -> Result<Value<'js>> 
         std::mem::forget(library);
         let env = Environment::new()?;
         enter(&env, ctx, || {
-            let exports = Object::new(ctx)?.as_value();
             let handle = env.save(exports.clone()).map_err(fail_status)?;
             let result = unsafe { register(env.handle(), handle) };
             if result.is_null() { Ok(exports) } else { env.value(ctx, result).map_err(fail_status) }
