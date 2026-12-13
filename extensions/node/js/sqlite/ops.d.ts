@@ -1,6 +1,6 @@
 declare module 'tuki:node-sqlite/ops' {
     export function sqliteCreate(path: string, open: boolean, readOnly: boolean, foreignKeys: boolean,
-        doubleQuoted: boolean, timeout: number, allowExtension: boolean): unknown;
+        doubleQuoted: boolean, timeout: number, allowExtension: boolean, wal: boolean): unknown;
     export function sqliteOpen(db: unknown): void;
     export function sqliteClose(db: unknown): void;
     export function sqliteIsOpen(db: unknown): boolean;

@@ -80,6 +80,7 @@ struct Database {
     double_quoted: bool,
     timeout: i32,
     allow_extension: bool,
+    wal: bool,
 }
 impl Database {
     fn connection(&self) -> Result<Rc<Connection>> {
@@ -108,10 +109,43 @@ impl Database {
             check(ctx, raw, sql::sqlite3_db_config(raw, sql::SQLITE_DBCONFIG_DEFENSIVE, 1_i32, ptr::null_mut::<i32>()))?;
             check(ctx, raw, sql::sqlite3_enable_load_extension(raw, i32::from(self.allow_extension)))?;
         }
+        if self.wal {
+            enable_wal(ctx, raw)?;
+        }
         self.connection = Some(connection);
         Ok(())
     }
 }
+// Read the pragma's result: SQLite can succeed without changing journal mode.
+fn enable_wal(ctx: Ctx<'_>, db: *mut sql::sqlite3) -> Result<()> {
+    let mut stmt = ptr::null_mut();
+    let status = unsafe {
+        sql::sqlite3_prepare_v3(db, c"PRAGMA journal_mode = WAL".as_ptr(), -1, 0, &mut stmt, ptr::null_mut())
+    };
+    if status != sql::SQLITE_OK {
+        let error = sqlite_error(ctx, db, status);
+        if !stmt.is_null() {
+            unsafe { sql::sqlite3_finalize(stmt); }
+        }
+        return Err(error);
+    }
+    let status = unsafe { sql::sqlite3_step(stmt) };
+    let result = if status == sql::SQLITE_ROW {
+        let mode = ctext(unsafe { sql::sqlite3_column_text(stmt, 0) }.cast());
+        if mode.as_deref() == Some("wal") {
+            Ok(())
+        } else {
+            Err(argument(format!("Cannot enable WAL mode for this database (journal_mode is \"{}\").",
+                mode.as_deref().unwrap_or("unknown"))))
+        }
+    } else {
+        Err(sqlite_error(ctx, db, status))
+    };
+    let finalized = unsafe { sql::sqlite3_finalize(stmt) };
+    result?;
+    check(ctx, db, finalized)
+}
+
 struct Statement {
     db: Rc<Connection>,
     raw: Cell<*mut sql::sqlite3_stmt>,
@@ -305,9 +339,12 @@ fn row<'js>(ctx: Ctx<'js>, stmt: *mut sql::sqlite3_stmt, bigints: bool, arrays: 
 
 #[op]
 fn sqlite_create<'js>(ctx: Ctx<'js>, path: String, open: bool, read_only: bool,
-    foreign_keys: bool, double_quoted: bool, timeout: i32, allow_extension: bool,
+    foreign_keys: bool, double_quoted: bool, timeout: i32, allow_extension: bool, wal: bool,
 ) -> Result<NativeObject<'js, Database>> {
-    let mut db = Database { connection: None, path, read_only, foreign_keys, double_quoted, timeout, allow_extension };
+    if read_only && wal {
+        return Err(argument("The \"options.wal\" option cannot be true when \"options.readOnly\" is true."));
+    }
+    let mut db = Database { connection: None, path, read_only, foreign_keys, double_quoted, timeout, allow_extension, wal };
     if open { db.open(ctx)?; }
     NativeObject::new(ctx, db)
 }

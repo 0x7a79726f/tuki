@@ -77,6 +77,7 @@ function sourceOf(value: string | SQLQuery): [string, SQLQuery | undefined] {
 interface DatabaseOptions {
     open?: boolean;
     readOnly?: boolean;
+    wal?: boolean;
     enableForeignKeyConstraints?: boolean;
     enableDoubleQuotedStringLiterals?: boolean;
     allowExtension?: boolean;
@@ -107,6 +108,7 @@ export class DatabaseSync {
         validateObject(options, 'options');
         const open = booleanOption(options, 'open', true);
         const readOnly = booleanOption(options, 'readOnly', false);
+        const wal = booleanOption(options, 'wal', false);
         const foreignKeys = booleanOption(options, 'enableForeignKeyConstraints', true);
         const doubleQuoted = booleanOption(options, 'enableDoubleQuotedStringLiterals', false);
         const allowExtension = booleanOption(options, 'allowExtension', false);
@@ -116,7 +118,7 @@ export class DatabaseSync {
         this.#returnArrays = booleanOption(options, 'returnArrays', false);
         this.#allowBareNamedParameters = booleanOption(options, 'allowBareNamedParameters', true);
         this.#allowUnknownNamedParameters = booleanOption(options, 'allowUnknownNamedParameters', false);
-        this.#handle = sqliteCreate(location, open, readOnly, foreignKeys, doubleQuoted, timeout, allowExtension);
+        this.#handle = sqliteCreate(location, open, readOnly, foreignKeys, doubleQuoted, timeout, allowExtension, wal);
     }
     get isOpen(): boolean {
         return sqliteIsOpen(this.#handle);
