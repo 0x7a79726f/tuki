@@ -1,6 +1,8 @@
 export {
     Buffer,
     SlowBuffer,
+    Blob,
+    File,
     atob,
     btoa,
     constants,

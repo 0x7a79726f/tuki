@@ -9,6 +9,11 @@ async fn selected_extensions_initialize_and_keep_builtin_identity() {
         r#"
         const node = await import('node:process');
         if (node.default !== process) throw new Error('process identity');
+        const buffer = await import('node:buffer');
+        if (buffer.Blob !== globalThis.Blob || buffer.File !== globalThis.File)
+            throw new Error('buffer Blob/File identity');
+        if (buffer.default.Blob !== buffer.Blob || buffer.default.File !== buffer.File)
+            throw new Error('buffer default Blob/File identity');
         "#,
         #[cfg(all(feature = "node", feature = "blob"))]
         r#"

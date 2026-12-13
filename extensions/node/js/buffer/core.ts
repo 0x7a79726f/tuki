@@ -2,6 +2,7 @@ import { nodeEncode, nodeDecode, utf8ByteLength, validateBytes } from 'tuki:enco
 import { primordials } from 'tuki:core/primordials';
 import { byteView, nativeBytes, isArrayBuffer, isUint8Array } from 'tuki:encoding/bytes';
 import { atob, btoa } from 'tuki:encoding/mod';
+import { Blob, File } from 'tuki:blob/interfaces';
 
 const {
     Uint8Array,
@@ -843,10 +844,12 @@ ObjectDefineProperty(Buffer.prototype, 'offset', {
     configurable: true,
     enumerable: true,
 });
-export { atob, btoa };
+export { atob, btoa, Blob, File };
 const bufferModule = {
     Buffer,
     SlowBuffer,
+    Blob,
+    File,
     atob,
     btoa,
     constants,
