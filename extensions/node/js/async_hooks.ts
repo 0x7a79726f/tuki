@@ -15,7 +15,10 @@ function bindContext<F extends Function>(context: Context, fn: F, thisArg?: unkn
     const bound = function bound(this: unknown, ...args: unknown[]) {
         return inContext(context, fn, thisArg === undefined ? this : thisArg, args);
     };
-    ObjectDefineProperty(bound, 'length', { value: fn.length, configurable: true });
+    ObjectDefineProperty(bound, 'length', {
+        value: fn.length,
+        configurable: true,
+    });
     return bound as unknown as F;
 }
 
@@ -110,6 +113,10 @@ export class AsyncResource {
 
     static bind<F extends Function>(fn: F, type = 'bound-anonymous-fn', thisArg?: unknown): F {
         return new AsyncResource(type).bind(fn, thisArg);
+    }
+
+    emitDestroy(): this {
+        return this;
     }
 }
 
