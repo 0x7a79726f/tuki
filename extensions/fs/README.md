@@ -12,11 +12,11 @@ Errors follow Node 24. System errors are ordinary `Error` objects with Node's `e
 
 `stat()` and `lstat()` return `Stats` objects with Node's properties and lazily created dates. `{ bigint: true }` returns BigInt values, but they come from 64-bit floats, so device and inode numbers above 2^53 lose precision. `readdir()` sorts names on Unix like libuv and supports `withFileTypes`, `recursive` and encodings. Each recursive form keeps Node's traversal order. `fs.constants` has Node's platform values. `readFile()`, `writeFile()` and `appendFile()` accept Node's `flag` strings, numeric flags and `mode`.
 
-Paths may be strings, Buffers or Uint8Arrays. URL objects with the `file:` scheme are accepted, although Tuki has no `URL` global yet. Paths are decoded as UTF-8, so non-UTF-8 paths are not supported. Descriptor APIs, streams, watchers, `AbortSignal` options, `rm` retries are not implemented. Deprecation warnings, such as the one for `rmdir()` with `recursive`, are not printed. `COPYFILE_FICLONE_FORCE` works only on macOS. Windows junctions are created as directory symbolic links, and Windows access checks and metadata are approximate.
+Paths may be strings, Buffers or Uint8Arrays. URL objects with the `file:` scheme use the shared `node:url` converter. Paths are decoded as UTF-8, so non-UTF-8 paths are not supported. Descriptor APIs, streams, watchers, `AbortSignal` options, `rm` retries are not implemented. Deprecation warnings, such as the one for `rmdir()` with `recursive`, are not printed. `COPYFILE_FICLONE_FORCE` works only on macOS. Windows junctions are created as directory symbolic links, and Windows access checks and metadata are approximate.
 
 ## Integration
 
-Runtime extension name: `fs`. Required extensions: [`node`](../node), [`encoding`](../encoding).
+Runtime extension name: `fs`. Required extensions: [`node`](../node), [`encoding`](../encoding), and `node-url`. The standard `fs` feature includes the Web URL dependencies.
 
 Included by the standard runtime through its `fs` Cargo feature. Embedders using the minimal core builder must register `tuki_fs::init()` and all required dependencies (including transitive ones).
 

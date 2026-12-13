@@ -15,25 +15,20 @@ import {
     validateInt32,
     validateUint32,
 } from 'tuki:node/errors';
-import { platform } from 'node:process';
+import { toPathIfFileURL } from 'tuki:node-url/helpers';
 import { fsConstants } from 'tuki:fs/ops';
 
 const {
     RangeError,
     TypeError,
     ArrayBufferIsView,
-    DecodeURIComponent,
     ObjectSetPrototypeOf,
     ReflectApply,
     RegExpPrototypeExec,
     NumberParseInt,
-    StringPrototypeCharCodeAt,
     StringPrototypeIncludes,
-    StringPrototypeReplace,
-    StringPrototypeSlice,
 } = primordials;
 const isEncoding = Buffer.isEncoding;
-const isWindows = platform === 'win32';
 
 export const constants = ObjectSetPrototypeOf(fsConstants(), null);
 
@@ -66,85 +61,7 @@ export function rethrowFsError(value: unknown): never {
     throw fsError(value);
 }
 
-function isURL(value) {
-    return Boolean(
-        value != null &&
-        value.href &&
-        value.protocol &&
-        value.auth === undefined &&
-        value.path === undefined,
-    );
-}
-
-function hasEncodedSeparator(pathname: string) {
-    for (let index = 0; index < pathname.length; index++) {
-        if (pathname[index] !== '%') {
-            continue;
-        }
-
-        const third = StringPrototypeCharCodeAt(pathname, index + 2) | 0x20;
-
-        if (pathname[index + 1] === '2' && third === 102) {
-            return true;
-        }
-
-        if (isWindows && pathname[index + 1] === '5' && third === 99) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-function fileURLToPath(url) {
-    if (url.protocol !== 'file:') {
-        throw codedError(TypeError, 'ERR_INVALID_URL_SCHEME', 'The URL must be of scheme file');
-    }
-
-    const hostname = url.hostname;
-    const pathname = url.pathname;
-
-    if (hasEncodedSeparator(pathname)) {
-        throw codedError(
-            TypeError,
-            'ERR_INVALID_FILE_URL_PATH',
-            isWindows
-                ? 'File URL path must not include encoded \\ or / characters'
-                : 'File URL path must not include encoded / characters',
-        );
-    }
-
-    if (!isWindows) {
-        if (hostname !== '') {
-            throw codedError(
-                TypeError,
-                'ERR_INVALID_FILE_URL_HOST',
-                `File URL host must be "localhost" or empty on ${platform}`,
-            );
-        }
-
-        return DecodeURIComponent(pathname);
-    }
-
-    const path = DecodeURIComponent(StringPrototypeReplace(pathname, /\//g, '\\'));
-
-    if (hostname !== '') {
-        return `\\\\${hostname}${path}`;
-    }
-
-    const letter = StringPrototypeCharCodeAt(path, 1) | 0x20;
-
-    if (letter < 97 || letter > 122 || path[2] !== ':') {
-        throw codedError(TypeError, 'ERR_INVALID_FILE_URL_PATH', 'File URL path must be absolute');
-    }
-
-    return StringPrototypeSlice(path, 1);
-}
-
-/** Converts file URLs without validating other values, as Node's glob cwd handling does. */
-export function toPathIfFileURL(value) {
-    return isURL(value) ? fileURLToPath(value) : value;
-}
+export { toPathIfFileURL } from 'tuki:node-url/helpers';
 
 /** Accepts a string, Buffer, Uint8Array or file URL and returns the path as a string. */
 export function getValidatedPath(value, name = 'path'): string {

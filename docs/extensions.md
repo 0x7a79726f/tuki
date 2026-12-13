@@ -25,28 +25,29 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 
 ## Workspace and dependencies
 
-| Crate                   | Responsibility                                                                     | Required extensions  |
-| ----------------------- | ---------------------------------------------------------------------------------- | -------------------- |
-| `tuki-core`             | LibJS, lifecycle, event loop, modules, state, source maps, primordials, microtasks | None                 |
-| `tuki-runtime`          | Standard builder and feature selection                                             | Selected by features |
-| `tuki-console`          | Console globals and `node:console`                                                 | `node`               |
-| `tuki-webidl`           | Shared Web IDL conversions and interface helpers                                   | None                 |
-| `tuki-crypto`           | Randomness, digests, HMAC, PBKDF2, scrypt, and Web Crypto                          | `webidl`             |
-| `tuki-encoding`         | Web encoding, Base64, and shared native codecs                                     | `webidl`             |
-| `tuki-events`           | `Event`, `EventTarget`, `CustomEvent`, `AbortController`, and `AbortSignal`        | `webidl`             |
-| `tuki-structured-clone` | `structuredClone()`, using core's structured serialization                         | `webidl`             |
-| `tuki-timers`           | Timer globals, `node:timers`, and promise timers                                   | None                 |
-| `tuki-fs`               | Filesystem operations and `node:fs` modules                                        | `node`, `encoding`   |
-| `tuki-node`             | Buffer, `node:util`, and formatting defaults                                       | `encoding`           |
+| Crate                   | Responsibility                                                                     | Required extensions            |
+| ----------------------- | ---------------------------------------------------------------------------------- | ------------------------------ |
+| `tuki-core`             | LibJS, lifecycle, event loop, modules, state, source maps, primordials, microtasks | None                           |
+| `tuki-runtime`          | Standard builder and feature selection                                             | Selected by features           |
+| `tuki-console`          | Console globals and `node:console`                                                 | `node`                         |
+| `tuki-webidl`           | Shared Web IDL conversions and interface helpers                                   | None                           |
+| `tuki-crypto`           | Randomness, digests, HMAC, PBKDF2, scrypt, and Web Crypto                          | `webidl`                       |
+| `tuki-encoding`         | Web encoding, Base64, and shared native codecs                                     | `webidl`                       |
+| `tuki-events`           | `Event`, `EventTarget`, `CustomEvent`, `AbortController`, and `AbortSignal`        | `webidl`                       |
+| `tuki-structured-clone` | `structuredClone()`, using core's structured serialization                         | `webidl`                       |
+| `tuki-timers`           | Timer globals, `node:timers`, and promise timers                                   | None                           |
+| `tuki-url`              | `URL`, `URLSearchParams`, `URLPattern`, and shared native IDNA                     | `webidl`                       |
+| `tuki-fs`               | Filesystem operations and `node:fs` modules                                        | `node`, `encoding`, `node-url` |
+| `tuki-node`             | Buffer, `node:util`, and formatting defaults                                       | `encoding`                     |
 
 The extensions live in
-`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,webidl}`. Each owns its
+`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,url,webidl}`. Each owns its
 TypeScript sources, build script, and native operations. Their Rust dependencies
 point toward core. Encoding owns the reusable codecs, including distinct WHATWG
 and Node behavior. Core owns only the binary interop needed to transfer owned
 bytes and borrow rooted typed-array views across native calls.
 
-Web Crypto, Encoding, events, and `structuredClone()` convert arguments with the shared
+Web Crypto, Encoding, events, URLs, and `structuredClone()` convert arguments with the shared
 [Web IDL extension](webidl.md).
 Node APIs keep their own validation. Console uses the existing Node inspection implementation. Filesystem wrappers use
 Buffer and encoding helpers. Those dependencies are explicit rather than duplicated.
@@ -356,3 +357,10 @@ There is no dynamic extension loading, runtime unloading, package resolution,
 CommonJS execution, networking API, permission system, or new standard JavaScript API.
 
 See [extension benchmarks](extension-benchmarks.md) for measurements and validation boundaries.
+
+The `url` Cargo feature installs the standalone Web URL extension and Web IDL.
+When `node` is also enabled, the standard builder registers `tuki_node::url::init()`
+for `node:url`. That descriptor depends on `url` and `node`. The filesystem
+extension depends on `node-url` and reuses its file URL conversions. The `node`
+extension itself remains independent of Web URLs and registers `node:querystring`.
+See [URLs](url.md) for private helpers, lifecycle and backend choices.
