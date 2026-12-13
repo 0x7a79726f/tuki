@@ -40,7 +40,7 @@ use tuki_core::values::Persistent;
 /// IDs are never reused across environments, even after closing a scope.
 #[cfg(any(unix, test))]
 pub(crate) struct HandleArena<T> {
-    scopes: Vec<(NonZeroUsize, Vec<NonZeroUsize>)>,
+    scopes: Vec<(NonZeroUsize, Vec<NonZeroUsize>, Option<bool>)>,
     values: HashMap<NonZeroUsize, T>,
 }
 
@@ -55,7 +55,7 @@ impl<T> Default for HandleArena<T> {
 impl<T> HandleArena<T> {
     pub(crate) fn open_scope(&mut self) -> Option<NonZeroUsize> {
         let id = allocate_id()?;
-        self.scopes.push((id, Vec::new()));
+        self.scopes.push((id, Vec::new(), None));
         Some(id)
     }
 
@@ -74,6 +74,28 @@ impl<T> HandleArena<T> {
     }
 
     #[cfg(unix)]
+    fn open_escapable_scope(&mut self) -> Option<NonZeroUsize> {
+        let id = self.open_scope()?;
+        self.scopes.last_mut()?.2 = Some(false);
+        Some(id)
+    }
+
+    #[cfg(unix)]
+    fn escape(&mut self, scope: NonZeroUsize, value: NonZeroUsize) -> std::result::Result<NonZeroUsize, i32>
+    where T: Clone {
+        let depth = self.scopes.len();
+        let Some((id, _, escaped)) = self.scopes.last() else { return Err(13); };
+        if *id != scope || escaped.is_none() || depth < 2 { return Err(13); }
+        if *escaped == Some(true) { return Err(12); }
+        let value = self.values.get(&value).cloned().ok_or(1)?;
+        let handle = allocate_id().ok_or(9)?;
+        self.scopes[depth - 2].1.push(handle);
+        self.scopes[depth - 1].2 = Some(true);
+        self.values.insert(handle, value);
+        Ok(handle)
+    }
+
+    #[cfg(unix)]
     fn unwind_to(&mut self, depth: usize) {
         while self.scopes.len() > depth {
             let id = self.scopes.last().unwrap().0;
@@ -86,7 +108,7 @@ impl<T> HandleArena<T> {
         if self.scopes.last().map(|scope| scope.0) != Some(id) {
             return false;
         }
-        let (_, handles) = self.scopes.pop().expect("scope exists");
+        let (_, handles, _) = self.scopes.pop().expect("scope exists");
         for handle in handles {
             self.values.remove(&handle);
         }
