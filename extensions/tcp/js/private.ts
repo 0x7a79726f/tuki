@@ -113,9 +113,10 @@ export async function bindOptions(
     port: number,
     backlog: number,
     ipv6Only: boolean,
+    reusePort = false,
 ) {
     endpoint(hostname, port);
-    return unwrap(await tcpBindOptions(hostname, port, backlog, ipv6Only, false), 'listen');
+    return unwrap(await tcpBindOptions(hostname, port, backlog, ipv6Only, reusePort), 'listen');
 }
 export function startConnect(
     hostname: string,

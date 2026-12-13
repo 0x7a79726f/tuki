@@ -20,6 +20,7 @@ extension! {
     ops = [ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref, child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref, stdio_is_terminal, stdio_write, stdio_read, stdio_ref, stdio_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
     modules = {
         tuki {
+            Private "node-stream/cluster-shared" => ts("cluster/shared.ts"),
             Private "node-stream/cluster-worker" => ts("cluster/worker_state.ts"),
             Private "node-stream/ipc" => ts("child_process/ipc.ts"),
             Private "node-stream/core" => ts("stream/core.ts"),

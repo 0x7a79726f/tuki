@@ -43,6 +43,7 @@
       "tuki:node-stream/*": ["./extensions/node/js/stream/*"],
       "node:cluster": ["./extensions/node/js/cluster/mod.ts"],
       "cluster": ["./extensions/node/js/cluster/mod.ts"],
+      "tuki:node-stream/cluster-shared": ["./extensions/node/js/cluster/shared.ts"],
       "tuki:node-stream/cluster-worker": ["./extensions/node/js/cluster/worker_state.ts"],
       "node:child_process": ["./extensions/node/js/child_process/mod.ts"],
       "child_process": ["./extensions/node/js/child_process/mod.ts"],

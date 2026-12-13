@@ -1,7 +1,15 @@
 import { primordials } from 'tuki:core/primordials';
 import { EventEmitter } from 'node:events';
 import { codedError, invalidArgType } from 'tuki:node/errors';
-import { registerClusterServer, unregisterClusterServer } from 'tuki:node-stream/cluster-worker';
+import {
+    getWorker,
+    registerClusterServer,
+    unregisterClusterServer,
+    requestSharedEndpoint,
+    clusterServerBound,
+    clusterServerListening,
+} from 'tuki:node-stream/cluster-worker';
+import { platform } from 'tuki:node/process-core';
 import { queueNextTick } from 'tuki:node/ops';
 import * as tcp from 'tuki:tcp/private';
 import type { PreparedTLS } from 'tuki:tls/private';
@@ -64,7 +72,11 @@ export class Server extends Emitter {
         const [opts, callback] = options(args, true);
         if (opts.path !== undefined || opts.fd !== undefined || opts.handle !== undefined)
             unsupported('IPC and inherited server handles');
-        if (opts.reusePort) unsupported('Server reusePort');
+        const shared = getWorker() !== undefined && opts.exclusive !== true && opts.reusePort !== true;
+        const reusePort = shared || opts.reusePort === true;
+        if (reusePort && platform !== 'linux' && platform !== 'darwin') {
+            unsupported('Server reusePort on this platform');
+        }
         if (opts.signal !== undefined) unsupported('Server listen signal');
         const p = port(opts.port ?? 0);
         const host = opts.host ?? '::';
@@ -73,18 +85,18 @@ export class Server extends Emitter {
         if (!NumberIsInteger(backlog) || backlog < 0 || backlog > 0x7fffffff)
             throw codedError(TypeError, 'ERR_OUT_OF_RANGE', 'Invalid backlog');
         if (backlog === 0) backlog = 511;
-        registerClusterServer(this, opts.exclusive === true);
+        registerClusterServer(this);
         this.#listenCallback = callback;
         if (callback !== undefined) this.once('listening', callback);
         this.#starting = true;
         this.#acceptDone = false;
         PromisePrototypeThen(
-            this.#listen(host, p, backlog, opts.ipv6Only === true, opts.host === undefined),
+            this.#listen(host, p, backlog, opts.ipv6Only === true, opts.host === undefined, shared, reusePort),
             noop,
             (error) => {
                 this.#starting = false;
                 this.#acceptDone = true;
-                unregisterClusterServer(this);
+                unregisterClusterServer(this, error);
                 if (this.#closing) {
                     this.#settle();
                     return;
@@ -96,18 +108,33 @@ export class Server extends Emitter {
         );
         return this;
     }
-    async #listen(host: string, p: number, backlog: number, ipv6Only: boolean, fallback: boolean) {
+    async #listen(
+        host: string,
+        p: number,
+        backlog: number,
+        ipv6Only: boolean,
+        fallback: boolean,
+        shared: boolean,
+        reusePort: boolean,
+    ) {
+        if (shared) {
+            const endpoint = await requestSharedEndpoint(this, host, p, ipv6Only);
+            host = endpoint.host;
+            p = endpoint.port;
+            fallback = fallback && endpoint.leader;
+        }
         let bound: tcp.Listener;
         try {
-            bound = await tcp.bindOptions(host, p, backlog, ipv6Only);
+            bound = await tcp.bindOptions(host, p, backlog, ipv6Only, reusePort);
         } catch (error) {
             if (!fallback) throw error;
-            bound = await tcp.bindOptions('0.0.0.0', p, backlog, false);
+            bound = await tcp.bindOptions('0.0.0.0', p, backlog, false, reusePort);
         }
         this.#starting = false;
         const [handle, address] = bound;
         this.#handle = handle;
         this.#address = address;
+        clusterServerBound(this, address);
         if (this.#closing) {
             tcp.closeListener(handle);
             this.#handle = null;
@@ -122,6 +149,7 @@ export class Server extends Emitter {
             if (this.#handle === handle) {
                 tcp.closeListener(handle);
                 this.#handle = null;
+                unregisterClusterServer(this, error);
             }
             this.#acceptDone = true;
             this.#settle();
@@ -131,6 +159,7 @@ export class Server extends Emitter {
             if (this.listening) {
                 this.#listenCallback = undefined;
                 this.emit('listening');
+                if (shared) clusterServerListening(address);
             }
         });
     }
@@ -242,6 +271,7 @@ export class Server extends Emitter {
         if (this.#handle !== null) {
             tcp.closeListener(this.#handle);
             this.#handle = null;
+            unregisterClusterServer(this);
         }
         this.#settle();
         return this;

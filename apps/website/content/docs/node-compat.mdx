@@ -420,9 +420,10 @@ fork and JSON IPC. Primary and worker identity, worker creation, setup, messages
 online/fork/disconnect/exit events and graceful disconnection are supported.
 Workers initialize before their entrypoint executes, even without importing cluster.
 
-TCP and HTTP workers must use `listen({ port, exclusive: true })` with independent
-ports. Graceful cluster disconnect closes those listeners and waits for active
-connections to finish before disconnecting IPC. Shared listener handles, round-robin
-connection dispatch, UDP clustering, shared-listener listening events, inspector port
-allocation and advanced serialization are not implemented. Scheduling policy constants
-are exposed but do not currently control socket distribution.
+On Linux and macOS, nonexclusive TCP, HTTP and HTTPS listeners use SO_REUSEPORT.
+The primary coordinates ephemeral port assignment so matching listen(0) calls share an
+endpoint, and reports worker listening events. Connections are accepted directly by workers;
+distribution depends on the kernel, not Node's primary-owned round-robin algorithm.
+Exclusive listeners bind independently. Graceful disconnect drains active connections.
+Shared listener handles on Windows, native socket transfer, UDP clustering, inspector
+port allocation and advanced IPC serialization are not implemented.

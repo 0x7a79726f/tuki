@@ -4,6 +4,7 @@ import { fork as forkProcess } from 'node:child_process';
 import process from 'tuki:node/process-core';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import { Worker, getWorker, isControl } from 'tuki:node-stream/cluster-worker';
+import { handleServerMessage, releaseWorkerServers } from 'tuki:node-stream/cluster-shared';
 
 const { Error, ObjectValues, ObjectCreate, ObjectDefineProperty, ArrayPrototypeSlice, ArrayPrototypePush, String } = primordials;
 const Emitter = EventEmitter as any;
@@ -105,10 +106,17 @@ export function fork(env?: Record<string, unknown>): Worker {
             cluster.emit('online', instance);
         } else if (message.act === 'exitedAfterDisconnect') {
             instance.exitedAfterDisconnect = true;
+        } else if (message.act === 'listening') {
+            instance.state = 'listening';
+            instance.emit('listening', message.data);
+            cluster.emit('listening', instance, message.data);
+        } else {
+            handleServerMessage(instance, message);
         }
     });
     child.once('disconnect', () => {
         disconnected = true;
+        releaseWorkerServers(instance);
         instance.exitedAfterDisconnect = !!instance.exitedAfterDisconnect;
         if (!exited) instance.state = 'disconnected';
         removeIfFinished();
@@ -117,6 +125,7 @@ export function fork(env?: Record<string, unknown>): Worker {
     });
     child.once('exit', (code, signal) => {
         exited = true;
+        releaseWorkerServers(instance);
         instance.state = 'dead';
         instance.exitedAfterDisconnect = !!instance.exitedAfterDisconnect;
         removeIfFinished();
