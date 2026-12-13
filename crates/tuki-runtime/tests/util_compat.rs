@@ -4,8 +4,12 @@ use support::Fixture;
 
 #[tokio::test]
 async fn util_deprecations_and_types() {
-    let mut runtime=tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime,"util-compat.mjs",r#"
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "util-compat.mjs",
+            r#"
         import util,{deprecate,debuglog} from 'node:util';
         import types,{isPromise,isProxy} from 'node:util/types';
         import * as ns from 'node:util/types';
@@ -64,5 +68,8 @@ async fn util_deprecations_and_types() {
         const logger=debuglog('TUKI_UNUSED_SECTION');
         equal(typeof logger.enabled,'boolean');
         logger('test');
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }

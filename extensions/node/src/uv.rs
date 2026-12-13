@@ -489,7 +489,13 @@ mod tests {
 /// The same platform error names used by the native adapters.
 pub fn error_table() -> Vec<UvError> {
     let mut entries = Vec::new();
-    let mut add = |errno, code: &'static str| entries.push(UvError { errno, code, message: message(code) });
+    let mut add = |errno, code: &'static str| {
+        entries.push(UvError {
+            errno,
+            code,
+            message: message(code),
+        })
+    };
     #[cfg(unix)]
     {
         add(-libc::E2BIG, "E2BIG");
@@ -565,7 +571,7 @@ pub fn error_table() -> Vec<UvError> {
         #[cfg(target_os = "linux")]
         add(-libc::EUNATCH, "EUNATCH");
         add(-libc::ENOEXEC, "ENOEXEC");
-        add(-4095,"EOF");
+        add(-4095, "EOF");
     }
     #[cfg(windows)]
     {
@@ -640,22 +646,32 @@ pub fn error_table() -> Vec<UvError> {
         add(-4022, "ENOEXEC");
         add(-4095, "EOF");
     }
-    add(-4094,"UNKNOWN");
+    add(-4094, "UNKNOWN");
     for (number, name, description) in [
-        (-3000,"EAI_ADDRFAMILY","address family not supported"),
-        (-3001,"EAI_AGAIN","temporary failure"),
-        (-3002,"EAI_BADFLAGS","bad ai_flags value"),
-        (-3003,"EAI_CANCELED","request canceled"),
-        (-3004,"EAI_FAIL","permanent failure"),
-        (-3005,"EAI_FAMILY","ai_family not supported"),
-        (-3006,"EAI_MEMORY","out of memory"),
-        (-3007,"EAI_NODATA","no address"),
-        (-3008,"EAI_NONAME","unknown node or service"),
-        (-3009,"EAI_OVERFLOW","argument buffer overflow"),
-        (-3010,"EAI_SERVICE","service not available for socket type"),
-        (-3011,"EAI_SOCKTYPE","socket type not supported"),
-        (-3013,"EAI_BADHINTS","invalid value for hints"),
-        (-3014,"EAI_PROTOCOL","resolved protocol is unknown"),
-    ] { entries.push(UvError { errno:number, code:name, message:description }); }
+        (-3000, "EAI_ADDRFAMILY", "address family not supported"),
+        (-3001, "EAI_AGAIN", "temporary failure"),
+        (-3002, "EAI_BADFLAGS", "bad ai_flags value"),
+        (-3003, "EAI_CANCELED", "request canceled"),
+        (-3004, "EAI_FAIL", "permanent failure"),
+        (-3005, "EAI_FAMILY", "ai_family not supported"),
+        (-3006, "EAI_MEMORY", "out of memory"),
+        (-3007, "EAI_NODATA", "no address"),
+        (-3008, "EAI_NONAME", "unknown node or service"),
+        (-3009, "EAI_OVERFLOW", "argument buffer overflow"),
+        (
+            -3010,
+            "EAI_SERVICE",
+            "service not available for socket type",
+        ),
+        (-3011, "EAI_SOCKTYPE", "socket type not supported"),
+        (-3013, "EAI_BADHINTS", "invalid value for hints"),
+        (-3014, "EAI_PROTOCOL", "resolved protocol is unknown"),
+    ] {
+        entries.push(UvError {
+            errno: number,
+            code: name,
+            message: description,
+        });
+    }
     entries
 }

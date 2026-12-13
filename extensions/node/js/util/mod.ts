@@ -4,7 +4,12 @@ import { commonjsBuiltin } from 'tuki:core/ops';
 import { deepEqual as compareDeep } from 'tuki:node/comparisons';
 import { primordials } from 'tuki:core/primordials';
 import { codedError, invalidArgType, invalidArgValue, quoteString } from 'tuki:node/errors';
-import { consoleColorsEnabled, parseEnvEntries, queueNextTick, utilSystemErrors } from 'tuki:node/ops';
+import {
+    consoleColorsEnabled,
+    parseEnvEntries,
+    queueNextTick,
+    utilSystemErrors,
+} from 'tuki:node/ops';
 import { MIMEType, MIMEParams } from 'tuki:node/mime';
 import { TextDecoder, TextEncoder } from 'tuki:encoding/mod';
 
@@ -56,7 +61,13 @@ const {
 
 const defaultColors = consoleColorsEnabled();
 const inspectCustom = primordials.SymbolFor('nodejs.util.inspect.custom');
-const inspectDefaults = {depth:2, colors:defaultColors, breakLength:80, maxArrayLength:100, customInspect:true};
+const inspectDefaults = {
+    depth: 2,
+    colors: defaultColors,
+    breakLength: 80,
+    maxArrayLength: 100,
+    customInspect: true,
+};
 
 const identifierPattern = /^[a-zA-Z_$][\w$]*$/;
 const ansiPattern = /\x1b\[[0-9;]*m/g;
@@ -104,7 +115,13 @@ function visibleLength(text) {
 
 function inspect(
     value,
-    { depth = inspectDefaults.depth, colors = inspectDefaults.colors, breakLength = inspectDefaults.breakLength, maxArrayLength = inspectDefaults.maxArrayLength, customInspect = inspectDefaults.customInspect } = {},
+    {
+        depth = inspectDefaults.depth,
+        colors = inspectDefaults.colors,
+        breakLength = inspectDefaults.breakLength,
+        maxArrayLength = inspectDefaults.maxArrayLength,
+        customInspect = inspectDefaults.customInspect,
+    } = {},
 ) {
     colors ??= defaultColors;
 
@@ -223,15 +240,21 @@ function inspect(
             }
         }
 
-        if (customInspect && !SetPrototypeHas(seen,value)) {
+        if (customInspect && !SetPrototypeHas(seen, value)) {
             const custom = value[inspectCustom];
             if (typeof custom === 'function' && custom !== inspect) {
-                SetPrototypeAdd(seen,value);
+                SetPrototypeAdd(seen, value);
                 try {
-                    const output=ReflectApply(custom,value,[depth===null?null:depth-level,
-                        {depth,colors,breakLength,maxArrayLength,customInspect},inspect]);
-                    if (output!==value) return typeof output==='string'?output:format(output,level);
-                } finally {SetPrototypeDelete(seen,value);}
+                    const output = ReflectApply(custom, value, [
+                        depth === null ? null : depth - level,
+                        { depth, colors, breakLength, maxArrayLength, customInspect },
+                        inspect,
+                    ]);
+                    if (output !== value)
+                        return typeof output === 'string' ? output : format(output, level);
+                } finally {
+                    SetPrototypeDelete(seen, value);
+                }
             }
         }
         if (isError(value)) {
@@ -378,8 +401,13 @@ function inspect(
     return format(value, 0);
 }
 
-primordials.ObjectDefineProperty(inspect,'custom',{value:inspectCustom,enumerable:true});
-primordials.ObjectDefineProperty(inspect,'defaultOptions',{get:()=>inspectDefaults,set:(value)=>{primordials.ObjectAssign(inspectDefaults,value);}});
+primordials.ObjectDefineProperty(inspect, 'custom', { value: inspectCustom, enumerable: true });
+primordials.ObjectDefineProperty(inspect, 'defaultOptions', {
+    get: () => inspectDefaults,
+    set: (value) => {
+        primordials.ObjectAssign(inspectDefaults, value);
+    },
+});
 
 const builtInConstructors = new SetCtor();
 
@@ -766,32 +794,41 @@ export function stripVTControlCharacters(value: string): string {
 // Deprecations are once per code, or once per wrapper when no code was supplied.
 const warnedDeprecations = new SetCtor();
 let cachedProcess: any;
-function processObject(): any { return cachedProcess ??= commonjsBuiltin('node:process').default; }
+function processObject(): any {
+    return (cachedProcess ??= commonjsBuiltin('node:process').default);
+}
 
-export function deprecate(fn: Function, msg: string, code?: string, options: {modifyPrototype?: boolean} = {}): Function {
-    if (typeof fn !== 'function') throw invalidArgType('fn','of type function',fn);
-    if (typeof msg !== 'string') throw invalidArgType('msg','of type string',msg);
-    if (code !== undefined && typeof code !== 'string') throw invalidArgType('code','of type string',code);
-    if (options === null || typeof options !== 'object') throw invalidArgType('options','of type object',options);
+export function deprecate(
+    fn: Function,
+    msg: string,
+    code?: string,
+    options: { modifyPrototype?: boolean } = {},
+): Function {
+    if (typeof fn !== 'function') throw invalidArgType('fn', 'of type function', fn);
+    if (typeof msg !== 'string') throw invalidArgType('msg', 'of type string', msg);
+    if (code !== undefined && typeof code !== 'string')
+        throw invalidArgType('code', 'of type string', code);
+    if (options === null || typeof options !== 'object')
+        throw invalidArgType('options', 'of type object', options);
     if (options.modifyPrototype !== undefined && typeof options.modifyPrototype !== 'boolean')
-        throw invalidArgType('options.modifyPrototype','of type boolean',options.modifyPrototype);
+        throw invalidArgType('options.modifyPrototype', 'of type boolean', options.modifyPrototype);
     if (processObject().noDeprecation) return fn;
     let warned = false;
     function deprecated(this: unknown, ...args: unknown[]) {
         if (!warned) {
             warned = true;
-            if (code === undefined || !SetPrototypeHas(warnedDeprecations,code)) {
-                if (code !== undefined) SetPrototypeAdd(warnedDeprecations,code);
+            if (code === undefined || !SetPrototypeHas(warnedDeprecations, code)) {
+                if (code !== undefined) SetPrototypeAdd(warnedDeprecations, code);
                 const process = processObject();
-                process.emitWarning(msg,'DeprecationWarning',code,deprecated);
+                process.emitWarning(msg, 'DeprecationWarning', code, deprecated);
             }
         }
-        if (new.target) return primordials.ReflectConstruct(fn,args,new.target);
-        return ReflectApply(fn,this,args);
+        if (new.target) return primordials.ReflectConstruct(fn, args, new.target);
+        return ReflectApply(fn, this, args);
     }
-    ObjectSetPrototypeOf(deprecated,fn);
-    ObjectDefineProperty(deprecated,'name',{value:fn.name,configurable:true});
-    ObjectDefineProperty(deprecated,'length',{value:fn.length,configurable:true});
+    ObjectSetPrototypeOf(deprecated, fn);
+    ObjectDefineProperty(deprecated, 'name', { value: fn.name, configurable: true });
+    ObjectDefineProperty(deprecated, 'length', { value: fn.length, configurable: true });
     if (options.modifyPrototype !== false && fn.prototype !== undefined)
         deprecated.prototype = fn.prototype;
     return deprecated;
@@ -805,73 +842,106 @@ function debugEnabled(section: string): boolean {
         let pattern = '';
         // NODE_DEBUG accepts comma-separated glob patterns. Escape regexp syntax
         // before expanding '*', so environment text is not treated as regex code.
-        for (let i=0;i<raw.length;i++) {
-            const ch=raw[i];
-            if (ch===',') pattern+='|';
-            else if (ch==='*') pattern+='.*';
-            else if (StringPrototypeIncludes(primordials.StringFromCharCode(92)+'^$+?.()[]{}|',ch)) pattern+=primordials.StringFromCharCode(92)+ch;
-            else pattern+=ch;
+        for (let i = 0; i < raw.length; i++) {
+            const ch = raw[i];
+            if (ch === ',') pattern += '|';
+            else if (ch === '*') pattern += '.*';
+            else if (
+                StringPrototypeIncludes(primordials.StringFromCharCode(92) + '^$+?.()[]{}|', ch)
+            )
+                pattern += primordials.StringFromCharCode(92) + ch;
+            else pattern += ch;
         }
-        debugPattern = new RegExpCtor('^(?:' + pattern + ')$','i');
+        debugPattern = new RegExpCtor('^(?:' + pattern + ')$', 'i');
     }
-    return RegExpPrototypeExec(debugPattern,section)!==null;
+    return RegExpPrototypeExec(debugPattern, section) !== null;
 }
 export function debuglog(section: string, callback?: Function) {
-    if (typeof section !== 'string') throw invalidArgType('section','of type string',section);
-    if (callback !== undefined && typeof callback !== 'function') throw invalidArgType('callback','of type function',callback);
-    const name=primordials.StringPrototypeToUpperCase(section);
-    let actual: (Function & {enabled:boolean}) | undefined;
+    if (typeof section !== 'string') throw invalidArgType('section', 'of type string', section);
+    if (callback !== undefined && typeof callback !== 'function')
+        throw invalidArgType('callback', 'of type function', callback);
+    const name = primordials.StringPrototypeToUpperCase(section);
+    let actual: (Function & { enabled: boolean }) | undefined;
     function initialize() {
         if (actual !== undefined) return;
         if (debugCache[name] === undefined) {
-            const enabled=debugEnabled(name);
-            const log=enabled ? (...args: unknown[]) => {
-                const process=processObject();
-                process.stderr.write(name+' '+process.pid+': '+formatWithOptions({colors:false},...args)+'\n');
-            } : () => {};
-            ObjectDefineProperty(log,'enabled',{value:enabled,enumerable:true});
-            debugCache[name]=log;
+            const enabled = debugEnabled(name);
+            const log = enabled
+                ? (...args: unknown[]) => {
+                      const process = processObject();
+                      process.stderr.write(
+                          name +
+                              ' ' +
+                              process.pid +
+                              ': ' +
+                              formatWithOptions({ colors: false }, ...args) +
+                              '\n',
+                      );
+                  }
+                : () => {};
+            ObjectDefineProperty(log, 'enabled', { value: enabled, enumerable: true });
+            debugCache[name] = log;
         }
-        actual=debugCache[name];
+        actual = debugCache[name];
         if (callback !== undefined) callback(actual);
     }
-    const logger=(...args: unknown[])=>{initialize();ReflectApply(actual!,undefined,args);};
-    ObjectDefineProperty(logger,'enabled',{get(){initialize();return actual!.enabled;},enumerable:true,configurable:true});
+    const logger = (...args: unknown[]) => {
+        initialize();
+        ReflectApply(actual!, undefined, args);
+    };
+    ObjectDefineProperty(logger, 'enabled', {
+        get() {
+            initialize();
+            return actual!.enabled;
+        },
+        enumerable: true,
+        configurable: true,
+    });
     return logger;
 }
 export const debug = debuglog;
 
-let systemErrors: Map<number,[string,string]> | undefined;
+let systemErrors: Map<number, [string, string]> | undefined;
 function errorTable() {
     if (systemErrors === undefined) {
         systemErrors = new primordials.Map();
-        const entries=utilSystemErrors();
-        for (let i=0;i<entries.length;i+=3)
-            primordials.MapPrototypeSet(systemErrors,entries[i],[entries[i+1],entries[i+2]]);
+        const entries = utilSystemErrors();
+        for (let i = 0; i < entries.length; i += 3)
+            primordials.MapPrototypeSet(systemErrors, entries[i], [entries[i + 1], entries[i + 2]]);
     }
     return systemErrors;
 }
 function errorNumber(err: number): number {
-    if (typeof err !== 'number') throw invalidArgType('err','of type number',err);
+    if (typeof err !== 'number') throw invalidArgType('err', 'of type number', err);
     if (!primordials.NumberIsSafeInteger(err) || err >= 0)
-        throw codedError(primordials.RangeError,'ERR_OUT_OF_RANGE','err must be a negative safe integer');
+        throw codedError(
+            primordials.RangeError,
+            'ERR_OUT_OF_RANGE',
+            'err must be a negative safe integer',
+        );
     return err;
 }
 export function getSystemErrorName(err: number): string {
-    return primordials.MapPrototypeGet(errorTable(),errorNumber(err))?.[0] ?? 'Unknown system error '+err;
+    return (
+        primordials.MapPrototypeGet(errorTable(), errorNumber(err))?.[0] ??
+        'Unknown system error ' + err
+    );
 }
 export function getSystemErrorMessage(err: number): string {
-    return primordials.MapPrototypeGet(errorTable(),errorNumber(err))?.[1] ?? 'Unknown system error '+err;
+    return (
+        primordials.MapPrototypeGet(errorTable(), errorNumber(err))?.[1] ??
+        'Unknown system error ' + err
+    );
 }
-export function getSystemErrorMap(): Map<number,[string,string]> {
+export function getSystemErrorMap(): Map<number, [string, string]> {
     // Return independent entries; user mutations must not affect later lookups.
-    const result=new primordials.Map();
-    const iterator=MapPrototypeEntries(errorTable());
-    while(true) {
-        const next=MapIteratorPrototypeNext(iterator);
-        if(next.done)break;
-        const [number,[name,message]]=next.value;
-        primordials.MapPrototypeSet(result,number,[name,message]);
+    const result = new primordials.Map();
+    const iterator = MapPrototypeEntries(errorTable());
+    while (true) {
+        const next = MapIteratorPrototypeNext(iterator);
+        if (next.done) break;
+        const [number, [name, message]] = next.value;
+        primordials.MapPrototypeSet(result, number, [name, message]);
     }
     return result;
 }
@@ -889,14 +959,15 @@ export const isRegExp = types.isRegExp;
 export const isObject = (v: unknown) => typeof v === 'object' && v !== null;
 export const isDate = types.isDate;
 export const isFunction = (v: unknown) => typeof v === 'function';
-export const isPrimitive = (v: unknown) => v === null || (typeof v !== 'object' && typeof v !== 'function');
+export const isPrimitive = (v: unknown) =>
+    v === null || (typeof v !== 'object' && typeof v !== 'function');
 export function isBuffer(value: unknown): boolean {
     return (commonjsBuiltin('node:buffer').Buffer as any).isBuffer(value);
 }
 export function _extend(target: any, source: any) {
     if (source === null || typeof source !== 'object') return target;
     const keys = ObjectKeys(source);
-    for (let i=keys.length-1;i>=0;i--) target[keys[i]]=source[keys[i]];
+    for (let i = keys.length - 1; i >= 0; i--) target[keys[i]] = source[keys[i]];
     return target;
 }
 

@@ -1,12 +1,30 @@
 import { primordials } from 'tuki:core/primordials';
 import { isCryptoKey as cryptoKeyBrand } from 'tuki:node/util-brands';
 import { utilTypeBrand } from 'tuki:node/ops';
-const { ArrayBufferIsView, ArrayBufferByteLength, SharedArrayBufferByteLength, DataViewBuffer,
-    TypedArrayTag, DatePrototypeGetTime, MapPrototypeGetSize, SetPrototypeGetSize,
-    WeakMapPrototypeHas, WeakSetPrototypeHas, RegExpSource, BooleanPrototypeValueOf,
-    NumberPrototypeValueOf, StringPrototypeValueOf, BigIntPrototypeValueOf,
-    SymbolPrototypeValueOf, ErrorIsError, Error, FunctionPrototypeSymbolHasInstance } = primordials;
-function isError(value: unknown): boolean { return utilTypeBrand(value, 'isNativeError'); }
+const {
+    ArrayBufferIsView,
+    ArrayBufferByteLength,
+    SharedArrayBufferByteLength,
+    DataViewBuffer,
+    TypedArrayTag,
+    DatePrototypeGetTime,
+    MapPrototypeGetSize,
+    SetPrototypeGetSize,
+    WeakMapPrototypeHas,
+    WeakSetPrototypeHas,
+    RegExpSource,
+    BooleanPrototypeValueOf,
+    NumberPrototypeValueOf,
+    StringPrototypeValueOf,
+    BigIntPrototypeValueOf,
+    SymbolPrototypeValueOf,
+    ErrorIsError,
+    Error,
+    FunctionPrototypeSymbolHasInstance,
+} = primordials;
+function isError(value: unknown): boolean {
+    return utilTypeBrand(value, 'isNativeError');
+}
 function brand(check: Function | undefined, value: unknown): boolean {
     if (check === undefined) return false;
     try {
@@ -94,6 +112,49 @@ export const types = {
     isBigUint64Array: typedArray('BigUint64Array'),
 };
 
-
-export const { isAnyArrayBuffer, isArrayBuffer, isArrayBufferView, isSharedArrayBuffer, isTypedArray, isDataView, isDate, isMap, isSet, isWeakMap, isWeakSet, isRegExp, isBooleanObject, isNumberObject, isStringObject, isBigIntObject, isSymbolObject, isBoxedPrimitive, isNativeError, isInt8Array, isUint8Array, isUint8ClampedArray, isInt16Array, isUint16Array, isInt32Array, isUint32Array, isFloat16Array, isFloat32Array, isFloat64Array, isBigInt64Array, isBigUint64Array, isExternal, isKeyObject, isCryptoKey, isArgumentsObject, isAsyncFunction, isGeneratorFunction, isGeneratorObject, isMapIterator, isSetIterator, isModuleNamespaceObject, isPromise, isProxy } = types;
+export const {
+    isAnyArrayBuffer,
+    isArrayBuffer,
+    isArrayBufferView,
+    isSharedArrayBuffer,
+    isTypedArray,
+    isDataView,
+    isDate,
+    isMap,
+    isSet,
+    isWeakMap,
+    isWeakSet,
+    isRegExp,
+    isBooleanObject,
+    isNumberObject,
+    isStringObject,
+    isBigIntObject,
+    isSymbolObject,
+    isBoxedPrimitive,
+    isNativeError,
+    isInt8Array,
+    isUint8Array,
+    isUint8ClampedArray,
+    isInt16Array,
+    isUint16Array,
+    isInt32Array,
+    isUint32Array,
+    isFloat16Array,
+    isFloat32Array,
+    isFloat64Array,
+    isBigInt64Array,
+    isBigUint64Array,
+    isExternal,
+    isKeyObject,
+    isCryptoKey,
+    isArgumentsObject,
+    isAsyncFunction,
+    isGeneratorFunction,
+    isGeneratorObject,
+    isMapIterator,
+    isSetIterator,
+    isModuleNamespaceObject,
+    isPromise,
+    isProxy,
+} = types;
 export default types;

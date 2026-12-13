@@ -207,17 +207,33 @@ impl<'js> Value<'js> {
 
     /// Internal brand checks for node:util/types. Do not run JS or unwrap proxies.
     pub fn has_util_brand(&self, kind: &str) -> bool {
-        use libjs_rust::api::{FunctionKind, EcmascriptFunctionObject, GeneratorObject, AsyncGenerator,
-            MapIterator, SetIterator, ProxyObject, Promise};
-        use libjs_rust::runtime::{arguments_object::ArgumentsObject, module_namespace_object::ModuleNamespaceObject};
-        let Some(object) = self.as_object() else { return false; };
+        use libjs_rust::api::{
+            AsyncGenerator, EcmascriptFunctionObject, FunctionKind, GeneratorObject, MapIterator,
+            Promise, ProxyObject, SetIterator,
+        };
+        use libjs_rust::runtime::{
+            arguments_object::ArgumentsObject, module_namespace_object::ModuleNamespaceObject,
+        };
+        let Some(object) = self.as_object() else {
+            return false;
+        };
         let raw = object.raw;
         match kind {
             "isNativeError" => raw.downcast::<api::Error>().is_some(),
             "isArgumentsObject" => raw.downcast::<ArgumentsObject>().is_some(),
-            "isAsyncFunction" => raw.downcast::<EcmascriptFunctionObject>().is_some_and(|f| matches!(f.kind(), FunctionKind::Async | FunctionKind::AsyncGenerator)),
-            "isGeneratorFunction" => raw.downcast::<EcmascriptFunctionObject>().is_some_and(|f| matches!(f.kind(), FunctionKind::Generator | FunctionKind::AsyncGenerator)),
-            "isGeneratorObject" => raw.downcast::<GeneratorObject>().is_some() || raw.downcast::<AsyncGenerator>().is_some(),
+            "isAsyncFunction" => raw.downcast::<EcmascriptFunctionObject>().is_some_and(|f| {
+                matches!(f.kind(), FunctionKind::Async | FunctionKind::AsyncGenerator)
+            }),
+            "isGeneratorFunction" => raw.downcast::<EcmascriptFunctionObject>().is_some_and(|f| {
+                matches!(
+                    f.kind(),
+                    FunctionKind::Generator | FunctionKind::AsyncGenerator
+                )
+            }),
+            "isGeneratorObject" => {
+                raw.downcast::<GeneratorObject>().is_some()
+                    || raw.downcast::<AsyncGenerator>().is_some()
+            }
             "isMapIterator" => raw.downcast::<MapIterator>().is_some(),
             "isSetIterator" => raw.downcast::<SetIterator>().is_some(),
             "isModuleNamespaceObject" => raw.downcast::<ModuleNamespaceObject>().is_some(),
