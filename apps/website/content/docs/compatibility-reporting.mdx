@@ -127,8 +127,9 @@ drivers are blocked. Test262 files in WPT stay applicable but need a separate Te
 harness adapter and currently remain blocked.
 
 Comprehensive WPT execution never installs the curated adapter's fixture `fetch` replacement
-or placeholder constructors. Real Fetch assertions exercise Tuki's Fetch capability, which
-is currently absent. A completed official harness status and valid result protocol are
+or placeholder constructors. Fetch interface assertions exercise the installed native runtime
+interfaces; assertions requiring the global `fetch()` function exercise network fetching,
+which is currently absent. A completed official harness status and valid result protocol are
 required before a file can pass. Harness errors are blocked; process timeouts and crashes
 remain distinct. A missing global is labeled unsupported only when the diagnostic identifies
 a recognized Web API. Other assertion failures remain failures.
