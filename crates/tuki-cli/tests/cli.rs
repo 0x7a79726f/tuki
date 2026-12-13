@@ -938,3 +938,21 @@ fn tty_redirected_descriptors_and_module_identity() {
     let output = execute_with_input(env!("CARGO_BIN_EXE_tuki"), &script.0, &[], Some(b""));
     assert!(output.status.success(), "{output:?}");
 }
+
+#[test]
+fn child_process_spawn_and_sync() {
+    let child = Script::new("console.log('child output')");
+    let source = format!(r#"
+        import {{ spawn, spawnSync }} from 'node:child_process';
+        import {{ once }} from 'node:events';
+        const child = spawn(process.execPath, [{:?}]);
+        let output = '';
+        child.stdout.on('data', data => output += data.toString());
+        const [code] = await once(child, 'close');
+        if (code !== 0 || output.trim() !== 'child output') throw new Error('async child: ' + output);
+        const result = spawnSync(process.execPath, [{:?}], {{ encoding: 'utf8' }});
+        if (result.status !== 0 || result.stdout.trim() !== 'child output') throw new Error('sync child');
+    "#, child.0.to_string_lossy(), child.0.to_string_lossy());
+    let output = Script::new(&source).run();
+    assert!(output.status.success(), "{output:?}");
+}

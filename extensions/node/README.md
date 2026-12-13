@@ -98,3 +98,7 @@ and color-depth heuristics are implemented. Unix descriptors are borrowed; Windo
 supports standard console descriptors only. Windows VT output and Unicode console behavior,
 color detection and Node's net.Socket inheritance are not fully compatible. Concurrent
 embedders must coordinate raw-mode changes and access to host descriptors.
+
+### Child processes
+
+`node:child_process` provides initial spawn, spawnSync and ChildProcess support using Tokio process handles, with three standard streams, explicit env/cwd, shell, timeout, kill, ref/unref, and AbortSignal for async spawn. The supervisor reaps children while the runtime is alive; dropping an unreferenced runtime does not explicitly kill the child. Only pipe/inherit/ignore and matching standard descriptor entries are supported; arbitrary descriptor forwarding and IPC are deferred. Windows signal handling is limited to process termination. Synchronous capture uses bounded output and a separate Tokio runtime. Signal delivery, event ordering, Windows shell quoting and teardown require validation.

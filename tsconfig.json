@@ -40,6 +40,8 @@
       "tuki:timers/*": ["./extensions/timers/js/*"],
       "tuki:console/*": ["./extensions/console/js/*"],
       "tuki:node-stream/*": ["./extensions/node/js/stream/*"],
+      "node:child_process": ["./extensions/node/js/child_process/mod.ts"],
+      "child_process": ["./extensions/node/js/child_process/mod.ts"],
       "node:tty": ["./extensions/node/js/tty/mod.ts"],
       "tty": ["./extensions/node/js/tty/mod.ts"],
       "node:stream": ["./extensions/node/js/stream/mod.ts"],
