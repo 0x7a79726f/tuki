@@ -221,7 +221,7 @@ fn time_spec(time: io::Result<SystemTime>) -> (f64, f64) {
 /// The values of Node's `Stats` constructor, with each time as seconds and nanoseconds:
 /// `dev, mode, nlink, uid, gid, rdev, blksize, ino, size, blocks`, then access,
 /// modification, change and birth times.
-fn stats(metadata: &Metadata) -> Vec<f64> {
+pub(crate) fn stats(metadata: &Metadata) -> Vec<f64> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

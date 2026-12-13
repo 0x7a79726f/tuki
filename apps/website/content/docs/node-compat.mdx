@@ -314,3 +314,5 @@ color-depth detection and ANSI cursor/clear methods. Raw mode is restored on nor
 runtime teardown; resize watching is unreferenced. Unix accepts borrowed terminal
 file descriptors; Windows supports standard console descriptors. Exact color detection,
 Windows console encoding and `net.Socket` inheritance are not yet compatible.
+
+`node:fs` includes synchronous and callback descriptor operations (open, close, read, write, readv, writev, fstat, fsync, fdatasync, ftruncate, fchmod, fchown, futimes) and numeric descriptors for whole-file reads and writes. Descriptor IDs are runtime-local rather than native handles. Use process.stdin for cancellable asynchronous input on fd 0.

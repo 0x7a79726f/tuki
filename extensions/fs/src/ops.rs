@@ -70,7 +70,7 @@ fn open_options(flags: i32, _mode: u32) -> OpenOptions {
     options
 }
 
-fn open(path: &Path, flags: i32, mode: u32) -> FsResult<File> {
+pub(crate) fn open(path: &Path, flags: i32, mode: u32) -> FsResult<File> {
     open_options(flags, mode).open(path).syscall("open", path)
 }
 
