@@ -112,6 +112,8 @@ export class Server {
         if (typeof closeActiveConnections !== 'boolean') throw new TypeError('Invalid stop option');
         if (this.#handle === null) return this.#completion ?? PromiseResolve(undefined);
         this.#stopping = true;
+        // An explicitly awaited shutdown must be able to finish even after unref().
+        serverRef(this.#handle, true);
         serverStop(this.#handle, closeActiveConnections);
         return this.#completion!;
     }
@@ -124,7 +126,7 @@ export class Server {
 
     unref(): this {
         this.#referenced = false;
-        if (this.#handle !== null) serverRef(this.#handle, false);
+        if (this.#handle !== null && !this.#stopping) serverRef(this.#handle, false);
         return this;
     }
 
@@ -175,7 +177,8 @@ export class Server {
     async #dispatch(handle: unknown): Promise<void> {
         while (this.#handle === handle) {
             const incoming = await serverNext(handle);
-            if (incoming === null) return;
+            if (incoming === undefined) return;
+            if (this.#handle !== handle) { requestFail(incoming[0]); return; }
             PromisePrototypeThen(this.#respond(incoming), noop, noop);
         }
     }
@@ -202,9 +205,9 @@ export class Server {
                 pairs[pairs.length] = headers.names[i];
                 pairs[pairs.length] = headers.values[i];
             }
-            const sink = serverRespond(ticket, state.status, pairs, state.body !== null);
-            if (state.body !== null) {
-                const body = bodyStream(state.body);
+            const body = state.body === null ? null : bodyStream(state.body);
+            const sink = serverRespond(ticket, state.status, pairs, body !== null);
+            if (body !== null) {
                 if (sink !== null) {
                     await pipeReadableToWritable(body, createNativeWritableStream(sink), signal);
                 } else {

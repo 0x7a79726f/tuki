@@ -170,7 +170,7 @@ initialization. Register all modules before native initializers and synchronous 
 modules execute. Initialize dependencies first, with lexicographic ordering otherwise.
 Keep modules without bootstrap entries lazy. Do not install or unload extensions after build.
 
-Extension names own `tuki:<name>/*`. Dependencies determine initialization order. Private
+Extension names own `tuki:<name>/*` and may expose a strict public `tuki:<name>` root module. The `tuki:main` identity remains reserved. Dependencies determine initialization order. Private
 cross-extension access also requires the owner to list the requester in `grants`. Use
 ownership metadata and canonical identities for access decisions, including cached imports.
 

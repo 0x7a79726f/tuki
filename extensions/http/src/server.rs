@@ -1,7 +1,6 @@
 //! Bounded dispatch queue and connection supervision. No engine values cross threads.
 use std::{
     convert::Infallible,
-    io,
     net::{SocketAddr, TcpListener as StdListener},
     sync::{Arc, atomic::{AtomicUsize, Ordering}},
     time::Duration,
@@ -51,14 +50,14 @@ fn response(status: StatusCode) -> Response<OutgoingBody> {
 
 fn request_url(request: &Request<Incoming>, local: SocketAddr) -> Option<String> {
     let authority = match request.headers().get("host") {
-        Some(value) => value.to_str().ok()?.parse::<hyper::http::uri::Authority>().ok()?.to_string(),
+        Some(value) => value.to_str().ok()?.parse::<http::uri::Authority>().ok()?.to_string(),
         None => request.uri().authority().map(ToString::to_string).unwrap_or_else(|| local.to_string()),
     };
     let path = request.uri().path_and_query().map(|value| value.as_str()).unwrap_or("/");
     if !path.starts_with('/') || authority.contains('@') { return None; }
     let url = url::Url::parse(&format!("http://{authority}{path}")).ok()?;
     if url.host().is_none() || !url.username().is_empty() || url.password().is_some() { return None; }
-    Some(url.into())
+    Some(url.to_string())
 }
 
 async fn dispatch(

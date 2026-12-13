@@ -60,3 +60,18 @@ async fn unreferenced_server_does_not_keep_runtime_alive() {
         serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('ok') }).unref();
     "#).await.unwrap();
 }
+
+#[tokio::test]
+async fn http_server_namespace_and_unref_shutdown() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new().run_entry(&mut runtime, "namespace.mjs", r#"
+        import { serve } from 'tuki:http';
+        let denied = false;
+        try { await import('tuki:http/ops'); } catch { denied = true; }
+        assert(denied);
+        const server = serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('ok') });
+        server.unref();
+        await server.stop(true);
+        equal(server.listening, false);
+    "#).await.unwrap();
+}

@@ -24,7 +24,7 @@ console.log(await Response.json({ ok: true }).text());
 
 Global `fetch()` sends HTTP(S) requests and resolves when response headers arrive.
 Request URLs must be absolute because Tuki has no document base URL. HTTP redirects
-can use relative Location values. No HTTP server is included. The
+can use relative Location values. HTTP serving is provided separately by [`tuki:http`](../http). The
 request and response header guards do not filter forbidden header names, following
 other standalone JavaScript runtimes; the immutable and no-CORS guards still apply.
 FormData does not accept DOM forms.
@@ -51,7 +51,7 @@ the original abort reason.
 
 Initial implementation limits: uploads are buffered before transmission, including
 ReadableStream bodies. No browser CORS enforcement, ambient cookie jar, cache,
-proxy support, data/blob/file URLs, HTTP server, or integrity verification.
+proxy support, data/blob/file URLs, or integrity verification.
 Nonempty integrity metadata is rejected. Reqwest may remove Content-Encoding
 and Content-Length when decoding; statusText uses the canonical reason phrase.
 Transport errors reject fetch with TypeError; HTTP error status codes do not.
@@ -72,6 +72,6 @@ arrays, or blobs can be consumed without allocating a stream. Multipart parsing
 runs in Rust, where file entries share slices of the parsed body buffer. Multipart
 encoding uses shared blob parts for file contents.
 
-The `tuki:fetch/*` modules and native operations are private to the extension.
+The `tuki:fetch/*` modules and native operations are private to the extension and explicitly granted dependents.
 
 See [runtime extensions](../../apps/website/content/docs/extensions.mdx).
