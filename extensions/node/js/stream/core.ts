@@ -730,11 +730,7 @@ export class Readable extends Stream {
             },
         );
     }
-    static isDisturbed(stream) {
-        return isReadableStream(stream)
-            ? isReadableStreamDisturbed(stream)
-            : !!(stream?.readableDidRead || stream?.readableAborted);
-    }
+    static isDisturbed = isDisturbed;
 }
 
 function removeItem(array, item) {
@@ -1243,6 +1239,12 @@ export class PassThrough extends Transform {
         callback(null, chunk);
     }
 }
+export function isDisturbed(stream) {
+    return isReadableStream(stream)
+        ? isReadableStreamDisturbed(stream)
+        : !!(stream?.readableDidRead || stream?.readableAborted);
+}
+
 export function isReadable(stream) {
     return isReadableStream(stream)
         ? !isReadableStreamClosed(stream) && !isReadableStreamErrored(stream)

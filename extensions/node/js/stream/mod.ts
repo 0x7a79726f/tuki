@@ -12,6 +12,7 @@ import {
     isReadable,
     isWritable,
     isErrored,
+    isDisturbed,
     isDestroyed,
 } from 'tuki:node-stream/core';
 import { finished, pipeline } from 'tuki:node-stream/utilities';
@@ -30,6 +31,7 @@ export {
     isReadable,
     isWritable,
     isErrored,
+    isDisturbed,
     isDestroyed,
     finished,
     pipeline,
@@ -48,6 +50,7 @@ export default primordials.ObjectAssign(Stream, {
     isReadable,
     isWritable,
     isErrored,
+    isDisturbed,
     isDestroyed,
     finished,
     pipeline,
