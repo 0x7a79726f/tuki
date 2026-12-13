@@ -5,8 +5,20 @@
 
 use std::{collections::HashMap, ffi::c_void, num::NonZeroUsize, sync::atomic::{AtomicUsize, Ordering}};
 
+#[cfg(unix)]
 mod abi;
+#[cfg(unix)]
 pub(crate) use abi::load_addon;
+
+#[cfg(not(unix))]
+pub(crate) fn load_addon<'js>(
+    _ctx: Ctx<'js>,
+    _path: &std::path::Path,
+    _exports: Value<'js>,
+) -> Result<Value<'js>> {
+    Err(crate::values::Error::message("Native addons are not supported on this platform")
+        .with_code("ERR_DLOPEN_DISABLED"))
+}
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 
