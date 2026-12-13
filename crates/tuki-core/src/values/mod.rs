@@ -757,6 +757,64 @@ pub struct ArrayBuffer<'js> {
 }
 
 impl<'js> ArrayBuffer<'js> {
+    pub fn zeroed(ctx: Ctx<'js>, length: usize) -> Result<Self> {
+        let buffer = RawArrayBuffer::create(ctx.vm, ctx.realm()?, length, api::ArrayBufferShared::No)
+            .map_err(|error| Error::from_throw(ctx, error))?;
+        Ok(Self::from_raw(ctx, buffer))
+    }
+
+    fn from_raw(ctx: Ctx<'js>, raw: Gc<RawArrayBuffer>) -> Self {
+        Self { ctx, raw, _root: RootedValue::new(ctx, api::Value::from_object(raw)) }
+    }
+
+    pub fn from_value(value: Value<'js>) -> Option<Self> {
+        let raw = value.as_object()?.raw.downcast::<RawArrayBuffer>()?;
+        if raw.is_shared_array_buffer() { return None; }
+        Some(Self::from_raw(value.ctx(), raw))
+    }
+
+    pub fn len(&self) -> usize { self.raw.byte_length() }
+
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+
+    pub fn is_detached(&self) -> bool { self.raw.is_detached() }
+
+    pub fn detach(&self) -> Result<()> {
+        api::detach_array_buffer(self.ctx.vm, self.raw, None)
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    /// Return the native address of fixed, owned backing storage. The caller must
+    /// retain the buffer and prevent transfer, detachment and concurrent access.
+    /// Never construct a Rust reference across JavaScript execution.
+    pub fn data_pointer(&self, offset: usize) -> Result<*mut u8> {
+        if self.is_detached() { return Ok(std::ptr::null_mut()); }
+        if !self.raw.is_fixed_length() || self.raw.is_external() || self.raw.is_shared_array_buffer() {
+            return Err(Error::type_error("Only fixed owned buffer pointers are supported"));
+        }
+        if offset > self.len() { return Err(Error::range_error("Invalid buffer offset")); }
+        Ok(self.raw.with_data_block(|block| block.data_at(offset)))
+    }
+
+    pub fn typed_array(&self, kind: TypedArrayKind, length: usize, offset: usize) -> Result<Value<'js>> {
+        let element_size = kind.element_size();
+        if self.is_detached() || offset % element_size != 0
+            || length.checked_mul(element_size).and_then(|bytes| bytes.checked_add(offset)).is_none_or(|end| end > self.len()) {
+            return Err(Error::range_error("Invalid typed array range"));
+        }
+        let view = api::create_typed_array_on_buffer(self.ctx.vm, self.ctx.realm()?, kind.raw(), length, self.raw);
+        view.set_byte_offset(self.ctx.vm, offset);
+        Ok(Value::from_raw(self.ctx, api::Value::from_object(view)))
+    }
+
+    pub fn data_view(&self, length: usize, offset: usize) -> Result<Value<'js>> {
+        if self.is_detached() || offset.checked_add(length).is_none_or(|end| end > self.len()) {
+            return Err(Error::range_error("Invalid DataView range"));
+        }
+        let view = api::DataView::create(self.ctx.vm, self.ctx.realm()?, self.raw, api::ByteLength::Length(length), offset);
+        Ok(Value::from_raw(self.ctx, api::Value::from_object(view)))
+    }
+
     pub fn new(ctx: Ctx<'js>, bytes: &[u8]) -> Result<Self> {
         let buffer = RawArrayBuffer::create_from_bytes(
             ctx.vm,
@@ -787,3 +845,72 @@ pub(crate) fn utf16(text: &str) -> Utf16String {
 
 #[cfg(test)]
 mod tests;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypedArrayKind {
+    Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float32, Float64, BigInt64, BigUint64, Float16,
+}
+
+impl TypedArrayKind {
+    fn raw(self) -> api::TypedArrayKind {
+        use api::TypedArrayKind as K;
+        match self {
+            Self::Int8 => K::Int8Array, Self::Uint8 => K::Uint8Array, Self::Uint8Clamped => K::Uint8ClampedArray,
+            Self::Int16 => K::Int16Array, Self::Uint16 => K::Uint16Array, Self::Int32 => K::Int32Array,
+            Self::Uint32 => K::Uint32Array, Self::Float32 => K::Float32Array, Self::Float64 => K::Float64Array,
+            Self::BigInt64 => K::BigInt64Array, Self::BigUint64 => K::BigUint64Array, Self::Float16 => K::Float16Array,
+        }
+    }
+
+    fn from_raw(raw: api::TypedArrayKind) -> Self {
+        use api::TypedArrayKind as K;
+        match raw {
+            K::Int8Array => Self::Int8, K::Uint8Array => Self::Uint8, K::Uint8ClampedArray => Self::Uint8Clamped,
+            K::Int16Array => Self::Int16, K::Uint16Array => Self::Uint16, K::Int32Array => Self::Int32,
+            K::Uint32Array => Self::Uint32, K::Float32Array => Self::Float32, K::Float64Array => Self::Float64,
+            K::BigInt64Array => Self::BigInt64, K::BigUint64Array => Self::BigUint64, K::Float16Array => Self::Float16,
+        }
+    }
+
+    fn element_size(self) -> usize {
+        match self {
+            Self::Int8 | Self::Uint8 | Self::Uint8Clamped => 1,
+            Self::Int16 | Self::Uint16 | Self::Float16 => 2,
+            Self::Int32 | Self::Uint32 | Self::Float32 => 4,
+            _ => 8,
+        }
+    }
+}
+
+pub struct BufferView<'js> {
+    pub buffer: ArrayBuffer<'js>,
+    pub offset: usize,
+    pub length: usize,
+    pub byte_length: usize,
+    pub kind: Option<TypedArrayKind>,
+}
+
+impl<'js> BufferView<'js> {
+    pub fn from_value(value: Value<'js>) -> Option<Self> {
+        let object = value.as_object()?;
+        let ctx = value.ctx();
+        if let Some(view) = object.raw.downcast::<TypedArrayBase>() {
+            let buffer = ArrayBuffer::from_raw(ctx, view.viewed_array_buffer());
+            if buffer.raw.is_shared_array_buffer() { return None; }
+            let record = api::make_typed_array_with_buffer_witness_record(&view, api::ArrayBufferOrder::SeqCst);
+            let (offset, length, byte_length) = if api::is_typed_array_out_of_bounds(&record) {
+                (0, 0, 0)
+            } else {
+                (view.byte_offset(), api::typed_array_length(&record), api::typed_array_byte_length(&record))
+            };
+            return Some(Self { buffer, offset, length, byte_length, kind: Some(TypedArrayKind::from_raw(view.kind())) });
+        }
+        let view = object.raw.downcast::<api::DataView>()?;
+        let buffer = ArrayBuffer::from_raw(ctx, view.viewed_array_buffer());
+        if buffer.raw.is_shared_array_buffer() { return None; }
+        let record = api::make_data_view_with_buffer_witness_record(&view, api::ArrayBufferOrder::SeqCst);
+        let (offset, length) = if api::is_view_out_of_bounds(&record) { (0, 0) }
+            else { (view.byte_offset(), api::get_view_byte_length(&record)) };
+        Some(Self { buffer, offset, length, byte_length: length, kind: None })
+    }
+}
