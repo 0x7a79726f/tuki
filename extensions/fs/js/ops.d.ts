@@ -19,12 +19,7 @@ declare module 'tuki:fs/ops' {
         mode: number,
         length: number,
     ): Promise<string>;
-    export function appendSync(
-        path: string,
-        bytes: Uint8Array,
-        flag: string,
-        mode: number,
-    ): string;
+    export function appendSync(path: string, bytes: Uint8Array, flag: string, mode: number): string;
     export function appendAsync(
         path: string,
         bytes: Uint8Array,

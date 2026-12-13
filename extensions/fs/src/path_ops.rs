@@ -125,9 +125,8 @@ fn stats(metadata: Metadata) -> Value {
         value["rdev"] = json!(metadata.rdev());
         value["blksize"] = json!(metadata.blksize());
         value["blocks"] = json!(metadata.blocks());
-        value["ctimeMs"] = json!(
-            metadata.ctime() as f64 * 1000.0 + metadata.ctime_nsec() as f64 / 1_000_000.0
-        );
+        value["ctimeMs"] =
+            json!(metadata.ctime() as f64 * 1000.0 + metadata.ctime_nsec() as f64 / 1_000_000.0);
     }
     #[cfg(windows)]
     {
@@ -194,10 +193,14 @@ fn remove(path: &Path, recursive: bool, force: bool) -> io::Result<()> {
         Ok(metadata) if metadata.is_dir() && recursive => fs::remove_dir_all(path),
         Ok(metadata) if metadata.is_dir() => Err(io::Error::from(io::ErrorKind::IsADirectory)),
         #[cfg(windows)]
-        Ok(metadata) if {
-            use std::os::windows::fs::FileTypeExt;
-            metadata.file_type().is_symlink_dir()
-        } => fs::remove_dir(path),
+        Ok(metadata)
+            if {
+                use std::os::windows::fs::FileTypeExt;
+                metadata.file_type().is_symlink_dir()
+            } =>
+        {
+            fs::remove_dir(path)
+        }
         Ok(_) => fs::remove_file(path),
         Err(error) => Err(error),
     };
@@ -394,8 +397,8 @@ pub async fn path_async(
             length,
         ))
     })
-        .await
-        .map_err(|error| error.to_string())
+    .await
+    .map_err(|error| error.to_string())
 }
 
 fn append(path: &str, bytes: Bytes, flag: String, mode: u32) -> io::Result<Value> {

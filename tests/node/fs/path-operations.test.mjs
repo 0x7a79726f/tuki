@@ -1,7 +1,13 @@
 // META: {"runtimes":["tuki"]}
 import fs, { promises, Stats, Dirent } from 'node:fs';
 import fsp from 'node:fs/promises';
-import { test, assert, assertStrictEquals, assertRejects, assertThrows } from '../../harness/mod.mjs';
+import {
+    test,
+    assert,
+    assertStrictEquals,
+    assertRejects,
+    assertThrows,
+} from '../../harness/mod.mjs';
 
 test('path operations share the synchronous, callback and promise contracts', async () => {
     const root = fs.mkdtempSync('tuki-fs-');

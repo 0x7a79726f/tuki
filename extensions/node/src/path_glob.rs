@@ -33,7 +33,9 @@ fn separators(units: &mut [u16]) {
 }
 
 fn magic(units: &[u16]) -> bool {
-    units.iter().any(|unit| matches!(*unit, STAR | QUESTION | OPEN_CLASS))
+    units
+        .iter()
+        .any(|unit| matches!(*unit, STAR | QUESTION | OPEN_CLASS))
 }
 
 fn lowercase(units: &[u16]) -> Vec<u16> {
@@ -105,19 +107,24 @@ fn expand(pattern: Vec<u16>) -> Option<Vec<Vec<u16>>> {
         }
         let original = &result[index];
         let fixed = start + original.len() - end - 1;
-        let next_size = parts.iter().try_fold(total - original.len(), |size, part| {
-            size.checked_add(fixed)?.checked_add(part.len())
-        })?;
+        let next_size = parts
+            .iter()
+            .try_fold(total - original.len(), |size, part| {
+                size.checked_add(fixed)?.checked_add(part.len())
+            })?;
         if next_size > MAX_EXPANDED_UNITS {
             return None;
         }
-        let mut expanded = parts.into_iter().map(|part| {
-            let mut value = Vec::with_capacity(fixed + part.len());
-            value.extend_from_slice(&original[..start]);
-            value.extend_from_slice(part);
-            value.extend_from_slice(&original[end + 1..]);
-            value
-        }).collect::<Vec<_>>();
+        let mut expanded = parts
+            .into_iter()
+            .map(|part| {
+                let mut value = Vec::with_capacity(fixed + part.len());
+                value.extend_from_slice(&original[..start]);
+                value.extend_from_slice(part);
+                value.extend_from_slice(&original[end + 1..]);
+                value
+            })
+            .collect::<Vec<_>>();
         result[index] = expanded.swap_remove(0);
         result.extend(expanded);
         total = next_size;
@@ -178,7 +185,10 @@ impl Token {
             Self::Any => true,
             Self::Star => unreachable!("stars are handled by the matcher"),
             Self::Class { negated, ranges } => {
-                ranges.iter().any(|&(start, end)| start <= unit && unit <= end) != *negated
+                ranges
+                    .iter()
+                    .any(|&(start, end)| start <= unit && unit <= end)
+                    != *negated
             }
         }
     }
@@ -260,7 +270,12 @@ impl Component {
     }
 
     fn matches(&self, text: &[u16]) -> bool {
-        let Self::Pattern { original, tokens, nocase } = self else {
+        let Self::Pattern {
+            original,
+            tokens,
+            nocase,
+        } = self
+        else {
             return match self {
                 Self::Literal(literal) => literal.as_slice() == text,
                 Self::Globstar => unreachable!(),
@@ -296,7 +311,10 @@ impl Component {
                 star = Some(token);
                 retry = input;
                 token += 1;
-            } else if tokens.get(token).is_some_and(|token| token.matches(text[input])) {
+            } else if tokens
+                .get(token)
+                .is_some_and(|token| token.matches(text[input]))
+            {
                 token += 1;
                 input += 1;
             } else if let Some(previous) = star {
@@ -307,7 +325,9 @@ impl Component {
                 return false;
             }
         }
-        tokens[token..].iter().all(|token| matches!(token, Token::Star))
+        tokens[token..]
+            .iter()
+            .all(|token| matches!(token, Token::Star))
     }
 }
 
@@ -339,7 +359,8 @@ impl Alternative {
         }
 
         let mut parts = parts;
-        if parts.len() > 1 && parts.last().is_some_and(|part| part.is_empty())
+        if parts.len() > 1
+            && parts.last().is_some_and(|part| part.is_empty())
             && !matches!(tokens.last(), Some(Component::Globstar))
             && !matches!(tokens.last(), Some(Component::Literal(value)) if value.is_empty())
         {
@@ -348,9 +369,15 @@ impl Alternative {
 
         // Without globstars, each component has exactly one corresponding path
         // component. Avoid allocating dynamic-programming rows in that case.
-        if !tokens.iter().any(|token| matches!(token, Component::Globstar)) {
+        if !tokens
+            .iter()
+            .any(|token| matches!(token, Component::Globstar))
+        {
             return tokens.len() == parts.len()
-                && tokens.iter().zip(parts).all(|(token, part)| token.matches(part));
+                && tokens
+                    .iter()
+                    .zip(parts)
+                    .all(|(token, part)| token.matches(part));
         }
 
         // A globstar can span directory boundaries. Reuse two rows, with
@@ -391,12 +418,17 @@ impl Compiled {
             .iter()
             .map(|pattern| Alternative::compile(pattern, nocase))
             .collect();
-        Self { alternatives, cacheable }
+        Self {
+            alternatives,
+            cacheable,
+        }
     }
 
     fn matches(&self, path: &[u16]) -> bool {
         let parts = split_parts(path, false);
-        self.alternatives.iter().any(|alternative| alternative.matches(path, &parts))
+        self.alternatives
+            .iter()
+            .any(|alternative| alternative.matches(path, &parts))
     }
 }
 
@@ -446,7 +478,11 @@ mod tests {
     use super::*;
 
     fn matches(path: &str, pattern: &str, windows: bool) -> bool {
-        matches_glob(path.encode_utf16().collect(), pattern.encode_utf16().collect(), windows)
+        matches_glob(
+            path.encode_utf16().collect(),
+            pattern.encode_utf16().collect(),
+            windows,
+        )
     }
 
     #[test]
@@ -480,7 +516,11 @@ mod tests {
             ("😀", "??", true),
             ("😀", "?", false),
         ] {
-            assert_eq!(matches(path, pattern, false), expected, "{path:?}, {pattern:?}");
+            assert_eq!(
+                matches(path, pattern, false),
+                expected,
+                "{path:?}, {pattern:?}"
+            );
         }
         assert!(matches(r"C:\a\b.js", r"C:\**\*.js", true));
         assert!(!matches(r"C:\a\b.js", r"C:\**\*.js", false));

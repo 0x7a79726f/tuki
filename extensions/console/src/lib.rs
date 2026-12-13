@@ -1,6 +1,6 @@
 use std::io::{self, BufRead, Write};
-use tuki_core::{extension, op};
 use tuki_core::values::Result;
+use tuki_core::{extension, op};
 
 #[op]
 fn print(value: String, error: bool) {

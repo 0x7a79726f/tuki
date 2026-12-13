@@ -8,13 +8,13 @@ mod os;
 mod path_glob;
 mod process;
 
-pub use process::ProcessConfig;
 use os::{
-    os_available_parallelism, os_constants, os_cpu_count, os_cpus, os_endianness, os_free_memory, os_get_priority,
-    os_hostname, os_information, os_loadavg, os_network_interfaces, os_set_priority, os_total_memory,
-    os_uptime, os_user_info,
+    os_available_parallelism, os_constants, os_cpu_count, os_cpus, os_endianness, os_free_memory,
+    os_get_priority, os_hostname, os_information, os_loadavg, os_network_interfaces,
+    os_set_priority, os_total_memory, os_uptime, os_user_info,
 };
 use path_glob::path_match_glob;
+pub use process::ProcessConfig;
 use process::{
     process_config, process_cwd, process_exit, process_hrtime, process_memory_usage, process_rss,
     process_set_exit_code, process_uptime, queue_next_tick,

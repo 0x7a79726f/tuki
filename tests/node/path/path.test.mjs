@@ -2,7 +2,12 @@ import path, { posix, win32, join } from 'node:path';
 import bare from 'path';
 import posixModule from 'node:path/posix';
 import win32Module from 'node:path/win32';
-import { test, assertStrictEquals as equal, assertEquals, assertThrows } from '../../harness/mod.mjs';
+import {
+    test,
+    assertStrictEquals as equal,
+    assertEquals,
+    assertThrows,
+} from '../../harness/mod.mjs';
 
 test('path variants share identities and support host-native resolution', () => {
     equal(path, bare);

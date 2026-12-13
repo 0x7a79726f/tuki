@@ -1,7 +1,7 @@
 mod ops;
 mod path_ops;
-use path_ops::{append_async, append_sync, path_async, path_sync};
 use ops::{read_file_async, read_file_sync, write_file_async, write_file_sync};
+use path_ops::{append_async, append_sync, path_async, path_sync};
 use tuki_core::extension;
 
 extension! {

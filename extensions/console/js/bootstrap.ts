@@ -20,9 +20,7 @@ function confirm(message = '') {
 
     if (answer == null) return false;
 
-    const normalized = StringPrototypeToLowerCase(
-        StringPrototypeReplace(answer, /^\s+|\s+$/g, ''),
-    );
+    const normalized = StringPrototypeToLowerCase(StringPrototypeReplace(answer, /^\s+|\s+$/g, ''));
 
     return normalized === 'y' || normalized === 'yes';
 }

@@ -1,6 +1,11 @@
 import { pathSync, pathAsync, appendSync, appendAsync } from 'tuki:fs/ops';
 import { primordials } from 'tuki:core/primordials';
-import { invalidArgType, invalidArgValue, validateInteger, validateBoolean } from 'tuki:node/errors';
+import {
+    invalidArgType,
+    invalidArgValue,
+    validateInteger,
+    validateBoolean,
+} from 'tuki:node/errors';
 import { bufferFrom, bufferToString, Buffer } from 'tuki:node/buffer';
 import { writeData, validateCallback } from 'tuki:fs/helpers';
 
@@ -157,10 +162,20 @@ function decode(result, operation, path, dest, ignoreMissing = false) {
     if (!response.error) return response.value;
     const code = response.error.code;
     if (ignoreMissing && code === 'ENOENT') return undefined;
-    const syscall = operation === 'copyfile' ? 'copyfile' : operation === 'appendFile' ? 'open' : operation;
+    const syscall =
+        operation === 'copyfile' ? 'copyfile' : operation === 'appendFile' ? 'open' : operation;
     const error: Error & { code?: string; syscall?: string; path?: string; dest?: string } =
-        new ErrorCtor(code + ': ' + response.error.message + ', ' + syscall + " '" + path + "'" +
-            (dest === '' ? '' : " -> '" + dest + "'"));
+        new ErrorCtor(
+            code +
+                ': ' +
+                response.error.message +
+                ', ' +
+                syscall +
+                " '" +
+                path +
+                "'" +
+                (dest === '' ? '' : " -> '" + dest + "'"),
+        );
     error.code = code;
     error.syscall = syscall;
     error.path = path;
@@ -199,21 +214,27 @@ function request(operation, args, asyncMode, ignoreMissing = false) {
             break;
         }
         case 'mkdir': {
-            const options = typeof args[1] === 'number' || typeof args[1] === 'string'
-                ? { mode: args[1] } : optionsObject(args[1]);
+            const options =
+                typeof args[1] === 'number' || typeof args[1] === 'string'
+                    ? { mode: args[1] }
+                    : optionsObject(args[1]);
             flags = boolOption(options, 'recursive') ? 1 : 0;
             mode = parseMode(options.mode, 0o777);
             break;
         }
         case 'rm': {
             const options = optionsObject(args[1]);
-            flags = (boolOption(options, 'recursive') ? 1 : 0) |
-                (boolOption(options, 'force') ? 2 : 0);
+            flags =
+                (boolOption(options, 'recursive') ? 1 : 0) | (boolOption(options, 'force') ? 2 : 0);
             break;
         }
         case 'rmdir':
             if (boolOption(optionsObject(args[1]), 'recursive')) {
-                throw invalidArgValue('options.recursive', true, 'is not supported; use rm instead');
+                throw invalidArgValue(
+                    'options.recursive',
+                    true,
+                    'is not supported; use rm instead',
+                );
             }
             break;
         case 'access':
@@ -221,7 +242,8 @@ function request(operation, args, asyncMode, ignoreMissing = false) {
             validateInteger(mode, 'mode', 0, 7);
             break;
         case 'chmod':
-            if (args[1] === undefined) throw invalidArgType('mode', 'of type number or string', args[1]);
+            if (args[1] === undefined)
+                throw invalidArgType('mode', 'of type number or string', args[1]);
             mode = parseMode(args[1], 0);
             break;
         case 'truncate':
@@ -255,7 +277,8 @@ function request(operation, args, asyncMode, ignoreMissing = false) {
             }
             break;
         case 'appendFile': {
-            const options = typeof args[2] === 'string' ? { encoding: args[2] } : optionsObject(args[2]);
+            const options =
+                typeof args[2] === 'string' ? { encoding: args[2] } : optionsObject(args[2]);
             flag = options.flag === undefined ? 'a' : options.flag;
             if (typeof flag !== 'string') throw invalidArgType('flag', 'of type string', flag);
             mode = parseMode(options.mode, 0o666);
@@ -272,9 +295,12 @@ function request(operation, args, asyncMode, ignoreMissing = false) {
             const entries = [];
             for (let i = 0; i < value.length; i++) {
                 const entry = value[i];
-                ArrayPrototypePush(entries, withFileTypes
-                    ? new Dirent(encodeName(entry.name, encoding), entry.kind, entry.path)
-                    : encodeName(recursive ? entry.relative : entry.name, encoding));
+                ArrayPrototypePush(
+                    entries,
+                    withFileTypes
+                        ? new Dirent(encodeName(entry.name, encoding), entry.kind, entry.path)
+                        : encodeName(recursive ? entry.relative : entry.name, encoding),
+                );
             }
             return entries;
         }
@@ -315,10 +341,14 @@ export function callbackOperation(operation, required, optional = false) {
         validateCallback(callback);
         const values = ArrayPrototypeSlice(args, 0, index);
         const promise = request(operation, values, true);
-        PromisePrototypeThen(promise, (value) => {
-            if (value === undefined) callback(null);
-            else callback(null, value);
-        }, (error) => callback(error));
+        PromisePrototypeThen(
+            promise,
+            (value) => {
+                if (value === undefined) callback(null);
+                else callback(null, value);
+            },
+            (error) => callback(error),
+        );
     };
 }
 
@@ -334,5 +364,9 @@ export function existsSync(path) {
 export function exists(path, callback) {
     validateCallback(callback);
     const promise = promiseOperation('access')(path);
-    PromisePrototypeThen(promise, () => callback(true), () => callback(false));
+    PromisePrototypeThen(
+        promise,
+        () => callback(true),
+        () => callback(false),
+    );
 }

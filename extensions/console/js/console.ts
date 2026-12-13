@@ -90,16 +90,23 @@ function displayWidth(text: string) {
             }
         }
 
-        if ((code >= 0x300 && code <= 0x36f) || code === 0x200d ||
-            (code >= 0xfe00 && code <= 0xfe0f)) continue;
+        if (
+            (code >= 0x300 && code <= 0x36f) ||
+            code === 0x200d ||
+            (code >= 0xfe00 && code <= 0xfe0f)
+        )
+            continue;
 
-        width += (code >= 0x1100 && code <= 0x115f) ||
+        width +=
+            (code >= 0x1100 && code <= 0x115f) ||
             (code >= 0x2e80 && code <= 0xa4cf) ||
             (code >= 0xac00 && code <= 0xd7a3) ||
             (code >= 0xf900 && code <= 0xfaff) ||
             (code >= 0xff00 && code <= 0xff60) ||
             (code >= 0x1f300 && code <= 0x1faff) ||
-            (code >= 0x20000 && code <= 0x3fffd) ? 2 : 1;
+            (code >= 0x20000 && code <= 0x3fffd)
+                ? 2
+                : 1;
     }
 
     return width;
@@ -134,7 +141,9 @@ function renderTable(headers: string[], rows: string[][]) {
         for (let i = 0; i < widths.length; i++) {
             ArrayPrototypePush(
                 parts,
-                ' ' + values[i] + StringPrototypeRepeat(' ', widths[i] - displayWidth(values[i]) + 1),
+                ' ' +
+                    values[i] +
+                    StringPrototypeRepeat(' ', widths[i] - displayWidth(values[i]) + 1),
             );
         }
 

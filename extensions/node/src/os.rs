@@ -74,7 +74,11 @@ pub fn os_cpu_count() -> u32 {
 
 #[op]
 pub fn os_endianness() -> &'static str {
-    if cfg!(target_endian = "little") { "LE" } else { "BE" }
+    if cfg!(target_endian = "little") {
+        "LE"
+    } else {
+        "BE"
+    }
 }
 
 #[op]
@@ -170,7 +174,12 @@ pub fn os_network_interfaces() -> Result<Vec<Field>> {
         result.push(Field::Text(address));
         result.push(Field::Text(entry.mask.to_string()));
         result.push(Field::Text(
-            if entry.address.is_ipv4() { "IPv4" } else { "IPv6" }.into(),
+            if entry.address.is_ipv4() {
+                "IPv4"
+            } else {
+                "IPv6"
+            }
+            .into(),
         ));
         result.push(Field::Text(mac));
         result.push(Field::Bool(entry.internal));

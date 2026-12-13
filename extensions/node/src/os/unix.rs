@@ -13,7 +13,9 @@ fn text(value: *const c_char) -> String {
         return String::new();
     }
     // SAFETY: All callers pass NUL-terminated strings supplied by libc.
-    unsafe { CStr::from_ptr(value) }.to_string_lossy().into_owned()
+    unsafe { CStr::from_ptr(value) }
+        .to_string_lossy()
+        .into_owned()
 }
 
 pub(super) fn cpu_count() -> u32 {
@@ -122,7 +124,11 @@ pub(super) fn memory(total: bool) -> u64 {
     let key = if total { "MemTotal:" } else { "MemAvailable:" };
     if let Ok(contents) = std::fs::read_to_string("/proc/meminfo")
         && let Some(value) = contents.lines().find_map(|line| {
-            line.strip_prefix(key)?.split_whitespace().next()?.parse::<u64>().ok()
+            line.strip_prefix(key)?
+                .split_whitespace()
+                .next()?
+                .parse::<u64>()
+                .ok()
         })
     {
         return value * 1024;
@@ -141,7 +147,10 @@ pub(super) fn memory(total: bool) -> u64 {
 #[cfg(target_os = "linux")]
 pub(super) fn uptime() -> io::Result<f64> {
     if let Ok(contents) = std::fs::read_to_string("/proc/uptime")
-        && let Some(value) = contents.split_whitespace().next().and_then(|v| v.parse().ok())
+        && let Some(value) = contents
+            .split_whitespace()
+            .next()
+            .and_then(|v| v.parse().ok())
     {
         return Ok(value);
     }
@@ -165,7 +174,9 @@ pub(super) fn cpus() -> io::Result<Vec<Cpu>> {
         let mut model = None;
         let mut speed = None;
         for line in block.lines() {
-            let Some((key, value)) = line.split_once(':') else { continue };
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
             let value = value.trim();
             match key.trim() {
                 "processor" => id = value.parse::<u32>().ok(),
@@ -176,8 +187,12 @@ pub(super) fn cpus() -> io::Result<Vec<Cpu>> {
             }
         }
         if let Some(id) = id {
-            if let Some(model) = model { models.insert(id, model); }
-            if let Some(speed) = speed { speeds.insert(id, speed); }
+            if let Some(model) = model {
+                models.insert(id, model);
+            }
+            if let Some(speed) = speed {
+                speeds.insert(id, speed);
+            }
         }
     }
     // SAFETY: sysconf takes only a constant selector.
@@ -189,16 +204,24 @@ pub(super) fn cpus() -> io::Result<Vec<Cpu>> {
     let mut result = Vec::new();
     for line in stat.lines() {
         let mut fields = line.split_whitespace();
-        let Some(id) = fields.next().and_then(|s| s.strip_prefix("cpu")).and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Some(id) = fields
+            .next()
+            .and_then(|s| s.strip_prefix("cpu"))
+            .and_then(|s| s.parse::<u32>().ok())
+        else {
+            continue;
+        };
         let mut times = [0_u64; 6];
         for time in &mut times {
             *time = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0) * 1000 / ticks as u64;
         }
-        let speed = std::fs::read_to_string(format!("/sys/devices/system/cpu/cpu{id}/cpufreq/scaling_cur_freq"))
-            .ok()
-            .and_then(|v| v.trim().parse::<u32>().ok())
-            .map(|v| v / 1000)
-            .unwrap_or_else(|| speeds.get(&id).copied().unwrap_or(0));
+        let speed = std::fs::read_to_string(format!(
+            "/sys/devices/system/cpu/cpu{id}/cpufreq/scaling_cur_freq"
+        ))
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .map(|v| v / 1000)
+        .unwrap_or_else(|| speeds.get(&id).copied().unwrap_or(0));
         result.push(Cpu {
             model: models.get(&id).copied().unwrap_or("unknown").to_owned(),
             speed,
@@ -217,16 +240,27 @@ mod darwin {
     use std::ffi::c_void;
 
     unsafe extern "C" {
-        fn mach_port_deallocate(task: libc::mach_port_t, name: libc::mach_port_t) -> libc::kern_return_t;
+        fn mach_port_deallocate(
+            task: libc::mach_port_t,
+            name: libc::mach_port_t,
+        ) -> libc::kern_return_t;
     }
 
     fn sysctl(name: &CStr, output: &mut [u8]) -> io::Result<usize> {
         let mut size = output.len();
         // SAFETY: sysctlbyname receives a NUL-terminated selector and writable buffer.
         let status = unsafe {
-            libc::sysctlbyname(name.as_ptr(), output.as_mut_ptr().cast::<c_void>(), &mut size, ptr::null_mut(), 0)
+            libc::sysctlbyname(
+                name.as_ptr(),
+                output.as_mut_ptr().cast::<c_void>(),
+                &mut size,
+                ptr::null_mut(),
+                0,
+            )
         };
-        if status != 0 { return Err(io::Error::last_os_error()); }
+        if status != 0 {
+            return Err(io::Error::last_os_error());
+        }
         Ok(size.min(output.len()))
     }
 
@@ -247,11 +281,19 @@ mod darwin {
         // count expressed in integer_t units.
         unsafe {
             let mut stats: libc::vm_statistics_data_t = std::mem::zeroed();
-            let mut count = (std::mem::size_of_val(&stats) / std::mem::size_of::<libc::integer_t>()) as u32;
+            let mut count =
+                (std::mem::size_of_val(&stats) / std::mem::size_of::<libc::integer_t>()) as u32;
             let host = libc::mach_host_self();
-            let status = libc::host_statistics(host, libc::HOST_VM_INFO, (&mut stats as *mut libc::vm_statistics_data_t).cast(), &mut count);
+            let status = libc::host_statistics(
+                host,
+                libc::HOST_VM_INFO,
+                (&mut stats as *mut libc::vm_statistics_data_t).cast(),
+                &mut count,
+            );
             mach_port_deallocate(libc::mach_task_self(), host);
-            if status != 0 { return 0; }
+            if status != 0 {
+                return 0;
+            }
             u64::from(stats.free_count) * libc::sysconf(libc::_SC_PAGESIZE).max(0) as u64
         }
     }
@@ -269,7 +311,8 @@ mod darwin {
                 &mut size,
                 ptr::null_mut(),
                 0,
-            ) != 0 {
+            ) != 0
+            {
                 return Err(io::Error::last_os_error());
             }
             let now = libc::time(ptr::null_mut());
@@ -281,10 +324,16 @@ mod darwin {
         let mut model = [0; 512];
         let len = sysctl(c"machdep.cpu.brand_string", &mut model)
             .or_else(|_| sysctl(c"hw.model", &mut model))?;
-        let model = String::from_utf8_lossy(&model[..len]).trim_end_matches('\0').to_owned();
+        let model = String::from_utf8_lossy(&model[..len])
+            .trim_end_matches('\0')
+            .to_owned();
         let frequency = number(c"hw.cpufrequency");
         // libuv uses 2400 MHz as an estimate when Apple Silicon does not expose it.
-        let speed = if frequency == 0 { 2400 } else { (frequency / 1_000_000) as u32 };
+        let speed = if frequency == 0 {
+            2400
+        } else {
+            (frequency / 1_000_000) as u32
+        };
         // SAFETY: host_processor_info returns kernel-allocated integer arrays.
         // Read only the returned count and deallocate the exact byte size.
         unsafe {
@@ -292,18 +341,36 @@ mod darwin {
             let mut count = 0;
             let mut values: *mut libc::integer_t = ptr::null_mut();
             let mut words = 0;
-            let status = libc::host_processor_info(host, libc::PROCESSOR_CPU_LOAD_INFO, &mut count, &mut values, &mut words);
+            let status = libc::host_processor_info(
+                host,
+                libc::PROCESSOR_CPU_LOAD_INFO,
+                &mut count,
+                &mut values,
+                &mut words,
+            );
             mach_port_deallocate(libc::mach_task_self(), host);
             if status != 0 || values.is_null() {
                 return Err(io::Error::other("host_processor_info failed"));
             }
             let data = std::slice::from_raw_parts(values, words as usize);
             let ticks = libc::sysconf(libc::_SC_CLK_TCK).max(1) as u64;
-            let result = data.chunks_exact(4).take(count as usize).map(|cpu| {
-                let ms = |index: usize| u64::from(cpu[index] as u32) * 1000 / ticks;
-                Cpu { model: model.clone(), speed, times: [ms(0), ms(3), ms(1), ms(2), 0] }
-            }).collect();
-            libc::vm_deallocate(libc::mach_task_self(), values as libc::vm_address_t, words as usize * std::mem::size_of::<libc::integer_t>());
+            let result = data
+                .chunks_exact(4)
+                .take(count as usize)
+                .map(|cpu| {
+                    let ms = |index: usize| u64::from(cpu[index] as u32) * 1000 / ticks;
+                    Cpu {
+                        model: model.clone(),
+                        speed,
+                        times: [ms(0), ms(3), ms(1), ms(2), 0],
+                    }
+                })
+                .collect();
+            libc::vm_deallocate(
+                libc::mach_task_self(),
+                values as libc::vm_address_t,
+                words as usize * std::mem::size_of::<libc::integer_t>(),
+            );
             Ok(result)
         }
     }
@@ -313,7 +380,9 @@ mod darwin {
 pub(super) use darwin::{cpus, memory, uptime};
 
 fn address(addr: *const libc::sockaddr) -> Option<(IpAddr, u32)> {
-    if addr.is_null() { return None; }
+    if addr.is_null() {
+        return None;
+    }
     // SAFETY: getifaddrs provides a sockaddr matching the family tag.
     unsafe {
         match (*addr).sa_family as i32 {
@@ -323,7 +392,10 @@ fn address(addr: *const libc::sockaddr) -> Option<(IpAddr, u32)> {
             }
             libc::AF_INET6 => {
                 let addr = &*addr.cast::<libc::sockaddr_in6>();
-                Some((Ipv6Addr::from(addr.sin6_addr.s6_addr).into(), addr.sin6_scope_id))
+                Some((
+                    Ipv6Addr::from(addr.sin6_addr.s6_addr).into(),
+                    addr.sin6_scope_id,
+                ))
             }
             _ => None,
         }
@@ -351,7 +423,9 @@ pub(super) fn interfaces() -> io::Result<Vec<Interface>> {
         let mut current = list.0;
         while let Some(entry) = current.as_ref() {
             current = entry.ifa_next;
-            if entry.ifa_addr.is_null() { continue; }
+            if entry.ifa_addr.is_null() {
+                continue;
+            }
             let name = text(entry.ifa_name);
             let family = (*entry.ifa_addr).sa_family as i32;
             #[cfg(target_os = "linux")]
@@ -377,11 +451,17 @@ pub(super) fn interfaces() -> io::Result<Vec<Interface>> {
                     macs.insert(name.clone(), mac);
                 }
             }
-            if entry.ifa_flags & libc::IFF_UP as u32 == 0 || entry.ifa_flags & libc::IFF_RUNNING as u32 == 0 {
+            if entry.ifa_flags & libc::IFF_UP as u32 == 0
+                || entry.ifa_flags & libc::IFF_RUNNING as u32 == 0
+            {
                 continue;
             }
-            let Some((ip, scope)) = address(entry.ifa_addr) else { continue };
-            let Some((mask, _)) = address(entry.ifa_netmask) else { continue };
+            let Some((ip, scope)) = address(entry.ifa_addr) else {
+                continue;
+            };
+            let Some((mask, _)) = address(entry.ifa_netmask) else {
+                continue;
+            };
             result.push(Interface {
                 name,
                 address: ip,
@@ -393,7 +473,9 @@ pub(super) fn interfaces() -> io::Result<Vec<Interface>> {
         }
     }
     for entry in &mut result {
-        if let Some(mac) = macs.get(&entry.name) { entry.mac = *mac; }
+        if let Some(mac) = macs.get(&entry.name) {
+            entry.mac = *mac;
+        }
     }
     Ok(result)
 }
