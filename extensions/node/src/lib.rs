@@ -9,6 +9,9 @@ mod dotenv;
 mod glob;
 mod os;
 mod process;
+mod process_signals;
+pub use process_signals::ProcessSignalEvents;
+use process_signals::{process_signal_start, process_signal_wait, process_signal_stop};
 pub mod stream;
 pub mod url;
 pub mod uv;
@@ -208,6 +211,9 @@ extension! {
         process_kill,
         process_print_warning,
         process_register_lifecycle,
+        process_signal_start,
+        process_signal_wait,
+        process_signal_stop,
         queue_next_tick,
         os_available_parallelism,
         os_constants,

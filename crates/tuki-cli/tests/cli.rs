@@ -1178,3 +1178,26 @@ fn process_rejection_and_uncaught_events() {
     assert_eq!(String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"),
         "unhandled\nhandled\nmonitor:tick failure:uncaughtException\ncaught:tick failure:uncaughtException\n");
 }
+
+#[cfg(unix)]
+#[test]
+fn process_signal_event_and_unreferenced_listener() {
+    let script = Script::new(r#"
+        let count = 0;
+        const handler = (name) => {
+            if (name !== 'SIGUSR1') throw new Error('signal name');
+            count++;
+            process.removeListener('SIGUSR1', handler);
+        };
+        process.on('SIGUSR1', handler);
+        process.kill(process.pid, 'SIGUSR1');
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (count !== 1) throw new Error('missing signal');
+        process.on('SIGUSR2', () => {});
+        // A signal listener alone is not a referenced task.
+        console.log('done');
+    "#);
+    let result = script.run();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "done");
+}

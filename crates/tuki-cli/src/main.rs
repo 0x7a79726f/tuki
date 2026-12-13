@@ -10,7 +10,7 @@ mod scripts;
 mod watch;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
-use tuki_runtime::{ProcessConfig, error::TukiError};
+use tuki_runtime::{ProcessConfig, ProcessSignalEvents, error::TukiError};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -212,6 +212,7 @@ fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, 
 async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -> i32 {
     let mut tuki = match tuki_runtime::builder()
         .state(process_config(cli, file_env, exec_argv))
+        .state(ProcessSignalEvents)
         .build()
     {
         Ok(tuki) => tuki,

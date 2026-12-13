@@ -12,6 +12,9 @@ import {
     processKill,
     processPrintWarning,
     processRegisterLifecycle,
+    processSignalStart,
+    processSignalWait,
+    processSignalStop,
     osConstants,
     queueNextTick,
 } from 'tuki:node/ops';
@@ -483,7 +486,88 @@ process.on('warning', printWarning);
 
 // Track only reported rejections, without retaining promises that never gain a handler.
 const reported = new primordials.WeakMap();
-const emitterEmit = (EventEmitter as any).prototype.emit;
+const emitterPrototype = (EventEmitter as any).prototype;
+const emitterEmit = emitterPrototype.emit;
+
+// Override listener mutations only for the process instance. Using the methods
+// rather than removable newListener hooks also covers removeAllListeners().
+const activeSignals: Record<string, object> = primordials.ObjectCreate(null);
+function reconcileSignal(name: unknown): void {
+    if (!config.signalEvents || typeof name !== 'string' || !StringPrototypeStartsWith(name, 'SIG')) return;
+    const names = signalNames ??= osConstants().signals;
+    if (!ObjectPrototypeHasOwnProperty(names, name)) return;
+    const number = names[name];
+    const token = activeSignals[name];
+    const count = ReflectApply(emitterPrototype.listenerCount, process, [name]);
+    if (count === 0) {
+        if (token !== undefined) {
+            delete activeSignals[name];
+            processSignalStop(number);
+        }
+        return;
+    }
+    if (token !== undefined) return;
+    let supported: boolean;
+    try { supported = processSignalStart(number); }
+    catch (error) { rethrowUvException(error); }
+    if (!supported) return;
+    const generation = {};
+    activeSignals[name] = generation;
+    async function readSignal() {
+        while (activeSignals[name as string] === generation) {
+            if (!await processSignalWait(number)) return;
+            if (activeSignals[name as string] === generation) {
+                try { ReflectApply(emitterEmit, process, [name, name]); }
+                catch (error) { queueNextTick(() => { throw error; }); }
+            }
+        }
+    }
+    primordials.PromisePrototypeThen(readSignal(), undefined, error => {
+        if (activeSignals[name as string] !== generation) return;
+        delete activeSignals[name as string];
+        processSignalStop(number);
+        queueNextTick(() => { throw error; });
+    });
+}
+
+if (config.signalEvents) {
+    function addSignalListener(name, listener) {
+        ReflectApply(emitterPrototype.addListener, process, [name, listener]);
+        try { reconcileSignal(name); }
+        catch (error) { ReflectApply(emitterPrototype.removeListener, process, [name, listener]); throw error; }
+        return process;
+    }
+    function prependSignalListener(name, listener) {
+        ReflectApply(emitterPrototype.prependListener, process, [name, listener]);
+        try { reconcileSignal(name); }
+        catch (error) { ReflectApply(emitterPrototype.removeListener, process, [name, listener]); throw error; }
+        return process;
+    }
+    function removeSignalListener(name, listener) {
+        ReflectApply(emitterPrototype.removeListener, process, [name, listener]);
+        reconcileSignal(name);
+        return process;
+    }
+    function removeAllSignalListeners(name?) {
+        const all = arguments.length === 0;
+        ReflectApply(emitterPrototype.removeAllListeners, process, all ? [] : [name]);
+        if (all) {
+            const names = ObjectKeys(activeSignals);
+            for (let i = 0; i < names.length; i++) reconcileSignal(names[i]);
+        } else reconcileSignal(name);
+        return process;
+    }
+    const overrides = {
+        on: addSignalListener, addListener: addSignalListener,
+        prependListener: prependSignalListener, removeListener: removeSignalListener,
+        off: removeSignalListener, removeAllListeners: removeAllSignalListeners,
+    };
+    const names = ObjectKeys(overrides);
+    for (let i = 0; i < names.length; i++) {
+        ObjectDefineProperty(process, names[i], { value: overrides[names[i]], writable: true, configurable: true });
+    }
+}
+
 function dispatchLifecycle(event: string, value: any, extra: any): boolean {
     if (event === 'beforeExit') {
         // Embedded runtimes can execute more than one entrypoint.

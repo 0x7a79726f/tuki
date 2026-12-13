@@ -47,6 +47,7 @@ pub(crate) struct ProcessClock(Instant);
 pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
     state::with_state(ctx, |state| {
         state.insert(ProcessClock(Instant::now()))?;
+        state.insert(crate::process_signals::Subscriptions::default())?;
 
         Ok(())
     })
@@ -90,13 +91,12 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
 
     let has_fetch = tuki_core::ops::has_extension(ctx, "fetch")?;
     let has_http = tuki_core::ops::has_extension(ctx, "http")?;
-    let has_crypto = tuki_core::ops::has_extension(ctx, "crypto")?;
     let versions = Object::new(ctx)?;
     for &(name, version) in version::dependency_versions() {
         let present = match name {
             "rustls" | "reqwest" => has_fetch,
             "hyper" => has_http || has_fetch,
-            "ring" => has_fetch || has_crypto,
+            "ring" => has_fetch,
             _ => true,
         };
         if present {
@@ -118,6 +118,7 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
     if version::typescript_enabled() { features.set("typescript", "transform")?; }
     else { features.set("typescript", false)?; }
     object.set("features", features)?;
+    object.set("signalEvents", state::with_state(ctx, |state| Ok(state.get::<crate::ProcessSignalEvents>().is_ok()))?)?;
 
     Ok(object)
 }
