@@ -1,34 +1,38 @@
-//! Internal Node-API handle storage. No C ABI is exported yet.
+//! Internal Node-API handle storage. The C ABI is implemented in the abi submodule.
 //!
 //! A native handle identifies a rooted value, not a LibJS cell or a Rust
 //! `Value<'js>`. Native code must never dereference the handle.
 
-use std::{collections::HashMap, ffi::c_void, num::NonZeroUsize};
+use std::{collections::HashMap, ffi::c_void, num::NonZeroUsize, sync::atomic::{AtomicUsize, Ordering}};
+
+mod abi;
+pub(crate) use abi::load_addon;
+
+static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
+
+fn allocate_id() -> Option<NonZeroUsize> {
+    let id = NEXT_ID.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1)).ok()?;
+    NonZeroUsize::new(id)
+}
 
 use crate::values::{Ctx, Persistent, Result, Value};
 
 /// A stack of local handle scopes owned by one environment.
-/// IDs are never reused within an arena, even after closing a scope.
+/// IDs are never reused across environments, even after closing a scope.
 pub(crate) struct HandleArena<T> {
-    next: usize,
     scopes: Vec<(NonZeroUsize, Vec<NonZeroUsize>)>,
     values: HashMap<NonZeroUsize, T>,
 }
 
 impl<T> Default for HandleArena<T> {
     fn default() -> Self {
-        Self { next: 0, scopes: Vec::new(), values: HashMap::new() }
+        Self { scopes: Vec::new(), values: HashMap::new() }
     }
 }
 
 impl<T> HandleArena<T> {
-    fn allocate_id(&mut self) -> Option<NonZeroUsize> {
-        self.next = self.next.checked_add(1)?;
-        NonZeroUsize::new(self.next)
-    }
-
     pub(crate) fn open_scope(&mut self) -> Option<NonZeroUsize> {
-        let id = self.allocate_id()?;
+        let id = allocate_id()?;
         self.scopes.push((id, Vec::new()));
         Some(id)
     }
@@ -37,7 +41,7 @@ impl<T> HandleArena<T> {
         if self.scopes.is_empty() {
             return None;
         }
-        let id = self.allocate_id()?;
+        let id = allocate_id()?;
         self.scopes.last_mut()?.1.push(id);
         self.values.insert(id, value);
         Some(id)
@@ -45,6 +49,13 @@ impl<T> HandleArena<T> {
 
     pub(crate) fn get(&self, id: NonZeroUsize) -> Option<&T> {
         self.values.get(&id)
+    }
+
+    fn unwind_to(&mut self, depth: usize) {
+        while self.scopes.len() > depth {
+            let id = self.scopes.last().unwrap().0;
+            self.close_scope(id);
+        }
     }
 
     /// A scope may only be closed in LIFO order.
@@ -115,6 +126,22 @@ mod tests {
         assert!(arena.close_scope(outer));
         assert_eq!(Rc::strong_count(&value), 1);
         assert!(!arena.close_scope(outer));
+    }
+
+    #[test]
+    fn foreign_handles_cannot_alias() {
+        let mut a = HandleArena::default();
+        let mut b = HandleArena::default();
+        let first = a.open_scope().unwrap();
+        let second = b.open_scope().unwrap();
+        let x = a.insert(1).unwrap();
+        let y = b.insert(2).unwrap();
+        assert_ne!(x, y);
+        assert!(a.get(y).is_none());
+        assert!(b.get(x).is_none());
+        assert!(!a.close_scope(second));
+        assert!(a.close_scope(first));
+        assert!(b.close_scope(second));
     }
 
     #[test]
