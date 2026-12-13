@@ -1,56 +1,84 @@
 //! Shared dotenv parser for util.parseEnv, process.loadEnvFile, and the CLI.
+//!
+//! Follow Node 24's src/node_dotenv.cc (MIT). Node's actual parser accepts some
+//! names outside its documented grammar; preserve that behavior rather than
+//! silently rejecting them. Whitespace here deliberately means space, tab, LF.
 
 use std::collections::BTreeMap;
 
-/// Parse environment assignments, including multiline quoted values and comments.
-/// Duplicate names use the last assignment.
+fn trim(value: &str) -> &str {
+    value.trim_matches([' ', '\t', '\n'])
+}
+
+fn next_line(value: &str) -> &str {
+    value.find('\n').map_or("", |index| &value[index + 1..])
+}
+
+/// Parse dotenv assignments with Node's quoting, comment and duplicate rules.
 pub fn parse_env(input: &str) -> BTreeMap<String, String> {
-    let input = input.strip_prefix('\u{feff}').unwrap_or(input);
+    let lines = input.replace('\r', "");
+    let mut content = trim(&lines);
     let mut entries = BTreeMap::new();
-    let mut rest = input;
-    while !rest.is_empty() {
-        rest = rest.trim_start();
-        let line_end = rest.find('\n').unwrap_or(rest.len());
-        let line = &rest[..line_end];
-        if line.starts_with('#') || !line.contains('=') {
-            rest = &rest[(line_end + 1).min(rest.len())..];
+
+    while !content.is_empty() {
+        if content.starts_with(['\n', '#']) {
+            content = next_line(content);
             continue;
         }
-        let equal = line.find('=').unwrap();
-        let name = line[..equal].trim();
-        let name = name.strip_prefix("export ").unwrap_or(name).trim();
-        if name.is_empty() || name.contains('\0') || name.contains('#') {
-            rest = &rest[(line_end + 1).min(rest.len())..];
-            continue;
-        }
-        let tail = rest[equal + 1..].trim_start_matches([' ', '\t']);
-        let (value, remaining) = match tail.as_bytes().first() {
-            Some(quote @ (b'\'' | b'"' | b'\x60')) => {
-                let quote = *quote as char;
-                if let Some(end) = tail[1..].find(quote) {
-                    let raw = &tail[1..end + 1];
-                    let value = if quote == '"' {
-                        raw.replace("\\n", "\n")
-                    } else {
-                        raw.to_owned()
-                    };
-                    let after = &tail[end + 2..];
-                    let next = after.find('\n').map_or(after.len(), |i| i + 1);
-                    (value, &after[next..])
-                } else {
-                    let next = tail.find('\n').unwrap_or(tail.len());
-                    (tail[..next].trim().to_owned(), &tail[(next + 1).min(tail.len())..])
-                }
-            }
-            _ => {
-                let next = tail.find('\n').unwrap_or(tail.len());
-                let line = &tail[..next];
-                let value = line.split('#').next().unwrap_or("").trim();
-                (value.to_owned(), &tail[(next + 1).min(tail.len())..])
-            }
+
+        let Some(equal) = content.find(['=', '\n']) else {
+            break;
         };
-        entries.insert(name.to_owned(), value);
-        rest = remaining;
+        if content.as_bytes()[equal] == b'\n' {
+            content = trim(&content[equal + 1..]);
+            continue;
+        }
+
+        let mut key = trim(&content[..equal]);
+        content = &content[equal + 1..];
+
+        // Node checks this before stripping the export prefix.
+        if content.is_empty() || content.starts_with('\n') {
+            entries.insert(key.to_owned(), String::new());
+            continue;
+        }
+
+        content = trim(content);
+        if key.is_empty() {
+            continue;
+        }
+        if let Some(name) = key.strip_prefix("export ") {
+            key = trim(name);
+        }
+        if content.is_empty() {
+            entries.insert(key.to_owned(), String::new());
+            break;
+        }
+
+        if let Some(quote @ ('\'' | '"' | '\x60')) = content.chars().next() {
+            if let Some(end) = content[1..].find(quote) {
+                let value = &content[1..end + 1];
+                let value = if quote == '"' {
+                    value.replace("\\n", "\n")
+                } else {
+                    value.to_owned()
+                };
+                entries.insert(key.to_owned(), value);
+                content = next_line(&content[end + 2..]);
+                continue;
+            }
+
+            let line = content.split('\n').next().unwrap_or("");
+            entries.insert(key.to_owned(), line.to_owned());
+            content = next_line(content);
+        } else {
+            let line = content.split('\n').next().unwrap_or("");
+            let value = trim(line.split('#').next().unwrap_or(""));
+            entries.insert(key.to_owned(), value.to_owned());
+            content = next_line(content);
+        }
+
+        content = trim(content);
     }
     entries
 }
@@ -60,12 +88,46 @@ mod tests {
     use super::parse_env;
 
     #[test]
-    fn handles_quotes_comments_and_duplicates() {
-        let vars = parse_env("A=old\nexport A=new # comment\nB='x#y'\nC=\"one\\ntwo\"\nD=\"line\nline\"\nE=\n");
-        assert_eq!(vars["A"], "new");
-        assert_eq!(vars["B"], "x#y");
-        assert_eq!(vars["C"], "one\ntwo");
-        assert_eq!(vars["D"], "line\nline");
-        assert_eq!(vars["E"], "");
+    fn documented_dotenv_examples() {
+        let vars = parse_env(concat!(
+            "# comment\r\n",
+            "MY_VAR_A = a simple single line variable\r\n",
+            "MY_EQUALS_VAR = \"this variable contains an = sign!\"\n",
+            "MY_HASH_VAR = 'this variable contains a # symbol!'\n",
+            "MY_MULTILINE_VAR = 'one\r\ntwo'\n",
+            "  MY_VAR_B = '  preserved  '\n",
+            "export MY_VAR_C = true # comment\n",
+            "NUMBER=0\nJSON={ \"hello\": \"world\" }\n",
+            "EMPTY=\nDUP=first\nDUP=last\n"
+        ));
+        assert_eq!(vars["MY_VAR_A"], "a simple single line variable");
+        assert_eq!(vars["MY_EQUALS_VAR"], "this variable contains an = sign!");
+        assert_eq!(vars["MY_HASH_VAR"], "this variable contains a # symbol!");
+        assert_eq!(vars["MY_MULTILINE_VAR"], "one\ntwo");
+        assert_eq!(vars["MY_VAR_B"], "  preserved  ");
+        assert_eq!(vars["MY_VAR_C"], "true");
+        assert_eq!(vars["NUMBER"], "0");
+        assert_eq!(vars["JSON"], "{ \"hello\": \"world\" }");
+        assert_eq!(vars["EMPTY"], "");
+        assert_eq!(vars["DUP"], "last");
+    }
+
+    #[test]
+    fn node_parser_compatibility_edges() {
+        let vars = parse_env("A=\"one\\ntwo\"\nB='one\\ntwo'\nC=\x60#hi\x60\nD='unterminated\n");
+        assert_eq!(vars["A"], "one\ntwo");
+        assert_eq!(vars["B"], "one\\ntwo");
+        assert_eq!(vars["C"], "#hi");
+        assert_eq!(vars["D"], "'unterminated");
+
+        let vars = parse_env("1_VAR=x\nmy-var=y\nmy var=z\nexport EMPTY=\nNEXT=value");
+        assert_eq!(vars["1_VAR"], "x");
+        assert_eq!(vars["my-var"], "y");
+        assert_eq!(vars["my var"], "z");
+        assert_eq!(vars["export EMPTY"], "");
+        assert_eq!(vars["NEXT"], "value");
+
+        assert_eq!(parse_env("A=   \nB=value")["A"], "B=value");
+        assert_eq!(parse_env("\u{feff}A=1")["\u{feff}A"], "1");
     }
 }

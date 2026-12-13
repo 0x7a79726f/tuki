@@ -285,3 +285,5 @@ The independent `performance` extension installs the global `performance` object
 ## Timer handles
 
 Global and `node:timers` callbacks return lightweight Timeout or Immediate handles. `ref()` and `unref()` return the same handle and control whether pending work keeps the runtime alive. `hasRef()` reports the reference flag. Unreferenced callbacks may still execute while referenced work is pending. Existing numeric and string IDs remain accepted by clear functions. The `node:timers/promises` timeout, interval and immediate APIs also accept `{ ref: false }`. Callback `this` remains the global object, and `refresh()` and disposal are not implemented.
+
+Dotenv parsing follows Node 24's native parser, not a shell interpreter. Values remain strings. The parser accepts some keys outside Node's documented recommended name grammar to match Node's actual behavior.
