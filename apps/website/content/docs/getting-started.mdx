@@ -51,13 +51,19 @@ cargo build --release -p tuki-cli --no-default-features
 ```sh
 ./target/release/tuki application.mjs first --second
 ./target/release/tuki --jitless application.mjs
+./target/release/tuki --eval 'console.log(42)'
+./target/release/tuki --print '6 * 7'
+./target/release/tuki --env-file=.env application.mjs
+./target/release/tuki --require ./setup.cjs --import ./setup.mjs application.mjs
+./target/release/tuki --watch application.mjs
+./target/release/tuki --run build
 ./target/release/tuki --help
 ./target/release/tuki --version
 ```
 
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the
-file to disable LibJS's optimizing JIT and run in the interpreter. Tuki does not generally
-accept Node.js runtime flags. `process.version` identifies Tuki, and `process.versions.libjs` identifies
+file to disable LibJS's optimizing JIT and run in the interpreter. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
+and package.json script execution. It does not generally accept all Node.js runtime flags. `process.version` identifies Tuki, and `process.versions.libjs` identifies
 the engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.
 
 ## Embedding

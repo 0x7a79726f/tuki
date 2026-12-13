@@ -1,13 +1,17 @@
 import { primordials } from 'tuki:core/primordials';
 import { isToken, isQuotedStringToken, parseMimeType, serializeMimeType, essence } from 'tuki:webidl/mime';
 import type { MimeType } from 'tuki:webidl/mime';
-import { invalidArgValue } from 'tuki:node/errors';
+import { codedError } from 'tuki:node/errors';
 
 const {
     Map, MapPrototypeGet, MapPrototypeSet, MapPrototypeHas, MapPrototypeDelete,
     MapPrototypeEntries, SymbolIterator, StringPrototypeToLowerCase, String: StringCtor,
     TypeError, ObjectDefineProperty,
 } = primordials;
+
+function invalidMime(name: string): never {
+    throw codedError(TypeError, 'ERR_INVALID_MIME_SYNTAX', `Invalid MIME ${name}`);
+}
 
 function toString(value: unknown): string {
     if (typeof value === 'symbol') throw new TypeError('Cannot convert a Symbol value to a string');
@@ -30,22 +34,22 @@ export class MIMEParams {
     }
 
     delete(name: unknown): void {
-        MapPrototypeDelete(this.#parameters, StringPrototypeToLowerCase(toString(name)));
+        MapPrototypeDelete(this.#parameters, toString(name));
     }
 
     get(name: unknown): string | null {
-        return MapPrototypeGet(this.#parameters, StringPrototypeToLowerCase(toString(name))) ?? null;
+        return MapPrototypeGet(this.#parameters, toString(name)) ?? null;
     }
 
     has(name: unknown): boolean {
-        return MapPrototypeHas(this.#parameters, StringPrototypeToLowerCase(toString(name)));
+        return MapPrototypeHas(this.#parameters, toString(name));
     }
 
     set(name: unknown, value: unknown): void {
-        const key = StringPrototypeToLowerCase(toString(name));
+        const key = toString(name);
         const text = toString(value);
-        if (!isToken(key)) throw invalidArgValue('name', name, 'is not a valid MIME parameter name');
-        if (!isQuotedStringToken(text)) throw invalidArgValue('value', value, 'is not a valid MIME parameter value');
+        if (!isToken(key)) invalidMime('parameter name');
+        if (!isQuotedStringToken(text)) invalidMime('parameter value');
         MapPrototypeSet(this.#parameters, key, text);
     }
 
@@ -83,21 +87,21 @@ export class MIMEType {
     constructor(input: unknown) {
         const value = toString(input);
         const parsed = parseMimeType(value);
-        if (parsed === null) throw invalidArgValue('input', value, 'is not a valid MIME type');
+        if (parsed === null) invalidMime('type');
         this.#record = parsed;
     }
 
     get type(): string { return this.#record.type; }
     set type(value: unknown) {
         const text = toString(value);
-        if (!isToken(text)) throw invalidArgValue('type', value, 'is not a valid MIME type');
+        if (!isToken(text)) invalidMime('type');
         this.#record.type = StringPrototypeToLowerCase(text);
     }
 
     get subtype(): string { return this.#record.subtype; }
     set subtype(value: unknown) {
         const text = toString(value);
-        if (!isToken(text)) throw invalidArgValue('subtype', value, 'is not a valid MIME subtype');
+        if (!isToken(text)) invalidMime('subtype');
         this.#record.subtype = StringPrototypeToLowerCase(text);
     }
 

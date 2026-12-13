@@ -902,7 +902,7 @@ export function parseArgs(config: ParseArgsConfig = {}) {
         } else {
             values[name] = result;
         }
-        if (includeTokens) ArrayPrototypePush(tokens, { kind: 'option', name: negative ? 'no-' + name : name,
+        if (includeTokens) ArrayPrototypePush(tokens, { kind: 'option', name,
             rawName, index, value, inlineValue });
     }
 
@@ -921,7 +921,8 @@ export function parseArgs(config: ParseArgsConfig = {}) {
             const rawName = equal === -1 ? argument : StringPrototypeSlice(argument, 0, equal);
             let name = StringPrototypeSlice(rawName, 2);
             const negative = allowNegative && StringPrototypeStartsWith(name, 'no-') &&
-                definition(StringPrototypeSlice(name, 3))?.type === 'boolean';
+                (definition(StringPrototypeSlice(name, 3))?.type === 'boolean' ||
+                    (!strict && definition(StringPrototypeSlice(name, 3)) === undefined));
             if (negative) name = StringPrototypeSlice(name, 3);
             let value: string | undefined;
             let inline: boolean | undefined;
@@ -930,7 +931,7 @@ export function parseArgs(config: ParseArgsConfig = {}) {
                 inline = true;
             } else if (definition(name)?.type === 'string' && i + 1 < args.length) {
                 const next = args[i + 1];
-                if (strict && StringPrototypeStartsWith(next, '-')) {
+                if (strict && next.length > 1 && StringPrototypeStartsWith(next, '-')) {
                     fail('ERR_PARSE_ARGS_INVALID_OPTION_VALUE', 'Ambiguous value for ' + rawName);
                 }
                 value = args[++i];
@@ -952,7 +953,7 @@ export function parseArgs(config: ParseArgsConfig = {}) {
                         value = StringPrototypeSlice(argument, j + 1);
                         inline = true;
                     } else if (i + 1 < args.length) {
-                        if (strict && StringPrototypeStartsWith(args[i + 1], '-')) {
+                        if (strict && args[i + 1].length > 1 && StringPrototypeStartsWith(args[i + 1], '-')) {
                             fail('ERR_PARSE_ARGS_INVALID_OPTION_VALUE', 'Ambiguous value for ' + rawName);
                         }
                         value = args[++i];

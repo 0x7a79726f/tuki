@@ -8,7 +8,7 @@ The `Buffer`, `process`, `global`, `Navigator`, and `navigator` globals; `node:b
 
 ## Integration
 
-Runtime extension name: `node`. Required extensions: [`encoding`](../encoding).
+Runtime extension name: `node`. Required extensions: [`encoding`](../encoding) and [`webidl`](../webidl).
 
 Included by the standard runtime through its `node` Cargo feature. Embedders using the minimal core builder must register `tuki_node::init()` and all required dependencies (including transitive ones).
 
@@ -36,3 +36,17 @@ Its exported constructors share identity with the Web globals. Legacy URL parsin
 and `node:querystring` follow Node 24.22.1 independently of WHATWG parsing. File URL
 helpers support explicit POSIX/Windows selection, and `fileURLToPathBuffer()`
 preserves decoded bytes. See [URLs](../../apps/website/content/docs/url.mdx) for supported APIs and limits.
+
+### Portable utilities
+
+`node:util` includes formatting and inspection, TextEncoder/TextDecoder (identical to
+the Web globals), `promisify()`, `callbackify()`, `inherits()`, `toUSVString()`,
+`stripVTControlCharacters()`, `styleText()`, `parseArgs()`, `parseEnv()`,
+`MIMEType`, `MIMEParams`, and a subset of `types` using ECMAScript brand checks.
+MIME parsing shares the Web MIME algorithm used by Fetch. Predicates that require
+engine introspection (such as proxy and promise detection) remain unsupported.
+
+`process.loadEnvFile(path)` reads a dotenv file into the runtime's own environment
+without overwriting existing keys or mutating the host. It currently accepts string
+paths only. `process.getBuiltinModule(id)` returns only installed public Node modules,
+with the same identity as CommonJS exports. The dotenv parser is shared with the CLI.

@@ -443,3 +443,24 @@ async fn process_builtin_module_identity_and_dotenv_isolation() {
     fixture.run_entry(&mut runtime, "dotenv.mjs", &source).await.unwrap();
     assert!(std::env::var_os("TUKI_TEST_NEW").is_none());
 }
+
+#[tokio::test]
+async fn mime_types_share_fetch_parsing() {
+    run(r#"
+        import { MIMEType, MIMEParams } from 'node:util';
+
+        const mime = new MIMEType('Text/HTML;Charset=UTF-8');
+        equal(mime.essence, 'text/html');
+        equal(mime.params instanceof MIMEParams, true);
+        equal(mime.params, mime.params);
+        equal(mime.params.get('charset'), 'UTF-8');
+        equal(mime.params.get('CHARSET'), null);
+        mime.subtype = 'PLAIN';
+        mime.params.set('filename', 'two words');
+        equal(mime.toString(), 'text/plain;charset=UTF-8;filename="two words"');
+        equal(mime.toJSON(), mime.toString());
+        equal(mime.params.entries, mime.params[Symbol.iterator]);
+        equal(new Response('hello', { headers: { 'content-type': mime.toString() } }).headers.get('content-type'), mime.toString());
+    "#)
+    .await;
+}
