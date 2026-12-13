@@ -23,8 +23,10 @@ JavaScript-only executable.
 ## Status and documentation
 
 Tuki supports ES modules, CommonJS, package resolution, and selected Web and Node.js APIs.
-It is not a drop-in replacement for Node.js or a browser. Fetch, networking modules,
-native addons, Node-API, and runtime TypeScript type checking remain unsupported.
+The Fetch interfaces (`Headers`, `Request`, `Response`, and `FormData`) are available,
+but network `fetch()` is not implemented. Tuki is not a drop-in replacement for Node.js
+or a browser. Networking modules, native addons, Node-API, and runtime TypeScript type
+checking remain unsupported.
 
 - [Getting started](apps/website/content/docs/getting-started.mdx)
 - [Modules and TypeScript](apps/website/content/docs/modules.mdx)
