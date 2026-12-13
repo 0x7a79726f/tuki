@@ -144,7 +144,7 @@ function deserializeBlob(original: Blob): Blob {
 // https://w3c.github.io/FileAPI/#dom-blob-type
 // A type that contains characters outside U+0020 to U+007E becomes the empty string.
 // Otherwise it is lowercased, which for these characters is ASCII lowercase.
-function normalizeType(type: string): string {
+export function normalizeType(type: string): string {
     for (let index = 0; index < type.length; index++) {
         const code = StringPrototypeCharCodeAt(type, index);
 

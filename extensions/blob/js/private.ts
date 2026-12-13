@@ -1,6 +1,7 @@
 // Blob algorithms for trusted extensions, such as Fetch bodies and FormData.
 //
 // Only extensions that the blob extension grants can import this module.
+import { primordials } from 'tuki:core/primordials';
 import { blobBytes, blobCreate, blobSize, blobStream, blobText } from 'tuki:blob/ops';
 import type { BlobHandle } from 'tuki:blob/ops';
 import {
@@ -11,7 +12,10 @@ import {
     createBlob,
     createFile,
     fileRecordOf,
+    normalizeType,
 } from 'tuki:blob/interfaces';
+
+const { DateNow } = primordials;
 
 export { Blob, File };
 export type { BlobHandle };
@@ -41,11 +45,48 @@ export function createBlobFromBytes(bytes: Uint8Array, type: string): Blob {
 }
 
 /**
- * A File with the contents and type of `blob`. FormData uses it to turn Blob entries into
- * File entries.
+ * A Blob over strings, which are encoded as UTF-8, `Uint8Array` copies, and the contents of
+ * other Blobs, which are shared without copying.
  */
-export function createFileFromBlob(blob: Blob, name: string, lastModified: number): File {
+export function createBlobFromParts(parts: (string | Uint8Array | Blob)[], type: string): Blob {
+    const nativeParts: unknown[] = [];
+
+    for (let index = 0; index < parts.length; index++) {
+        const part = parts[index];
+        const record = blobRecordOf(part);
+
+        nativeParts[index] = record === undefined ? part : record.handle;
+    }
+
+    const handle = blobCreate(nativeParts, false);
+
+    return createBlob(handle, blobSize(handle), type);
+}
+
+/** A Blob with the contents of `blob` and another type, without copying. */
+export function retypeBlob(blob: Blob, type: string): Blob {
     const record = blobRecord(blob);
+
+    return createBlob(record.handle, record.size, type);
+}
+
+/** A File over a native handle, with a type that has not been normalized yet. */
+export function createFileFromHandle(
+    handle: BlobHandle,
+    type: string,
+    name: string,
+): File {
+    return createFile(handle, blobSize(handle), normalizeType(type), name, DateNow());
+}
+
+/**
+ * A File with the contents and type of `blob` and a new name. A File keeps its modification
+ * time. FormData uses this to turn Blob entries into File entries.
+ */
+export function createFileFromBlob(blob: Blob, name: string): File {
+    const record = blobRecord(blob);
+    const fileRecord = fileRecordOf(blob);
+    const lastModified = fileRecord === undefined ? DateNow() : fileRecord.lastModified;
 
     return createFile(record.handle, record.size, record.type, name, lastModified);
 }

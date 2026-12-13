@@ -48,7 +48,11 @@ pub fn blob_data(handle: &NativeObject<'_, BlobHandle>) -> Result<BlobHandle> {
     Ok(Arc::clone(&*handle.borrow()?))
 }
 
-fn handle<'js>(ctx: Ctx<'js>, data: BlobData) -> Result<NativeObject<'js, BlobHandle>> {
+/// A blob handle over `data`, which `tuki:blob/private` accepts.
+pub fn create_handle<'js>(
+    ctx: Ctx<'js>,
+    data: BlobData,
+) -> Result<NativeObject<'js, BlobHandle>> {
     NativeObject::new(ctx, Arc::new(data))
 }
 
@@ -88,7 +92,7 @@ fn blob_create<'js>(
         }
     }
 
-    handle(ctx, BlobData::new(bytes))
+    create_handle(ctx, BlobData::new(bytes))
 }
 
 /// The bytes from `start` to `end`, which the caller already made relative and clamped.
@@ -101,7 +105,7 @@ fn blob_slice<'js>(
 ) -> Result<NativeObject<'js, BlobHandle>> {
     let slice = blob.borrow()?.slice(start as u64, end as u64);
 
-    handle(ctx, slice)
+    create_handle(ctx, slice)
 }
 
 #[op]

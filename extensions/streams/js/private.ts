@@ -112,9 +112,17 @@ export function teeReadableStream(stream: ReadableStream): [ReadableStream, Read
     return internal().teeReadableStream(stream);
 }
 
-/** Read every chunk of an unlocked stream of Uint8Array chunks into one Uint8Array. */
-export function readAllBytes(stream: ReadableStream): Promise<Uint8Array> {
-    return internal().readAllBytes(stream);
+/**
+ * Read every chunk of an unlocked stream of Uint8Array chunks into one Uint8Array, then run
+ * `successSteps` or `failureSteps`. The stream stays locked, and the result may be a view of
+ * a larger buffer.
+ */
+export function readAllBytes(
+    stream: ReadableStream,
+    successSteps: (bytes: Uint8Array) => void,
+    failureSteps: (error: unknown) => void,
+): void {
+    internal().readAllBytes(stream, successSteps, failureSteps);
 }
 
 /** The readable side of a TransformStream, without calling its prototype getter. */

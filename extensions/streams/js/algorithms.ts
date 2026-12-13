@@ -5350,11 +5350,19 @@ function teeReadableStream(stream: ReadableStream): [ReadableStream, ReadableStr
 
 // https://fetch.spec.whatwg.org/#body-fully-read, using
 // https://streams.spec.whatwg.org/#readablestreamdefaultreader-read-all-bytes. The stream
-// must not be locked. Chunks that are not Uint8Array objects reject with a TypeError.
-function readAllBytes(stream: ReadableStream): Promise<Uint8Array> {
+// must not be locked, and it stays locked afterwards. Chunks that are not Uint8Array
+// objects reject with a TypeError. The result never shares memory with the source: byte
+// streams already transfer their chunks, and chunks of other streams are copied as they are
+// read. The steps run as algorithm steps rather than promise reactions, so a `then` getter on
+// Object.prototype cannot replace the result.
+function readAllBytes(
+    stream: ReadableStream,
+    successSteps: (bytes: Uint8Array) => void,
+    failureSteps: (error: unknown) => void,
+): void {
     const record = readableStreamRecord(stream);
+    const copyChunks = !record.controller.byte;
     const reader = acquireDefaultReader(record);
-    const deferred = newPromise();
     const chunks: Uint8Array[] = [];
     let totalLength = 0;
 
@@ -5363,23 +5371,23 @@ function readAllBytes(stream: ReadableStream): Promise<Uint8Array> {
             if (TypedArrayTag(chunk) !== 'Uint8Array') {
                 const error = new TypeError('The stream produced a chunk that is not a Uint8Array');
 
-                deferred.reject(error);
+                failureSteps(error);
                 uponPromise(readerGenericCancel(reader, error), noop, noop);
 
                 return;
             }
 
-            chunks[chunks.length] = chunk as Uint8Array;
+            chunks[chunks.length] = copyChunks
+                ? new Uint8Array(chunk as Uint8Array)
+                : (chunk as Uint8Array);
             totalLength += TypedArrayByteLength(chunk);
             // Continue in a microtask, so that synchronously available chunks cannot grow
             // the call stack.
             queueMicrotask(() => readableStreamDefaultReaderRead(reader, readRequest));
         },
         closeSteps() {
-            readableStreamDefaultReaderRelease(reader);
-
             if (chunks.length === 1) {
-                deferred.resolve(chunks[0]);
+                successSteps(chunks[0]);
 
                 return;
             }
@@ -5392,17 +5400,14 @@ function readAllBytes(stream: ReadableStream): Promise<Uint8Array> {
                 offset += TypedArrayByteLength(chunks[index]);
             }
 
-            deferred.resolve(bytes);
+            successSteps(bytes);
         },
         errorSteps(error: unknown) {
-            readableStreamDefaultReaderRelease(reader);
-            deferred.reject(error);
+            failureSteps(error);
         },
     };
 
     readableStreamDefaultReaderRead(reader, readRequest);
-
-    return deferred.promise;
 }
 
 export const algorithms = ObjectFreeze({

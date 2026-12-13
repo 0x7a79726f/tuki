@@ -2583,6 +2583,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuki-fetch"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "tokio",
+ "tuki-blob",
+ "tuki-core",
+ "tuki-streams",
+ "tuki-transpiler",
+]
+
+[[package]]
 name = "tuki-fs"
 version = "0.1.0"
 dependencies = [
@@ -2627,6 +2639,7 @@ dependencies = [
  "tuki-crypto",
  "tuki-encoding",
  "tuki-events",
+ "tuki-fetch",
  "tuki-fs",
  "tuki-node",
  "tuki-streams",

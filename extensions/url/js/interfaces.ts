@@ -82,6 +82,8 @@ function invalidate(state: State): void {
 let urlState: (value: unknown) => State;
 let paramsState: (value: unknown) => State;
 export let isURL: (value: unknown) => value is URL;
+/** The native list of a URLSearchParams object, or undefined for other values. */
+export let searchParamsHandle: (value: unknown) => NativeURL | undefined;
 
 export class URL {
     #state: State;
@@ -385,6 +387,8 @@ export class URLSearchParams {
 
             return (value as URLSearchParams).#state;
         };
+        searchParamsHandle = (value) =>
+            isObject(value) && #state in value ? (value as URLSearchParams).#state.handle : undefined;
     }
 
     get size(): number {

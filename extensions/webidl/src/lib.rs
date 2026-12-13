@@ -17,6 +17,7 @@ extension! {
         "encoding-streams",
         "blob",
         "blob-url",
+        "fetch",
     ],
     modules = {
         tuki {

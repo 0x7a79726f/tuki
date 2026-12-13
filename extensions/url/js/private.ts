@@ -2,7 +2,8 @@ import { nodeCompatibility, urlTypeError } from 'tuki:url/config';
 import { primordials } from 'tuki:core/primordials';
 import { isObject } from 'tuki:webidl/interfaces';
 import { toRecord, toSequence, toUSVString } from 'tuki:webidl/conversions';
-import { paramsCreate } from 'tuki:url/ops';
+import { paramsCreate, paramsEntries, paramsString, urlGet, urlParse } from 'tuki:url/ops';
+import { searchParamsHandle } from 'tuki:url/interfaces';
 import type { NativeURL } from 'tuki:url/ops';
 
 export { URL, URLSearchParams, isURL } from 'tuki:url/interfaces';
@@ -122,4 +123,43 @@ export function constructParams(init: unknown): NativeURL {
     }
 
     return paramsCreate('', entries);
+}
+
+export interface ParsedURL {
+    href: string;
+    hasCredentials: boolean;
+}
+
+/** Parse an absolute URL. Returns null on failure. Tuki has no base URL for relative ones. */
+export function parseURL(input: string): ParsedURL | null {
+    const parsed = urlParse(input);
+
+    if (parsed == null) {
+        return null;
+    }
+
+    return {
+        href: urlGet(parsed, 'href'),
+        hasCredentials: urlGet(parsed, 'username') !== '' || urlGet(parsed, 'password') !== '',
+    };
+}
+
+export function isURLSearchParams(value: unknown): boolean {
+    return searchParamsHandle(value) !== undefined;
+}
+
+/** The application/x-www-form-urlencoded serialization of a URLSearchParams object. */
+export function serializeURLSearchParams(value: unknown): string {
+    const handle = searchParamsHandle(value);
+
+    if (handle === undefined) {
+        throw new TypeError('The value is not a URLSearchParams object');
+    }
+
+    return paramsString(handle);
+}
+
+/** Parse application/x-www-form-urlencoded text into a flat list of names and values. */
+export function parseURLEncoded(input: string): string[] {
+    return paramsEntries(paramsCreate(input));
 }
