@@ -13,6 +13,9 @@ pub mod engine;
 pub mod error;
 pub mod extension;
 pub mod module_loader;
+// Internal until the native addon ABI and environment lifecycle are wired up.
+#[allow(dead_code)]
+mod napi;
 pub mod ops;
 pub mod realms;
 pub mod runtime;
