@@ -14,6 +14,7 @@ pub mod error;
 pub mod extension;
 pub mod module_loader;
 // Experimental native addon support, not a complete Node-API implementation.
+#[cfg_attr(not(unix), allow(dead_code))]
 mod napi;
 pub mod ops;
 pub mod realms;
