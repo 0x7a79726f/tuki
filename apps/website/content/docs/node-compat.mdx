@@ -412,3 +412,17 @@ Node's named diagnostics events yet.
 Trace events supports enabling and disabling tracing objects and reporting the union of
 enabled categories. Native event collection, CLI tracing flags and trace JSON files are not
 implemented.
+
+## `node:cluster`
+
+The Node Streams descriptor includes initial process clustering built on child_process
+fork and JSON IPC. Primary and worker identity, worker creation, setup, messages,
+online/fork/disconnect/exit events and graceful disconnection are supported.
+Workers initialize before their entrypoint executes, even without importing cluster.
+
+TCP and HTTP workers must use `listen({ port, exclusive: true })` with independent
+ports. Graceful cluster disconnect closes those listeners and waits for active
+connections to finish before disconnecting IPC. Shared listener handles, round-robin
+connection dispatch, UDP clustering, shared-listener listening events, inspector port
+allocation and advanced serialization are not implemented. Scheduling policy constants
+are exposed but do not currently control socket distribution.

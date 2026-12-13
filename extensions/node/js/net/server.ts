@@ -1,6 +1,7 @@
 import { primordials } from 'tuki:core/primordials';
 import { EventEmitter } from 'node:events';
 import { codedError, invalidArgType } from 'tuki:node/errors';
+import { registerClusterServer, unregisterClusterServer } from 'tuki:node-stream/cluster-worker';
 import { queueNextTick } from 'tuki:node/ops';
 import * as tcp from 'tuki:tcp/private';
 import type { PreparedTLS } from 'tuki:tls/private';
@@ -72,6 +73,7 @@ export class Server extends Emitter {
         if (!NumberIsInteger(backlog) || backlog < 0 || backlog > 0x7fffffff)
             throw codedError(TypeError, 'ERR_OUT_OF_RANGE', 'Invalid backlog');
         if (backlog === 0) backlog = 511;
+        registerClusterServer(this, opts.exclusive === true);
         this.#listenCallback = callback;
         if (callback !== undefined) this.once('listening', callback);
         this.#starting = true;
@@ -82,6 +84,7 @@ export class Server extends Emitter {
             (error) => {
                 this.#starting = false;
                 this.#acceptDone = true;
+                unregisterClusterServer(this);
                 if (this.#closing) {
                     this.#settle();
                     return;
@@ -257,6 +260,7 @@ export class Server extends Emitter {
             this.#closeScheduled = false;
             this.#closing = false;
             this.#address = undefined;
+            unregisterClusterServer(this);
             this.emit('close');
         });
     }

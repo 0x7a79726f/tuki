@@ -1,10 +1,11 @@
 import { primordials } from 'tuki:core/primordials';
 import process, { installProcessIpc, closeProcessIpc } from 'tuki:node/process-core';
 import { ipcRead, ipcSend, ipcClose, ipcRef } from 'tuki:node-stream/ops';
+import { initializeClusterWorker } from 'tuki:node-stream/cluster-worker';
 import { queueNextTick } from 'tuki:node/ops';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 
-const { JSONStringify, JSONParse, PromiseResolve, PromisePrototypeThen, Error, TypeError } =
+const { JSONStringify, JSONParse, PromiseResolve, PromisePrototypeThen, Error, TypeError, StringPrototypeStartsWith } =
     primordials;
 function noop() {}
 function closedError() {
@@ -60,7 +61,10 @@ export class Channel {
             const value = JSONParse(message);
             if (!this.#closed) {
                 try {
-                    this.#owner.emit('message', value, undefined);
+                    const internal = value !== null && typeof value === 'object' &&
+                        typeof value.cmd === 'string' && value.cmd.length > 5 &&
+                        StringPrototypeStartsWith(value.cmd, 'NODE_');
+                    this.#owner.emit(internal ? 'internalMessage' : 'message', value, undefined);
                 } catch (error) {
                     queueNextTick(() => {
                         throw error;
@@ -174,4 +178,5 @@ export function attachParent(handle: unknown): void {
     });
     channel.unref();
     channel.start();
+    initializeClusterWorker();
 }
