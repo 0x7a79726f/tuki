@@ -287,8 +287,9 @@ URL coverage adds the WPT URL and URLPattern corpora, and Node 24.22.1's snapsho
 those suites. Additional upstream prefixes and revisions are recorded in
 `tests/wpt/manifest.json`. JSON fixture reads are a test-only loader restricted to
 checksummed manifest entries; they never access the network or implement production
-Fetch. The manifests record exact deferred Request/Response/FormData cases and seven
-IDNA rows also rejected by pinned Node.
+Fetch. The manifests retain exact expected failures for unsupported platform objects and seven
+IDNA rows also rejected by pinned Node. Resolved Fetch, FormData and Blob expectations
+were removed after the corresponding upstream assertions passed.
 
 Unmodified Node parallel URL tests live in `tests/node/url/vendor`. Their manifest
 pins the Node commit, every file's SHA-256 and unsupported-test reasons. The existing

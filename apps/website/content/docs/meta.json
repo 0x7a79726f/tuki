@@ -11,6 +11,7 @@
     "structured-clone",
     "webidl",
     "node-compat",
+    "fetch",
     "http",
     "extensions",
     "architecture",

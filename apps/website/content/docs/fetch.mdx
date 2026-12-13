@@ -1,0 +1,50 @@
+---
+title: Fetch
+description: Send HTTP requests and consume response bodies.
+---
+
+Use `fetch()` with HTTP or HTTPS URLs. It resolves after the response headers arrive.
+Read or cancel the body to release its connection resources.
+
+```js
+const response = await fetch('https://example.com', {
+    signal: AbortSignal.timeout(5000),
+});
+
+if (!response.ok) throw new Error('HTTP ' + response.status);
+console.log(await response.text());
+```
+
+## Bodies and headers
+
+`Request`, `Response`, `Headers` and `FormData` are globals. Bodies support `text()`,
+`json()`, `bytes()`, `arrayBuffer()`, `blob()` and `formData()`. Reading a body consumes it.
+Use `clone()` before consumption if two readers need independent copies.
+
+Network response bodies are Web ReadableStreams with backpressure, BYOB reads and
+cancellation. Aborting the request errors the response body with the original abort reason.
+Network response headers are immutable and retain separate `Set-Cookie` fields.
+
+Uploads are buffered before transmission, including ReadableStream request bodies.
+Streaming request bodies require `duplex: 'half'`. Aborting a pending upload cancels
+its source. Redirects that require replaying a stream body are rejected.
+
+## Redirects and failures
+
+The transport supports `follow`, `manual` and `error` redirect modes, relative locations,
+method rewriting, and a limit of 20 redirects. Cross-origin redirects strip credentials.
+HTTP error statuses resolve normally. Transport failures reject with `TypeError`.
+
+TLS uses Rustls certificate verification. Responses support gzip, deflate, Brotli and
+Zstandard decoding. Decoding can remove `Content-Encoding` and `Content-Length`.
+`statusText` uses the canonical HTTP reason phrase.
+
+## Limits
+
+There is no browser CORS enforcement, ambient cookie jar, browser cache or proxy support.
+Only HTTP and HTTPS URLs are accepted. Nonempty integrity metadata is rejected.
+FormData does not accept DOM forms. Fetch objects cannot be structured-cloned.
+
+The standard runtime includes the `fetch` Cargo feature. Minimal embedders register
+`tuki_fetch::init()` with its Web IDL, Events, Encoding, URL, Streams and Blob dependencies.
+See [runtime extensions](/docs/extensions) and the [HTTP server](/docs/http).

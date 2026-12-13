@@ -165,7 +165,8 @@ Differences from Node:
 - Uncaught exceptions and unhandled rejections dispatch process events when listeners exist; otherwise they remain fatal.
 - Unhandled rejections are checked after each checkpoint instead of inside Node's tick loop.
   Programs that attach a handler within the same checkpoint behave the same way.
-- Async context propagation, `AsyncLocalStorage`, and `async_hooks` are not implemented.
+- Automatic async context propagation is not implemented. The synchronous
+  `AsyncLocalStorage` subset is described below.
 
 ## Exit
 
@@ -256,9 +257,9 @@ pnpm test:npm
 See [the milestone measurements](/docs/benchmarks/node-compat) for size, startup, and
 scheduling costs.
 
-The process object exposes EventEmitter methods and standard streams when the Node Streams descriptor is installed; general process lifecycle events remain incomplete.
-`chdir`, `kill`, signals, `title`, `emitWarning`, `cpuUsage`, `resourceUsage`, and
-process event APIs are not implemented. The process object is not an `EventEmitter`.
+The process object inherits EventEmitter methods. Standard streams require the Node Streams
+descriptor. Supported signals, warnings and lifecycle events are described below.
+`chdir`, `title`, `cpuUsage` and `resourceUsage` are not implemented.
 
 ## `node:events`
 
@@ -290,7 +291,19 @@ Dotenv parsing follows Node 24's native parser, not a shell interpreter. Values 
 
 ## `node:stream`
 
-The `node-stream` descriptor provides Readable, Writable, Duplex, Transform and PassThrough, object mode, high-water marks, backpressure, readable async iteration, callback and promise pipeline/finished, and basic Web Stream adapters. `node:stream/consumers` provides blob, arrayBuffer, buffer, text and json. `stream.promises` shares identity with `node:stream/promises`. Legacy callable constructors, writev batching, compose, experimental operators, exact lifecycle ordering and full cancellation parity remain incomplete; Web finished currently observes unlocked streams only.
+The `node-stream` descriptor provides Readable, Writable, Duplex, Transform and PassThrough,
+object mode, high-water marks, backpressure, readable async iteration, and callback and
+promise forms of `pipeline` and `finished`.
+
+Web Stream adapters propagate read errors and cancellation. `finished()` observes Web
+Stream completion without taking a reader or writer lock. Destruction waits for an
+asynchronous stream constructor before releasing resources.
+
+`node:stream/consumers` provides `blob`, `arrayBuffer`, `buffer`, `text` and `json`.
+`stream.promises` shares identity with `node:stream/promises`.
+
+Legacy callable constructors, writev batching, compose, experimental operators, exact
+lifecycle ordering and full cancellation parity remain incomplete.
 
 ## Process standard streams
 
@@ -299,7 +312,8 @@ When the Node Streams descriptor is enabled, `process.stdin` is a Readable and
 They expose `fd`, terminal detection via `isTTY`, and share identity with the named
 exports of `node:process`. Reading begins on demand; pause and unref let the runtime
 exit without waiting for input. Output is synchronous and flushed. Destroying a wrapper
-does not close its descriptor. Concurrent runtimes must coordinate stdin access.
+does not close its descriptor. Unix pending reads use cancellable readiness waits and leave
+host descriptor flags unchanged. Concurrent runtimes must coordinate stdin access.
 Windows console encoding and cancellation behavior are initial implementations;
 terminal mode is handled by `node:tty`.
 
@@ -312,6 +326,10 @@ cursor helpers and the promise `Readline` action queue. The interface uses exist
 Node streams and TTY raw mode. Wrapped and wide-character redraw, escape-key timing,
 advanced shortcuts, completion behavior, iterator backpressure and legacy callable
 constructors remain incomplete.
+
+An early return from async iteration removes the iterator's listeners. Call `close()` when
+the interface is no longer needed. Writing after close throws `ERR_USE_AFTER_CLOSE`.
+The callback form of `question()` does nothing when no function callback is supplied.
 
 ## `node:tty`
 
@@ -327,7 +345,10 @@ Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
 `fs.promises.open()` returns a FileHandle with queued async descriptor operations and explicit close. Use `try/finally` to close the handle. The runtime releases remaining descriptors at teardown.
 
-File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding FileHandle methods) use the Node Streams implementation with asynchronous descriptor operations, ranges, backpressure and auto-close. The `fs` feature includes the Node Streams dependencies. Custom filesystem implementations and exact Node stream lifecycle parity are deferred.
+File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding FileHandle methods) use the Node Streams implementation with asynchronous descriptor operations, ranges, backpressure and auto-close. The `fs` feature includes the Node Streams dependencies. Closing a file stream waits for pending construction and descriptor operations. With
+`emitClose: false`, Tuki still invokes an explicitly supplied `close()` callback after closing
+the descriptor. Custom filesystem implementations and exact Node stream lifecycle parity
+are deferred.
 
 `node:child_process` provides initial `spawn`, `spawnSync` and `ChildProcess` implementations with streamed stdio, lifecycle events and process control. Standard streams can forward runtime-owned filesystem descriptors.
 

@@ -94,9 +94,12 @@ specification:
 
 ## Limitations
 
-Tuki's own Web API classes, such as `TextEncoder` and `CryptoKey`, are written in JavaScript
-and clone as ordinary objects, as Node's JavaScript classes do. A cloned `CryptoKey` is not
-a usable key.
+Fetch objects (`Request`, `Response`, `Headers` and `FormData`) and Web Streams reject
+structured cloning with `DataCloneError`. Their internal clone restrictions remain effective
+after prototype changes. A rejected clone does not detach transfer buffers.
+
+Some other JavaScript Web API classes, including `TextEncoder` and `CryptoKey`, still clone
+as ordinary objects. A cloned `CryptoKey` is not a usable key.
 
 There are no workers, `MessagePort`, or `postMessage()`. Error stacks are not copied. The
 serialized form is an in-memory record for one runtime, not a storage format.
@@ -126,7 +129,9 @@ which returns an identifier, and `mark_serializable(object, identifier)` for eac
 The mark is an internal brand, so changing an instance's prototype does not remove it.
 Deserialization calls `deserialize` with the original instance and uses the result as the
 copy. Records never leave their runtime, so an interface may only share state that cannot
-change. The `blob` extension uses this for `Blob` and `File`.
+change. The `blob` extension uses this for `Blob` and `File`. Extensions reject cloning of their
+other platform objects with `mark_uncloneable(object)`, which uses a runtime-owned weak
+registry rather than inspecting prototypes or globals.
 
 ## Testing
 

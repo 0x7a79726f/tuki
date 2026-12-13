@@ -43,7 +43,7 @@ await server.stop();
 - requestIP(request): socket peer address, port, and IPv4/IPv6 family, or null.
   Forwarded headers are deliberately not trusted.
 - fetch(input, init?): invokes the handler directly for testing, without network IO.
-- reload({ fetch?, error? }): updates the handlers without rebinding.
+- `reload({ fetch?, error? })`: updates the handlers without rebinding.
 - ref()/unref(): control the listener and dispatch queue's event-loop references.
   Existing referenced application work may continue to keep the runtime alive.
 - stop(force = false): stop accepting, gracefully drain connections; force closes them.
@@ -59,17 +59,19 @@ The server dispatches requests via a bounded channel. Hyper parses HTTP messages
 and schedules connections on Tokio. JavaScript runs on the owning VM. Request
 bodies use the existing native ReadableStream source and responses use a bounded
 native writable sink, with backpressure. Dropping the host supervisor cancels its
-connection tasks. The request signal is aborted on an incomplete exchange.
+connection tasks. The request signal is aborted on an incomplete exchange, including forced
+shutdown. Cancelling a response body cancels its server-side source.
 
 ## Scope
 
-This is the initial blueprint, not a production-readiness claim. HTTP/1.1 TCP only.
+The server supports HTTP/1.1 over TCP.
 TLS listeners, HTTP/2, upgrades, WebSocket, Unix sockets, routing, idle timeout
 controls, exact status reason phrases, trailers, and Node's http module are deferred.
 Hyper controls hop-by-hop headers and response framing; explicit Content-Length
 is removed for streamed responses except HEAD. The request head timeout is 10 seconds.
 GET/HEAD bodies are not exposed. No implicit global server, worker pool or CLI mode.
-The server API is inspired by Bun, not a drop-in Bun server implementation.
+The server API is inspired by Bun. It is not a drop-in Bun server implementation.
+Passing `tls`, `unix` or `websocket` options throws before binding a listener.
 
 ## Integration
 
