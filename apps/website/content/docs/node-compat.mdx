@@ -401,3 +401,14 @@ close them. The server finishes the response and drains the request body before 
 the next exchange. `keepAliveTimeout` controls idle connections. `closeIdleConnections()`
 closes idle sockets, and `server.close()` closes idle connections while waiting for active
 responses. These behaviors do not imply full Node HTTP compatibility.
+
+## `node:diagnostics_channel` and `node:trace_events`
+
+Diagnostics channels provide runtime-local named channels, synchronous subscriber delivery,
+store binding with AsyncLocalStorage, and synchronous, promise and callback tracing channels.
+Built-in HTTP, networking and other runtime instrumentation does not automatically publish
+Node's named diagnostics events yet.
+
+Trace events supports enabling and disabling tracing objects and reporting the union of
+enabled categories. Native event collection, CLI tracing flags and trace JSON files are not
+implemented.
