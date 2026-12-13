@@ -18,6 +18,7 @@
       "tuki:node/path-impl": ["./extensions/node/js/path/impl.ts"],
       "tuki:node/path-glob": ["./extensions/node/js/path/glob.ts"],
       "tuki:crypto/*": ["./extensions/crypto/js/*"],
+      "tuki:wasm/*": ["./extensions/wasm/js/*"],
       "tuki:webidl/*": ["./extensions/webidl/js/*"],
       "tuki:structured-clone/*": ["./extensions/structured-clone/js/*"],
       "tuki:performance/mod": ["./extensions/performance/js/performance.ts"],

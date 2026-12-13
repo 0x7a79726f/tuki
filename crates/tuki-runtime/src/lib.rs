@@ -27,6 +27,8 @@ pub fn builder() -> RuntimeBuilder {
     let builder = builder.extension(tuki_blob::init());
     #[cfg(feature = "encoding")]
     let builder = builder.extension(tuki_encoding::init());
+    #[cfg(feature = "wasm")]
+    let builder = builder.extension(tuki_wasm::init());
     #[cfg(feature = "node")]
     let builder = builder
         .extension(tuki_node::init())

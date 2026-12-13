@@ -9,6 +9,7 @@
 
 mod convert;
 mod error;
+pub mod engine;
 mod function;
 mod native_object;
 pub(crate) mod persistent;
