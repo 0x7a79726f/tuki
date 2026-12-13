@@ -267,13 +267,20 @@ impl Tuki {
                 None => {
                     // A synchronous CommonJS evaluation can fail before run_entry.
                     if !self.engine.vm().interrupt_requested() {
-                        let notification = self.engine.with(|ctx| event_loop::emit_lifecycle(ctx, "exit", &[ctx.number(1.0)]));
+                        let notification = self.engine.with(|ctx| {
+                            event_loop::emit_lifecycle(ctx, "exit", &[ctx.number(1.0)])
+                        });
                         if let Some(code) = self.event_loop.exit_requested() {
                             Err(TukiError::Exit(code))
                         } else {
-                            match notification { Ok(_) => Err(error), Err(error) => Err(error) }
+                            match notification {
+                                Ok(_) => Err(error),
+                                Err(error) => Err(error),
+                            }
                         }
-                    } else { Err(error) }
+                    } else {
+                        Err(error)
+                    }
                 }
             },
         };

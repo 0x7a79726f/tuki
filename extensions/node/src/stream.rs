@@ -3,7 +3,7 @@ use tuki_core::extension;
 
 mod child_process;
 mod ipc;
-use ipc::{ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref};
+use ipc::{ipc_child, ipc_close, ipc_listen, ipc_read, ipc_ref, ipc_send};
 mod stdio;
 use child_process::{
     child_close_pipe, child_kill, child_read, child_ref, child_spawn, child_spawn_sync, child_write,

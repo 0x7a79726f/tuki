@@ -3,9 +3,7 @@
 use std::{
     io,
     process::{ExitStatus, Stdio},
-    sync::{
-        Arc, Mutex as StdMutex,
-    },
+    sync::{Arc, Mutex as StdMutex},
     time::Duration,
 };
 use tokio::{
@@ -57,15 +55,23 @@ fn stdio(ctx: Ctx<'_>, mode: &str) -> Result<Stdio> {
         "inherit" => Ok(Stdio::inherit()),
         "ignore" => Ok(Stdio::null()),
         _ => {
-            let fd = mode.strip_prefix("fd:").and_then(|value| value.parse::<u32>().ok())
+            let fd = mode
+                .strip_prefix("fd:")
+                .and_then(|value| value.parse::<u32>().ok())
                 .ok_or_else(|| Error::type_error("Invalid stdio mode"))?;
             Ok(Stdio::from(crate::descriptor::duplicate(ctx, fd)?))
         }
     }
 }
 fn resolve_stdio(ctx: Ctx<'_>, modes: Vec<String>) -> Result<[Stdio; 3]> {
-    if modes.len() != 3 { return Err(Error::type_error("Invalid stdio count")); }
-    Ok([stdio(ctx, &modes[0])?, stdio(ctx, &modes[1])?, stdio(ctx, &modes[2])?])
+    if modes.len() != 3 {
+        return Err(Error::type_error("Invalid stdio count"));
+    }
+    Ok([
+        stdio(ctx, &modes[0])?,
+        stdio(ctx, &modes[1])?,
+        stdio(ctx, &modes[2])?,
+    ])
 }
 fn command(
     file: &str,
@@ -87,10 +93,17 @@ fn command(
     #[cfg(windows)]
     if verbatim {
         use std::os::windows::process::CommandExt;
-        for arg in args { cmd.as_std_mut().raw_arg(arg); }
-    } else { cmd.args(args); }
+        for arg in args {
+            cmd.as_std_mut().raw_arg(arg);
+        }
+    } else {
+        cmd.args(args);
+    }
     #[cfg(not(windows))]
-    { cmd.args(args); let _ = verbatim; }
+    {
+        cmd.args(args);
+        let _ = verbatim;
+    }
     cmd.env_clear();
     for pair in env.chunks_exact(2) {
         cmd.env(&pair[0], &pair[1]);
@@ -102,7 +115,9 @@ fn command(
     cmd.stdin(stdin).stdout(stdout).stderr(stderr);
     #[cfg(unix)]
     {
-        if let Some(argv0) = argv0 { cmd.arg0(argv0); }
+        if let Some(argv0) = argv0 {
+            cmd.arg0(argv0);
+        }
         if let Some(uid) = uid {
             cmd.uid(uid);
         }
@@ -155,13 +170,22 @@ fn signal(child: &mut Child, signal: i32) -> io::Result<()> {
     }
     #[cfg(windows)]
     {
-        if child.try_wait()?.is_some() { return Err(io::ErrorKind::NotFound.into()); }
-        if signal == 0 { return Ok(()); }
-        if !matches!(signal, 2 | 3 | 9 | 15) { return Err(io::ErrorKind::InvalidInput.into()); }
+        if child.try_wait()?.is_some() {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        if signal == 0 {
+            return Ok(());
+        }
+        if !matches!(signal, 2 | 3 | 9 | 15) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         child.start_kill()
     }
     #[cfg(not(any(unix, windows)))]
-    { let _ = (child, signal); Err(io::ErrorKind::Unsupported.into()) }
+    {
+        let _ = (child, signal);
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 struct Status {
     code: Option<i32>,
@@ -198,10 +222,14 @@ struct Process {
     last_signal: Option<i32>,
 }
 fn send_signal(process: &mut Process, number: i32) -> io::Result<bool> {
-    let Some(child) = process.child.as_mut() else { return Ok(false); };
+    let Some(child) = process.child.as_mut() else {
+        return Ok(false);
+    };
     match signal(child, number) {
         Ok(()) => {
-            if number != 0 { process.last_signal = Some(number); }
+            if number != 0 {
+                process.last_signal = Some(number);
+            }
             Ok(true)
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
@@ -210,8 +238,15 @@ fn send_signal(process: &mut Process, number: i32) -> io::Result<bool> {
         Err(error) => Err(error),
     }
 }
-async fn supervise(process: Arc<StdMutex<Process>>, timeout: u32, kill_signal: i32) -> io::Result<Status> {
-    use std::{future::{Future, poll_fn}, task::Poll};
+async fn supervise(
+    process: Arc<StdMutex<Process>>,
+    timeout: u32,
+    kill_signal: i32,
+) -> io::Result<Status> {
+    use std::{
+        future::{Future, poll_fn},
+        task::Poll,
+    };
     let wait = poll_fn(|cx| {
         let mut process = match process.lock() {
             Ok(process) => process,
@@ -232,15 +267,23 @@ async fn supervise(process: Arc<StdMutex<Process>>, timeout: u32, kill_signal: i
                     let status = Status::from(status);
                     #[cfg(windows)]
                     let status = if let Some(number) = process.last_signal {
-                        Status { code: None, signal: Some(number), ..status }
-                    } else { status };
+                        Status {
+                            code: None,
+                            signal: Some(number),
+                            ..status
+                        }
+                    } else {
+                        status
+                    };
                     status
                 }))
             }
         }
     });
     tokio::pin!(wait);
-    if timeout == 0 { return wait.await; }
+    if timeout == 0 {
+        return wait.await;
+    }
     tokio::select! {
         biased;
         status = &mut wait => status,
@@ -274,19 +317,21 @@ pub fn child_spawn<'js>(
     verbatim: bool,
 ) -> Result<Value<'js>> {
     let modes = resolve_stdio(ctx, modes)?;
-    let mut cmd = command(&file, args, cwd, env, modes, detached, hide, uid, gid, argv0, verbatim)
-        .map_err(|e| uv(ctx, &e, "spawn", Some(&file)))?;
+    let mut cmd = command(
+        &file, args, cwd, env, modes, detached, hide, uid, gid, argv0, verbatim,
+    )
+    .map_err(|e| uv(ctx, &e, "spawn", Some(&file)))?;
     let mut child = cmd.spawn().map_err(|e| uv(ctx, &e, "spawn", Some(&file)))?;
     let pid = child.id().unwrap_or(0);
     let stdin = Pipe::new(child.stdin.take());
     let stdout = Pipe::new(child.stdout.take().map(|pipe| Box::new(pipe) as Reader));
     let stderr = Pipe::new(child.stderr.take().map(|pipe| Box::new(pipe) as Reader));
-    let process = Arc::new(StdMutex::new(Process { child: Some(child), last_signal: None }));
-    let (wait, task) = ops::spawn_tracked(
-        ctx,
-        supervise(process.clone(), timeout, kill_signal),
-        true,
-    )?;
+    let process = Arc::new(StdMutex::new(Process {
+        child: Some(child),
+        last_signal: None,
+    }));
+    let (wait, task) =
+        ops::spawn_tracked(ctx, supervise(process.clone(), timeout, kill_signal), true)?;
     let handle = NativeObject::new(
         ctx,
         ChildHandle {
@@ -405,9 +450,16 @@ pub fn child_close_pipe(handle: NativeObject<'_, ChildHandle>, fd: u32) -> Resul
     Ok(())
 }
 #[op]
-pub fn child_kill(ctx: Ctx<'_>, handle: NativeObject<'_, ChildHandle>, signal: i32) -> Result<bool> {
+pub fn child_kill(
+    ctx: Ctx<'_>,
+    handle: NativeObject<'_, ChildHandle>,
+    signal: i32,
+) -> Result<bool> {
     let child = handle.borrow()?;
-    let mut process = child.process.lock().map_err(|_| Error::message("child lock poisoned"))?;
+    let mut process = child
+        .process
+        .lock()
+        .map_err(|_| Error::message("child lock poisoned"))?;
     send_signal(&mut process, signal).map_err(|e| uv(ctx, &e, "kill", None))
 }
 #[op]
@@ -512,7 +564,15 @@ async fn capture(
         // Match blocking Node semantics: wait for the child even after signaling.
         let result = Status::from(child.wait().await?);
         #[cfg(windows)]
-        let result = if delivered { Status { code: None, signal: Some(kill_signal), ..result } } else { result };
+        let result = if delivered {
+            Status {
+                code: None,
+                signal: Some(kill_signal),
+                ..result
+            }
+        } else {
+            result
+        };
         #[cfg(not(windows))]
         let _ = delivered;
         status = Some(result);
@@ -553,7 +613,9 @@ pub fn child_spawn_sync<'js>(
             .enable_all()
             .build()?;
         runtime.block_on(async move {
-            let mut cmd = command(&file, args, cwd, env, modes, detached, hide, uid, gid, argv0, verbatim)?;
+            let mut cmd = command(
+                &file, args, cwd, env, modes, detached, hide, uid, gid, argv0, verbatim,
+            )?;
             let child = cmd.spawn()?;
             capture(child, input, timeout, kill_signal, max).await
         })

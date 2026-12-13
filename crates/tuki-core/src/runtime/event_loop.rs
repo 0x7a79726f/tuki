@@ -245,7 +245,9 @@ impl EventLoop {
                 }
             };
 
-            if let Err(error) = result { handle_exception(ctx, error, "uncaughtException")?; }
+            if let Err(error) = result {
+                handle_exception(ctx, error, "uncaughtException")?;
+            }
         }
     }
 
@@ -309,13 +311,26 @@ impl EventLoop {
         loop {
             let promise = {
                 let mut pending = host.rejections.borrow_mut(ctx.vm());
-                if pending.is_empty() { None }
-                else { Some(Promise::from_raw(ctx, pending.remove(0))) }
+                if pending.is_empty() {
+                    None
+                } else {
+                    Some(Promise::from_raw(ctx, pending.remove(0)))
+                }
             };
-            let Some(promise) = promise else { break; };
+            let Some(promise) = promise else {
+                break;
+            };
             let reason = promise.result();
-            if !emit_lifecycle(ctx, "unhandledRejection", &[reason.clone(), promise.as_value()])? {
-                if !emit_lifecycle(ctx, "uncaughtException", &[reason.clone(), ctx.string("unhandledRejection")])? {
+            if !emit_lifecycle(
+                ctx,
+                "unhandledRejection",
+                &[reason.clone(), promise.as_value()],
+            )? {
+                if !emit_lifecycle(
+                    ctx,
+                    "uncaughtException",
+                    &[reason.clone(), ctx.string("unhandledRejection")],
+                )? {
                     return Err(TukiError::UnhandledPromiseRejection(describe(ctx, reason)));
                 }
             }
@@ -323,7 +338,10 @@ impl EventLoop {
 
         let handled = {
             let mut pending = host.handled_rejections.borrow_mut(ctx.vm());
-            pending.drain(..).map(|promise| Promise::from_raw(ctx, promise)).collect::<Vec<_>>()
+            pending
+                .drain(..)
+                .map(|promise| Promise::from_raw(ctx, promise))
+                .collect::<Vec<_>>()
         };
         for promise in handled {
             emit_lifecycle(ctx, "rejectionHandled", &[promise.as_value()])?;
@@ -534,11 +552,17 @@ impl EventLoop {
         entry: EntryKind,
     ) -> Result<()> {
         let exit_notified = std::cell::Cell::new(false);
-        let mut result = self.run_tasks(engine, evaluation, entry, false, &exit_notified).await;
+        let mut result = self
+            .run_tasks(engine, evaluation, entry, false, &exit_notified)
+            .await;
 
         // Fatal JavaScript errors still produce a synchronous exit notification.
         // An explicit process.exit() already emitted it before interrupting the VM.
-        if result.is_err() && !exit_notified.get() && self.exit_requested().is_none() && !engine.vm().interrupt_requested() {
+        if result.is_err()
+            && !exit_notified.get()
+            && self.exit_requested().is_none()
+            && !engine.vm().interrupt_requested()
+        {
             if let Err(error) = engine.with(|ctx| emit_lifecycle(ctx, "exit", &[ctx.number(1.0)])) {
                 result = Err(error);
             }
@@ -558,7 +582,13 @@ impl EventLoop {
         evaluation: &values::Persistent,
     ) -> Result<()> {
         let result = self
-            .run_tasks(engine, evaluation, EntryKind::Module, true, &std::cell::Cell::new(false))
+            .run_tasks(
+                engine,
+                evaluation,
+                EntryKind::Module,
+                true,
+                &std::cell::Cell::new(false),
+            )
             .await;
         match self.exit_requested() {
             Some(code) => Err(TukiError::Exit(code)),
@@ -587,7 +617,9 @@ impl EventLoop {
             let host = HostState::get(ctx.vm())?;
             loop {
                 Self::checkpoint(&state, ctx)?;
-                if state.exit_requested().is_some() { return Ok(()); }
+                if state.exit_requested().is_some() {
+                    return Ok(());
+                }
                 if !main_completed.get() {
                     let promise: Promise = evaluation.restore(ctx)?;
                     match promise.status() {
@@ -595,16 +627,23 @@ impl EventLoop {
                         PromiseStatus::Fulfilled => main_completed.set(true),
                         PromiseStatus::Rejected => {
                             promise.mark_handled();
-                            handle_exception(ctx, Error::throw(promise.result()), "uncaughtException")?;
+                            handle_exception(
+                                ctx,
+                                Error::throw(promise.result()),
+                                "uncaughtException",
+                            )?;
                             main_completed.set(true);
                         }
                     }
                 }
                 Self::check_rejections(ctx)?;
                 // Listeners can schedule ticks, jobs and further rejections.
-                if state.exit_requested().is_some() ||
-                    (host.ticks.borrow().is_empty() && host.jobs.borrow().is_empty()
-                    && host.rejections.borrow().is_empty() && host.handled_rejections.borrow().is_empty()) {
+                if state.exit_requested().is_some()
+                    || (host.ticks.borrow().is_empty()
+                        && host.jobs.borrow().is_empty()
+                        && host.rejections.borrow().is_empty()
+                        && host.handled_rejections.borrow().is_empty())
+                {
                     return Ok(());
                 }
             }
@@ -631,11 +670,20 @@ impl EventLoop {
                     })?;
                     // beforeExit may schedule referenced work. Emit it again on
                     // the next transition to idle, not for every microtask.
-                    if self.exit_requested().is_some() { break; }
-                    if self.has_pending_tasks() { continue; }
+                    if self.exit_requested().is_some() {
+                        break;
+                    }
+                    if self.has_pending_tasks() {
+                        continue;
+                    }
                     exit_notified.set(true);
-                    engine.with(|ctx| emit_lifecycle(ctx, "exit",
-                        &[ctx.number(f64::from(self.exit_code().unwrap_or(0)))]))?;
+                    engine.with(|ctx| {
+                        emit_lifecycle(
+                            ctx,
+                            "exit",
+                            &[ctx.number(f64::from(self.exit_code().unwrap_or(0)))],
+                        )
+                    })?;
                 }
                 break;
             }
@@ -793,21 +841,30 @@ fn spawn_timer(
 /// Invoke an optional VM-owned lifecycle dispatcher without touching mutable globals.
 pub(crate) fn emit_lifecycle<'js>(ctx: Ctx<'js>, event: &str, args: &[Value<'js>]) -> Result<bool> {
     let host = HostState::get(ctx.vm())?;
-    let Some(callback) = host.lifecycle.get() else { return Ok(false); };
+    let Some(callback) = host.lifecycle.get() else {
+        return Ok(false);
+    };
     let callback = Function::from_raw(ctx, callback);
     let mut values = Vec::with_capacity(args.len() + 1);
     values.push(ctx.string(event));
     values.extend(args.iter().cloned());
-    callback.call(ctx.undefined(), &values)
+    callback
+        .call(ctx.undefined(), &values)
         .map(|value| value.as_bool().unwrap_or(false))
         .map_err(|error| exception(ctx, error))
 }
 
 /// Only use this at JS execution boundaries, not for arbitrary native failures.
 pub(crate) fn handle_exception(ctx: Ctx<'_>, error: Error, origin: &str) -> Result<()> {
-    if error.is_interrupt(ctx) { return Err(TukiError::Terminated); }
+    if error.is_interrupt(ctx) {
+        return Err(TukiError::Terminated);
+    }
     let value = error.into_value(ctx);
-    if emit_lifecycle(ctx, "uncaughtException", &[value.clone(), ctx.string(origin)])? {
+    if emit_lifecycle(
+        ctx,
+        "uncaughtException",
+        &[value.clone(), ctx.string(origin)],
+    )? {
         Ok(())
     } else {
         Err(TukiError::Exception(describe(ctx, value)))

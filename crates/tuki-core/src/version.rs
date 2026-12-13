@@ -34,5 +34,9 @@ pub const fn dependency_versions() -> &'static [(&'static str, Option<&'static s
     ]
 }
 
-pub const fn typescript_enabled() -> bool { cfg!(feature = "typescript") }
-pub const fn debug_build() -> bool { cfg!(debug_assertions) }
+pub const fn typescript_enabled() -> bool {
+    cfg!(feature = "typescript")
+}
+pub const fn debug_build() -> bool {
+    cfg!(debug_assertions)
+}

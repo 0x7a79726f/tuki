@@ -104,13 +104,22 @@ function stdio(value): string[] {
     if (value === undefined) return ['pipe', 'pipe', 'pipe'];
     const items = typeof value === 'string' ? [value, value, value] : value;
     if (!ArrayIsArray(items) || items.length > 4 || (items.length === 4 && items[3] !== 'ipc'))
-        throw invalidArgValue('stdio', value, 'only the three standard streams and optional IPC are supported');
+        throw invalidArgValue(
+            'stdio',
+            value,
+            'only the three standard streams and optional IPC are supported',
+        );
     const result = [];
     for (let i = 0; i < 3; i++) {
         let item = items[i] ?? 'pipe';
         if (item !== null && typeof item === 'object') item = item.fd;
         if (typeof item === 'number') item = 'fd:' + uint(item, 'stdio descriptor', 0x7fffffff);
-        if (item !== 'pipe' && item !== 'inherit' && item !== 'ignore' && !(typeof item === 'string' && primordials.StringPrototypeStartsWith(item, 'fd:')))
+        if (
+            item !== 'pipe' &&
+            item !== 'inherit' &&
+            item !== 'ignore' &&
+            !(typeof item === 'string' && primordials.StringPrototypeStartsWith(item, 'fd:'))
+        )
             throw invalidArgValue(
                 'stdio',
                 item,
@@ -161,9 +170,12 @@ function optionsFor(file, args, options) {
                   : '/bin/sh';
         const line = file + (argv.length ? ' ' + ArrayPrototypeJoin(argv, ' ') : '');
         const shellName = primordials.StringPrototypeToLowerCase(shellFile);
-        const cmdShell = windows && (shellName === 'cmd' || shellName === 'cmd.exe' ||
-            primordials.StringPrototypeEndsWith(shellName, '\\cmd.exe') ||
-            primordials.StringPrototypeEndsWith(shellName, '/cmd.exe'));
+        const cmdShell =
+            windows &&
+            (shellName === 'cmd' ||
+                shellName === 'cmd.exe' ||
+                primordials.StringPrototypeEndsWith(shellName, '\\cmd.exe') ||
+                primordials.StringPrototypeEndsWith(shellName, '/cmd.exe'));
         shellArgs = cmdShell ? ['/d', '/s', '/c', '"' + line + '"'] : ['-c', line];
         if (cmdShell) verbatim = true;
     }
@@ -187,7 +199,8 @@ function optionsFor(file, args, options) {
         timeout,
         killSignal,
         options,
-        argv0, verbatim,
+        argv0,
+        verbatim,
         detached: !!options.detached,
         hide: !!options.windowsHide,
         uid: options.uid === undefined ? undefined : uint(options.uid, 'uid'),
@@ -244,8 +257,12 @@ export class ChildProcess extends Emitter {
     signalCode: string | null = null;
     killed = false;
     #ipc: Channel | undefined;
-    get connected(): boolean { return this.#ipc?.connected ?? false; }
-    get channel(): Channel | null { return this.#ipc?.connected ? this.#ipc : null; }
+    get connected(): boolean {
+        return this.#ipc?.connected ?? false;
+    }
+    get channel(): Channel | null {
+        return this.#ipc?.connected ? this.#ipc : null;
+    }
     stdin: Writable | null = null;
     stdout: Readable | null = null;
     stderr: Readable | null = null;
@@ -327,7 +344,10 @@ export class ChildProcess extends Emitter {
         if (ipcHandle !== undefined) {
             this.stdio[3] = null;
             this.#pipes++;
-            this.#ipc = new Channel(ipcHandle, this, () => { this.#pipes--; this.#finish(); });
+            this.#ipc = new Channel(ipcHandle, this, () => {
+                this.#pipes--;
+                this.#finish();
+            });
             this.#ipc.start();
         }
         queueNextTick(() => this.emit('spawn'));
@@ -387,13 +407,21 @@ export class ChildProcess extends Emitter {
     send(message, sendHandle?, options?, callback?): boolean {
         if (this.#ipc !== undefined) return this.#ipc.send(message, sendHandle, options, callback);
         const error = codedError(Error, 'ERR_IPC_CHANNEL_CLOSED', 'Channel closed');
-        const cb = typeof sendHandle === 'function' ? sendHandle : typeof options === 'function' ? options : callback;
-        queueNextTick(() => typeof cb === 'function' ? cb(error) : this.emit('error', error));
+        const cb =
+            typeof sendHandle === 'function'
+                ? sendHandle
+                : typeof options === 'function'
+                  ? options
+                  : callback;
+        queueNextTick(() => (typeof cb === 'function' ? cb(error) : this.emit('error', error)));
         return false;
     }
     disconnect(): void {
         if (this.#ipc !== undefined) this.#ipc.disconnect();
-        else queueNextTick(() => this.emit('error', codedError(Error, 'ERR_IPC_DISCONNECTED', 'No IPC channel')));
+        else
+            queueNextTick(() =>
+                this.emit('error', codedError(Error, 'ERR_IPC_DISCONNECTED', 'No IPC channel')),
+            );
     }
     ref(): void {
         this.#ipc?.ref();
@@ -409,7 +437,10 @@ export function spawn(file, args?, options?) {
     return new ChildProcess().spawn(file, args, options);
 }
 export function fork(modulePath, args?, options?) {
-    if (!ArrayIsArray(args)) { options = args ?? options; args = []; }
+    if (!ArrayIsArray(args)) {
+        options = args ?? options;
+        args = [];
+    }
     options ??= {};
     if (typeof options !== 'object') throw invalidArgType('options', 'of type object', options);
     const file = pathValue(modulePath, 'modulePath');
@@ -420,13 +451,19 @@ export function fork(modulePath, args?, options?) {
     for (let i = 0; i < runtimeArgs.length; i++) {
         const value = text(runtimeArgs[i], 'execArgv');
         // Evaluation/printing options do not belong to a forked file entrypoint.
-        if (options.execArgv === undefined && (value === '--eval' || value === '--print')) { i++; continue; }
+        if (options.execArgv === undefined && (value === '--eval' || value === '--print')) {
+            i++;
+            continue;
+        }
         ArrayPrototypePush(argv, value);
     }
     ArrayPrototypePush(argv, '--', file);
     for (let i = 0; i < args.length; i++) ArrayPrototypePush(argv, text(String(args[i]), 'args'));
     let modes = options.stdio;
-    if (modes === undefined) modes = options.silent ? ['pipe', 'pipe', 'pipe', 'ipc'] : ['inherit', 'inherit', 'inherit', 'ipc'];
+    if (modes === undefined)
+        modes = options.silent
+            ? ['pipe', 'pipe', 'pipe', 'ipc']
+            : ['inherit', 'inherit', 'inherit', 'ipc'];
     else if (typeof modes === 'string') modes = [modes, modes, modes, 'ipc'];
     else if (!ArrayIsArray(modes) || modes.length !== 4 || modes[3] !== 'ipc')
         throw invalidArgValue('stdio', modes, 'fork requires an IPC channel at index 3');
@@ -630,7 +667,8 @@ export function exec(command, options?, callback?) {
 export function execFileSync(file, args?, options?) {
     const parsed = execArguments(args, options, undefined);
     const result = spawnSync(file, parsed.args, parsed.options);
-    if (parsed.options.stdio === undefined && result.stderr !== null) process.stderr.write(result.stderr);
+    if (parsed.options.stdio === undefined && result.stderr !== null)
+        process.stderr.write(result.stderr);
     if (result.error !== undefined || result.status !== 0 || result.signal !== null) {
         const error =
             result.error ??

@@ -72,7 +72,10 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
         config
             .env
             .iter()
-            .filter(|(name, _)| !name.eq_ignore_ascii_case("TUKI_IPC_PORT") && !name.eq_ignore_ascii_case("TUKI_IPC_TOKEN"))
+            .filter(|(name, _)| {
+                !name.eq_ignore_ascii_case("TUKI_IPC_PORT")
+                    && !name.eq_ignore_ascii_case("TUKI_IPC_TOKEN")
+            })
             .map(|(name, value)| vec![name.as_str(), value.as_str()]),
     )?;
 
@@ -100,7 +103,9 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
             _ => true,
         };
         if present {
-            if let Some(version) = version { versions.set(name, version)?; }
+            if let Some(version) = version {
+                versions.set(name, version)?;
+            }
         }
     }
     object.set("dependencyVersions", versions)?;
@@ -109,17 +114,28 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
     features.set("cached_builtins", false)?;
     features.set("debug", version::debug_build())?;
     features.set("inspector", false)?;
-    features.set("ipv6", has_fetch || has_http || tuki_core::ops::has_extension(ctx, "node-stream")?)?;
+    features.set(
+        "ipv6",
+        has_fetch || has_http || tuki_core::ops::has_extension(ctx, "node-stream")?,
+    )?;
     features.set("require_module", true)?;
     features.set("tls", has_fetch)?;
     features.set("tls_alpn", has_fetch)?;
     features.set("tls_sni", has_fetch)?;
     features.set("tls_ocsp", false)?;
     features.set("uv", false)?;
-    if version::typescript_enabled() { features.set("typescript", "transform")?; }
-    else { features.set("typescript", false)?; }
+    if version::typescript_enabled() {
+        features.set("typescript", "transform")?;
+    } else {
+        features.set("typescript", false)?;
+    }
     object.set("features", features)?;
-    object.set("signalEvents", state::with_state(ctx, |state| Ok(state.get::<crate::ProcessSignalEvents>().is_ok()))?)?;
+    object.set(
+        "signalEvents",
+        state::with_state(ctx, |state| {
+            Ok(state.get::<crate::ProcessSignalEvents>().is_ok())
+        })?,
+    )?;
 
     Ok(object)
 }
@@ -332,42 +348,61 @@ fn unavailable(message: &str) -> tuki_core::values::Error {
     std::io::Error::new(std::io::ErrorKind::Unsupported, message).into()
 }
 
-
 /// Signal a host process. Unlike process.exit(), this is explicitly an OS operation.
 #[tuki_core::op]
 pub fn process_kill(ctx: Ctx<'_>, pid: i32, signal: i32) -> Result<bool> {
     let result = send_signal(pid, signal);
-    result.map(|()| true).map_err(|error| crate::uv::throw_context(ctx, &error, "kill", None, None))
+    result
+        .map(|()| true)
+        .map_err(|error| crate::uv::throw_context(ctx, &error, "kill", None, None))
 }
 
 #[cfg(unix)]
 fn send_signal(pid: i32, signal: i32) -> std::io::Result<()> {
     // SAFETY: kill has no pointer arguments; the OS validates PID and permissions.
-    if unsafe { libc::kill(pid, signal) } == 0 { Ok(()) }
-    else { Err(std::io::Error::last_os_error()) }
+    if unsafe { libc::kill(pid, signal) } == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
 }
 
 #[cfg(windows)]
 fn send_signal(pid: i32, signal: i32) -> std::io::Result<()> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
-        System::Threading::{OpenProcess, GetExitCodeProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE},
+        System::Threading::{
+            GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+            TerminateProcess,
+        },
     };
     if pid <= 0 || !matches!(signal, 0 | 2 | 3 | 9 | 15) {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Unsupported PID or signal"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Unsupported PID or signal",
+        ));
     }
-    let access = PROCESS_QUERY_LIMITED_INFORMATION | if signal == 0 { 0 } else { PROCESS_TERMINATE };
+    let access =
+        PROCESS_QUERY_LIMITED_INFORMATION | if signal == 0 { 0 } else { PROCESS_TERMINATE };
     // SAFETY: OpenProcess returns an owned handle, closed on every success path.
     unsafe {
         let handle = OpenProcess(access, 0, pid as u32);
-        if handle.is_null() { return Err(std::io::Error::last_os_error()); }
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
         let mut code = 0;
         let result = if GetExitCodeProcess(handle, &mut code) == 0 {
             Err(std::io::Error::last_os_error())
         } else if code != 259 {
-            Err(std::io::Error::new(std::io::ErrorKind::NotFound, "Process has exited"))
-        } else if signal == 0 || TerminateProcess(handle, 1) != 0 { Ok(()) }
-        else { Err(std::io::Error::last_os_error()) };
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "Process has exited",
+            ))
+        } else if signal == 0 || TerminateProcess(handle, 1) != 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        };
         CloseHandle(handle);
         result
     }

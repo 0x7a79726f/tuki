@@ -307,16 +307,31 @@ export function kill(pid: number, signal: string | number = 'SIGTERM'): boolean 
     if (typeof pid !== 'number') throw invalidType('pid', 'of type number', pid);
     if (!NumberIsInteger(pid) || pid < -2147483648 || pid > 2147483647)
         throw outOfRange('pid', 'a signed 32-bit integer', pid);
-    const names = signalNames ??= osConstants().signals;
+    const names = (signalNames ??= osConstants().signals);
     let number: number;
-    if (typeof signal === 'string' && ObjectPrototypeHasOwnProperty(names, signal)) number = names[signal];
-    else if (typeof signal === 'number' && NumberIsInteger(signal) && signal >= 0 && signal <= 2147483647) number = signal;
+    if (typeof signal === 'string' && ObjectPrototypeHasOwnProperty(names, signal))
+        number = names[signal];
+    else if (
+        typeof signal === 'number' &&
+        NumberIsInteger(signal) &&
+        signal >= 0 &&
+        signal <= 2147483647
+    )
+        number = signal;
     else throw codedError(TypeError, 'ERR_UNKNOWN_SIGNAL', 'Unknown signal: ' + String(signal));
-    try { return processKill(pid, number); }
-    catch (error) { rethrowUvException(error); }
+    try {
+        return processKill(pid, number);
+    } catch (error) {
+        rethrowUvException(error);
+    }
 }
 
-export function emitWarning(warning: string | Error, typeOrOptions?: any, code?: string | Function, ctor?: Function): void {
+export function emitWarning(
+    warning: string | Error,
+    typeOrOptions?: any,
+    code?: string | Function,
+    ctor?: Function,
+): void {
     let type = 'Warning';
     let detail: string | undefined;
     if (typeOrOptions !== null && typeof typeOrOptions === 'object') {
@@ -326,25 +341,42 @@ export function emitWarning(warning: string | Error, typeOrOptions?: any, code?:
         detail = typeOrOptions.detail;
     } else if (typeof typeOrOptions === 'function') ctor = typeOrOptions;
     else if (typeOrOptions !== undefined) type = typeOrOptions;
-    if (typeof code === 'function') { ctor = code; code = undefined; }
+    if (typeof code === 'function') {
+        ctor = code;
+        code = undefined;
+    }
     if (typeof type !== 'string') throw invalidType('type', 'of type string', type);
-    if (code !== undefined && typeof code !== 'string') throw invalidType('code', 'of type string', code);
-    if (ctor !== undefined && typeof ctor !== 'function') throw invalidType('ctor', 'of type function', ctor);
-    if (detail !== undefined && typeof detail !== 'string') throw invalidType('detail', 'of type string', detail);
+    if (code !== undefined && typeof code !== 'string')
+        throw invalidType('code', 'of type string', code);
+    if (ctor !== undefined && typeof ctor !== 'function')
+        throw invalidType('ctor', 'of type function', ctor);
+    if (detail !== undefined && typeof detail !== 'string')
+        throw invalidType('detail', 'of type string', detail);
     let error: any;
     if (typeof warning === 'string') {
         error = new Error(warning);
         error.name = type || 'Warning';
         if (code !== undefined) error.code = code;
         if (detail !== undefined) error.detail = detail;
-        if (typeof captureWarningStack === 'function') captureWarningStack(error, ctor ?? emitWarning);
-    } else if (warning !== null && typeof warning === 'object' &&
-        (primordials.ErrorIsError ? primordials.ErrorIsError(warning) : FunctionPrototypeSymbolHasInstance(Error, warning))) {
+        if (typeof captureWarningStack === 'function')
+            captureWarningStack(error, ctor ?? emitWarning);
+    } else if (
+        warning !== null &&
+        typeof warning === 'object' &&
+        (primordials.ErrorIsError
+            ? primordials.ErrorIsError(warning)
+            : FunctionPrototypeSymbolHasInstance(Error, warning))
+    ) {
         error = warning;
     } else throw invalidType('warning', 'a string or Error', warning);
     if (error.name === 'DeprecationWarning') {
         if (process.noDeprecation) return;
-        if (process.throwDeprecation) { queueNextTick(() => { throw error; }); return; }
+        if (process.throwDeprecation) {
+            queueNextTick(() => {
+                throw error;
+            });
+            return;
+        }
     }
     queueNextTick(() => ReflectApply(emitterEmit, process, ['warning', error]));
 }
@@ -352,12 +384,19 @@ export function emitWarning(warning: string | Error, typeOrOptions?: any, code?:
 function printWarning(warning: any): void {
     if (env.NODE_NO_WARNINGS === '1' || ArrayPrototypeIncludes(execArgv, '--no-warnings')) return;
     if (warning.name === 'DeprecationWarning' && process.noDeprecation) return;
-    const trace = process.traceWarnings || (warning.name === 'DeprecationWarning' && process.traceDeprecation);
-    const prefix = '(tuki:' + pid + ') ' + (warning.code === undefined ? '' : '[' + warning.code + '] ');
-    const message = trace && typeof warning.stack === 'string' ? warning.stack : ErrorPrototypeToString(warning);
-    processPrintWarning(prefix + message + (typeof warning.detail === 'string' ? '\n' + warning.detail : ''));
+    const trace =
+        process.traceWarnings ||
+        (warning.name === 'DeprecationWarning' && process.traceDeprecation);
+    const prefix =
+        '(tuki:' + pid + ') ' + (warning.code === undefined ? '' : '[' + warning.code + '] ');
+    const message =
+        trace && typeof warning.stack === 'string'
+            ? warning.stack
+            : ErrorPrototypeToString(warning);
+    processPrintWarning(
+        prefix + message + (typeof warning.detail === 'string' ? '\n' + warning.detail : ''),
+    );
 }
-
 
 export function hrtime(time?: [number, number]): [number, number] {
     const now = processHrtime();
@@ -421,8 +460,11 @@ let exiting = false;
 function emitExit(code: number): void {
     if (exiting) return;
     exiting = true;
-    try { ReflectApply(emitterEmit, process, ['exit', code]); }
-    finally { stopAllSignals(); }
+    try {
+        ReflectApply(emitterEmit, process, ['exit', code]);
+    } finally {
+        stopAllSignals();
+    }
 }
 
 export function exit(code?: unknown): never {
@@ -449,10 +491,18 @@ const process = {
     get stderr() {
         return getStdio(2);
     },
-    get send() { return send; },
-    get disconnect() { return disconnect; },
-    get connected() { return connected; },
-    get channel() { return channel; },
+    get send() {
+        return send;
+    },
+    get disconnect() {
+        return disconnect;
+    },
+    get connected() {
+        return connected;
+    },
+    get channel() {
+        return channel;
+    },
     argv,
     argv0,
     execArgv,
@@ -508,8 +558,9 @@ function stopAllSignals(): void {
     }
 }
 function reconcileSignal(name: unknown): void {
-    if (!config.signalEvents || typeof name !== 'string' || !StringPrototypeStartsWith(name, 'SIG')) return;
-    const names = signalNames ??= osConstants().signals;
+    if (!config.signalEvents || typeof name !== 'string' || !StringPrototypeStartsWith(name, 'SIG'))
+        return;
+    const names = (signalNames ??= osConstants().signals);
     if (!ObjectPrototypeHasOwnProperty(names, name)) return;
     const number = names[name];
     const token = activeSignals[name];
@@ -523,39 +574,57 @@ function reconcileSignal(name: unknown): void {
     }
     if (token !== undefined) return;
     let supported: boolean;
-    try { supported = processSignalStart(number); }
-    catch (error) { rethrowUvException(error); }
+    try {
+        supported = processSignalStart(number);
+    } catch (error) {
+        rethrowUvException(error);
+    }
     if (!supported) return;
     const generation = {};
     activeSignals[name] = generation;
     async function readSignal() {
         while (activeSignals[name as string] === generation) {
-            if (!await processSignalWait(number)) return;
+            if (!(await processSignalWait(number))) return;
             if (activeSignals[name as string] === generation) {
-                try { ReflectApply(emitterEmit, process, [name, name]); }
-                catch (error) { queueNextTick(() => { throw error; }); }
+                try {
+                    ReflectApply(emitterEmit, process, [name, name]);
+                } catch (error) {
+                    queueNextTick(() => {
+                        throw error;
+                    });
+                }
             }
         }
     }
-    primordials.PromisePrototypeThen(readSignal(), undefined, error => {
+    primordials.PromisePrototypeThen(readSignal(), undefined, (error) => {
         if (activeSignals[name as string] !== generation) return;
         delete activeSignals[name as string];
         processSignalStop(number);
-        queueNextTick(() => { throw error; });
+        queueNextTick(() => {
+            throw error;
+        });
     });
 }
 
 if (config.signalEvents) {
     function addSignalListener(name, listener) {
         ReflectApply(emitterAdd, process, [name, listener]);
-        try { reconcileSignal(name); }
-        catch (error) { ReflectApply(emitterRemove, process, [name, listener]); throw error; }
+        try {
+            reconcileSignal(name);
+        } catch (error) {
+            ReflectApply(emitterRemove, process, [name, listener]);
+            throw error;
+        }
         return process;
     }
     function prependSignalListener(name, listener) {
         ReflectApply(emitterPrepend, process, [name, listener]);
-        try { reconcileSignal(name); }
-        catch (error) { ReflectApply(emitterRemove, process, [name, listener]); throw error; }
+        try {
+            reconcileSignal(name);
+        } catch (error) {
+            ReflectApply(emitterRemove, process, [name, listener]);
+            throw error;
+        }
         return process;
     }
     function removeSignalListener(name, listener) {
@@ -573,13 +642,20 @@ if (config.signalEvents) {
         return process;
     }
     const overrides = {
-        on: addSignalListener, addListener: addSignalListener,
-        prependListener: prependSignalListener, removeListener: removeSignalListener,
-        off: removeSignalListener, removeAllListeners: removeAllSignalListeners,
+        on: addSignalListener,
+        addListener: addSignalListener,
+        prependListener: prependSignalListener,
+        removeListener: removeSignalListener,
+        off: removeSignalListener,
+        removeAllListeners: removeAllSignalListeners,
     };
     const names = ObjectKeys(overrides);
     for (let i = 0; i < names.length; i++) {
-        ObjectDefineProperty(process, names[i], { value: overrides[names[i]], writable: true, configurable: true });
+        ObjectDefineProperty(process, names[i], {
+            value: overrides[names[i]],
+            writable: true,
+            configurable: true,
+        });
     }
 }
 
@@ -590,7 +666,11 @@ function dispatchLifecycle(event: string, value: any, extra: any): boolean {
         return ReflectApply(emitterEmit, process, ['beforeExit', value]);
     }
     if (event === 'exit') {
-        try { emitExit(value); } finally { exiting = false; }
+        try {
+            emitExit(value);
+        } finally {
+            exiting = false;
+        }
         return true;
     }
     if (event === 'unhandledRejection') {
@@ -602,9 +682,17 @@ function dispatchLifecycle(event: string, value: any, extra: any): boolean {
         return ReflectApply(emitterEmit, process, ['rejectionHandled', value]);
     }
     if (event === 'uncaughtException') {
-        if (extra === 'unhandledRejection' && !(primordials.ErrorIsError
-            ? primordials.ErrorIsError(value) : FunctionPrototypeSymbolHasInstance(Error, value))) {
-            value = codedError(Error, 'ERR_UNHANDLED_REJECTION', 'Unhandled promise rejection: ' + String(value));
+        if (
+            extra === 'unhandledRejection' &&
+            !(primordials.ErrorIsError
+                ? primordials.ErrorIsError(value)
+                : FunctionPrototypeSymbolHasInstance(Error, value))
+        ) {
+            value = codedError(
+                Error,
+                'ERR_UNHANDLED_REJECTION',
+                'Unhandled promise rejection: ' + String(value),
+            );
         }
         ReflectApply(emitterEmit, process, ['uncaughtExceptionMonitor', value, extra]);
         return ReflectApply(emitterEmit, process, ['uncaughtException', value, extra]);
@@ -613,7 +701,10 @@ function dispatchLifecycle(event: string, value: any, extra: any): boolean {
 }
 export function installProcessIpc(ipc: any): void {
     send = (...args: any[]) => primordials.ReflectApply(ipc.send, ipc, args);
-    disconnect = () => { ipc.disconnect(); connected = ipc.connected; };
+    disconnect = () => {
+        ipc.disconnect();
+        connected = ipc.connected;
+    };
     connected = true;
     channel = ipc;
 }

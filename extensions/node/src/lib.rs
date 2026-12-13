@@ -11,7 +11,7 @@ mod os;
 mod process;
 mod process_signals;
 pub use process_signals::ProcessSignalEvents;
-use process_signals::{process_signal_start, process_signal_wait, process_signal_stop};
+use process_signals::{process_signal_start, process_signal_stop, process_signal_wait};
 pub mod stream;
 pub mod url;
 pub mod uv;
@@ -25,9 +25,9 @@ use os::{
 };
 pub use process::ProcessConfig;
 use process::{
-    navigator_identity, process_config, process_cwd, process_exit, process_hrtime,
-    process_memory_usage, process_rss, process_set_exit_code, process_uptime, queue_next_tick,
-    process_kill, process_print_warning, process_register_lifecycle,
+    navigator_identity, process_config, process_cwd, process_exit, process_hrtime, process_kill,
+    process_memory_usage, process_print_warning, process_register_lifecycle, process_rss,
+    process_set_exit_code, process_uptime, queue_next_tick,
 };
 
 #[op]

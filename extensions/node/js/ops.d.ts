@@ -29,7 +29,9 @@ declare module 'tuki:node/ops' {
     export function processUptime(): number;
     export function processKill(pid: number, signal: number): boolean;
     export function processPrintWarning(message: string): void;
-    export function processRegisterLifecycle(handler: (event: string, value?: unknown, extra?: unknown) => boolean): void;
+    export function processRegisterLifecycle(
+        handler: (event: string, value?: unknown, extra?: unknown) => boolean,
+    ): void;
     export function processSignalStart(number: number): boolean;
     export function processSignalWait(number: number): Promise<boolean>;
     export function processSignalStop(number: number): void;

@@ -4,9 +4,12 @@ import { ipcRead, ipcSend, ipcClose, ipcRef } from 'tuki:node-stream/ops';
 import { queueNextTick } from 'tuki:node/ops';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 
-const { JSONStringify, JSONParse, PromiseResolve, PromisePrototypeThen, Error, TypeError } = primordials;
+const { JSONStringify, JSONParse, PromiseResolve, PromisePrototypeThen, Error, TypeError } =
+    primordials;
 function noop() {}
-function closedError() { return codedError(Error, 'ERR_IPC_CHANNEL_CLOSED', 'Channel closed'); }
+function closedError() {
+    return codedError(Error, 'ERR_IPC_CHANNEL_CLOSED', 'Channel closed');
+}
 
 export class Channel {
     #handle: unknown;
@@ -25,43 +28,75 @@ export class Channel {
         this.#beforeDisconnect = beforeDisconnect;
     }
 
-    get connected(): boolean { return this.#connected; }
-    ref(): void { if (!this.#closed) ipcRef(this.#handle, true); }
-    unref(): void { if (!this.#closed) ipcRef(this.#handle, false); }
+    get connected(): boolean {
+        return this.#connected;
+    }
+    ref(): void {
+        if (!this.#closed) ipcRef(this.#handle, true);
+    }
+    unref(): void {
+        if (!this.#closed) ipcRef(this.#handle, false);
+    }
 
     start(): void {
-        PromisePrototypeThen(this.#read(), noop, error => {
+        PromisePrototypeThen(this.#read(), noop, (error) => {
             if (this.#closed) return;
             // A transport failure precedes disconnect. A clean EOF is not an error.
-            try { if (this.#owner.listenerCount('error') > 0) this.#owner.emit('error', error); }
-            finally { this.#finish(); }
+            try {
+                if (this.#owner.listenerCount('error') > 0) this.#owner.emit('error', error);
+            } finally {
+                this.#finish();
+            }
         });
     }
 
     async #read(): Promise<void> {
         while (!this.#closed) {
             const message = await ipcRead(this.#handle);
-            if (message === undefined) { this.#finish(); return; }
+            if (message === undefined) {
+                this.#finish();
+                return;
+            }
             const value = JSONParse(message);
             if (!this.#closed) {
-                try { this.#owner.emit('message', value, undefined); }
-                catch (error) { queueNextTick(() => { throw error; }); }
+                try {
+                    this.#owner.emit('message', value, undefined);
+                } catch (error) {
+                    queueNextTick(() => {
+                        throw error;
+                    });
+                }
             }
         }
     }
 
     send(message: any, sendHandle?: any, options?: any, callback?: Function): boolean {
-        if (typeof sendHandle === 'function') { callback = sendHandle; sendHandle = undefined; }
-        else if (typeof options === 'function') { callback = options; options = undefined; }
+        if (typeof sendHandle === 'function') {
+            callback = sendHandle;
+            sendHandle = undefined;
+        } else if (typeof options === 'function') {
+            callback = options;
+            options = undefined;
+        }
         if (callback !== undefined && typeof callback !== 'function')
             throw invalidArgType('callback', 'of type function', callback);
-        if (sendHandle != null) throw codedError(Error, 'ERR_INVALID_HANDLE_TYPE', 'IPC handle transfer is not supported');
-        if (message === undefined || (typeof message !== 'string' && typeof message !== 'number' &&
-            typeof message !== 'boolean' && typeof message !== 'object'))
+        if (sendHandle != null)
+            throw codedError(
+                Error,
+                'ERR_INVALID_HANDLE_TYPE',
+                'IPC handle transfer is not supported',
+            );
+        if (
+            message === undefined ||
+            (typeof message !== 'string' &&
+                typeof message !== 'number' &&
+                typeof message !== 'boolean' &&
+                typeof message !== 'object')
+        )
             throw invalidArgType('message', 'a string, number, boolean or object', message);
         if (!this.#connected) {
             const error = closedError();
-            queueNextTick(() => callback ? callback(error) : this.#owner.emit('error', error));
+            queueNextTick(() => (callback ? callback(error) : this.#owner.emit('error', error)));
             return false;
         }
         const serialized = JSONStringify(message);
@@ -70,24 +105,41 @@ export class Channel {
         this.#queued += size;
         const work = PromisePrototypeThen(this.#tail, () => ipcSend(this.#handle, serialized));
         this.#tail = PromisePrototypeThen(work, noop, noop);
-        PromisePrototypeThen(work, () => {
-            this.#queued -= size;
-            if (callback) callback(null);
-        }, error => {
-            this.#queued -= size;
-            if (callback) callback(error);
-            else this.#owner.emit('error', error);
-        });
+        PromisePrototypeThen(
+            work,
+            () => {
+                this.#queued -= size;
+                if (callback) callback(null);
+            },
+            (error) => {
+                this.#queued -= size;
+                if (callback) callback(error);
+                else this.#owner.emit('error', error);
+            },
+        );
         return this.#queued < 128 * 1024;
     }
 
     disconnect(): void {
         if (!this.#connected) {
-            queueNextTick(() => this.#owner.emit('error', codedError(Error, 'ERR_IPC_DISCONNECTED', 'IPC channel is already disconnected')));
+            queueNextTick(() =>
+                this.#owner.emit(
+                    'error',
+                    codedError(
+                        Error,
+                        'ERR_IPC_DISCONNECTED',
+                        'IPC channel is already disconnected',
+                    ),
+                ),
+            );
             return;
         }
         this.#connected = false;
-        PromisePrototypeThen(this.#tail, () => this.#finish(), () => this.#finish());
+        PromisePrototypeThen(
+            this.#tail,
+            () => this.#finish(),
+            () => this.#finish(),
+        );
     }
 
     #finish(): void {
@@ -96,8 +148,11 @@ export class Channel {
         this.#connected = false;
         ipcClose(this.#handle);
         this.#beforeDisconnect();
-        try { this.#owner.emit('disconnect'); }
-        finally { this.#onClose(); }
+        try {
+            this.#owner.emit('disconnect');
+        } finally {
+            this.#onClose();
+        }
     }
 }
 
@@ -106,12 +161,16 @@ export function attachParent(handle: unknown): void {
     installProcessIpc(channel);
     // Child IPC is initially unreferenced, as in Node. A message or disconnect
     // listener keeps the child alive. Explicit channel.ref()/unref() also work.
-    process.on('newListener', name => {
+    process.on('newListener', (name) => {
         if (name === 'message' || name === 'disconnect') channel.ref();
     });
-    process.on('removeListener', name => {
-        if ((name === 'message' || name === 'disconnect') &&
-            process.listenerCount('message') === 0 && process.listenerCount('disconnect') === 0) channel.unref();
+    process.on('removeListener', (name) => {
+        if (
+            (name === 'message' || name === 'disconnect') &&
+            process.listenerCount('message') === 0 &&
+            process.listenerCount('disconnect') === 0
+        )
+            channel.unref();
     });
     channel.unref();
     channel.start();

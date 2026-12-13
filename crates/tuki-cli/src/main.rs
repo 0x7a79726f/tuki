@@ -183,11 +183,15 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
         flags.push("--jitless".into());
     }
     for (enabled, flag) in [
-        (cli.no_warnings, "--no-warnings"), (cli.trace_warnings, "--trace-warnings"),
-        (cli.no_deprecation, "--no-deprecation"), (cli.throw_deprecation, "--throw-deprecation"),
+        (cli.no_warnings, "--no-warnings"),
+        (cli.trace_warnings, "--trace-warnings"),
+        (cli.no_deprecation, "--no-deprecation"),
+        (cli.throw_deprecation, "--throw-deprecation"),
         (cli.trace_deprecation, "--trace-deprecation"),
     ] {
-        if enabled { flags.push(flag.into()); }
+        if enabled {
+            flags.push(flag.into());
+        }
     }
     for (_, path, optional) in env_files(cli, matches) {
         flags.push(format!(

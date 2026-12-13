@@ -1030,7 +1030,8 @@ fn child_process_input_limits_and_failed_spawn() {
 #[test]
 fn child_process_redirects_runtime_file_descriptor() {
     let child = Script::new("process.stdout.write('redirected')");
-    let source = format!(r#"
+    let source = format!(
+        r#"
         import fs from 'node:fs';
         import {{ spawnSync }} from 'node:child_process';
         const dir = fs.mkdtempSync('tuki-child-fd-');
@@ -1044,14 +1045,17 @@ fn child_process_redirects_runtime_file_descriptor() {
             }} finally {{ fs.closeSync(fd); }}
             if (fs.readFileSync(path, 'utf8') !== 'redirected!') throw new Error('descriptor forwarding');
         }} finally {{ fs.rmSync(dir, {{ recursive: true, force: true }}); }}
-    "#, child.0.to_string_lossy());
+    "#,
+        child.0.to_string_lossy()
+    );
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
 
 #[test]
 fn child_process_fork_json_ipc() {
-    let child = Script::new(r#"
+    let child = Script::new(
+        r#"
         if (!process.connected || typeof process.send !== 'function') throw new Error('no IPC');
         process.on('message', message => {
             process.send({ echo: message }, error => {
@@ -1059,8 +1063,10 @@ fn child_process_fork_json_ipc() {
                 process.disconnect();
             });
         });
-    "#);
-    let source = format!(r#"
+    "#,
+    );
+    let source = format!(
+        r#"
         import {{ fork }} from 'node:child_process';
         import {{ once }} from 'node:events';
         const child = fork({:?}, [], {{ silent: true }});
@@ -1071,7 +1077,9 @@ fn child_process_fork_json_ipc() {
         if (result.echo.value !== 42) throw new Error('wrong IPC reply');
         const [code] = await close;
         if (code !== 0 || child.connected) throw new Error('IPC shutdown');
-    "#, child.0.to_string_lossy());
+    "#,
+        child.0.to_string_lossy()
+    );
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
@@ -1080,7 +1088,8 @@ fn child_process_fork_json_ipc() {
 #[test]
 fn child_process_delivers_signal_and_reports_exit() {
     let child = Script::new("setInterval(() => {}, 1000);");
-    let source = format!(r#"
+    let source = format!(
+        r#"
         import {{ spawn }} from 'node:child_process';
         import {{ once }} from 'node:events';
         const child = spawn(process.execPath, [{:?}]);
@@ -1093,14 +1102,17 @@ fn child_process_delivers_signal_and_reports_exit() {
         if (code !== null || signal !== 'SIGTERM') throw new Error('signal status');
         await closed;
         if (child.kill('SIGTERM')) throw new Error('reaped child accepted a signal');
-    "#, child.0.to_string_lossy());
+    "#,
+        child.0.to_string_lossy()
+    );
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
 
 #[test]
 fn process_metadata_kill_and_warning() {
-    let script = Script::new(r#"
+    let script = Script::new(
+        r#"
         import process, { features, versions, release, uptime, kill, emitWarning } from 'node:process';
         import { once } from 'node:events';
         if (process !== globalThis.process || process.getBuiltinModule('process') !== process)
@@ -1120,7 +1132,8 @@ fn process_metadata_kill_and_warning() {
         const [warning] = await pending;
         if (warning.name !== 'CustomWarning' || warning.code !== 'TUKI_TEST' || warning.detail !== 'detail')
             throw new Error('warning');
-    "#);
+    "#,
+    );
     let result = script.run();
     assert!(result.status.success(), "{result:?}");
     assert!(String::from_utf8_lossy(&result.stderr).contains("[TUKI_TEST] CustomWarning: example"));
@@ -1128,7 +1141,8 @@ fn process_metadata_kill_and_warning() {
 
 #[test]
 fn process_lifecycle_before_exit_and_explicit_exit() {
-    let normal = Script::new(r#"
+    let normal = Script::new(
+        r#"
         let count = 0;
         process.on('beforeExit', code => {
             console.log('before:' + code);
@@ -1139,16 +1153,22 @@ fn process_lifecycle_before_exit_and_explicit_exit() {
             setTimeout(() => console.log('unreachable'), 1);
         });
         process.exitCode = 7;
-    "#);
+    "#,
+    );
     let result = normal.run();
     assert_eq!(result.status.code(), Some(7), "{result:?}");
-    assert_eq!(String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"), "before:7\ntimer\nbefore:7\nexit:7\n");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"),
+        "before:7\ntimer\nbefore:7\nexit:7\n"
+    );
 
-    let explicit = Script::new(r#"
+    let explicit = Script::new(
+        r#"
         process.on('beforeExit', () => console.log('unreachable'));
         process.on('exit', code => console.log('exit:' + code));
         process.exit(3);
-    "#);
+    "#,
+    );
     let result = explicit.run();
     assert_eq!(result.status.code(), Some(3), "{result:?}");
     assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "exit:3");
@@ -1156,7 +1176,8 @@ fn process_lifecycle_before_exit_and_explicit_exit() {
 
 #[test]
 fn process_rejection_and_uncaught_events() {
-    let script = Script::new(r#"
+    let script = Script::new(
+        r#"
         const reason = new Error('rejected');
         let pending;
         process.on('unhandledRejection', (error, promise) => {
@@ -1172,17 +1193,21 @@ fn process_rejection_and_uncaught_events() {
         process.on('uncaughtExceptionMonitor', (error, origin) => console.log('monitor:' + error.message + ':' + origin));
         process.on('uncaughtException', (error, origin) => console.log('caught:' + error.message + ':' + origin));
         pending = Promise.reject(reason);
-    "#);
+    "#,
+    );
     let result = script.run();
     assert!(result.status.success(), "{result:?}");
-    assert_eq!(String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"),
-        "unhandled\nhandled\nmonitor:tick failure:uncaughtException\ncaught:tick failure:uncaughtException\n");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"),
+        "unhandled\nhandled\nmonitor:tick failure:uncaughtException\ncaught:tick failure:uncaughtException\n"
+    );
 }
 
 #[cfg(unix)]
 #[test]
 fn process_signal_event_and_unreferenced_listener() {
-    let script = Script::new(r#"
+    let script = Script::new(
+        r#"
         let count = 0;
         const handler = (name) => {
             if (name !== 'SIGUSR1') throw new Error('signal name');
@@ -1196,7 +1221,8 @@ fn process_signal_event_and_unreferenced_listener() {
         process.on('SIGUSR2', () => {});
         // A signal listener alone is not a referenced task.
         console.log('done');
-    "#);
+    "#,
+    );
     let result = script.run();
     assert!(result.status.success(), "{result:?}");
     assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "done");
@@ -1204,13 +1230,18 @@ fn process_signal_event_and_unreferenced_listener() {
 
 #[test]
 fn process_warning_cli_flags() {
-    let script = Script::new(r#"
+    let script = Script::new(
+        r#"
         process.on('warning', warning => console.log(warning.name));
         process.emitWarning('test', 'Warning');
         process.emitWarning('deprecated', 'DeprecationWarning');
-    "#);
+    "#,
+    );
     let result = Command::new(env!("CARGO_BIN_EXE_tuki"))
-        .args(["--no-warnings", "--no-deprecation"]).arg(&script.0).output().unwrap();
+        .args(["--no-warnings", "--no-deprecation"])
+        .arg(&script.0)
+        .output()
+        .unwrap();
     assert!(result.status.success(), "{result:?}");
     assert!(result.stderr.is_empty(), "{result:?}");
     assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "Warning");
