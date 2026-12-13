@@ -384,6 +384,18 @@ const methods = {
 
         return nodeDecode(nativeBytes(bytes), encoding);
     },
+    utf8Slice(start = 0, end = lengthOf(this)) {
+        checkBytes(this);
+        const length = lengthOf(this);
+        start = MathTrunc(+start) || 0;
+        end = MathTrunc(+end) || 0;
+
+        if (start < 0 || end < 0 || start > length || end > length)
+            throw new RangeError('Index out of range');
+
+        if (end <= start) return '';
+        return nodeDecode(nativeBytes(view(this, start, end)), 'utf8');
+    },
     toLocaleString() {
         return ReflectApply(methods.toString, this, []);
     },

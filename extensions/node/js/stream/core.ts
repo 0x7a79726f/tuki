@@ -246,6 +246,13 @@ function initReadable(stream, options) {
     const mode = !!(options.objectMode || options.readableObjectMode);
     stream._readableState = {
         queue: [],
+        // Node exposes the unread buffer to consumers such as Undici.
+        // Always return the current queue, including after setEncoding().
+        get buffer() { return this.queue; },
+        get bufferIndex() { return 0; },
+        get destroyed() { return stream.destroyed; },
+        get closeEmitted() { return stream.closed && stream._emitClose; },
+        get errored() { return stream.errored; },
         length: 0,
         objectMode: mode,
         highWaterMark: waterMark(options, 'readable', mode),
