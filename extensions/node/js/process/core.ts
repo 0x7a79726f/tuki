@@ -245,9 +245,17 @@ export const platform = config.platform;
 export const arch = config.arch;
 export const pid = config.pid;
 export const ppid = config.ppid;
-export const version = `v${config.tukiVersion}`;
+
+// using a fixed node version here
+// since some dependencies may check for node version and break if it is not compatible
+const NODE_VERSION_COMPAT = '24.24.0';
+
+export const version = `v${NODE_VERSION_COMPAT}`;
 export const versions: Record<string, string> = {
     tuki: config.tukiVersion,
+    // fixed node and v8 versions to avoid breaking dependencies that check for node version
+    node: NODE_VERSION_COMPAT,
+    v8: '13.6.233.17-node.66',
 };
 
 // Builds without repository metadata omit the commit instead of reporting a placeholder.
