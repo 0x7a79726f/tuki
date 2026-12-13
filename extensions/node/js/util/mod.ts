@@ -293,8 +293,10 @@ function inspect(
         let typedArrayName = typedArrayTag;
         if (typedArrayTag !== undefined) {
             const prototype = ObjectGetPrototypeOf(value);
-            const constructor = prototype === null ? undefined :
-                ObjectGetOwnPropertyDescriptor(prototype, 'constructor')?.value;
+            const constructor =
+                prototype === null
+                    ? undefined
+                    : ObjectGetOwnPropertyDescriptor(prototype, 'constructor')?.value;
             if (typeof constructor === 'function') {
                 const name = ObjectGetOwnPropertyDescriptor(constructor, 'name')?.value;
                 if (typeof name === 'string' && name !== '') typedArrayName = name;
@@ -302,9 +304,14 @@ function inspect(
         }
 
         if (depth !== null && level > depth) {
-            return style(typedArrayName === undefined
-                ? (ArrayIsArray(value) ? '[Array]' : '[Object]')
-                : '[' + typedArrayName + ']', 'special');
+            return style(
+                typedArrayName === undefined
+                    ? ArrayIsArray(value)
+                        ? '[Array]'
+                        : '[Object]'
+                    : '[' + typedArrayName + ']',
+                'special',
+            );
         }
 
         SetPrototypeAdd(seen, value);
@@ -338,15 +345,26 @@ function inspect(
             // Buffer reaches this path only when custom inspection is disabled.
             if (typedArrayTag !== undefined) {
                 const length = TypedArrayLength(value);
-                const count = MathMin(length, MathMax(0, MathTrunc(maxArrayLength ?? Infinity) || 0));
+                const count = MathMin(
+                    length,
+                    MathMax(0, MathTrunc(maxArrayLength ?? Infinity) || 0),
+                );
                 const entries = [];
                 for (let i = 0; i < count; i++)
                     ArrayPrototypePush(entries, format(value[i], level + 1));
                 const omitted = length - count;
                 if (omitted > 0)
-                    ArrayPrototypePush(entries, '... ' + omitted + ' more item' + (omitted === 1 ? '' : 's'));
+                    ArrayPrototypePush(
+                        entries,
+                        '... ' + omitted + ' more item' + (omitted === 1 ? '' : 's'),
+                    );
                 const suffix = typedArrayName === typedArrayTag ? '' : ' [' + typedArrayTag + ']';
-                return group(typedArrayName + '(' + length + ')' + suffix + ' [', ']', entries, level);
+                return group(
+                    typedArrayName + '(' + length + ')' + suffix + ' [',
+                    ']',
+                    entries,
+                    level,
+                );
             }
 
             // Maps

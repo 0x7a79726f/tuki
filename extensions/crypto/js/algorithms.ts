@@ -104,7 +104,12 @@ type Operation =
     | 'wrapKey'
     | 'unwrapKey';
 
-type DictionaryType = 'Algorithm' | 'HmacImportParams' | 'HmacKeyGenParams' | 'Pbkdf2Params' | 'HkdfParams';
+type DictionaryType =
+    | 'Algorithm'
+    | 'HmacImportParams'
+    | 'HmacKeyGenParams'
+    | 'Pbkdf2Params'
+    | 'HkdfParams';
 
 // Registered algorithms by operation, keyed by recognized name.
 const supportedAlgorithms: Record<Operation, Record<string, DictionaryType>> = {
@@ -119,11 +124,21 @@ const supportedAlgorithms: Record<Operation, Record<string, DictionaryType>> = {
     sign: { __proto__: null, HMAC: 'Algorithm' },
     verify: { __proto__: null, HMAC: 'Algorithm' },
     generateKey: { __proto__: null, HMAC: 'HmacKeyGenParams' },
-    importKey: { __proto__: null, HMAC: 'HmacImportParams', PBKDF2: 'Algorithm', HKDF: 'Algorithm' },
+    importKey: {
+        __proto__: null,
+        HMAC: 'HmacImportParams',
+        PBKDF2: 'Algorithm',
+        HKDF: 'Algorithm',
+    },
     encrypt: { __proto__: null },
     decrypt: { __proto__: null },
     deriveBits: { __proto__: null, PBKDF2: 'Pbkdf2Params', HKDF: 'HkdfParams' },
-    'get key length': { __proto__: null, HMAC: 'HmacKeyGenParams', PBKDF2: 'Algorithm', HKDF: 'Algorithm' },
+    'get key length': {
+        __proto__: null,
+        HMAC: 'HmacKeyGenParams',
+        PBKDF2: 'Algorithm',
+        HKDF: 'Algorithm',
+    },
     wrapKey: { __proto__: null },
     unwrapKey: { __proto__: null },
 } as never;
@@ -193,16 +208,24 @@ const dictionaryConverters: Record<
     Algorithm: toAlgorithm,
     HmacImportParams: hmacParams('HmacImportParams'),
     HmacKeyGenParams: hmacParams('HmacKeyGenParams'),
-    Pbkdf2Params: createDictionaryConverter<AlgorithmDictionary>('Pbkdf2Params', [
-        { key: 'hash', converter: toAlgorithmIdentifier, required: true },
-        { key: 'iterations', converter: toEnforcedUnsignedLong, required: true },
-        { key: 'salt', converter: toBufferSource, required: true },
-    ], toAlgorithm),
-    HkdfParams: createDictionaryConverter<AlgorithmDictionary>('HkdfParams', [
-        { key: 'hash', converter: toAlgorithmIdentifier, required: true },
-        { key: 'info', converter: toBufferSource, required: true },
-        { key: 'salt', converter: toBufferSource, required: true },
-    ], toAlgorithm),
+    Pbkdf2Params: createDictionaryConverter<AlgorithmDictionary>(
+        'Pbkdf2Params',
+        [
+            { key: 'hash', converter: toAlgorithmIdentifier, required: true },
+            { key: 'iterations', converter: toEnforcedUnsignedLong, required: true },
+            { key: 'salt', converter: toBufferSource, required: true },
+        ],
+        toAlgorithm,
+    ),
+    HkdfParams: createDictionaryConverter<AlgorithmDictionary>(
+        'HkdfParams',
+        [
+            { key: 'hash', converter: toAlgorithmIdentifier, required: true },
+            { key: 'info', converter: toBufferSource, required: true },
+            { key: 'salt', converter: toBufferSource, required: true },
+        ],
+        toAlgorithm,
+    ),
 } as never;
 
 // https://w3c.github.io/webcrypto/#algorithm-normalization-normalize-an-algorithm
@@ -664,7 +687,13 @@ function importKey(
     return PromiseResolve(
         normalized.name === 'HMAC'
             ? importHmacKey(keyFormat, material as never, normalized, isExtractable, usages)
-            : importDerivationKey(keyFormat, material as Uint8Array, normalized, isExtractable, usages),
+            : importDerivationKey(
+                  keyFormat,
+                  material as Uint8Array,
+                  normalized,
+                  isExtractable,
+                  usages,
+              ),
     );
 }
 
@@ -693,15 +722,20 @@ function importDerivationKey(
     extractable: boolean,
     usages: readonly KeyUsage[],
 ): CryptoKey {
-    if (format !== 'raw') throw domException('Derivation keys require raw format', 'NotSupportedError');
+    if (format !== 'raw')
+        throw domException('Derivation keys require raw format', 'NotSupportedError');
     if (extractable) throw domException('Derivation keys cannot be extractable', 'SyntaxError');
     for (let i = 0; i < usages.length; i++) {
         if (usages[i] !== 'deriveBits' && usages[i] !== 'deriveKey')
             throw domException('Unsupported derivation key usage', 'SyntaxError');
     }
     checkEmptyUsages(usages);
-    return createKey(false, ObjectFreeze({ name: algorithm.name }) as KeyAlgorithm,
-        normalizeUsages(usages), keyFromBytes(material));
+    return createKey(
+        false,
+        ObjectFreeze({ name: algorithm.name }) as KeyAlgorithm,
+        normalizeUsages(usages),
+        keyFromBytes(material),
+    );
 }
 
 function derive(
@@ -716,12 +750,22 @@ function derive(
     if (algorithm.name === 'PBKDF2') {
         if (algorithm.iterations === 0)
             throw domException('PBKDF2 iterations must be positive', 'OperationError');
-        return settle(keyDerivePbkdf2(algorithm.hash!, handle, salt, algorithm.iterations!, length / 8));
+        return settle(
+            keyDerivePbkdf2(algorithm.hash!, handle, salt, algorithm.iterations!, length / 8),
+        );
     }
-    return settle(keyDeriveHkdf(algorithm.hash!, handle, salt, algorithm.info as Uint8Array, length / 8));
+    return settle(
+        keyDeriveHkdf(algorithm.hash!, handle, salt, algorithm.info as Uint8Array, length / 8),
+    );
 }
 
-function deriveBits(self: unknown, count: number, algorithm: unknown, baseKey: unknown, length: unknown) {
+function deriveBits(
+    self: unknown,
+    count: number,
+    algorithm: unknown,
+    baseKey: unknown,
+    length: unknown,
+) {
     checkSubtle(self);
     requiredArguments(count, 2, context('deriveBits'));
     const identifier = toAlgorithmIdentifier(algorithm, 'algorithm');
@@ -733,8 +777,13 @@ function deriveBits(self: unknown, count: number, algorithm: unknown, baseKey: u
 }
 
 function deriveKey(
-    self: unknown, count: number, algorithm: unknown, baseKey: unknown,
-    derivedKeyType: unknown, extractable: unknown, keyUsages: unknown,
+    self: unknown,
+    count: number,
+    algorithm: unknown,
+    baseKey: unknown,
+    derivedKeyType: unknown,
+    extractable: unknown,
+    keyUsages: unknown,
 ) {
     checkSubtle(self);
     requiredArguments(count, 5, context('deriveKey'));
@@ -750,9 +799,7 @@ function deriveKey(
 
     // PBKDF2 and HKDF do not have an inherent key length. Deriving from them
     // to another KDF therefore fails the source algorithm's length validation.
-    const length = params.name === 'HMAC'
-        ? params.length ?? hashBlockSize(params.hash!)
-        : null;
+    const length = params.name === 'HMAC' ? (params.length ?? hashBlockSize(params.hash!)) : null;
     if (length === 0) {
         throw domException('HMAC key length must not be zero', 'OperationError');
     }

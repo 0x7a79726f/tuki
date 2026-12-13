@@ -197,7 +197,15 @@ export class SubtleCrypto {
         extractable: unknown,
         keyUsages: unknown,
     ) {
-        return algorithms().deriveKey(this, arguments.length, algorithm, baseKey, derivedKeyType, extractable, keyUsages);
+        return algorithms().deriveKey(
+            this,
+            arguments.length,
+            algorithm,
+            baseKey,
+            derivedKeyType,
+            extractable,
+            keyUsages,
+        );
     }
 
     deriveBits(algorithm: unknown, baseKey: unknown, length?: unknown) {

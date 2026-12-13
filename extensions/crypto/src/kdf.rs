@@ -316,7 +316,8 @@ mod hkdf_tests {
         let key = [0x0b; 22];
         let salt: Vec<u8> = (0..13).collect();
         let info: Vec<u8> = (0xf0..=0xf9).collect();
-        let expected = "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865";
+        let expected =
+            "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865";
         let result = hkdf(Algorithm::Sha256, &key, &salt, &info, 42).unwrap();
         let hex: String = result.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(hex, expected);

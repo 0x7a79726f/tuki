@@ -365,24 +365,40 @@ record('getRandomValues float', () => crypto.webcrypto.getRandomValues(new Float
 record('getRandomValues length', () => crypto.getRandomValues(new Int16Array(3)).length);
 
 for (const name of ['PBKDF2', 'HKDF']) {
-    const key = await subtle.importKey('raw', keyBytes, name.toLowerCase(), false, ['deriveBits', 'deriveKey']);
-    for (const hash of ['SHA-1','SHA-256','SHA-384','SHA-512']) {
-        const params = {name,hash,salt:data.subarray(1),info:data,iterations:100};
-        await recordAsync(name+' '+hash+' bits', () => subtle.deriveBits(params,key,256));
-        await recordAsync(name+' '+hash+' key', async () => {
-            const derived = await subtle.deriveKey(params,key,{name:'HMAC',hash,length:256},true,['sign']);
-            return [derived.algorithm,Buffer.from(await subtle.exportKey('raw',derived)).toString('hex')];
+    const key = await subtle.importKey('raw', keyBytes, name.toLowerCase(), false, [
+        'deriveBits',
+        'deriveKey',
+    ]);
+    for (const hash of ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512']) {
+        const params = { name, hash, salt: data.subarray(1), info: data, iterations: 100 };
+        await recordAsync(name + ' ' + hash + ' bits', () => subtle.deriveBits(params, key, 256));
+        await recordAsync(name + ' ' + hash + ' key', async () => {
+            const derived = await subtle.deriveKey(
+                params,
+                key,
+                { name: 'HMAC', hash, length: 256 },
+                true,
+                ['sign'],
+            );
+            return [
+                derived.algorithm,
+                Buffer.from(await subtle.exportKey('raw', derived)).toString('hex'),
+            ];
         });
     }
-    const params={name,hash:'SHA-256',salt:data,info:data,iterations:1};
-    await recordAsync(name+' export denied',()=>subtle.exportKey('raw',key));
-    await recordAsync(name+' invalid length',()=>subtle.deriveBits(params,key,7));
+    const params = { name, hash: 'SHA-256', salt: data, info: data, iterations: 1 };
+    await recordAsync(name + ' export denied', () => subtle.exportKey('raw', key));
+    await recordAsync(name + ' invalid length', () => subtle.deriveBits(params, key, 7));
     // Compare DOMException cases without implementation-dependent TypeError messages.
     for (const length of [NaN, Infinity, -8, 2 ** 32 + 8]) {
-        await recordAsync(name+' range '+length,async()=>{
-            try { await subtle.deriveBits(params,key,length); return 'accepted'; }
-            catch(error) { return error.name; }
+        await recordAsync(name + ' range ' + length, async () => {
+            try {
+                await subtle.deriveBits(params, key, length);
+                return 'accepted';
+            } catch (error) {
+                return error.name;
+            }
         });
     }
-    await recordAsync(name+' zero length',()=>subtle.deriveBits(params,key,0));
+    await recordAsync(name + ' zero length', () => subtle.deriveBits(params, key, 0));
 }

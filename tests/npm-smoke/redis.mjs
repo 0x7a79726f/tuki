@@ -40,11 +40,21 @@ try {
     const expected = Buffer.from([0, 127, 128, 255]);
     const actual = await redis.getBuffer('tuki:binary');
     console.log('Binary:', actual);
-    console.log('Binary validation:', Buffer.isBuffer(actual), actual instanceof Buffer,
-        actual instanceof Uint8Array, expected.equals(actual), actual.toString('hex'));
-    if (!Buffer.isBuffer(actual) || !(actual instanceof Buffer) ||
-        !(actual instanceof Uint8Array) || !expected.equals(actual) ||
-        actual.toString('hex') !== '007f80ff') {
+    console.log(
+        'Binary validation:',
+        Buffer.isBuffer(actual),
+        actual instanceof Buffer,
+        actual instanceof Uint8Array,
+        expected.equals(actual),
+        actual.toString('hex'),
+    );
+    if (
+        !Buffer.isBuffer(actual) ||
+        !(actual instanceof Buffer) ||
+        !(actual instanceof Uint8Array) ||
+        !expected.equals(actual) ||
+        actual.toString('hex') !== '007f80ff'
+    ) {
         throw new Error('Redis binary round trip returned invalid Buffer data');
     }
 
