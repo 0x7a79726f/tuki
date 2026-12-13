@@ -56,6 +56,8 @@ declare module 'tuki:crypto/ops' {
     ): Promise<Uint8Array>;
 
     export function digestAsync(name: string, data: Uint8Array): Promise<ArrayBuffer>;
+    export function keyDerivePbkdf2(hash: string, key: NativeKey, salt: Uint8Array, iterations: number, length: number): Promise<ArrayBuffer>;
+    export function keyDeriveHkdf(hash: string, key: NativeKey, salt: Uint8Array, info: Uint8Array, length: number): Promise<ArrayBuffer>;
     export function keyFromBytes(data: Uint8Array): NativeKey;
     export function keyFromJwk(encoded: string): NativeKey | undefined;
     export function keyGenerate(byteLength: number): NativeKey;

@@ -12,7 +12,7 @@ pub mod random;
 use ops::{
     create_hash, create_hmac, digest_async, digest_copy, digest_final, digest_length,
     digest_update, hmac_sign, hmac_verify, key_byte_length, key_export_jwk, key_export_raw,
-    key_from_bytes, key_from_jwk, key_generate, pbkdf2_async, pbkdf2_sync, random_bytes,
+    key_derive_pbkdf2, key_derive_hkdf, key_from_bytes, key_from_jwk, key_generate, pbkdf2_async, pbkdf2_sync, random_bytes,
     random_bytes_async, random_fill, random_int, random_uuid, scrypt_async, scrypt_check,
     scrypt_sync, timing_safe_equal,
 };
@@ -51,6 +51,8 @@ extension! {
         scrypt_sync,
         scrypt_async,
         digest_async,
+        key_derive_pbkdf2,
+        key_derive_hkdf,
         key_from_bytes,
         key_from_jwk,
         key_generate,

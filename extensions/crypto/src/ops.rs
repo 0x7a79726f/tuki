@@ -444,3 +444,32 @@ pub fn hmac_verify<'js>(
         Ok(digest::hmac_verify(algorithm, &key, &data, &signature))
     })
 }
+
+#[op]
+pub fn key_derive_pbkdf2<'js>(
+    ctx: Ctx<'js>, name: String, key: NativeObject<'js, KeyMaterial>,
+    salt: Uint8Array<'js>, iterations: u32, length: u32,
+) -> Result<Promise<'js>> {
+    let algorithm = algorithm(&name)?;
+    let key = key_bytes(&key)?;
+    let salt = copy(&salt)?;
+    jobs::blocking(ctx, move || {
+        if iterations == 0 { return Err("PBKDF2 iterations must be positive".to_owned()); }
+        if length == 0 { return Ok(BufferResult(Vec::new())); }
+        kdf::pbkdf2(algorithm, &key, &salt, iterations, length as usize).map(BufferResult)
+    })
+}
+
+#[op]
+pub fn key_derive_hkdf<'js>(
+    ctx: Ctx<'js>, name: String, key: NativeObject<'js, KeyMaterial>,
+    salt: Uint8Array<'js>, info: Uint8Array<'js>, length: u32,
+) -> Result<Promise<'js>> {
+    let algorithm = algorithm(&name)?;
+    let key = key_bytes(&key)?;
+    let salt = copy(&salt)?;
+    let info = copy(&info)?;
+    jobs::blocking(ctx, move || {
+        kdf::hkdf(algorithm, &key, &salt, &info, length as usize).map(BufferResult)
+    })
+}

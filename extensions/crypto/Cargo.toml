@@ -9,6 +9,7 @@ tuki-core = { path = "../../crates/tuki-core", default-features = false }
 base64 = "0.23.1"
 getrandom = "0.4.4"
 hmac = { version = "0.13.0", features = ["zeroize"] }
+hkdf = "=0.13.0"
 md-5 = { version = "0.11.0", default-features = false, features = ["zeroize"] }
 pbkdf2 = { version = "0.13.0", default-features = false, features = ["hmac"] }
 scrypt = { version = "0.12.0", default-features = false }

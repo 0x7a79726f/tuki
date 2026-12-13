@@ -3,6 +3,8 @@
 // runs after user code, so it must only use captured primordials.
 import {
     digestAsync,
+    keyDerivePbkdf2,
+    keyDeriveHkdf,
     hmacSign,
     hmacVerify,
     keyByteLength,
@@ -54,6 +56,8 @@ const {
     PromisePrototypeThen,
     StringPrototypeCharCodeAt,
     StringFromCharCode,
+    Uint8Array,
+    TypedArraySet,
 } = primordials;
 
 type KeyFormat = 'raw' | 'spki' | 'pkcs8' | 'jwk';
@@ -99,7 +103,7 @@ type Operation =
     | 'wrapKey'
     | 'unwrapKey';
 
-type DictionaryType = 'Algorithm' | 'HmacImportParams' | 'HmacKeyGenParams';
+type DictionaryType = 'Algorithm' | 'HmacImportParams' | 'HmacKeyGenParams' | 'Pbkdf2Params' | 'HkdfParams';
 
 // Registered algorithms by operation, keyed by recognized name.
 const supportedAlgorithms: Record<Operation, Record<string, DictionaryType>> = {
@@ -114,10 +118,10 @@ const supportedAlgorithms: Record<Operation, Record<string, DictionaryType>> = {
     sign: { __proto__: null, HMAC: 'Algorithm' },
     verify: { __proto__: null, HMAC: 'Algorithm' },
     generateKey: { __proto__: null, HMAC: 'HmacKeyGenParams' },
-    importKey: { __proto__: null, HMAC: 'HmacImportParams' },
+    importKey: { __proto__: null, HMAC: 'HmacImportParams', PBKDF2: 'Algorithm', HKDF: 'Algorithm' },
     encrypt: { __proto__: null },
     decrypt: { __proto__: null },
-    deriveBits: { __proto__: null },
+    deriveBits: { __proto__: null, PBKDF2: 'Pbkdf2Params', HKDF: 'HkdfParams' },
     wrapKey: { __proto__: null },
     unwrapKey: { __proto__: null },
 } as never;
@@ -140,6 +144,9 @@ interface NormalizedAlgorithm {
     name: string;
     hash?: string;
     length?: number;
+    salt?: BufferSourceValue;
+    info?: BufferSourceValue;
+    iterations?: number;
 }
 
 // Web IDL `AlgorithmIdentifier`, which is `(object or DOMString)`.
@@ -151,6 +158,9 @@ interface AlgorithmDictionary {
     name: string;
     hash?: object | string;
     length?: number;
+    salt?: BufferSourceValue;
+    info?: BufferSourceValue;
+    iterations?: number;
 }
 
 const toAlgorithm = createDictionaryConverter<AlgorithmDictionary>('Algorithm', [
@@ -181,6 +191,16 @@ const dictionaryConverters: Record<
     Algorithm: toAlgorithm,
     HmacImportParams: hmacParams('HmacImportParams'),
     HmacKeyGenParams: hmacParams('HmacKeyGenParams'),
+    Pbkdf2Params: createDictionaryConverter<AlgorithmDictionary>('Pbkdf2Params', [
+        { key: 'hash', converter: toAlgorithmIdentifier, required: true },
+        { key: 'iterations', converter: toEnforcedUnsignedLong, required: true },
+        { key: 'salt', converter: toBufferSource, required: true },
+    ], toAlgorithm),
+    HkdfParams: createDictionaryConverter<AlgorithmDictionary>('HkdfParams', [
+        { key: 'hash', converter: toAlgorithmIdentifier, required: true },
+        { key: 'info', converter: toBufferSource, required: true },
+        { key: 'salt', converter: toBufferSource, required: true },
+    ], toAlgorithm),
 } as never;
 
 // https://w3c.github.io/webcrypto/#algorithm-normalization-normalize-an-algorithm
@@ -217,7 +237,17 @@ function normalizeAlgorithm(algorithm: object | string, operation: Operation): N
         name,
         hash: normalizeAlgorithm(dictionary.hash, 'digest').name,
         length: dictionary.length,
+        salt: dictionary.salt === undefined ? undefined : snapshot(dictionary.salt),
+        info: dictionary.info === undefined ? undefined : snapshot(dictionary.info),
+        iterations: dictionary.iterations,
     };
+}
+
+function snapshot(source: BufferSourceValue): Uint8Array {
+    const view = bufferSourceView(source);
+    const copy = new Uint8Array(primordials.TypedArrayByteLength(view));
+    TypedArraySet(copy, view);
+    return copy;
 }
 
 function toKeyUsages(value: unknown, context: string): KeyUsage[] {
@@ -489,7 +519,7 @@ function exportHmacKey(format: KeyFormat, key: CryptoKey): ArrayBuffer | object 
     if (format === 'jwk') {
         // Web IDL creates dictionary members in lexicographic order.
         return {
-            alg: jwkAlgorithm(keyAlgorithm(key).hash),
+            alg: jwkAlgorithm(keyAlgorithm(key).hash!),
             ext: keyIsExtractable(key),
             k: keyExportJwk(handle),
             key_ops: copyList(keyUsagesOf(key)),
@@ -552,7 +582,7 @@ function sign(self: unknown, count: number, algorithm: unknown, key: unknown, da
 
     checkKeyOperation(normalized, cryptoKey, 'sign');
 
-    return settle(hmacSign(keyAlgorithm(cryptoKey).hash, keyHandle(cryptoKey), bytes));
+    return settle(hmacSign(keyAlgorithm(cryptoKey).hash!, keyHandle(cryptoKey), bytes));
 }
 
 function verify(
@@ -577,7 +607,7 @@ function verify(
     checkKeyOperation(normalized, cryptoKey, 'verify');
 
     return settle(
-        hmacVerify(keyAlgorithm(cryptoKey).hash, keyHandle(cryptoKey), signatureBytes, dataBytes),
+        hmacVerify(keyAlgorithm(cryptoKey).hash!, keyHandle(cryptoKey), signatureBytes, dataBytes),
     );
 }
 
@@ -630,7 +660,9 @@ function importKey(
     const material = bufferData ? bufferSourceView(data as BufferSourceValue) : data;
 
     return PromiseResolve(
-        importHmacKey(keyFormat, material as never, normalized, isExtractable, usages),
+        normalized.name === 'HMAC'
+            ? importHmacKey(keyFormat, material as never, normalized, isExtractable, usages)
+            : importDerivationKey(keyFormat, material as Uint8Array, normalized, isExtractable, usages),
     );
 }
 
@@ -641,15 +673,87 @@ function exportKey(self: unknown, count: number, format: unknown, key: unknown) 
     const keyFormat = toEnum(format, keyFormats, 'KeyFormat', 'format');
     const cryptoKey = toCryptoKey(key, 'key');
 
-    if (keyAlgorithm(cryptoKey).name !== 'HMAC') {
-        throw domException('The key algorithm does not support export', 'NotSupportedError');
-    }
-
     if (!keyIsExtractable(cryptoKey)) {
         throw domException('The key is not extractable', 'InvalidAccessError');
     }
 
+    if (keyAlgorithm(cryptoKey).name !== 'HMAC') {
+        throw domException('The key algorithm does not support export', 'NotSupportedError');
+    }
+
     return PromiseResolve(exportHmacKey(keyFormat, cryptoKey));
+}
+
+function importDerivationKey(
+    format: KeyFormat,
+    material: Uint8Array,
+    algorithm: NormalizedAlgorithm,
+    extractable: boolean,
+    usages: readonly KeyUsage[],
+): CryptoKey {
+    if (format !== 'raw') throw domException('Derivation keys require raw format', 'NotSupportedError');
+    if (extractable) throw domException('Derivation keys cannot be extractable', 'SyntaxError');
+    for (let i = 0; i < usages.length; i++) {
+        if (usages[i] !== 'deriveBits' && usages[i] !== 'deriveKey')
+            throw domException('Unsupported derivation key usage', 'SyntaxError');
+    }
+    checkEmptyUsages(usages);
+    return createKey(false, ObjectFreeze({ name: algorithm.name }) as KeyAlgorithm,
+        normalizeUsages(usages), keyFromBytes(material));
+}
+
+function derive(
+    algorithm: NormalizedAlgorithm,
+    key: CryptoKey,
+    length: number | null,
+): Promise<ArrayBuffer> {
+    if (length === null || length % 8 !== 0)
+        throw domException('Derivation requires a byte-aligned length', 'OperationError');
+    const salt = algorithm.salt as Uint8Array;
+    const handle = keyHandle(key);
+    if (algorithm.name === 'PBKDF2') {
+        if (algorithm.iterations === 0)
+            throw domException('PBKDF2 iterations must be positive', 'OperationError');
+        return settle(keyDerivePbkdf2(algorithm.hash!, handle, salt, algorithm.iterations!, length / 8));
+    }
+    return settle(keyDeriveHkdf(algorithm.hash!, handle, salt, algorithm.info as Uint8Array, length / 8));
+}
+
+function deriveBits(self: unknown, count: number, algorithm: unknown, baseKey: unknown, length: unknown) {
+    checkSubtle(self);
+    requiredArguments(count, 2, context('deriveBits'));
+    const identifier = toAlgorithmIdentifier(algorithm, 'algorithm');
+    const key = toCryptoKey(baseKey, 'baseKey');
+    const bits = length == null ? null : toUnsignedLong(length, 'length');
+    const normalized = normalizeAlgorithm(identifier, 'deriveBits');
+    checkKeyOperation(normalized, key, 'deriveBits');
+    return derive(normalized, key, bits);
+}
+
+function deriveKey(
+    self: unknown, count: number, algorithm: unknown, baseKey: unknown,
+    derivedKeyType: unknown, extractable: unknown, keyUsages: unknown,
+) {
+    checkSubtle(self);
+    requiredArguments(count, 5, context('deriveKey'));
+    const identifier = toAlgorithmIdentifier(algorithm, 'algorithm');
+    const key = toCryptoKey(baseKey, 'baseKey');
+    const target = toAlgorithmIdentifier(derivedKeyType, 'derivedKeyType');
+    const isExtractable = toBoolean(extractable);
+    const usages = toKeyUsages(keyUsages, 'keyUsages');
+    const normalized = normalizeAlgorithm(identifier, 'deriveBits');
+    const imported = normalizeAlgorithm(target, 'importKey');
+    // HMAC is currently the only supported derived-key target with a key length.
+    if (imported.name !== 'HMAC')
+        throw domException('Unsupported derived key algorithm', 'NotSupportedError');
+    const params = normalizeAlgorithm(target, 'generateKey');
+    checkKeyOperation(normalized, key, 'deriveKey');
+    const length = params.length ?? hashBlockSize(params.hash!);
+    if (length === 0) throw domException('HMAC key length must not be zero', 'OperationError');
+    if (length % 8 !== 0)
+        throw domException('Derived HMAC key length must be byte-aligned', 'NotSupportedError');
+    return PromisePrototypeThen(derive(normalized, key, length), material =>
+        importHmacKey('raw', new Uint8Array(material), imported, isExtractable, usages));
 }
 
 // Operations without a registered algorithm still validate their arguments, then
@@ -689,9 +793,13 @@ const subtleGenerateKey = rejecting(generateKey);
 const subtleImportKey = rejecting(importKey);
 const subtleExportKey = rejecting(exportKey);
 const subtleUnsupported = rejecting(unsupportedOperation);
+const subtleDeriveBits = rejecting(deriveBits);
+const subtleDeriveKey = rejecting(deriveKey);
 
 export {
     subtleDigest as digest,
+    subtleDeriveBits as deriveBits,
+    subtleDeriveKey as deriveKey,
     subtleExportKey as exportKey,
     subtleGenerateKey as generateKey,
     subtleImportKey as importKey,
