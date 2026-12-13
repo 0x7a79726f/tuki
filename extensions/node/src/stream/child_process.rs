@@ -268,6 +268,11 @@ async fn capture(mut child: Child, input: Bytes, timeout: u32, kill_signal: i32,
     }
     if failure.is_some() && status.is_none() {
         let _ = signal(&mut child, kill_signal);
+        // Closing parent pipe ends prevents a child blocked on full output from
+        // stalling the wait solely because capture has stopped.
+        drop(stdout.take());
+        drop(stderr.take());
+        writer.abort();
         // Match blocking Node semantics: wait for the child even after signaling.
         status = Some(Status::from(child.wait().await?));
     }

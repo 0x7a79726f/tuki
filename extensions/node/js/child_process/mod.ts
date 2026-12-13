@@ -9,7 +9,7 @@ import { queueNextTick } from 'tuki:node/ops';
 import { isAbortSignal, isAborted, abortReason, addAbortAlgorithm, removeAbortAlgorithm } from 'tuki:events/algorithms';
 import { childSpawn, childSpawnSync, childRead, childWrite, childClosePipe, childKill, childRef } from 'tuki:node-stream/ops';
 
-const { ArrayIsArray, ArrayPrototypePush, ArrayPrototypeJoin, ObjectKeys, ObjectCreate,
+const { ArrayIsArray, ArrayPrototypePush, ArrayPrototypeJoin, ObjectKeys,
     ObjectPrototypeHasOwnProperty, NumberIsSafeInteger, String, StringPrototypeIncludes,
     StringPrototypeToUpperCase, TypedArrayByteLength, Uint8Array, PromisePrototypeThen,
     ReflectApply, Error, TypeError, ObjectDefineProperty, SymbolFor, Promise: PromiseCtor,
@@ -18,7 +18,7 @@ const Emitter = EventEmitter as any;
 const signals = constants.signals;
 const windows = platform === 'win32';
 const defaultBuffer = 1024 * 1024;
-function noop() {}
+const isEncoding = Buffer.isEncoding;
 function normalizeError(error: any) { return isErrorContext(error) ? uvException(error) : error; }
 
 function text(value, name) {
@@ -170,7 +170,7 @@ export class ChildProcess extends Emitter {
         if (config.modes[1] === 'pipe') this.stdout = new Output(this.#handle, 1);
         if (config.modes[2] === 'pipe') this.stderr = new Output(this.#handle, 2);
         this.stdio = [this.stdin, this.stdout, this.stderr];
-        for (let i = 1; i < 3; i++) {
+        for (let i = 0; i < 3; i++) {
             const pipe = this.stdio[i];
             if (pipe === null) continue;
             this.#pipes++;
@@ -237,6 +237,8 @@ export function spawnSync(file, args?, options?) {
     const o = config.options;
     const input = o.input === undefined ? new Uint8Array(0) : bufferFrom(o.input, o.encoding === 'buffer' ? undefined : o.encoding);
     const max = bufferLimit(o.maxBuffer);
+    if (o.encoding != null && o.encoding !== 'buffer' && !isEncoding(o.encoding))
+        throw invalidArgValue('encoding', o.encoding, 'is invalid');
     try {
         const result = childSpawnSync(config.file, config.args, config.cwd, config.env, config.modes,
             config.detached, config.hide, config.uid, config.gid, config.timeout, config.killSignal, input, max);
@@ -254,7 +256,7 @@ export function spawnSync(file, args?, options?) {
 function execArguments(args, options, callback) {
     if (typeof args === 'function') { callback = args; args = []; options = {}; }
     else if (!ArrayIsArray(args)) {
-        if (typeof options === 'function') callback = options;
+        if (typeof options === 'function') { callback = options; options = undefined; }
         else if (typeof args !== 'object' && args !== undefined && args !== null)
             throw invalidArgType('args', 'an Array', args);
         options = args ?? options;
@@ -290,7 +292,7 @@ export function execFile(file, args?, options?, callback?) {
     const o = parsed.options;
     const limit = bufferLimit(o.maxBuffer);
     const encoding = o.encoding === undefined ? 'utf8' : o.encoding;
-    if (encoding !== null && encoding !== 'buffer' && !Buffer.isEncoding(encoding))
+    if (encoding !== null && encoding !== 'buffer' && !isEncoding(encoding))
         throw invalidArgValue('encoding', encoding, 'is invalid');
     const child = spawn(file, parsed.args, { ...o, stdio: 'pipe' });
     const parts = [[], []];

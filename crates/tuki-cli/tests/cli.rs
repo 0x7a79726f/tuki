@@ -976,3 +976,37 @@ fn child_process_exec_file_and_promisify() {
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
+
+#[test]
+fn child_process_input_limits_and_failed_spawn() {
+    let echo = Script::new(r#"
+        for await (const chunk of process.stdin) process.stdout.write(chunk);
+    "#);
+    let noisy = Script::new("process.stdout.write('0123456789');");
+    let source = format!(r#"
+        import {{ spawn, spawnSync, execFile }} from 'node:child_process';
+        import {{ once }} from 'node:events';
+        const child = spawn(process.execPath, [{:?}]);
+        let output = '';
+        child.stdout.on('data', chunk => output += chunk.toString());
+        child.stdin.end('input');
+        const [code] = await once(child, 'close');
+        if (code !== 0 || output !== 'input') throw new Error('stdin: ' + output);
+        const result = spawnSync(process.execPath, [{:?}], {{ input: 'sync input', encoding: 'utf8' }});
+        if (result.status !== 0 || result.stdout !== 'sync input') throw new Error('sync input');
+        const limited = spawnSync(process.execPath, [{:?}], {{ maxBuffer: 3, encoding: 'utf8' }});
+        if (limited.error?.code !== 'ENOBUFS' || limited.stdout !== '012') throw new Error('sync limit');
+        await new Promise((resolve, reject) => {{
+            execFile(process.execPath, [{:?}], {{ maxBuffer: 3 }}, (error, stdout) => {{
+                if (error?.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' || stdout !== '012')
+                    reject(new Error('async limit'));
+                else resolve();
+            }});
+        }});
+        const missing = spawn('tuki-nonexistent-command-fixture-7ad89d');
+        const [failure] = await once(missing, 'error');
+        if (failure.code !== 'ENOENT') throw new Error('spawn failure');
+    "#, echo.0.to_string_lossy(), echo.0.to_string_lossy(), noisy.0.to_string_lossy(), noisy.0.to_string_lossy());
+    let output = Script::new(&source).run();
+    assert!(output.status.success(), "{output:?}");
+}

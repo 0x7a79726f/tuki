@@ -382,7 +382,7 @@ multipart form data. The global `fetch()` function uses a pooled Rust HTTP clien
 byte streams. Uploads are currently buffered; browser policies and other URL schemes
 are not implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
 
-When the Node and Blob features are both enabled, the standard runtime also registers `tuki_node::stream::init()` (`node-stream`). It depends on `node`, `streams`, and `blob` and exposes the Node stream family and Web adapters without changing the WHATWG Streams extension's implementation.
+When the Node and Blob features are both enabled, the standard runtime also registers `tuki_node::stream::init()` (`node-stream`). It depends on `node`, `streams`, and `blob` and exposes the Node stream family, Web adapters, process stdio, TTY and child processes without changing the WHATWG Streams extension's implementation.
 
 ## HTTP server
 
