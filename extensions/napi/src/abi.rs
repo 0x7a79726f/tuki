@@ -711,7 +711,6 @@ pub unsafe extern "C" fn napi_get_last_error_info(env: Handle, result: *mut *con
 
 // Referencing every symbol prevents the static Rust archive from discarding
 // them before the executable's dynamic export pass.
-#[cfg(unix)]
 fn retain_symbols() {
     std::hint::black_box([
         napi_get_undefined as *const (),
@@ -851,12 +850,20 @@ fn retain_symbols() {
 
 pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path, exports: Value<'js>) -> Result<Value<'js>> {
     {
-        use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
         retain_symbols();
         let path = path.canonicalize()?;
         // SAFETY: loading arbitrary native code is the explicit purpose of .node.
-        let library = unsafe { Library::open(Some(&path), RTLD_NOW | RTLD_LOCAL) }
-            .map_err(|error| Error::message(format!("{}: {error}", path.display())).with_code("ERR_DLOPEN_FAILED"))?;
+        #[cfg(unix)]
+        let library = unsafe {
+            use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
+            Library::open(Some(&path), RTLD_NOW | RTLD_LOCAL)
+        };
+        #[cfg(windows)]
+        let library = unsafe {
+            use libloading::os::windows::{Library, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
+            Library::load_with_flags(&path, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR)
+        };
+        let library = library.map_err(|error| Error::message(format!("{}: {error}", path.display())).with_code("ERR_DLOPEN_FAILED"))?;
         let register: Registration = unsafe {
             *library.get::<Registration>(b"napi_register_module_v1\0")
                 .map_err(|error| Error::message(format!("{}: {error}", path.display())).with_code("ERR_DLOPEN_FAILED"))?
