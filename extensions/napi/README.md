@@ -3,8 +3,11 @@
 The extension targets Node-API addons, not V8, NAN, or the Node C++ ABI.
 The standard runtime installs it automatically. Use `require()` or
 `process.dlopen()` without environment flags. Minimal embedders can opt in.
-This is a work-in-progress implementation; no complete Node-API version is
-advertised yet.
+Tuki supports loading precompiled Node-API addons without recompilation.
+The npm smoke tests for `@napi-rs/canvas` and `@webviewjs/webview` have been
+reported passing on macOS. Node-API coverage is partial, and Tuki does not
+advertise a specific Node-API version until its required APIs and behavior
+have been validated.
 
 ## Implementation
 
