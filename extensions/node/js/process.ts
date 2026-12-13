@@ -125,7 +125,7 @@ function invalidEnvDescriptor(message: string) {
 }
 
 function createEnv(entries: [string, string][]) {
-    const target = {};
+    const target: Record<string, string> = {};
     // Windows environment names are case-insensitive. Keep the original spelling of
     // the first definition, as Windows does.
     const names = windows ? new primordials.Map() : undefined;

@@ -354,8 +354,9 @@ mod darwin {
             }
             let data = std::slice::from_raw_parts(values, words as usize);
             let ticks = libc::sysconf(libc::_SC_CLK_TCK).max(1) as u64;
-            let result = data
-                .chunks_exact(4)
+            let (records, _) = data.as_chunks::<4>();
+            let result = records
+                .iter()
                 .take(count as usize)
                 .map(|cpu| {
                     let ms = |index: usize| u64::from(cpu[index] as u32) * 1000 / ticks;
