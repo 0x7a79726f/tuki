@@ -59,10 +59,13 @@ async function runAsync() {
             return 'nativeSmoke';
         },
     };
-    check(await addon.asyncRoundtrip(() => {}, resourceName) === 42, 'coercible async work name');
+    check((await addon.asyncRoundtrip(() => {}, resourceName)) === 42, 'coercible async work name');
     check(coerced === 1, 'async work name coerced exactly once');
     const results = await Promise.all(Array.from({ length: 10 }, () => addon.asyncRoundtrip()));
-    check(results.every((value) => value === 42), 'concurrent native async work');
+    check(
+        results.every((value) => value === 42),
+        'concurrent native async work',
+    );
     console.log('Node-API smoke passed');
 }
 runAsync().catch((error) => {

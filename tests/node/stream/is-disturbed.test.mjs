@@ -34,7 +34,10 @@ test('destroying an unread readable disturbs it', () => {
 
 test('Web Streams are disturbed by reading or cancellation, not locking', async () => {
     const readable = new ReadableStream({
-        start(controller) { controller.enqueue('abc'); controller.close(); },
+        start(controller) {
+            controller.enqueue('abc');
+            controller.close();
+        },
     });
     equal(isDisturbed(readable), false);
     const reader = readable.getReader();
