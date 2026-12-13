@@ -121,7 +121,8 @@ async fn node_tls_mutual_auth_and_metadata() {
         assert(server instanceof NetServer);
         server.listen(0,'127.0.0.1');
         await once(server,'listening');
-        const socket=tls.connect({host:'127.0.0.1',port:server.address().port,ca,cert:clientCert,key:clientKey,ALPNProtocols:['tuki']});
+        // A cache miss may explicitly supply null instead of omitting session.
+        const socket=tls.connect({host:'127.0.0.1',port:server.address().port,ca,cert:clientCert,key:clientKey,ALPNProtocols:['tuki'],session:null});
         const chunks=[];
         socket.on('data',bytes=>chunks.push(bytes));
         const closed=once(socket,'close');
@@ -134,6 +135,10 @@ async fn node_tls_mutual_auth_and_metadata() {
         socket.end();
         await closed;
         equal(Buffer.concat(chunks).toString(),'pre-handshake');
+        let rejected=false;
+        try { tls.connect({host:'127.0.0.1',port:server.address().port,session:Buffer.from([1,2,3])}); }
+        catch(error) { rejected=String(error).includes('Unsupported TLS option: session'); }
+        assert(rejected);
         await new Promise(resolve=>server.close(resolve));
     "#,
     );

@@ -25,6 +25,8 @@ export interface TLSOptions {
     maxVersion?: 'TLSv1.2' | 'TLSv1.3';
     ALPNProtocols?: string[] | Uint8Array;
     handshakeTimeout?: number;
+    // Null denotes the absence of a serialized TLS session.
+    session?: null;
 }
 export interface PreparedTLS {
     handle: unknown;
@@ -81,12 +83,15 @@ export function prepare(value: TLSOptions | true, server: boolean, http = false)
         'ecdhCurve',
         'SNICallback',
         'checkServerIdentity',
-        'session',
         'crl',
         'pskCallback',
     ]) {
         if (opts[key] !== undefined) throw new TypeError('Unsupported TLS option: ' + key);
     }
+    // Clients may explicitly pass null on a session cache miss. This is
+    // equivalent to omitting the session; serialized sessions remain unsupported.
+    if (opts.session !== undefined && opts.session !== null)
+        throw new TypeError('Unsupported TLS option: session');
     // Node uses an empty servername to suppress an explicit SNI override (IP hosts).
     const name = (opts.serverName ?? opts.servername) || undefined;
     if (server && name !== undefined)

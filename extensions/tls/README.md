@@ -54,7 +54,8 @@ encrypted PEM keys, PFX, custom checkServerIdentity callbacks, optional
 unverified client certificates, session APIs, OpenSSL-specific configuration,
 full X509 certificate fields, HTTP server HTTP/2 and HTTP-specific servername
 overrides are not implemented. Do not infer Node parity from the initial API
-shape. UDP requires DTLS and rejects a non-false tls option.
+shape. An omitted or null session option is accepted; serialized Node/OpenSSL
+sessions are not supported. UDP requires DTLS and rejects a non-false tls option.
 
 ## STARTTLS
 
