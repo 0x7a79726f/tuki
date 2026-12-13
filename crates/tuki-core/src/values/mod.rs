@@ -28,7 +28,7 @@ pub use convert::{FromArg, FromJs, IntoJs, IntoJsResult, JsString, Opt, Rest, Th
 pub use error::{Error, NativeErrorKind, Result};
 pub use function::{Arguments, Function};
 pub use native_object::NativeObject;
-pub use persistent::Persistent;
+pub use persistent::{Persistent, WeakPersistent};
 
 /// The VM of the running call. Every value created through it belongs to that VM.
 #[derive(Clone, Copy)]
@@ -185,6 +185,34 @@ impl<'js> Value<'js> {
         self.raw.is_number()
     }
 
+    pub fn is_symbol(&self) -> bool {
+        self.raw.is_symbol()
+    }
+
+    pub fn is_bigint(&self) -> bool {
+        self.raw.is_bigint()
+    }
+
+    pub fn as_utf16(&self) -> Option<Vec<u16>> {
+        self.raw.is_string().then(|| self.raw.as_string().utf16_string_view().code_units().collect())
+    }
+
+    pub fn strict_equals(&self, other: &Self) -> bool {
+        if !std::ptr::eq(self.ctx.vm, other.ctx.vm) {
+            return false;
+        }
+        match (self.as_number(), other.as_number()) {
+            (Some(a), Some(b)) => a == b,
+            _ => api::same_value(self.raw, other.raw),
+        }
+    }
+
+    pub fn to_object(&self) -> Result<Object<'js>> {
+        self.raw.to_object(self.ctx.vm)
+            .map(|object| Object::from_raw(self.ctx, object))
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
     pub fn as_bool(&self) -> Option<bool> {
         self.raw.is_boolean().then(|| self.raw.as_bool())
     }
@@ -323,6 +351,77 @@ impl<'js> Object<'js> {
             .map_err(|error| Error::from_throw(self.ctx, error))?;
 
         T::from_js(self.ctx, Value::from_raw(self.ctx, value))
+    }
+
+    pub fn get_property(&self, key: Value<'js>) -> Result<Value<'js>> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        self.raw.get(self.ctx.vm, &key)
+            .map(|value| Value::from_raw(self.ctx, value))
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn set_property(&self, key: Value<'js>, value: Value<'js>) -> Result<()> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        self.ctx.ensure_same_vm(value.ctx())?;
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        self.raw.set(self.ctx.vm, &key, value.raw(), api::ShouldThrowExceptions::Yes)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        Ok(())
+    }
+
+    pub fn has_property(&self, key: Value<'js>, own: bool) -> Result<bool> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        if own { self.raw.has_own_property(self.ctx.vm, &key) }
+        else { self.raw.has_property(self.ctx.vm, &key) }
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn delete_property(&self, key: Value<'js>) -> Result<bool> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        self.raw.internal_delete(self.ctx.vm, &key)
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn prototype(&self) -> Result<Value<'js>> {
+        self.raw.internal_get_prototype_of(self.ctx.vm)
+            .map(|prototype| prototype.map_or_else(|| self.ctx.null(), |object| Object::from_raw(self.ctx, object).as_value()))
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    /// Define a data or accessor property without invoking a mutable JS global.
+    pub fn define_descriptor(
+        &self, key: Value<'js>, value: Option<Value<'js>>,
+        get: Option<Function<'js>>, set: Option<Function<'js>>,
+        writable: bool, enumerable: bool, configurable: bool,
+    ) -> Result<()> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        if let Some(value) = &value { self.ctx.ensure_same_vm(value.ctx())?; }
+        if let Some(get) = &get { self.ctx.ensure_same_vm(get.ctx())?; }
+        if let Some(set) = &set { self.ctx.ensure_same_vm(set.ctx())?; }
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        let accessor = get.is_some() || set.is_some();
+        let mut descriptor = api::PropertyDescriptor {
+            enumerable: Some(enumerable),
+            configurable: Some(configurable),
+            ..Default::default()
+        };
+        if accessor {
+            descriptor.get = Some(get.and_then(|f| f.raw().downcast::<api::FunctionObject>()));
+            descriptor.set = Some(set.and_then(|f| f.raw().downcast::<api::FunctionObject>()));
+        } else {
+            descriptor.value = Some(value.unwrap_or_else(|| self.ctx.undefined()).raw());
+            descriptor.writable = Some(writable);
+        }
+        self.raw.define_property_or_throw(self.ctx.vm, &key, &mut descriptor)
+            .map_err(|error| Error::from_throw(self.ctx, error))
     }
 
     pub fn get_index<T: FromJs<'js>>(&self, index: u32) -> Result<T> {
@@ -548,6 +647,14 @@ impl<'js> Promise<'js> {
         self.ctx.ensure_same_vm(reason.ctx())?;
         self.raw.reject(self.ctx.vm, reason.raw);
 
+        Ok(())
+    }
+
+    /// Attach reactions directly to the engine promise without invoking user-mutated then.
+    pub fn observe(&self, fulfilled: Function<'js>, rejected: Function<'js>) -> Result<()> {
+        self.ctx.ensure_same_vm(fulfilled.ctx())?;
+        self.ctx.ensure_same_vm(rejected.ctx())?;
+        self.raw.perform_then(self.ctx.vm, fulfilled.as_value().raw(), rejected.as_value().raw(), None);
         Ok(())
     }
 
