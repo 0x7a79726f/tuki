@@ -6,3 +6,4 @@ crates/tuki-url-native/vendor/** -text
 *.mjs linguist-detectable=false
 *.cjs linguist-detectable=false
 *.js linguist-detectable=false
+*.mdx linguist-detectable=false
