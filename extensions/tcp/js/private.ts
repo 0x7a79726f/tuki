@@ -5,6 +5,7 @@ import { nativeBytes } from 'tuki:encoding/bytes';
 import { encodeUtf8 } from 'tuki:encoding/mod';
 import {
     tcpTlsUpgrade,
+    tcpCancelRead,
     tcpBind,
     tcpBindOptions,
     tcpConnect,
@@ -39,9 +40,13 @@ const {
 
 export type { Address, Connection, Listener, TLSInfo } from 'tuki:tcp/ops';
 import type { PreparedTLS } from 'tuki:tls/private';
-export async function upgrade(connection: Connection, tls: PreparedTLS, host = ''): Promise<Connection> {
-    return unwrap(await tcpTlsUpgrade(connection[0], tls.handle, tls.servername ?? host, tls.timeout), 'TLS handshake');
+export async function upgrade(connection: Connection, tls: PreparedTLS, host = '', prefix = new Uint8Array(0)): Promise<Connection> {
+    // The consumed plaintext handle only owns cancellation/liveness after the
+    // native handoff. Release it even when negotiation fails.
+    try { return unwrap(await tcpTlsUpgrade(connection[0], tls.handle, tls.servername ?? host, tls.timeout, prefix), 'TLS handshake'); }
+    finally { tcpClose(connection[0]); }
 }
+export const cancelRead = tcpCancelRead;
 export type Payload = string | ArrayBuffer | ArrayBufferView;
 
 export class TransportError extends Error {

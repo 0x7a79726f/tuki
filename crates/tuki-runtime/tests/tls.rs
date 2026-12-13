@@ -166,3 +166,168 @@ async fn tls_handshake_does_not_block_other_clients_and_flushes_large_writes() {
     "#);
     Fixture::new().run_entry(&mut runtime,"tls-pressure.mjs",&code).await.unwrap();
 }
+
+#[tokio::test]
+async fn node_starttls_reuses_connection_and_flushes_negotiation() {
+    let mut runtime=tuki_runtime::builder().build().unwrap();
+    let code=script(r#"
+        import net from 'node:net';
+        import tls from 'node:tls';
+        import { once } from 'node:events';
+        import { Buffer } from 'node:buffer';
+        import { AsyncLocalStorage } from 'node:async_hooks';
+        const ca=`__CA__`,cert=`__CERT__`,key=`__KEY__`;
+        const als=new AsyncLocalStorage();
+        const result=Promise.withResolvers();
+        let accepted=0;
+        const server=net.createServer(raw=>{
+            accepted++;
+            const remote=raw.remotePort;
+            raw.once('data',bytes=>{
+                try {
+                    equal(bytes.toString(),'STARTTLS');
+                    // Intentionally upgrade before the plaintext write callback:
+                    // the 'S' response must be flushed ahead of TLS records.
+                    raw.write('S');
+                    const secure=new tls.TLSSocket(raw,{isServer:true,cert,key});
+                    secure.on('error',result.reject);
+                    secure.on('secure',()=>equal(secure.remotePort,remote));
+                    secure.on('data',bytes=>secure.end(bytes));
+                } catch(error){result.reject(error);raw.destroy();}
+            });
+        });
+        server.listen(0,'127.0.0.1');
+        await once(server,'listening');
+        const raw=net.connect(server.address().port,'127.0.0.1');
+        await once(raw,'connect');
+        const local=raw.localPort;
+        const reply=once(raw,'data');
+        raw.write('STARTTLS');
+        const [bytes]=await reply;
+        equal(bytes.toString(),'S');
+        // A read is already in flight by the time the client upgrades.
+        raw.read(0);
+        const secure=als.run('upgrade',()=>tls.connect({socket:raw,servername:'localhost',ca},()=>{
+            equal(als.getStore(),'upgrade');
+        }));
+        secure.on('error',result.reject);
+        const closed=once(secure,'close');
+        const rawClosed=once(raw,'close');
+        const chunks=[];
+        secure.on('data',bytes=>chunks.push(bytes));
+        secure.write('encrypted data');
+        await once(secure,'secureConnect');
+        assert(secure.authorized);
+        equal(secure.localPort,local);
+        equal(accepted,1);
+        let refused=false;
+        try {raw.write('plaintext after upgrade');}catch(e){refused=e.code==='ERR_INVALID_STATE';}
+        assert(refused);
+        secure.end();
+        await Promise.race([closed,result.promise]);
+        await rawClosed;
+        equal(Buffer.concat(chunks).toString(),'encrypted data');
+        await new Promise(resolve=>server.close(resolve));
+    "#);
+    Fixture::new().run_entry(&mut runtime,"starttls.mjs",&code).await.unwrap();
+}
+
+#[tokio::test]
+async fn node_starttls_failure_closes_original_socket() {
+    let mut runtime=tuki_runtime::builder().build().unwrap();
+    let code=script(r#"
+        import net from 'node:net';
+        import tls from 'node:tls';
+        import { once } from 'node:events';
+        const cert=`__CERT__`,key=`__KEY__`;
+        const server=net.createServer(raw=>{
+            const secure=new tls.TLSSocket(raw,{isServer:true,cert,key});
+            secure.on('error',()=>{});
+        });
+        server.listen(0,'127.0.0.1');
+        await once(server,'listening');
+        const raw=net.connect(server.address().port,'127.0.0.1');
+        await once(raw,'connect');
+        const rawClosed=once(raw,'close');
+        const secure=tls.connect({socket:raw,servername:'localhost'});
+        const failure=new Promise(resolve=>secure.once('error',resolve));
+        const closed=new Promise(resolve=>secure.once('close',resolve));
+        assert(await failure);
+        await closed;
+        await rawClosed;
+        assert(raw.destroyed);
+        await new Promise(resolve=>server.close(resolve));
+    "#);
+    Fixture::new().run_entry(&mut runtime,"starttls-failure.mjs",&code).await.unwrap();
+}
+
+#[tokio::test]
+async fn node_starttls_replays_buffered_client_hello() {
+    let mut runtime=tuki_runtime::builder().build().unwrap();
+    let code=script(r#"
+        import net from 'node:net';
+        import tls from 'node:tls';
+        import { once } from 'node:events';
+        import { Buffer } from 'node:buffer';
+        const ca=`__CA__`,cert=`__CERT__`,key=`__KEY__`;
+        let buffered=0;
+        const server=net.createServer(raw=>{
+            raw.once('data',bytes=>{
+                equal(bytes.toString(),'STARTTLS');
+                raw.pause();
+                raw.write('S',()=>{
+                    raw.once('readable',()=>{
+                        // The plaintext stream has read the ClientHello, but has
+                        // not delivered those bytes to a data listener.
+                        buffered=raw.readableLength;
+                        assert(buffered>0);
+                        const secure=new tls.TLSSocket(raw,{isServer:true,cert,key});
+                        secure.on('data',bytes=>secure.end(bytes));
+                    });
+                });
+            });
+        });
+        server.listen(0,'127.0.0.1');
+        await once(server,'listening');
+        const raw=net.connect(server.address().port,'127.0.0.1');
+        await once(raw,'connect');
+        const response=once(raw,'data');
+        raw.write('STARTTLS');
+        equal((await response)[0].toString(),'S');
+        const secure=tls.connect({socket:raw,servername:'localhost',ca});
+        const chunks=[];
+        secure.on('data',bytes=>chunks.push(bytes));
+        const closed=once(secure,'close');
+        await once(secure,'secureConnect');
+        secure.end('buffered ClientHello');
+        await closed;
+        assert(buffered>0);
+        equal(Buffer.concat(chunks).toString(),'buffered ClientHello');
+        await new Promise(resolve=>server.close(resolve));
+    "#);
+    Fixture::new().run_entry(&mut runtime,"starttls-buffered.mjs",&code).await.unwrap();
+}
+
+#[tokio::test]
+async fn node_starttls_cancel_handshake_through_original_socket() {
+    let mut runtime=tuki_runtime::builder().build().unwrap();
+    Fixture::new().run_entry(&mut runtime,"starttls-cancel.mjs",r#"
+        import net from 'node:net';
+        import tls from 'node:tls';
+        import { once } from 'node:events';
+        // Peer intentionally never sends a TLS response.
+        const server=net.createServer(raw=>raw.resume());
+        server.listen(0,'127.0.0.1');
+        await once(server,'listening');
+        const raw=net.connect(server.address().port,'127.0.0.1');
+        await once(raw,'connect');
+        const secure=tls.connect({socket:raw,servername:'localhost',handshakeTimeout:30000});
+        const rawClosed=once(raw,'close');
+        const closed=once(secure,'close');
+        setTimeout(()=>raw.destroy(),10);
+        await closed;
+        await rawClosed;
+        assert(secure.destroyed);
+        await new Promise(resolve=>server.close(resolve));
+    "#).await.unwrap();
+}

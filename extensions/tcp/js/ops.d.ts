@@ -4,7 +4,8 @@ declare module 'tuki:tcp/ops' {
     export type Connection = [unknown, Address, Address, TLSInfo?];
     export type Listener = [unknown, Address];
     export type Outcome<T> = [T, null] | [undefined, [string, number | undefined, string]];
-    export function tcpTlsUpgrade(handle: unknown, config: unknown, servername: string, timeout: number): Promise<Outcome<Connection>>;
+    export function tcpTlsUpgrade(handle: unknown, config: unknown, servername: string, timeout: number, prefix: Uint8Array): Promise<Outcome<Connection>>;
+    export function tcpCancelRead(handle: unknown): void;
     export function tcpBind(hostname: string, port: number): Outcome<Listener>;
     export function tcpConnect(hostname: string, port: number): Promise<Outcome<Connection>>;
     export function tcpBindOptions(

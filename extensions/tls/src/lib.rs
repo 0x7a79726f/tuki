@@ -7,7 +7,7 @@ use rustls::{
     pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime, pem::PemObject},
     server::WebPkiClientVerifier,
 };
-use tokio::net::TcpStream;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 use tuki_core::{extension, op, values::{Ctx, Error, NativeObject, Object, Result}};
 
@@ -34,6 +34,8 @@ impl Config {
     }
 }
 fn invalid(message: impl std::fmt::Display) -> Error { Error::type_error(message.to_string()) }
+// Ring remains intentional until all TLS consumers migrate to a PQ-capable provider.
+#[allow(deprecated)]
 fn provider() -> Arc<CryptoProvider> { Arc::new(rustls::crypto::ring::default_provider()) }
 fn certificates(pem: &str) -> Result<Vec<CertificateDer<'static>>> {
     let certs = CertificateDer::pem_slice_iter(pem.as_bytes())
@@ -133,7 +135,7 @@ fn tls_config<'js>(ctx: Ctx<'js>, options: Object<'js>, server: bool) -> Result<
     NativeObject::new(ctx,config)
 }
 
-pub async fn handshake(stream: TcpStream, config: Config, servername: String, timeout_ms: u32) -> io::Result<TlsStream<TcpStream>> {
+pub async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(stream: S, config: Config, servername: String, timeout_ms: u32) -> io::Result<TlsStream<S>> {
     let future = async move {
         match config {
             Config::Server { config, .. } => TlsAcceptor::from(config).accept(stream).await.map(TlsStream::Server),
