@@ -3,7 +3,9 @@
   "private": true,
   "description": "Opt-in compatibility checks for published npm packages.",
   "dependencies": {
+    "@elysia/server-timing": "^1.4.1",
     "crypto-js": "4.2.0",
+    "elysia": "^1.4.32",
     "hono": "4.13.23",
     "jose": "6.3.1",
     "lodash": "4.18.1",
