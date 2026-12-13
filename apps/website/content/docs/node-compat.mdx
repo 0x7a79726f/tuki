@@ -303,4 +303,14 @@ exports of `node:process`. Reading begins on demand; pause and unref let the run
 exit without waiting for input. Output is synchronous and flushed. Destroying a wrapper
 does not close its descriptor. Concurrent runtimes must coordinate stdin access.
 Windows console encoding and cancellation behavior are initial implementations;
-raw mode and `node:tty` are deferred.
+terminal mode is handled by `node:tty`.
+
+## `node:tty`
+
+`isatty(fd)`, `ReadStream` and `WriteStream` share process stdio's native backend.
+Terminal stdin/stdout/stderr are instances of the corresponding TTY classes. ReadStream
+supports boolean raw mode, and WriteStream supports window dimensions, resize events,
+color-depth detection and ANSI cursor/clear methods. Raw mode is restored on normal
+runtime teardown; resize watching is unreferenced. Unix accepts borrowed terminal
+file descriptors; Windows supports standard console descriptors. Exact color detection,
+Windows console encoding and `net.Socket` inheritance are not yet compatible.

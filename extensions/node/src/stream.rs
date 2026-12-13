@@ -2,12 +2,15 @@
 use tuki_core::extension;
 
 mod stdio;
+mod tty;
+use tty::{tty_isatty, tty_size, tty_raw_mode, tty_watch_size};
 use stdio::{stdio_is_terminal, stdio_read, stdio_read_cancel, stdio_read_ref, stdio_write};
 
 extension! {
     name = "node-stream",
     dependencies = ["node", "streams", "blob"],
-    ops = [stdio_is_terminal, stdio_write, stdio_read, stdio_read_ref, stdio_read_cancel],
+    state = tty::initialize,
+    ops = [stdio_is_terminal, stdio_write, stdio_read, stdio_read_ref, stdio_read_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
     modules = {
         tuki {
             Private "node-stream/core" => ts("stream/core.ts"),
@@ -16,6 +19,7 @@ extension! {
             Private "node-stream/utilities" => ts("stream/utilities.ts"),
         }
         node {
+            "tty" => ts("tty/mod.ts"),
             "stream" => ts("stream/mod.ts"),
             "stream/promises" => ts("stream/promises.ts"),
             "stream/consumers" => ts("stream/consumers.ts"),

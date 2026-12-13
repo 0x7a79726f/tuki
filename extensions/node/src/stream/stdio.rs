@@ -9,8 +9,8 @@ use tuki_core::{
 };
 
 pub struct ReadHandle {
-    task: TaskId,
-    cancel: watch::Sender<bool>,
+    pub(super) task: TaskId,
+    pub(super) cancel: watch::Sender<bool>,
 }
 
 #[op]
@@ -32,13 +32,13 @@ pub fn stdio_write(ctx: Ctx<'_>, fd: u32, bytes: Bytes) -> Result<()> {
     let result = match fd {
         1 => write(io::stdout().lock(), &bytes.0),
         2 => write(io::stderr().lock(), &bytes.0),
-        _ => return Err(Error::range_error("Invalid standard output descriptor")),
+        _ => platform::write(fd, &bytes.0),
     };
     result.map_err(|error| crate::uv::throw_context(ctx, &error, "write", None, None))
 }
 
 #[op]
-pub fn stdio_read<'js>(ctx: Ctx<'js>, size: u32, referenced: bool) -> Result<Value<'js>> {
+pub fn stdio_read<'js>(ctx: Ctx<'js>, fd: u32, size: u32, referenced: bool) -> Result<Value<'js>> {
     let size = size.clamp(1, 64 * 1024) as usize;
     let (cancel, mut cancelled) = watch::channel(false);
     let (promise, task) = ops::spawn_tracked(
@@ -50,7 +50,7 @@ pub fn stdio_read<'js>(ctx: Ctx<'js>, size: u32, referenced: bool) -> Result<Val
             tokio::select! {
                 biased;
                 _ = cancelled.changed() => Ok(None),
-                result = platform::read(size) => result.map(|bytes| Some(Bytes(bytes))),
+                result = platform::read(fd, size) => result.map(|bytes| Some(Bytes(bytes))),
             }
         },
         referenced,
@@ -79,11 +79,28 @@ pub fn stdio_read_cancel(ctx: Ctx<'_>, handle: NativeObject<'_, ReadHandle>) -> 
 mod platform {
     use std::{io, time::Duration};
 
-    pub async fn read(size: usize) -> io::Result<Vec<u8>> {
+    pub fn write(fd: u32, mut bytes: &[u8]) -> io::Result<()> {
+        let fd = i32::try_from(fd).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?;
+        while !bytes.is_empty() {
+            // SAFETY: fd is borrowed and bytes remains valid throughout the write.
+            let count = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
+            if count < 0 {
+                let error = io::Error::last_os_error();
+                if error.kind() == io::ErrorKind::Interrupted { continue; }
+                return Err(error);
+            }
+            if count == 0 { return Err(io::ErrorKind::WriteZero.into()); }
+            bytes = &bytes[count as usize..];
+        }
+        Ok(())
+    }
+
+
+    pub async fn read(fd: u32, size: usize) -> io::Result<Vec<u8>> {
         let mut bytes = vec![0; size];
         loop {
             let mut poll = libc::pollfd {
-                fd: libc::STDIN_FILENO,
+                fd: i32::try_from(fd).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?,
                 events: libc::POLLIN,
                 revents: 0,
             };
@@ -105,7 +122,7 @@ mod platform {
                 // SAFETY: bytes is writable for its length; fd remains host-owned.
                 // The host must coordinate access to stdin with other readers.
                 let count = unsafe {
-                    libc::read(libc::STDIN_FILENO, bytes.as_mut_ptr().cast(), bytes.len())
+                    libc::read(poll.fd, bytes.as_mut_ptr().cast(), bytes.len())
                 };
                 if count >= 0 {
                     bytes.truncate(count as usize);
@@ -130,12 +147,15 @@ mod platform {
     use tokio::sync::oneshot;
     use windows_sys::Win32::{
         Foundation::{ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, INVALID_HANDLE_VALUE},
-        Storage::FileSystem::ReadFile,
+        Storage::FileSystem::{ReadFile, CancelSynchronousIo},
         System::{
-            Console::{GetStdHandle, STD_INPUT_HANDLE},
-            IO::CancelSynchronousIo,
+            Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE},
         },
     };
+
+    pub fn write(_: u32, _: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::InvalidInput, "Only standard output descriptors are supported on Windows"))
+    }
 
     // A blocking console read on Tokio's blocking pool can prevent shutdown.
     // A dedicated worker has no VM state and its OS read can be cancelled.
@@ -170,12 +190,12 @@ mod platform {
         }
     }
 
-    fn read_once(size: usize) -> io::Result<Vec<u8>> {
+    fn read_once(fd: u32, size: usize) -> io::Result<Vec<u8>> {
         let mut bytes = vec![0u8; size];
         let mut count = 0u32;
         // SAFETY: standard handle is borrowed; the buffer is valid for size bytes.
         let success = unsafe {
-            let handle = GetStdHandle(STD_INPUT_HANDLE);
+            let handle = GetStdHandle(match fd { 0 => STD_INPUT_HANDLE, 1 => STD_OUTPUT_HANDLE, 2 => STD_ERROR_HANDLE, _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, "Unsupported Windows descriptor")) });
             if handle.is_null() || handle == INVALID_HANDLE_VALUE {
                 return Err(io::Error::last_os_error());
             }
@@ -204,7 +224,7 @@ mod platform {
         let worker = thread::Builder::new()
             .name("tuki-stdin".into())
             .spawn(move || {
-                let _ = send.send(read_once(size));
+                let _ = send.send(read_once(fd, size));
             })?;
         let mut worker = Worker(Some(worker));
         let result = receive
@@ -220,7 +240,10 @@ mod platform {
 #[cfg(not(any(unix, windows)))]
 mod platform {
     use std::io;
-    pub async fn read(_: usize) -> io::Result<Vec<u8>> {
+    pub fn write(_: u32, _: &[u8]) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    pub async fn read(_: u32, _: usize) -> io::Result<Vec<u8>> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "stdin is not supported on this platform",

@@ -86,4 +86,15 @@ read may still buffer one chunk. Unix uses readiness polling without changing de
 flags; Windows uses a dedicated cancellable synchronous I/O worker. The host must
 coordinate other stdin readers. Windows console encoding and device cancellation
 parity remain unverified. `isTTY` is true for terminals and absent for redirected
-streams. Raw mode, resize events and the full `node:tty` module are deferred.
+streams. Terminal streams use the shared `node:tty` implementation.
+
+### Terminal streams
+
+`node:tty` exposes isatty, ReadStream and WriteStream. When the standard descriptors
+are terminals, process stdio uses these classes. Raw mode uses native terminal settings
+and restores the saved mode on stream destruction or runtime teardown. Window dimensions,
+resize events (unreferenced 200ms polling while listeners exist), ANSI cursor operations
+and color-depth heuristics are implemented. Unix descriptors are borrowed; Windows
+supports standard console descriptors only. Windows VT output and Unicode console behavior,
+color detection and Node's net.Socket inheritance are not fully compatible. Concurrent
+embedders must coordinate raw-mode changes and access to host descriptors.

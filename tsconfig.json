@@ -37,6 +37,8 @@
       "tuki:timers/*": ["./extensions/timers/js/*"],
       "tuki:console/*": ["./extensions/console/js/*"],
       "tuki:node-stream/*": ["./extensions/node/js/stream/*"],
+      "node:tty": ["./extensions/node/js/tty/mod.ts"],
+      "tty": ["./extensions/node/js/tty/mod.ts"],
       "node:stream": ["./extensions/node/js/stream/mod.ts"],
       "stream": ["./extensions/node/js/stream/mod.ts"],
       "node:stream/promises": ["./extensions/node/js/stream/promises.ts"],

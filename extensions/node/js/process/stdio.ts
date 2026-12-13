@@ -1,5 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { Readable, Writable } from 'tuki:node-stream/core';
+import { lazyModule } from 'tuki:core/lazy';
 import {
     stdioIsTerminal,
     stdioWrite,
@@ -7,6 +8,8 @@ import {
     stdioReadRef,
     stdioReadCancel,
 } from 'tuki:node-stream/ops';
+
+const loadTty = lazyModule<typeof import('node:tty')>('node:tty');
 
 const { PromisePrototypeThen, TypedArrayLength, ObjectDefineProperty, Error } = primordials;
 
@@ -21,19 +24,21 @@ function describe(stream: object, fd: number): void {
     }
 }
 
-class Stdin extends Readable {
+export class Stdin extends Readable {
+    #fd: number;
     #pending: unknown = undefined;
     #referenced = true;
     #paused = false;
 
-    constructor() {
-        super({ highWaterMark: 64 * 1024 });
-        describe(this, 0);
+    constructor(fd = 0, options: any = {}) {
+        super({ ...options, highWaterMark: options.highWaterMark ?? 64 * 1024 });
+        this.#fd = fd;
+        describe(this, fd);
     }
 
     _read(size: number): void {
         if (this.#pending !== undefined) return;
-        const [handle, promise] = stdioRead(size, this.#referenced && !this.#paused);
+        const [handle, promise] = stdioRead(this.#fd, size, this.#referenced && !this.#paused);
         this.#pending = handle;
         PromisePrototypeThen(
             promise,
@@ -93,7 +98,7 @@ class Stdin extends Readable {
     }
 }
 
-class StdioOutput extends Writable {
+export class StdioOutput extends Writable {
     #fd: number;
 
     constructor(fd: number) {
@@ -126,7 +131,7 @@ class StdioOutput extends Writable {
 }
 
 export function createStdio(fd: number): Readable | Writable {
-    if (fd === 0) return new Stdin();
-    if (fd === 1 || fd === 2) return new StdioOutput(fd);
+    if (fd === 0) return stdioIsTerminal(fd) ? new (loadTty().ReadStream)(fd) : new Stdin(fd);
+    if (fd === 1 || fd === 2) return stdioIsTerminal(fd) ? new (loadTty().WriteStream)(fd) : new StdioOutput(fd);
     throw new Error('Invalid standard stream descriptor');
 }

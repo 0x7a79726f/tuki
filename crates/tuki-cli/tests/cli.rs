@@ -912,3 +912,27 @@ fn paused_or_unrefed_stdin_does_not_prevent_exit() {
         }
     }
 }
+
+#[test]
+fn tty_redirected_descriptors_and_module_identity() {
+    let script = Script::new(r#"
+        import tty, { isatty, ReadStream, WriteStream } from 'node:tty';
+        import bare from 'tty';
+        if (tty !== bare || tty.ReadStream !== ReadStream || tty.WriteStream !== WriteStream)
+            throw new Error('tty identity');
+        for (const fd of [-1, 1.5, NaN, '1', 2147483648, 0, 1, 2]) {
+            if (isatty(fd)) throw new Error('unexpected TTY: ' + fd);
+        }
+        if (process.stdin instanceof ReadStream || process.stdout instanceof WriteStream)
+            throw new Error('redirected stream is a TTY');
+        for (const Class of [ReadStream, WriteStream]) {
+            try { new Class(1); } catch (error) {
+                if (error.code !== 'ERR_TTY_INIT_FAILED') throw error;
+                continue;
+            }
+            throw new Error('nonterminal constructor succeeded');
+        }
+    "#);
+    let output = execute_with_input(env!("CARGO_BIN_EXE_tuki"), &script.0, &[], Some(b""));
+    assert!(output.status.success(), "{output:?}");
+}
