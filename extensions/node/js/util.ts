@@ -1,8 +1,10 @@
 import { primordials } from 'tuki:core/primordials';
+import { invalidArgType, quoteString } from 'tuki:node/errors';
 
 const {
     String: StringCtor,
     Error: ErrorCtor,
+    TypeError: TypeErrorCtor,
     Date: DateCtor,
     RegExp: RegExpCtor,
     Set: SetCtor,
@@ -36,6 +38,13 @@ const {
     JSONStringify,
     MathMin,
     NumberIsNaN,
+    Number: NumberCtor,
+    NumberParseFloat,
+    NumberParseInt,
+    ObjectGetPrototypeOf,
+    StringPrototypeCharCodeAt,
+    StringPrototypeSlice,
+    SymbolToPrimitive,
 } = primordials;
 
 const defaultColors = !Tuki.noColor;
@@ -84,27 +93,6 @@ function visibleLength(text) {
     return length;
 }
 
-function quote(value) {
-    const json = JSONStringify(value);
-    let result = "'";
-
-    for (let i = 1; i < json.length - 1; i++) {
-        const ch = json[i];
-
-        if (ch === '\\') {
-            const next = json[++i];
-
-            result += next === '"' ? '"' : '\\' + next;
-        } else if (ch === "'") {
-            result += "\\'";
-        } else {
-            result += ch;
-        }
-    }
-
-    return result + "'";
-}
-
 function inspect(
     value,
     { depth = 2, colors = defaultColors, breakLength = 80, maxArrayLength = 100 } = {},
@@ -134,7 +122,7 @@ function inspect(
 
         return RegExpPrototypeExec(identifierPattern, key) !== null
             ? key
-            : style(quote(key), 'string');
+            : style(quoteString(key), 'string');
     }
 
     function group(open, close, entries, level) {
@@ -195,7 +183,7 @@ function inspect(
                 return style('undefined', 'undefined');
 
             case 'string':
-                return style(quote(value), 'string');
+                return style(quoteString(value), 'string');
 
             case 'number':
                 return style(ObjectIs(value, -0) ? '-0' : StringCtor(value), 'number');
@@ -370,4 +358,228 @@ function inspect(
     return format(value, 0);
 }
 
-export { inspect };
+const builtInConstructors = new SetCtor();
+
+{
+    const globalNames = ReflectOwnKeys(globalThis);
+
+    for (let i = 0; i < globalNames.length; i++) {
+        const name = globalNames[i];
+
+        if (typeof name === 'string' && RegExpPrototypeExec(/^[A-Z][a-zA-Z0-9]+$/, name) !== null) {
+            SetPrototypeAdd(builtInConstructors, name);
+        }
+    }
+}
+
+function returnFalse() {
+    return false;
+}
+
+// Decides whether `%s` may call String() on an object, following Node's
+// hasBuiltInToString(). Objects with user-defined conversions are inspected instead.
+function hasBuiltInToString(value) {
+    let hasOwnToString: (object: unknown, key: PropertyKey) => boolean =
+        ObjectPrototypeHasOwnProperty;
+    let hasOwnToPrimitive: (object: unknown, key: PropertyKey) => boolean =
+        ObjectPrototypeHasOwnProperty;
+
+    if (typeof value.toString !== 'function') {
+        if (typeof value[SymbolToPrimitive] !== 'function') {
+            return true;
+        }
+
+        if (ObjectPrototypeHasOwnProperty(value, SymbolToPrimitive)) {
+            return false;
+        }
+
+        hasOwnToString = returnFalse;
+    } else if (ObjectPrototypeHasOwnProperty(value, 'toString')) {
+        return false;
+    } else if (typeof value[SymbolToPrimitive] !== 'function') {
+        hasOwnToPrimitive = returnFalse;
+    } else if (ObjectPrototypeHasOwnProperty(value, SymbolToPrimitive)) {
+        return false;
+    }
+
+    let pointer = value;
+
+    do {
+        pointer = ObjectGetPrototypeOf(pointer);
+    } while (
+        !hasOwnToString(pointer, 'toString') &&
+        !hasOwnToPrimitive(pointer, SymbolToPrimitive)
+    );
+
+    const descriptor = ObjectGetOwnPropertyDescriptor(pointer, 'constructor');
+
+    return (
+        descriptor !== undefined &&
+        typeof descriptor.value === 'function' &&
+        SetPrototypeHas(builtInConstructors, descriptor.value.name)
+    );
+}
+
+function formatNumber(value: number): string {
+    return ObjectIs(value, -0) ? '-0' : `${value}`;
+}
+
+function stringify(value) {
+    try {
+        return JSONStringify(value);
+    } catch (error) {
+        // JSON.stringify() reports cycles with a TypeError. Other errors, such as those
+        // thrown by toJSON(), propagate like they do in Node.
+        if (
+            FunctionPrototypeSymbolHasInstance(TypeErrorCtor, error) &&
+            StringPrototypeIncludes(`${error.message}`, 'ircular')
+        ) {
+            return '[Circular]';
+        }
+
+        throw error;
+    }
+}
+
+function formatPlaceholder(code: number, value, inspectOptions): string | undefined {
+    switch (code) {
+        case 115: // s
+            if (typeof value === 'number') {
+                return formatNumber(value);
+            }
+
+            if (typeof value === 'bigint') {
+                return `${value}n`;
+            }
+
+            if (typeof value !== 'object' || value === null || !hasBuiltInToString(value)) {
+                return StringCtor(value);
+            }
+
+            return inspect(value, { ...inspectOptions, colors: false, depth: 0 });
+
+        case 106: // j
+            return stringify(value);
+
+        case 100: // d
+            if (typeof value === 'bigint') {
+                return `${value}n`;
+            }
+
+            return typeof value === 'symbol' ? 'NaN' : formatNumber(NumberCtor(value));
+
+        case 79: // O
+            return inspect(value, inspectOptions);
+
+        case 111: // o
+            return inspect(value, { ...inspectOptions, depth: 4 });
+
+        case 105: // i
+            if (typeof value === 'bigint') {
+                return `${value}n`;
+            }
+
+            return typeof value === 'symbol' ? 'NaN' : formatNumber(NumberParseInt(value));
+
+        case 102: // f
+            return typeof value === 'symbol' ? 'NaN' : formatNumber(NumberParseFloat(value));
+
+        case 99: // c
+            return '';
+
+        default:
+            return undefined;
+    }
+}
+
+// Follows formatWithOptionsInternal() in Node's lib/internal/util/inspect.js.
+function formatArguments(inspectOptions, args: unknown[]): string {
+    const first = args[0];
+    let index = 0;
+    let result = '';
+    let separator = '';
+
+    if (typeof first === 'string') {
+        if (args.length === 1) {
+            return first;
+        }
+
+        let lastPosition = 0;
+
+        for (let i = 0; i < first.length - 1; i++) {
+            if (StringPrototypeCharCodeAt(first, i) !== 37) {
+                continue;
+            }
+
+            const code = StringPrototypeCharCodeAt(first, ++i);
+
+            if (index + 1 === args.length) {
+                if (code === 37) {
+                    result += StringPrototypeSlice(first, lastPosition, i);
+                    lastPosition = i + 1;
+                }
+
+                continue;
+            }
+
+            if (code === 37) {
+                result += StringPrototypeSlice(first, lastPosition, i);
+                lastPosition = i + 1;
+
+                continue;
+            }
+
+            const text = formatPlaceholder(code, args[index + 1], inspectOptions);
+
+            if (text === undefined) {
+                continue;
+            }
+
+            index++;
+
+            if (lastPosition !== i - 1) {
+                result += StringPrototypeSlice(first, lastPosition, i - 1);
+            }
+
+            result += text;
+            lastPosition = i + 1;
+        }
+
+        if (lastPosition !== 0) {
+            index++;
+            separator = ' ';
+
+            if (lastPosition < first.length) {
+                result += StringPrototypeSlice(first, lastPosition);
+            }
+        }
+    }
+
+    while (index < args.length) {
+        const value = args[index];
+
+        result += separator;
+        result += typeof value === 'string' ? value : inspect(value, inspectOptions);
+        separator = ' ';
+        index++;
+    }
+
+    return result;
+}
+
+function format(...args: unknown[]): string {
+    return formatArguments(undefined, args);
+}
+
+function formatWithOptions(inspectOptions: object, ...args: unknown[]): string {
+    if (inspectOptions === null || typeof inspectOptions !== 'object') {
+        throw invalidArgType('inspectOptions', 'of type object', inspectOptions);
+    }
+
+    return formatArguments(inspectOptions, args);
+}
+
+export { format, formatWithOptions, inspect };
+
+// Like Node, the default export holds the same functions as the named exports.
+export default { format, formatWithOptions, inspect };

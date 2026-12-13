@@ -9,14 +9,16 @@ const {
     String,
     TypeError,
     ArrayIsArray,
-    JSONStringify,
     MathAbs,
     NumberIsInteger,
     NumberIsNaN,
+    NumberPrototypeToString,
     ObjectIs,
+    StringFromCharCode,
+    StringPrototypeCharCodeAt,
     StringPrototypeIncludes,
-    StringPrototypeIndexOf,
     StringPrototypeSlice,
+    StringPrototypeToUpperCase,
 } = primordials;
 
 type ErrorConstructor = typeof Error | typeof TypeError | typeof RangeError;
@@ -41,14 +43,91 @@ function addNumericalSeparator(value: string): string {
     return `${StringPrototypeSlice(value, 0, index)}${result}`;
 }
 
-function quote(value: string): string {
-    return StringPrototypeIndexOf(value, "'") === -1 ? `'${value}'` : JSONStringify(value);
+function hexEscape(code: number, prefix: string, width: number): string {
+    let digits = StringPrototypeToUpperCase(NumberPrototypeToString(code, 16));
+
+    while (digits.length < width) {
+        digits = '0' + digits;
+    }
+
+    return prefix + digits;
+}
+
+function escapeCodeUnit(code: number, quote: number): string | undefined {
+    switch (code) {
+        case 8:
+            return '\\b';
+        case 9:
+            return '\\t';
+        case 10:
+            return '\\n';
+        case 12:
+            return '\\f';
+        case 13:
+            return '\\r';
+        case 92:
+            return '\\\\';
+    }
+
+    if (code === quote) {
+        return '\\' + StringFromCharCode(code);
+    }
+
+    if (code < 32 || (code > 126 && code < 160)) {
+        return hexEscape(code, '\\x', 2);
+    }
+
+    return undefined;
+}
+
+// Quotes a string the way util.inspect() does: single quotes unless the text contains
+// them, with control characters, the chosen quote and lone surrogates escaped.
+export function quoteString(value: string): string {
+    let quote = 39;
+
+    if (StringPrototypeIncludes(value, "'")) {
+        if (!StringPrototypeIncludes(value, '"')) {
+            quote = 34;
+        } else if (!StringPrototypeIncludes(value, '`') && !StringPrototypeIncludes(value, '${')) {
+            quote = 96;
+        }
+    }
+
+    let result = '';
+    let last = 0;
+
+    for (let i = 0; i < value.length; i++) {
+        const code = StringPrototypeCharCodeAt(value, i);
+        let escaped = escapeCodeUnit(code, quote);
+
+        if (escaped === undefined && code >= 0xd800 && code <= 0xdfff) {
+            const next = i + 1 < value.length ? StringPrototypeCharCodeAt(value, i + 1) : 0;
+
+            if (code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+                i++;
+                continue;
+            }
+
+            escaped = '\\u' + NumberPrototypeToString(code, 16);
+        }
+
+        if (escaped !== undefined) {
+            result += StringPrototypeSlice(value, last, i) + escaped;
+            last = i + 1;
+        }
+    }
+
+    result += StringPrototypeSlice(value, last);
+
+    const mark = StringFromCharCode(quote);
+
+    return mark + result + mark;
 }
 
 // A subset of util.inspect() for the primitive values that validators report.
 function inspectPrimitive(value: unknown): string {
     if (typeof value === 'string') {
-        return quote(value);
+        return quoteString(value);
     }
 
     if (ObjectIs(value, -0)) {
@@ -90,7 +169,7 @@ function determineSpecificType(value: unknown): string {
         case 'string': {
             const text = value.length > 28 ? `${StringPrototypeSlice(value, 0, 25)}...` : value;
 
-            return `type string (${quote(text)})`;
+            return `type string (${quoteString(text)})`;
         }
         default:
             return `type ${typeof value}`;

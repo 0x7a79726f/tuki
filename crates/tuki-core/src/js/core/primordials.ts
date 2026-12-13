@@ -75,6 +75,7 @@ const primordials = Object.freeze({
     SymbolToPrimitive: Symbol.toPrimitive,
     SymbolToStringTag: Symbol.toStringTag,
     SymbolSpecies: Symbol.species,
+    SymbolHasInstance: Symbol.hasInstance,
 
     // Array
     ArrayIsArray: Array.isArray,
@@ -88,6 +89,7 @@ const primordials = Object.freeze({
     ArrayPrototypeIncludes: uncurryThis(Array.prototype.includes),
     ArrayPrototypeIndexOf: uncurryThis(Array.prototype.indexOf),
     ArrayPrototypeSplice: uncurryThis(Array.prototype.splice),
+    ArrayPrototypeUnshift: uncurryThis(Array.prototype.unshift),
 
     // Object
     ObjectIs: Object.is,
@@ -102,6 +104,7 @@ const primordials = Object.freeze({
     ObjectGetPrototypeOf: Object.getPrototypeOf,
     ObjectGetOwnPropertyDescriptor: getOwnPropertyDescriptor,
     ObjectGetOwnPropertyDescriptors: Object.getOwnPropertyDescriptors,
+    ObjectGetOwnPropertyNames: Object.getOwnPropertyNames,
     ObjectPrototypeHasOwnProperty: uncurryThis(Object.prototype.hasOwnProperty),
 
     // String
@@ -117,6 +120,7 @@ const primordials = Object.freeze({
     StringPrototypeIndexOf: uncurryThis(String.prototype.indexOf),
 
     // Function
+    FunctionPrototypeBind: uncurryThis(Function.prototype.bind),
     FunctionPrototypeSymbolHasInstance: uncurryThis(Function.prototype[Symbol.hasInstance]),
 
     // Error
@@ -166,6 +170,7 @@ const primordials = Object.freeze({
 
     // Miscellaneous
     ReflectApply: Reflect.apply,
+    ReflectConstruct: Reflect.construct,
     ReflectOwnKeys: Reflect.ownKeys,
     ReflectDefineProperty: Reflect.defineProperty,
     ReflectDeleteProperty: Reflect.deleteProperty,
@@ -185,6 +190,10 @@ const primordials = Object.freeze({
     NumberIsInteger: Number.isInteger,
     NumberIsSafeInteger: Number.isSafeInteger,
     NumberIsNaN: Number.isNaN,
+    NumberParseFloat: Number.parseFloat,
+    NumberParseInt: Number.parseInt,
+    NumberPrototypeToFixed: uncurryThis(Number.prototype.toFixed),
+    NumberPrototypeToString: uncurryThis(Number.prototype.toString),
     BigIntAsIntN: BigInt.asIntN,
     BigIntAsUintN: BigInt.asUintN,
 });
