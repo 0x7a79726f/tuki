@@ -1,3 +1,4 @@
+import { lazyModule } from 'tuki:core/lazy';
 import { commonjsBuiltin } from 'tuki:core/ops';
 import { navigatorIdentity, osAvailableParallelism } from 'tuki:node/ops';
 import { primordials } from 'tuki:core/primordials';
@@ -41,7 +42,8 @@ function defineLazyGlobal(name: string, load: () => unknown): void {
 }
 
 defineLazyGlobal('Buffer', () => commonjsBuiltin('node:buffer').Buffer);
-defineLazyGlobal('process', () => commonjsBuiltin('node:process').default);
+const loadProcess = lazyModule<typeof import('tuki:node/process-core')>('tuki:node/process-core');
+defineLazyGlobal('process', () => loadProcess().default);
 
 // Node's legacy global is the global object itself, not a wrapper.
 ObjectDefineProperty(globalThis, 'global', {

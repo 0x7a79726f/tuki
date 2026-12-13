@@ -72,3 +72,18 @@ The `node-stream` descriptor is registered when both Node and Blob are enabled (
 ### Upstream source notices
 
 When adapting Node.js source code, preserve the applicable upstream copyright and full license notice in the adapted file, together with its source path and version. This includes the dotenv parser and the existing Node-derived path and URL implementations. API compatibility alone does not imply that an implementation is copied from Node.js.
+
+### Process standard streams
+
+With the `node-stream` descriptor installed, `process.stdin`, `process.stdout` and
+`process.stderr` expose host-owned standard descriptors (fd 0, 1 and 2). Global
+process access is lazy; explicit named imports construct wrappers but never start
+reading. All access paths share the same per-runtime objects. Output uses synchronous
+native byte writes and flushes. Destroying a wrapper never closes the host descriptor.
+Stdin uses demand-driven native reads and tracked references. Pause removes the
+pending read's reference; resume restores it unless explicitly unreferenced. A paused
+read may still buffer one chunk. Unix uses readiness polling without changing descriptor
+flags; Windows uses a dedicated cancellable synchronous I/O worker. The host must
+coordinate other stdin readers. Windows console encoding and device cancellation
+parity remain unverified. `isTTY` is true for terminals and absent for redirected
+streams. Raw mode, resize events and the full `node:tty` module are deferred.

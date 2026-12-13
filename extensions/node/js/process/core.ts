@@ -11,6 +11,7 @@ import {
     processUptime,
     queueNextTick,
 } from 'tuki:node/ops';
+import { getStdio } from 'tuki:node/stdio-config';
 import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
 import { rethrowUvException } from 'tuki:node/errors';
 import { primordials } from 'tuki:core/primordials';
@@ -344,6 +345,9 @@ export function exit(code?: unknown): never {
 }
 
 const process = {
+    get stdin() { return getStdio(0); },
+    get stdout() { return getStdio(1); },
+    get stderr() { return getStdio(2); },
     argv,
     argv0,
     execArgv,

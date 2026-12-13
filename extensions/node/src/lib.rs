@@ -229,6 +229,8 @@ extension! {
         tuki {
             Private "node/buffer" => ts("buffer/core.ts"),
             Private "node/bootstrap" => ts("internal/bootstrap.ts"),
+            Private "node/process-core" => ts("process/core.ts"),
+            Private "node/stdio-config" => ts("process/stdio_config.ts"),
             Private "node/mime" => ts("util/mime.ts"),
             Private "node/errors" => ts("internal/errors.ts"),
             Private "node/comparisons" => ts("internal/comparisons.ts"),
@@ -243,7 +245,7 @@ extension! {
             "path" => ts("path/mod.ts"),
             "path/posix" => ts("path/posix.ts"),
             "path/win32" => ts("path/win32.ts"),
-            "process" => ts("process.ts"),
+            "process" => ts("process/mod.ts"),
             "util" => ts("util/mod.ts"),
             "events" => ts("events.ts"),
             "async_hooks" => ts("async_hooks.ts"),

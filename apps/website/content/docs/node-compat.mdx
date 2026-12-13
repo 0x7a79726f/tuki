@@ -293,3 +293,14 @@ Dotenv parsing follows Node 24's native parser, not a shell interpreter. Values 
 ## `node:stream`
 
 The `node-stream` descriptor provides Readable, Writable, Duplex, Transform and PassThrough, object mode, high-water marks, backpressure, readable async iteration, callback and promise pipeline/finished, and basic Web Stream adapters. `node:stream/consumers` provides blob, arrayBuffer, buffer, text and json. `stream.promises` shares identity with `node:stream/promises`. Legacy callable constructors, writev batching, compose, experimental operators, exact lifecycle ordering and full cancellation parity remain incomplete; Web finished currently observes unlocked streams only.
+
+## Process standard streams
+
+When the Node Streams descriptor is enabled, `process.stdin` is a Readable and
+`process.stdout` / `process.stderr` are Writables backed by the host standard descriptors.
+They expose `fd`, terminal detection via `isTTY`, and share identity with the named
+exports of `node:process`. Reading begins on demand; pause and unref let the runtime
+exit without waiting for input. Output is synchronous and flushed. Destroying a wrapper
+does not close its descriptor. Concurrent runtimes must coordinate stdin access.
+Windows console encoding and cancellation behavior are initial implementations;
+raw mode and `node:tty` are deferred.
