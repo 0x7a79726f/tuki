@@ -1349,6 +1349,41 @@ export function createIncomingRequest(
     return createRequest(state);
 }
 
+/** Private bridge for the Rust embedding API; no transport or listener is involved. */
+export async function dispatchEmbeddedFetch(
+    receiver: unknown,
+    handler: (request: Request) => unknown,
+    url: string,
+    method: string,
+    names: string[],
+    values: string[],
+    bytes: Uint8Array | null,
+) {
+    // Use the real Request constructor to validate the URL, method and body.
+    // Host-supplied headers have already been validated by Rust's http crate.
+    const request = new Request(url, { __proto__: null, method, body: bytes });
+    requestForFetch(request).headers = createHeaders('immutable', names, values);
+    const response = await ReflectApply(handler, receiver, [request]);
+    const state = responseState(response);
+    if (state.status < 200 || state.status > 599) {
+        throw new TypeError('Invalid HTTP response');
+    }
+    const headers = headersRecord(state.headers);
+    const responseNames: string[] = [];
+    const responseValues: string[] = [];
+    for (let i = 0; i < headers.names.length; i++) {
+        responseNames[i] = headers.names[i];
+        responseValues[i] = headers.values[i];
+    }
+    return {
+        __proto__: null,
+        status: state.status,
+        names: responseNames,
+        values: responseValues,
+        bytes: await consume(state, 'bytes'),
+    };
+}
+
 /** Read validated response metadata without executing user-defined getters. */
 export function responseForHttp(response: unknown): ResponseState {
     return responseState(response);
