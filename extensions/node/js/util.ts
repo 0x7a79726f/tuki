@@ -1,6 +1,7 @@
 import { primordials } from 'tuki:core/primordials';
 import { invalidArgType, quoteString } from 'tuki:node/errors';
-import { consoleColorsEnabled } from 'tuki:node/ops';
+import { consoleColorsEnabled, queueNextTick } from 'tuki:node/ops';
+import { TextDecoder, TextEncoder } from 'tuki:encoding/mod';
 
 const {
     String: StringCtor,
@@ -580,7 +581,201 @@ function formatWithOptions(inspectOptions: object, ...args: unknown[]): string {
     return formatArguments(inspectOptions, args);
 }
 
-export { format, formatWithOptions, inspect };
+const {
+    ArrayBufferIsView,
+    ArrayBufferByteLength,
+    SharedArrayBufferByteLength,
+    DataViewBuffer,
+    TypedArrayTag,
+    ObjectDefineProperty,
+    ObjectSetPrototypeOf,
+    ReflectApply,
+    ReflectGetOwnPropertyDescriptor,
+    Promise: PromiseCtor,
+    PromiseResolve,
+    PromisePrototypeThen,
+    Symbol: SymbolCtor,
+    StringPrototypeToWellFormed,
+    WeakMapPrototypeHas,
+} = primordials;
+
+export function toUSVString(value: unknown): string {
+    return StringPrototypeToWellFormed(StringCtor(value));
+}
+
+export function inherits(ctor: Function, superCtor: Function): void {
+    if (typeof ctor !== 'function') throw invalidArgType('ctor', 'of type function', ctor);
+    if (typeof superCtor !== 'function') {
+        throw invalidArgType('superCtor', 'of type function', superCtor);
+    }
+    if (superCtor.prototype === undefined) {
+        throw invalidArgType('superCtor.prototype', 'of type object', superCtor.prototype);
+    }
+    ObjectDefineProperty(ctor, 'super_', {
+        value: superCtor,
+        writable: true,
+        configurable: true,
+    });
+    ObjectSetPrototypeOf(ctor.prototype, superCtor.prototype);
+}
+
+const customPromisify = SymbolCtor.for('nodejs.util.promisify.custom');
+
+function copyFunctionMetadata(target: Function, original: Function): void {
+    ObjectSetPrototypeOf(target, ObjectGetPrototypeOf(original));
+    const descriptors = ObjectGetOwnPropertyDescriptors(original);
+    // Existing non-configurable properties cannot be replaced.
+    const keys = ReflectOwnKeys(descriptors);
+    for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        if (ReflectGetOwnPropertyDescriptor(target, key)?.configurable === false) continue;
+        if (key === 'prototype' || key === 'caller' || key === 'arguments') continue;
+        ObjectDefineProperty(target, key, descriptors[key]);
+    }
+}
+
+export function promisify(original: Function): Function {
+    if (typeof original !== 'function') {
+        throw invalidArgType('original', 'of type function', original);
+    }
+    const custom = original[customPromisify];
+    if (custom !== undefined) {
+        if (typeof custom !== 'function') {
+            throw invalidArgType('util.promisify.custom', 'of type function', custom);
+        }
+        ObjectDefineProperty(custom, customPromisify, { value: custom, configurable: true });
+        return custom;
+    }
+    function fn(this: unknown, ...args: unknown[]) {
+        return new PromiseCtor((resolve, reject) => {
+            ArrayPrototypePush(args, (error: unknown, value: unknown) => {
+                if (error) reject(error);
+                else resolve(value);
+            });
+            ReflectApply(original, this, args);
+        });
+    }
+    copyFunctionMetadata(fn, original);
+    ObjectDefineProperty(fn, customPromisify, { value: fn, configurable: true });
+    return fn;
+}
+ObjectDefineProperty(promisify, 'custom', { value: customPromisify, enumerable: true });
+
+export function callbackify(original: Function): Function {
+    if (typeof original !== 'function') {
+        throw invalidArgType('original', 'of type function', original);
+    }
+    function callbackified(this: unknown, ...args: unknown[]) {
+        const callback = args[args.length - 1];
+        if (typeof callback !== 'function') {
+            throw invalidArgType('last argument', 'of type function', callback);
+        }
+        args.length--;
+        const receiver = this;
+        const promise = ReflectApply(original, receiver, args);
+        PromisePrototypeThen(
+            PromiseResolve(promise),
+            (value) => queueNextTick(() => ReflectApply(callback, receiver, [null, value])),
+            (reason) => {
+                if (!reason) {
+                    const error = new ErrorCtor('Promise was rejected with falsy value') as Error & {
+                        code: string;
+                        reason: unknown;
+                    };
+                    error.code = 'ERR_FALSY_VALUE_REJECTION';
+                    error.reason = reason;
+                    reason = error;
+                }
+                queueNextTick(() => ReflectApply(callback, receiver, [reason]));
+            },
+        );
+    }
+    copyFunctionMetadata(callbackified, original);
+    ObjectDefineProperty(callbackified, 'length', {
+        value: original.length + 1,
+        configurable: true,
+    });
+    ObjectDefineProperty(callbackified, 'name', {
+        value: original.name + 'Callbackified',
+        configurable: true,
+    });
+    return callbackified;
+}
+
+const vtPattern = /[\x1b\u009b][[\]()#;?]*(?:(?:(?:[a-zA-Z\d]*(?:;[-a-zA-Z\d\/#&.:=?%@~_]+)*)?\u0007)|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))/g;
+
+export function stripVTControlCharacters(value: string): string {
+    if (typeof value !== 'string') throw invalidArgType('str', 'of type string', value);
+    // Do not invoke a user-replaced RegExp.prototype[Symbol.replace].
+    vtPattern.lastIndex = 0;
+    let start = 0;
+    let output = '';
+    let match;
+    while ((match = RegExpPrototypeExec(vtPattern, value)) !== null) {
+        output += StringPrototypeSlice(value, start, match.index);
+        start = match.index + match[0].length;
+    }
+    return output + StringPrototypeSlice(value, start);
+}
+
+function brand(check: Function | undefined, value: unknown): boolean {
+    if (check === undefined) return false;
+    try {
+        check(value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function typedArray(name: string) {
+    return (value: unknown) => TypedArrayTag(value) === name;
+}
+
+function isArrayBuffer(value: unknown): boolean {
+    return brand(ArrayBufferByteLength, value);
+}
+
+function isSharedArrayBuffer(value: unknown): boolean {
+    return brand(SharedArrayBufferByteLength, value);
+}
+
+function isTypedArray(value: unknown): boolean {
+    return TypedArrayTag(value) !== undefined;
+}
+
+// Only checks with real ECMAScript brand operations are exposed. V8-specific
+// predicates are deliberately absent rather than approximated with instanceof.
+export const types = {
+    isAnyArrayBuffer: (value: unknown) => isArrayBuffer(value) || isSharedArrayBuffer(value),
+    isArrayBuffer,
+    isArrayBufferView: ArrayBufferIsView,
+    isSharedArrayBuffer,
+    isTypedArray,
+    isDataView: (value: unknown) => brand(DataViewBuffer, value),
+    isDate: (value: unknown) => brand(DatePrototypeGetTime, value),
+    isMap: (value: unknown) => brand(MapPrototypeGetSize, value),
+    isSet: (value: unknown) => brand(SetPrototypeGetSize, value),
+    isWeakMap: (value: unknown) => brand((object) => WeakMapPrototypeHas(object, types), value),
+    isNativeError: isError,
+    isInt8Array: typedArray('Int8Array'),
+    isUint8Array: typedArray('Uint8Array'),
+    isUint8ClampedArray: typedArray('Uint8ClampedArray'),
+    isInt16Array: typedArray('Int16Array'),
+    isUint16Array: typedArray('Uint16Array'),
+    isInt32Array: typedArray('Int32Array'),
+    isUint32Array: typedArray('Uint32Array'),
+    isFloat16Array: typedArray('Float16Array'),
+    isFloat32Array: typedArray('Float32Array'),
+    isFloat64Array: typedArray('Float64Array'),
+    isBigInt64Array: typedArray('BigInt64Array'),
+    isBigUint64Array: typedArray('BigUint64Array'),
+};
+
+export { format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError };
 
 // Like Node, the default export holds the same functions as the named exports.
-export default { format, formatWithOptions, inspect };
+export default {
+    format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError,
+    toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types,
+};
