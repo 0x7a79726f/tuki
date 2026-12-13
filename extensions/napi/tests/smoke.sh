@@ -17,4 +17,4 @@ case "$(uname -s)" in
     Linux) cc -std=c11 -shared -fPIC -I "$headers" "$fixtures/addon.c" -o "$tmp/addon.node" ;;
     *) echo "Unsupported native smoke platform" >&2; exit 1 ;;
 esac
-TUKI_EXPERIMENTAL_NAPI=1 "$binary" "$tmp/smoke.cjs"
+"$binary" "$tmp/smoke.cjs"
