@@ -3194,6 +3194,7 @@ dependencies = [
  "tuki-tcp",
  "tuki-test-extension",
  "tuki-timers",
+ "tuki-udp",
  "tuki-url",
  "tuki-webidl",
 ]
@@ -3251,6 +3252,18 @@ version = "0.1.0"
 dependencies = [
  "oxc",
  "oxc_sourcemap",
+]
+
+[[package]]
+name = "tuki-udp"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "socket2",
+ "tokio",
+ "tuki-core",
+ "tuki-transpiler",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

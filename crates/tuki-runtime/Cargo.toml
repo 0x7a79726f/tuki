@@ -7,7 +7,7 @@ publish.workspace = true
 [features]
 libjs-from-source = ["tuki-core/libjs-from-source"]
 default = ["standard", "typescript"]
-standard = ["console", "crypto", "encoding", "events", "structured-clone", "timers", "fs", "node", "url", "streams", "blob", "fetch", "performance", "http", "tcp"]
+standard = ["console", "crypto", "encoding", "events", "structured-clone", "timers", "fs", "node", "url", "streams", "blob", "fetch", "performance", "http", "tcp", "udp"]
 typescript = ["tuki-core/typescript"]
 console = ["dep:tuki-console", "node"]
 crypto = ["dep:tuki-crypto", "webidl"]
@@ -25,6 +25,7 @@ blob = ["dep:tuki-blob", "streams", "encoding"]
 fetch = ["dep:tuki-fetch", "blob", "url", "events"]
 http = ["dep:tuki-http", "fetch"]
 tcp = ["dep:tuki-tcp", "encoding", "timers"]
+udp = ["dep:tuki-udp", "encoding"]
 
 [dependencies]
 tuki-core = { path = "../tuki-core", default-features = false }
@@ -45,6 +46,7 @@ tuki-fetch = { path = "../../extensions/fetch", optional = true }
 tuki-http = { path = "../../extensions/http", optional = true }
 
 tuki-tcp = { path = "../../extensions/tcp", optional = true }
+tuki-udp = { path = "../../extensions/udp", optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros", "time"] }

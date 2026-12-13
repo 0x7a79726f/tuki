@@ -16,6 +16,7 @@ pub use process_signals::ProcessSignalEvents;
 use process_signals::{process_signal_start, process_signal_stop, process_signal_wait};
 pub mod stream;
 pub mod net;
+pub mod dgram;
 pub mod url;
 pub mod uv;
 
@@ -197,7 +198,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding", "webidl"],
-    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net"],
+    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram"],
     ops = [
         console_colors_enabled,
         navigator_identity,
