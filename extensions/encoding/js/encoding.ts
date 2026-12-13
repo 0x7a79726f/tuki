@@ -71,6 +71,13 @@ function converters(): Converters {
 let checkTextEncoder: (value: unknown) => void;
 let checkTextDecoder: (value: unknown) => void;
 
+// Internal access for TextDecoderStream, which must not call methods that user code can
+// replace on the prototype.
+export let decodeWith: (decoder: TextDecoder, bytes: Uint8Array, stream: boolean) => string;
+export let decoderEncoding: (decoder: TextDecoder) => string;
+export let decoderFatal: (decoder: TextDecoder) => boolean;
+export let decoderIgnoreBOM: (decoder: TextDecoder) => boolean;
+
 export class TextEncoder {
     #brand = true;
 
@@ -175,6 +182,10 @@ export class TextDecoder {
                 throw illegalInvocation('TextDecoder');
             }
         };
+        decodeWith = (decoder, bytes, stream) => textDecode(decoder.#state, bytes, stream);
+        decoderEncoding = (decoder) => textDecoderEncoding(decoder.#state);
+        decoderFatal = (decoder) => decoder.#fatal;
+        decoderIgnoreBOM = (decoder) => decoder.#ignoreBOM;
     }
 
     constructor(label: unknown = 'utf-8', options: unknown = undefined) {
@@ -222,6 +233,11 @@ export class TextDecoder {
 
         return textDecode(this.#state, bytes, stream);
     }
+}
+
+// UTF-8 encoding of a string whose lone surrogates were already replaced.
+export function encodeUtf8(input: string): Uint8Array {
+    return nodeEncode(input, 'utf8');
 }
 
 function invalidCharacter() {

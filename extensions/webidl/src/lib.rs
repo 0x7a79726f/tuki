@@ -14,6 +14,7 @@ extension! {
         "structured-clone",
         "url",
         "streams",
+        "encoding-streams",
     ],
     modules = {
         tuki {

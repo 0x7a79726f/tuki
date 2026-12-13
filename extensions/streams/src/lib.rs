@@ -5,6 +5,7 @@
 //! for `tee()` and connect streams to the native byte sources and sinks of [`native`], which
 //! other extensions create through `tuki:streams/private`.
 
+pub mod encoding;
 pub mod native;
 
 use native::{
@@ -28,6 +29,7 @@ pub fn clone_chunk<'js>(ctx: Ctx<'js>, chunk: Value<'js>) -> Result<Value<'js>> 
 extension! {
     name = "streams",
     dependencies = ["webidl", "events"],
+    grants = ["encoding-streams"],
     ops = [
         clone_chunk,
         native_source_read,

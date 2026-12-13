@@ -27,6 +27,6 @@ test('web encoding validates brands and arguments', async () => {
     equal(new TextDecoder().decode(), '');
     equal(new TextDecoder().decode(new Uint8Array([65]), null), 'A');
     equal(new TextDecoder().decode(new TextEncoder().encode(null)), 'null');
-    equal(typeof TextEncoderStream, 'undefined');
-    equal(typeof TextDecoderStream, 'undefined');
+    equal(typeof TextEncoderStream, 'function');
+    equal(typeof TextDecoderStream, 'function');
 });

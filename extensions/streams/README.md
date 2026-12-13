@@ -10,6 +10,10 @@ The WHATWG Streams Standard.
 `TransformStream`, `TransformStreamDefaultController`, `ByteLengthQueuingStrategy` and
 `CountQueuingStrategy`.
 
+The `encoding-streams` extension in this crate adds `TextEncoderStream` and
+`TextDecoderStream`. It depends on [`encoding`](../encoding) and `streams`, and the standard
+runtime installs it when both features are enabled.
+
 ## Integration
 
 Runtime extension name: `streams`. Required extensions: [`webidl`](../webidl) and

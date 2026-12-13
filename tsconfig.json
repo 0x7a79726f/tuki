@@ -21,6 +21,7 @@
       "tuki:structured-clone/*": ["./extensions/structured-clone/js/*"],
       "tuki:events/*": ["./extensions/events/js/*"],
       "tuki:streams/*": ["./extensions/streams/js/*"],
+      "tuki:encoding-streams/bootstrap": ["./extensions/streams/js/text_streams.ts"],
       "tuki:fs/*": ["./extensions/fs/js/*"],
       "tuki:timers/mod": ["./extensions/timers/js/timers.ts"],
       "tuki:timers/*": ["./extensions/timers/js/*"],

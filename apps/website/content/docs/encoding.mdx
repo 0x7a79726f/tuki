@@ -56,8 +56,30 @@ base64 decoder is kept separate from this validation.
 
 The implementation follows the [Encoding Standard](https://encoding.spec.whatwg.org/)
 and [HTML base64 algorithms](https://html.spec.whatwg.org/multipage/webappapis.html#atob).
-TextEncoderStream and TextDecoderStream are absent because Tuki does not have the
-Streams APIs they require.
+
+## Streaming encoders and decoders
+
+`TextEncoderStream` and `TextDecoderStream` are transform streams that encode
+strings to UTF-8 chunks and decode byte chunks to strings.
+
+```js
+const source = ReadableStream.from(['Hello ', '\ud83d', '\udca9']);
+const bytes = source.pipeThrough(new TextEncoderStream());
+
+for await (const text of bytes.pipeThrough(new TextDecoderStream())) {
+    console.log(text);
+}
+```
+
+`TextEncoderStream` keeps a leading surrogate from the end of one chunk and pairs it
+with the next chunk. An unpaired surrogate becomes U+FFFD, including one left when the
+stream closes. `TextDecoderStream` takes the same label and options as `TextDecoder` and
+decodes each chunk with `{ stream: true }`, so characters split between chunks are joined.
+Closing the stream flushes incomplete input. With `fatal: true`, invalid input errors both
+sides of the stream.
+
+Both classes come from the `encoding-streams` extension, which the standard runtime
+installs when the `encoding` and `streams` features are enabled.
 
 ## Buffer
 

@@ -4,7 +4,7 @@ Web encoding APIs and reusable native codecs for binary data.
 
 ## API
 
-`TextEncoder`, `TextDecoder`, `atob` and `btoa`. `TextEncoder.encodeInto()` and incremental decoding are supported. Encoding streams are not implemented.
+`TextEncoder`, `TextDecoder`, `atob` and `btoa`. `TextEncoder.encodeInto()` and incremental decoding are supported. `TextEncoderStream` and `TextDecoderStream` live in the `encoding-streams` extension of [`tuki-streams`](../streams), so this extension does not depend on Streams.
 
 ## Integration
 
