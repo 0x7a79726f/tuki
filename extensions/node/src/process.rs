@@ -102,10 +102,8 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
             "ring" => has_fetch,
             _ => true,
         };
-        if present {
-            if let Some(version) = version {
-                versions.set(name, version)?;
-            }
+        if present && let Some(version) = version {
+            versions.set(name, version)?;
         }
     }
     object.set("dependencyVersions", versions)?;

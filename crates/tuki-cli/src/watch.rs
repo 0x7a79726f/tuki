@@ -84,11 +84,11 @@ pub fn run(
 
     loop {
         thread::sleep(Duration::from_millis(250));
-        if let Some(child) = &mut worker.0 {
-            if let Some(status) = child.try_wait()? {
-                worker.0 = None;
-                eprintln!("Script exited ({status}); waiting for file changes");
-            }
+        if let Some(child) = &mut worker.0
+            && let Some(status) = child.try_wait()?
+        {
+            worker.0 = None;
+            eprintln!("Script exited ({status}); waiting for file changes");
         }
 
         let current = snapshot(directory, &explicit);

@@ -481,7 +481,7 @@ export let disconnect: (() => void) | undefined;
 export let connected: boolean | undefined;
 export let channel: any;
 
-const process = {
+const processProperties = {
     get stdin() {
         return getStdio(0);
     },
@@ -532,7 +532,8 @@ const process = {
     exit,
 };
 
-primordials.ObjectSetPrototypeOf(process, (EventEmitter as any).prototype);
+const process = processProperties as typeof processProperties & EventEmitter;
+primordials.ObjectSetPrototypeOf(process, EventEmitter.prototype);
 primordials.ReflectApply(EventEmitter, process, []);
 process.on('warning', printWarning);
 

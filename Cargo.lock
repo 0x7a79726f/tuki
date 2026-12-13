@@ -3260,11 +3260,12 @@ version = "0.1.0"
 dependencies = [
  "ada-url",
  "cc",
+ "libjs-sys",
  "libregex_compiler",
  "libregex_rust",
+ "libunicode_rust",
  "serde_json",
  "sha2 0.10.9",
- "tuki-core",
 ]
 
 [[package]]

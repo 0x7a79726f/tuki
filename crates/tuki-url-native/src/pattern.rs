@@ -393,9 +393,13 @@ extern "C" fn tuki_regex_match(
 #[cfg(test)]
 mod tests {
     use super::{Input, LIVE_REGEXES, Pattern, PatternError};
-    // Link the same pinned Unicode archives as the runtime, without a second
-    // engine initialization or a separate native library configuration.
-    use tuki_core as _;
+    // Link the pinned native Unicode archives without linking another copy of this crate.
+    use libjs_sys as _;
+    use libunicode_rust as _;
+
+    // AK prints and aborts after this optional embedding hook returns.
+    #[unsafe(no_mangle)]
+    extern "C" fn ak_assertion_handler(_: *const std::ffi::c_char) {}
 
     #[test]
     fn compiled_regexes_are_released_after_success_and_partial_failure() {

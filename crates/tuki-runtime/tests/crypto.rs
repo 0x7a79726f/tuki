@@ -325,6 +325,7 @@ fn crypto_runtimes() -> Vec<(&'static str, Tuki)> {
 #[tokio::test]
 async fn web_crypto_compiles_its_implementation_on_first_use() {
     for (name, mut runtime) in crypto_runtimes() {
+        let conversions_loaded = runtime.builtin_declared(WEBIDL);
         execute(
             &mut runtime,
             r#"
@@ -337,7 +338,11 @@ async fn web_crypto_compiles_its_implementation_on_first_use() {
         assert!(runtime.builtin_declared("tuki:crypto/interfaces"), "{name}");
         assert!(!runtime.builtin_declared(ALGORITHMS), "{name}");
         assert!(!runtime.builtin_declared(RANDOM), "{name}");
-        assert!(!runtime.builtin_declared(WEBIDL), "{name}");
+        assert_eq!(
+            runtime.builtin_declared(WEBIDL),
+            conversions_loaded,
+            "{name}"
+        );
 
         execute(
             &mut runtime,

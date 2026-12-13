@@ -35,12 +35,12 @@ pub fn tty_raw_mode(ctx: Ctx<'_>, fd: u32, enabled: bool) -> Result<()> {
     let result = state::with_state(ctx, |state| {
         let mut modes = state.get_mut::<RawModes>()?;
         let result = if enabled {
-            if modes.0.contains_key(&fd) {
-                Ok(())
-            } else {
+            if let std::collections::hash_map::Entry::Vacant(entry) = modes.0.entry(fd) {
                 platform::RawMode::new(fd).map(|mode| {
-                    modes.0.insert(fd, mode);
+                    entry.insert(mode);
                 })
+            } else {
+                Ok(())
             }
         } else if let Some(mode) = modes.0.get_mut(&fd) {
             mode.restore().map(|()| {
@@ -299,7 +299,7 @@ mod tests {
                     &mut master,
                     &mut slave,
                     std::ptr::null_mut(),
-                    std::ptr::null(),
+                    std::ptr::null_mut(),
                     &mut size,
                 )
             },
@@ -320,7 +320,11 @@ mod tests {
         }
         let mut after: libc::termios = unsafe { std::mem::zeroed() };
         assert_eq!(unsafe { libc::tcgetattr(fd, &mut after) }, 0);
-        assert_eq!(after.c_lflag, before.c_lflag);
+        // Restoring canonical mode can set PENDIN so the kernel retypes pending input.
+        assert_eq!(
+            after.c_lflag & !libc::PENDIN,
+            before.c_lflag & !libc::PENDIN
+        );
         assert_eq!(after.c_iflag, before.c_iflag);
         assert_eq!(after.c_oflag, before.c_oflag);
     }

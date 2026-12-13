@@ -135,7 +135,7 @@ function colorDepth(env: Record<string, string | undefined>): number {
     return 1;
 }
 
-function coordinate(value: number, name: string): number {
+function coordinate(value: unknown, name: string): number {
     if (typeof value !== 'number') throw invalidArgType(name, 'of type number', value);
     if (!NumberIsFinite(value)) throw outOfRange(name, 'a finite number', value);
     return MathTrunc(value);

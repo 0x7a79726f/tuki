@@ -655,7 +655,7 @@ const customPromisify = SymbolFor('nodejs.util.promisify.custom');
 
 function copyFunctionMetadata(target: Function, original: Function): void {
     ObjectSetPrototypeOf(target, ObjectGetPrototypeOf(original));
-    const descriptors = ObjectGetOwnPropertyDescriptors(original);
+    const descriptors: PropertyDescriptorMap = ObjectGetOwnPropertyDescriptors(original);
     // Existing non-configurable properties cannot be replaced.
     const keys = ReflectOwnKeys(descriptors);
     for (let i = 0; i < keys.length; i++) {

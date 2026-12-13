@@ -48,20 +48,27 @@ pub fn link_native_libraries() -> BuildResult<()> {
         .cpp(true)
         .cargo_metadata(false)
         .file("native/core_tokio.cpp")
-        .include(include.join("generated"))
-        .include(include.join("generated/Libraries"))
-        .include(include.join("ladybird"))
-        .include(include.join("ladybird/Libraries"))
-        .include(include.join("dependencies/mimalloc"))
-        .include(include.join("dependencies/fast_float"))
-        .include(include.join("dependencies/simdutf"))
-        .include(include.join("dependencies/zmij"))
-        .include(include.join("icu"))
-        .include(&include)
         .define("NDEBUG", None)
         .opt_level(3)
         .debug(false)
         .warnings(true);
+
+    // Keep warnings in the adapter enabled without diagnosing third-party headers.
+    for directory in [
+        include.join("generated"),
+        include.join("generated/Libraries"),
+        include.join("ladybird"),
+        include.join("ladybird/Libraries"),
+        include.join("dependencies/mimalloc"),
+        include.join("dependencies/fast_float"),
+        include.join("dependencies/simdutf"),
+        include.join("dependencies/zmij"),
+        include.join("icu"),
+        include.clone(),
+    ] {
+        bridge.flag(if windows { "/imsvc" } else { "-isystem" });
+        bridge.flag(directory.as_os_str());
+    }
 
     if windows {
         bridge

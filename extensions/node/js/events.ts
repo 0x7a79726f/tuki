@@ -47,6 +47,24 @@ interface Listener extends Function {
     listener?: Function;
 }
 
+export interface EventEmitter {
+    addListener(name: string | symbol, listener: (...args: any[]) => void): this;
+    on(name: string | symbol, listener: (...args: any[]) => void): this;
+    once(name: string | symbol, listener: (...args: any[]) => void): this;
+    prependListener(name: string | symbol, listener: (...args: any[]) => void): this;
+    prependOnceListener(name: string | symbol, listener: (...args: any[]) => void): this;
+    removeListener(name: string | symbol, listener: (...args: any[]) => void): this;
+    off(name: string | symbol, listener: (...args: any[]) => void): this;
+    removeAllListeners(name?: string | symbol): this;
+    emit(name: string | symbol, ...args: any[]): boolean;
+    listenerCount(name: string | symbol, listener?: Function): number;
+    listeners(name: string | symbol): Function[];
+    rawListeners(name: string | symbol): Function[];
+    eventNames(): (string | symbol)[];
+    setMaxListeners(count: number): this;
+    getMaxListeners(): number;
+}
+
 export function EventEmitter(this: any, options?: { captureRejections?: boolean }) {
     if (this === undefined) return new (EventEmitter as any)(options);
     this._events = ObjectCreate(null);

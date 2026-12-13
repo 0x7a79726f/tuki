@@ -325,14 +325,12 @@ impl EventLoop {
                 ctx,
                 "unhandledRejection",
                 &[reason.clone(), promise.as_value()],
+            )? && !emit_lifecycle(
+                ctx,
+                "uncaughtException",
+                &[reason.clone(), ctx.string("unhandledRejection")],
             )? {
-                if !emit_lifecycle(
-                    ctx,
-                    "uncaughtException",
-                    &[reason.clone(), ctx.string("unhandledRejection")],
-                )? {
-                    return Err(TukiError::UnhandledPromiseRejection(describe(ctx, reason)));
-                }
+                return Err(TukiError::UnhandledPromiseRejection(describe(ctx, reason)));
             }
         }
 
@@ -562,10 +560,9 @@ impl EventLoop {
             && !exit_notified.get()
             && self.exit_requested().is_none()
             && !engine.vm().interrupt_requested()
+            && let Err(error) = engine.with(|ctx| emit_lifecycle(ctx, "exit", &[ctx.number(1.0)]))
         {
-            if let Err(error) = engine.with(|ctx| emit_lifecycle(ctx, "exit", &[ctx.number(1.0)])) {
-                result = Err(error);
-            }
+            result = Err(error);
         }
 
         // An exit request replaces whichever error unwound the execution.
