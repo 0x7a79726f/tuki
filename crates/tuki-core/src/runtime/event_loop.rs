@@ -649,7 +649,7 @@ impl EventLoop {
     ) -> Result<()> {
         let exit_notified = std::cell::Cell::new(false);
         let mut result = self
-            .run_tasks(engine, evaluation, entry, false, &exit_notified)
+            .run_tasks(engine, evaluation, entry, false, &exit_notified, false)
             .await;
 
         // Fatal JavaScript errors still produce a synchronous exit notification.
@@ -683,12 +683,48 @@ impl EventLoop {
                 EntryKind::Module,
                 true,
                 &std::cell::Cell::new(false),
+                false,
             )
             .await;
         match self.exit_requested() {
             Some(code) => Err(TukiError::Exit(code)),
             None => result,
         }
+    }
+
+    /// Await an embedding operation without CLI exit events or draining unrelated work.
+    /// The host observes this promise's rejection instead of emitting uncaughtException.
+    pub(crate) async fn run_embedded(
+        &mut self,
+        engine: &Engine,
+        evaluation: &values::Persistent,
+    ) -> Result<()> {
+        engine.with(|ctx| -> Result<()> {
+            let promise: Promise = evaluation.restore(ctx)?;
+            promise.mark_handled();
+            Ok(())
+        })?;
+        let result = self
+            .run_tasks(
+                engine,
+                evaluation,
+                EntryKind::Module,
+                true,
+                &std::cell::Cell::new(false),
+                true,
+            )
+            .await;
+        if let Some(code) = self.exit_requested() {
+            return Err(TukiError::Exit(code));
+        }
+        result?;
+        engine.with(|ctx| {
+            let promise: Promise = evaluation.restore(ctx)?;
+            if promise.status() == PromiseStatus::Rejected {
+                return Err(exception(ctx, Error::throw(promise.result())));
+            }
+            Ok(())
+        })
     }
 
     async fn run_tasks(
@@ -698,6 +734,7 @@ impl EventLoop {
         entry: EntryKind,
         preload: bool,
         exit_notified: &std::cell::Cell<bool>,
+        embedded: bool,
     ) -> Result<()> {
         const BATCH_SIZE: usize = 256;
 
@@ -708,6 +745,14 @@ impl EventLoop {
         };
         let main_completed = std::cell::Cell::new(false);
         let state = self.state.clone();
+        // An explicitly awaited host request can depend on unref'ed work.
+        let has_work = || {
+            if embedded {
+                !state.0.borrow().pending.is_empty()
+            } else {
+                state.has_pending_tasks()
+            }
+        };
         let checkpoint = |ctx: Ctx<'_>| -> Result<()> {
             let host = HostState::get(ctx.vm())?;
             loop {
@@ -722,11 +767,13 @@ impl EventLoop {
                         PromiseStatus::Fulfilled => main_completed.set(true),
                         PromiseStatus::Rejected => {
                             promise.mark_handled();
-                            handle_exception(
-                                ctx,
-                                Error::throw(promise.result()),
-                                "uncaughtException",
-                            )?;
+                            if !embedded {
+                                handle_exception(
+                                    ctx,
+                                    Error::throw(promise.result()),
+                                    "uncaughtException",
+                                )?;
+                            }
                             main_completed.set(true);
                         }
                     }
@@ -756,7 +803,7 @@ impl EventLoop {
             if (preload && main_completed.get()) || self.exit_requested().is_some() {
                 break;
             }
-            if !self.has_pending_tasks() {
+            if !has_work() {
                 if !preload && main_completed.get() {
                     engine.with(|ctx| -> Result<()> {
                         let code = self.exit_code().unwrap_or(0);
@@ -808,7 +855,7 @@ impl EventLoop {
 
                     if processed == BATCH_SIZE
                         || (preload && main_completed.get())
-                        || !self.has_pending_tasks()
+                        || !has_work()
                         || self.exit_requested().is_some()
                     {
                         break;

@@ -60,6 +60,10 @@ const primordials = Object.freeze({
     Set,
     WeakMap,
     WeakRef,
+    FinalizationRegistry: globalThis.FinalizationRegistry,
+    FinalizationRegistryPrototypeRegister: globalThis.FinalizationRegistry
+        ? uncurryThis(FinalizationRegistry.prototype.register)
+        : undefined,
     Date,
     RegExp,
     Uint8Array,
@@ -112,6 +116,7 @@ const primordials = Object.freeze({
 
     // Array
     ArrayIsArray: Array.isArray,
+    ArrayPrototypeAt: uncurryThis(Array.prototype.at),
     ArrayPrototypeMap: uncurryThis(Array.prototype.map),
     ArrayPrototypeJoin: uncurryThis(Array.prototype.join),
     ArrayPrototypePush: uncurryThis(Array.prototype.push),

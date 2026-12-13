@@ -131,3 +131,57 @@ async fn concurrent_http_requests_keep_async_contexts_isolated() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn http_server_fixed_bodies_and_stream_fallback() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new()
+        .run_entry(&mut runtime, "fixed.mjs", r#"
+        import { serve } from 'tuki:http';
+        let sent, clone;
+        const server = serve({
+            port: 0, hostname: '127.0.0.1',
+            fetch(req) {
+                const path = new URL(req.url).pathname;
+                if (path === '/empty') return new Response('');
+                if (path === '/null') return new Response(null, { status: 204 });
+                if (path === '/bytes') {
+                    const bytes = new Uint8Array([0, 65, 66, 255]);
+                    sent = new Response(bytes.subarray(1, 3));
+                    clone = sent.clone();
+                    bytes.fill(0);
+                    return sent;
+                }
+                if (path === '/stream') {
+                    const response = new Response('stream');
+                    void response.body;
+                    return response;
+                }
+                if (path === '/blob') return new Response(new Blob(['blob']));
+                return new Response('héllo');
+            },
+        });
+        try {
+            const text = await fetch(server.url);
+            equal(text.headers.get('content-length'), '6');
+            equal(await text.text(), 'héllo');
+            const bytes = await fetch(new URL('/bytes', server.url));
+            equal(await bytes.text(), 'AB');
+            equal(sent.bodyUsed, true);
+            equal(await clone.text(), 'AB');
+            let rejected = false;
+            try { await sent.text(); } catch { rejected = true; }
+            assert(rejected);
+            const empty = await fetch(new URL('/empty', server.url));
+            equal(await empty.text(), '');
+            equal((await fetch(new URL('/null', server.url))).status, 204);
+            equal(await (await fetch(new URL('/stream', server.url))).text(), 'stream');
+            equal(await (await fetch(new URL('/blob', server.url))).text(), 'blob');
+            equal((await fetch(server.url, { method: 'HEAD' })).body, null);
+        } finally {
+            await server.stop(true);
+        }
+    "#)
+        .await
+        .unwrap();
+}

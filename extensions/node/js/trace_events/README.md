@@ -1,3 +1,5 @@
 # node:trace_events
 
-JS-only no-op stub. createTracing exposes category names; enable and disable do nothing, enabled is always false, and getEnabledCategories returns undefined. No trace agent, runtime instrumentation or output files are created.
+Supports runtime-local tracing category accounting: createTracing, enable, disable, enabled, categories and getEnabledCategories. Overlapping enabled tracing objects retain shared categories until all owners disable them.
+
+Native trace event production, CLI tracing flags and Chrome trace JSON files are not implemented.
