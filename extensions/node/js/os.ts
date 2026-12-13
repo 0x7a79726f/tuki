@@ -1,7 +1,6 @@
 import {
     osAvailableParallelism,
     osConstants,
-    osCpuCount,
     osCpus,
     osEndianness,
     osFreeMemory,
@@ -17,17 +16,16 @@ import {
 } from 'tuki:node/ops';
 import { primordials } from 'tuki:core/primordials';
 import { arch as processArch, platform as processPlatform, env } from 'node:process';
-import { validateInt32 } from 'tuki:node/errors';
+import { isErrorContext, systemError, validateInt32 } from 'tuki:node/errors';
 import { bufferFrom, bufferToString } from 'tuki:node/buffer';
 
 const {
-    Array: ArrayCtor,
     ArrayPrototypePush,
     ObjectCreate,
     ObjectDefineProperty,
     ObjectFreeze,
-    ObjectGetOwnPropertyDescriptor,
     ObjectPrototypeHasOwnProperty,
+    ObjectSetPrototypeOf,
     ReflectApply,
     StringPrototypeSlice,
     SymbolToPrimitive,
@@ -37,8 +35,23 @@ const windows = processPlatform === 'win32';
 
 export const EOL = windows ? '\r\n' : '\n';
 export const devNull = windows ? '\\\\.\\nul' : '/dev/null';
-export const constants = osConstants();
+// Like Node, the constant groups have null prototypes and only the signals are frozen.
+export const constants = ObjectSetPrototypeOf(osConstants(), null);
+
+ObjectSetPrototypeOf(constants.dlopen, null);
+ObjectSetPrototypeOf(constants.errno, null);
+ObjectSetPrototypeOf(constants.signals, null);
+ObjectSetPrototypeOf(constants.priority, null);
 ObjectFreeze(constants.signals);
+
+// Native operations throw libuv error contexts, which Node reports as SystemErrors.
+function checked<T>(operation: () => T): T {
+    try {
+        return operation();
+    } catch (error) {
+        throw isErrorContext(error) ? systemError('ERR_SYSTEM_ERROR', error) : error;
+    }
+}
 
 export function arch() {
     return processArch;
@@ -48,18 +61,38 @@ export function platform() {
     return processPlatform;
 }
 
-export const endianness = osEndianness;
-export const availableParallelism = osAvailableParallelism;
-export const freemem = osFreeMemory;
-export const totalmem = osTotalMemory;
-export const loadavg = osLoadavg;
-export const hostname = osHostname;
-export const uptime = osUptime;
+export function endianness() {
+    return osEndianness();
+}
+
+export function availableParallelism() {
+    return osAvailableParallelism();
+}
+
+export function freemem() {
+    return osFreeMemory();
+}
+
+export function totalmem() {
+    return osTotalMemory();
+}
+
+export function loadavg() {
+    return osLoadavg();
+}
+
+export function hostname() {
+    return checked(osHostname);
+}
+
+export function uptime() {
+    return checked(osUptime);
+}
 
 let information: [string, string, string, string];
 
 function info() {
-    return (information ??= osInformation());
+    return (information ??= checked(osInformation));
 }
 
 export function type() {
@@ -78,7 +111,9 @@ export function machine() {
     return info()[3];
 }
 
-function readCpus() {
+// Like Node, every call returns a fresh snapshot of ordinary data properties. The
+// native operation returns flat values to avoid creating objects at the boundary.
+export function cpus() {
     const data = osCpus();
     const result = [];
 
@@ -99,74 +134,16 @@ function readCpus() {
     return result;
 }
 
-type CpuInfo = ReturnType<typeof readCpus>[number];
-
-// Most consumers only need cpus().length. Do not read /proc/cpuinfo, query
-// Mach processor times or open Windows registry keys until an element is read.
-// Each call owns one snapshot; do not share mutable CPU objects between calls.
-export function cpus(): CpuInfo[] {
-    const count = osCpuCount();
-
-    // If the cheap count query fails, fall back to the actual snapshot.
-    if (count === 0) return readCpus();
-
-    const result: CpuInfo[] = new ArrayCtor(count);
-    let snapshot: CpuInfo[] | undefined;
-
-    function read(index: number): CpuInfo {
-        snapshot ??= readCpus();
-        return snapshot[index];
-    }
-
-    for (let i = 0; i < count; i++) {
-        // A genuine array with enumerable own indices, not a Proxy or holes.
-        // Replace the accessor when read or assigned, without overwriting any
-        // other indices that the caller has mutated or deleted.
-        let assigned = false;
-        let assignedValue: CpuInfo;
-
-        function materialize(value: CpuInfo) {
-            const descriptor = ObjectGetOwnPropertyDescriptor(result, i);
-            if (descriptor?.configurable && descriptor.get === get) {
-                ObjectDefineProperty(result, i, {
-                    value,
-                    writable: true,
-                    enumerable: true,
-                    configurable: true,
-                });
-            }
-            return value;
-        }
-
-        function get() {
-            return materialize(assigned ? assignedValue : read(i));
-        }
-
-        function set(value: CpuInfo) {
-            assigned = true;
-            assignedValue = value;
-            materialize(value);
-        }
-
-        ObjectDefineProperty(result, i, {
-            get,
-            set,
-            enumerable: true,
-            configurable: true,
-        });
-    }
-
-    return result;
-}
-
+// Like libuv's uv_os_homedir(), a set variable wins even when it is empty.
 export function homedir() {
-    return (windows ? env.USERPROFILE : env.HOME) || osUserInfo().homedir;
+    const variable = windows ? env.USERPROFILE : env.HOME;
+
+    return variable !== undefined ? variable : checked(osUserInfo).homedir;
 }
 
 export function tmpdir() {
     if (windows) {
-        const directory =
-            env.TEMP || env.TMP || (env.SystemRoot || env.windir || 'C:\\Windows') + '\\temp';
+        const directory = env.TEMP || env.TMP || (env.SystemRoot || env.windir) + '\\temp';
         return directory.length > 1 &&
             directory[directory.length - 1] === '\\' &&
             directory[directory.length - 2] !== ':'
@@ -181,7 +158,7 @@ export function tmpdir() {
 
 export function userInfo(options?: { encoding?: string }) {
     const encoding = options?.encoding;
-    const user = osUserInfo();
+    const user = checked(osUserInfo);
 
     function encode(value: string) {
         if (encoding === 'buffer') return bufferFrom(value, 'utf8');
@@ -205,7 +182,7 @@ export function userInfo(options?: { encoding?: string }) {
 }
 
 export function networkInterfaces() {
-    const data = osNetworkInterfaces();
+    const data = checked(osNetworkInterfaces);
     const result = {};
 
     for (let i = 0; i < data.length; i += 8) {
@@ -243,9 +220,14 @@ export function networkInterfaces() {
     return result;
 }
 
-export function getPriority(pid = 0) {
-    validateInt32(pid, 'pid');
-    return osGetPriority(pid);
+export function getPriority(pid?: number) {
+    if (pid === undefined) {
+        pid = 0;
+    } else {
+        validateInt32(pid, 'pid');
+    }
+
+    return checked(() => osGetPriority(pid));
 }
 
 export function setPriority(pid: number, priority?: number) {
@@ -253,11 +235,13 @@ export function setPriority(pid: number, priority?: number) {
         priority = pid;
         pid = 0;
     }
+
     validateInt32(pid, 'pid');
     validateInt32(priority, 'priority', -20, 19);
-    return osSetPriority(pid, priority);
+    checked(() => osSetPriority(pid, priority));
 }
 
+// Node's export order.
 const os = {
     arch,
     availableParallelism,
@@ -268,7 +252,6 @@ const os = {
     homedir,
     hostname,
     loadavg,
-    machine,
     networkInterfaces,
     platform,
     release,
@@ -276,9 +259,10 @@ const os = {
     tmpdir,
     totalmem,
     type,
-    uptime,
     userInfo,
+    uptime,
     version,
+    machine,
     constants,
     EOL,
     devNull,

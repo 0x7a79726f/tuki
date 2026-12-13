@@ -57,19 +57,14 @@ impl<'js> IntoJs<'js> for Field {
     }
 }
 
-fn system_error(error: io::Error) -> tuki_core::values::Error {
-    tuki_core::values::Error::message(error.to_string()).with_code("ERR_SYSTEM_ERROR")
+/// Throws the libuv error context that `node:os` turns into a `SystemError`.
+fn system_error(ctx: Ctx<'_>, syscall: &str) -> impl FnOnce(io::Error) -> tuki_core::values::Error {
+    move |error| crate::uv::throw_context(ctx, &error, syscall, None, None)
 }
 
 #[op]
 pub fn os_available_parallelism() -> f64 {
     std::thread::available_parallelism().map_or(1, usize::from) as f64
-}
-
-// This is the online logical CPU count, not the process's scheduling limit.
-#[op]
-pub fn os_cpu_count() -> u32 {
-    platform::cpu_count()
 }
 
 #[op]
@@ -82,13 +77,13 @@ pub fn os_endianness() -> &'static str {
 }
 
 #[op]
-pub fn os_information() -> Result<Vec<String>> {
+pub fn os_information(ctx: Ctx<'_>) -> Result<Vec<String>> {
     // These values describe the running kernel and do not change during a process.
     static INFORMATION: OnceLock<Vec<String>> = OnceLock::new();
     if let Some(info) = INFORMATION.get() {
         return Ok(info.clone());
     }
-    let info = platform::information().map_err(system_error)?;
+    let info = platform::information().map_err(system_error(ctx, "uv_os_uname"))?;
     Ok(INFORMATION.get_or_init(|| info).clone())
 }
 
@@ -124,18 +119,18 @@ pub fn os_loadavg() -> Vec<f64> {
 }
 
 #[op]
-pub fn os_uptime() -> Result<f64> {
-    platform::uptime().map_err(system_error)
+pub fn os_uptime(ctx: Ctx<'_>) -> Result<f64> {
+    platform::uptime().map_err(system_error(ctx, "uv_uptime"))
 }
 
 #[op]
-pub fn os_hostname() -> Result<String> {
-    platform::hostname().map_err(system_error)
+pub fn os_hostname(ctx: Ctx<'_>) -> Result<String> {
+    platform::hostname().map_err(system_error(ctx, "uv_os_gethostname"))
 }
 
 #[op]
 pub fn os_user_info(ctx: Ctx<'_>) -> Result<Object<'_>> {
-    let user = platform::user().map_err(system_error)?;
+    let user = platform::user().map_err(system_error(ctx, "uv_os_get_passwd"))?;
     let object = Object::new(ctx)?;
     object.set("uid", user.uid as f64)?;
     object.set("gid", user.gid as f64)?;
@@ -161,8 +156,8 @@ fn prefix_length(mask: IpAddr) -> Option<u32> {
 }
 
 #[op]
-pub fn os_network_interfaces() -> Result<Vec<Field>> {
-    let interfaces = platform::interfaces().map_err(system_error)?;
+pub fn os_network_interfaces(ctx: Ctx<'_>) -> Result<Vec<Field>> {
+    let interfaces = platform::interfaces().map_err(system_error(ctx, "uv_interface_addresses"))?;
     let mut result = Vec::with_capacity(interfaces.len() * 8);
     for entry in interfaces {
         let address = entry.address.to_string();
@@ -190,13 +185,13 @@ pub fn os_network_interfaces() -> Result<Vec<Field>> {
 }
 
 #[op]
-pub fn os_get_priority(pid: i32) -> Result<i32> {
-    platform::get_priority(pid).map_err(system_error)
+pub fn os_get_priority(ctx: Ctx<'_>, pid: i32) -> Result<i32> {
+    platform::get_priority(pid).map_err(system_error(ctx, "uv_os_getpriority"))
 }
 
 #[op]
-pub fn os_set_priority(pid: i32, priority: i32) -> Result<()> {
-    platform::set_priority(pid, priority).map_err(system_error)
+pub fn os_set_priority(ctx: Ctx<'_>, pid: i32, priority: i32) -> Result<()> {
+    platform::set_priority(pid, priority).map_err(system_error(ctx, "uv_os_setpriority"))
 }
 
 #[op]

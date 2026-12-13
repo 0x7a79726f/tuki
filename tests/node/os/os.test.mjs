@@ -76,12 +76,19 @@ test('account info, temporary directory, priority and constants', () => {
     assertThrows(() => os.setPriority(20), { code: 'ERR_OUT_OF_RANGE' });
 });
 
-test('lazy CPU arrays retain ordinary array operations and independent snapshots', () => {
+test('CPU arrays are ordinary arrays with independent snapshots', () => {
     const first = cpus();
     const second = cpus();
     assert(Array.isArray(first));
     equal(first.length, Object.keys(first).length);
     if (first.length === 0 || second.length === 0) return;
+
+    // Inspection and cloning read descriptors, so elements must be data properties.
+    const descriptor = Object.getOwnPropertyDescriptor(first, 0);
+    equal(typeof descriptor.value, 'object');
+    equal(descriptor.writable, true);
+    equal(descriptor.enumerable, true);
+    equal(descriptor.configurable, true);
 
     const value = first[0];
     if (value === undefined) return;
@@ -98,4 +105,97 @@ test('lazy CPU arrays retain ordinary array operations and independent snapshots
     equal(modified[0], replacement);
     equal(first[0], value);
     equal(modified.slice(0, 1)[0], replacement);
+});
+
+test('os functions and constants have Node shapes', () => {
+    const exported = Object.keys(os);
+
+    equal(
+        exported.join(),
+        'arch,availableParallelism,cpus,endianness,freemem,getPriority,homedir,hostname,' +
+            'loadavg,networkInterfaces,platform,release,setPriority,tmpdir,totalmem,type,' +
+            'userInfo,uptime,version,machine,constants,EOL,devNull',
+    );
+
+    for (const name of exported) {
+        if (typeof os[name] === 'function') {
+            assert(!/^os[A-Z]/.test(os[name].name), `${name} exposes ${os[name].name}`);
+        }
+    }
+
+    equal(os.getPriority.length, 1);
+    equal(os.setPriority.length, 2);
+
+    const { constants } = os;
+
+    equal(Object.keys(constants).join(), 'UV_UDP_REUSEADDR,dlopen,errno,signals,priority');
+
+    for (const group of [constants, constants.dlopen, constants.errno, constants.signals]) {
+        equal(Object.getPrototypeOf(group), null);
+    }
+
+    equal(Object.getPrototypeOf(constants.priority), null);
+    equal(Object.isFrozen(constants.signals), true);
+    equal(Object.isFrozen(constants.errno), false);
+    equal(constants.signals.SIGINT, 2);
+
+    if (process.platform !== 'win32') {
+        const signals = Object.keys(constants.signals);
+
+        equal(constants.signals.SIGIOT, constants.signals.SIGABRT);
+        equal(signals.indexOf('SIGIOT'), signals.indexOf('SIGABRT') + 1);
+        equal(signals[0], 'SIGHUP');
+        equal(signals.at(-1), 'SIGSYS');
+        assert(!('RTLD_FIRST' in constants.dlopen));
+        assert(!('ENOTRECOVERABLE' in constants.errno));
+    }
+});
+
+test('os reports failed system calls as SystemErrors', () => {
+    let error;
+
+    try {
+        os.getPriority(2 ** 31 - 1);
+    } catch (caught) {
+        error = caught;
+    }
+
+    assert(error instanceof Error);
+    equal(error.name, 'SystemError');
+    equal(error.code, 'ERR_SYSTEM_ERROR');
+    equal(error.syscall, 'uv_os_getpriority');
+    equal(error.info.syscall, 'uv_os_getpriority');
+    equal(error.errno, error.info.errno);
+    equal(Object.keys(error).join(), 'code,info,errno,syscall');
+    equal(
+        error.message,
+        `A system error occurred: uv_os_getpriority returned ${error.info.code} ` +
+            `(${error.info.message})`,
+    );
+    equal(String(error), `SystemError [ERR_SYSTEM_ERROR]: ${error.message}`);
+
+    if (process.platform !== 'win32') {
+        equal(error.info.code, 'ESRCH');
+        equal(error.info.message, 'no such process');
+    }
+});
+
+test('os.homedir uses a set home variable even when it is empty', () => {
+    const key = process.platform === 'win32' ? 'USERPROFILE' : 'HOME';
+    const previous = process.env[key];
+
+    try {
+        process.env[key] = '';
+        equal(os.homedir(), '');
+        process.env[key] = '/custom/home';
+        equal(os.homedir(), '/custom/home');
+        delete process.env[key];
+        equal(os.homedir(), os.userInfo().homedir);
+    } finally {
+        if (previous === undefined) {
+            delete process.env[key];
+        } else {
+            process.env[key] = previous;
+        }
+    }
 });

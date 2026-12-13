@@ -101,6 +101,7 @@ const primordials = Object.freeze({
     ObjectFreeze: Object.freeze,
     ObjectIsExtensible: Object.isExtensible,
     ObjectDefineProperty: Object.defineProperty,
+    ObjectDefineProperties: Object.defineProperties,
     ObjectGetPrototypeOf: Object.getPrototypeOf,
     ObjectGetOwnPropertyDescriptor: getOwnPropertyDescriptor,
     ObjectGetOwnPropertyDescriptors: Object.getOwnPropertyDescriptors,

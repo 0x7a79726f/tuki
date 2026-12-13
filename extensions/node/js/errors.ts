@@ -9,10 +9,13 @@ const {
     String,
     TypeError,
     ArrayIsArray,
+    ErrorIsError,
     MathAbs,
     NumberIsInteger,
     NumberIsNaN,
     NumberPrototypeToString,
+    ObjectDefineProperties,
+    ObjectDefineProperty,
     ObjectIs,
     StringFromCharCode,
     StringPrototypeCharCodeAt,
@@ -294,4 +297,168 @@ export function validateInt32(
 
 export function validateUint32(value: unknown, name: string): asserts value is number {
     validateInteger(value, name, 0, 4294967295);
+}
+
+/** The libuv error context that native operations throw for system errors. */
+export interface ErrorContext {
+    errno: number;
+    code: string;
+    message: string;
+    syscall: string;
+    path?: string;
+    dest?: string;
+}
+
+/** Whether a thrown value is an error context rather than a JavaScript error. */
+export function isErrorContext(value: unknown): value is ErrorContext {
+    return (
+        value !== null &&
+        typeof value === 'object' &&
+        !ErrorIsError(value) &&
+        typeof (value as ErrorContext).syscall === 'string'
+    );
+}
+
+// Follows UVException in Node's lib/internal/errors.js: an ordinary Error with errno,
+// code, syscall, path and dest properties.
+export function uvException(context: ErrorContext) {
+    let message = `${context.code}: ${context.message}, ${context.syscall}`;
+
+    if (context.path) {
+        message += ` '${context.path}'`;
+    }
+
+    if (context.dest) {
+        message += ` -> '${context.dest}'`;
+    }
+
+    const error = new Error(message) as Error & Partial<ErrorContext>;
+
+    error.errno = context.errno;
+    error.code = context.code;
+    error.syscall = context.syscall;
+
+    if (context.path) {
+        error.path = context.path;
+    }
+
+    if (context.dest) {
+        error.dest = context.dest;
+    }
+
+    return error;
+}
+
+/** Rethrows an error context as a UVException and other values unchanged. */
+export function rethrowUvException(value: unknown): never {
+    throw isErrorContext(value) ? uvException(value) : value;
+}
+
+const systemErrorPrefixes = {
+    __proto__: null,
+    ERR_FS_EISDIR: 'Path is a directory',
+    ERR_SYSTEM_ERROR: 'A system error occurred',
+};
+
+class SystemError extends Error {
+    declare code: string;
+    declare info: ErrorContext;
+    declare errno: number;
+    declare syscall: string;
+    declare path?: string;
+    declare dest?: string;
+
+    constructor(key: keyof typeof systemErrorPrefixes, context: ErrorContext) {
+        super();
+
+        let message =
+            `${systemErrorPrefixes[key]}: ${context.syscall} returned ` +
+            `${context.code} (${context.message})`;
+
+        if (context.path !== undefined) {
+            message += ` ${context.path}`;
+        }
+
+        if (context.dest !== undefined) {
+            message += ` => ${context.dest}`;
+        }
+
+        this.code = key;
+
+        ObjectDefineProperties(this, {
+            name: {
+                value: 'SystemError',
+                enumerable: false,
+                writable: true,
+                configurable: true,
+            },
+            message: {
+                value: message,
+                enumerable: false,
+                writable: true,
+                configurable: true,
+            },
+            info: {
+                value: context,
+                enumerable: true,
+                configurable: true,
+                writable: false,
+            },
+            errno: {
+                get() {
+                    return context.errno;
+                },
+                set(value) {
+                    context.errno = value;
+                },
+                enumerable: true,
+                configurable: true,
+            },
+            syscall: {
+                get() {
+                    return context.syscall;
+                },
+                set(value) {
+                    context.syscall = value;
+                },
+                enumerable: true,
+                configurable: true,
+            },
+        });
+
+        if (context.path !== undefined) {
+            ObjectDefineProperty(this, 'path', {
+                get() {
+                    return context.path;
+                },
+                set(value) {
+                    context.path = value;
+                },
+                enumerable: true,
+                configurable: true,
+            });
+        }
+
+        if (context.dest !== undefined) {
+            ObjectDefineProperty(this, 'dest', {
+                get() {
+                    return context.dest;
+                },
+                set(value) {
+                    context.dest = value;
+                },
+                enumerable: true,
+                configurable: true,
+            });
+        }
+    }
+
+    toString() {
+        return `${this.name} [${this.code}]: ${this.message}`;
+    }
+}
+
+/** Creates Node's SystemError for an error context. */
+export function systemError(key: keyof typeof systemErrorPrefixes, context: ErrorContext) {
+    return new SystemError(key, context);
 }

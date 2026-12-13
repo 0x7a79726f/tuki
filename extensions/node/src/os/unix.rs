@@ -18,12 +18,6 @@ fn text(value: *const c_char) -> String {
         .into_owned()
 }
 
-pub(super) fn cpu_count() -> u32 {
-    // SAFETY: sysconf takes only a constant selector.
-    let count = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
-    u32::try_from(count).unwrap_or(0)
-}
-
 pub(super) fn information() -> io::Result<Vec<String>> {
     // SAFETY: uname initializes the structure on success.
     unsafe {
@@ -237,7 +231,7 @@ pub(super) fn cpus() -> io::Result<Vec<Cpu>> {
 #[allow(deprecated)]
 mod darwin {
     use super::*;
-    use std::ffi::c_void;
+    use std::{ffi::c_void, sync::OnceLock};
 
     unsafe extern "C" {
         fn mach_port_deallocate(
@@ -320,7 +314,15 @@ mod darwin {
         }
     }
 
-    pub(crate) fn cpus() -> io::Result<Vec<Cpu>> {
+    /// The processor model and nominal speed in MHz. Both are fixed for the life of the
+    /// process, so they are read once instead of costing two sysctl calls per snapshot.
+    fn model_and_speed() -> io::Result<&'static (String, u32)> {
+        static MODEL: OnceLock<(String, u32)> = OnceLock::new();
+
+        if let Some(model) = MODEL.get() {
+            return Ok(model);
+        }
+
         let mut model = [0; 512];
         let len = sysctl(c"machdep.cpu.brand_string", &mut model)
             .or_else(|_| sysctl(c"hw.model", &mut model))?;
@@ -334,6 +336,13 @@ mod darwin {
         } else {
             (frequency / 1_000_000) as u32
         };
+
+        Ok(MODEL.get_or_init(|| (model, speed)))
+    }
+
+    pub(crate) fn cpus() -> io::Result<Vec<Cpu>> {
+        let (model, speed) = model_and_speed()?;
+        let speed = *speed;
         // SAFETY: host_processor_info returns kernel-allocated integer arrays.
         // Read only the returned count and deallocate the exact byte size.
         unsafe {
