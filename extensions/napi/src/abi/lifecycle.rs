@@ -100,9 +100,14 @@ fn checkpoint(ctx: Ctx<'_>) -> Result<()> {
 
 fn shutdown(ctx: Ctx<'_>) -> Result<()> {
     let mut first_error = None;
-    for env in environments(ctx)?.into_iter().rev() {
+    let environments = environments(ctx)?;
+    // Close every queue before waiting for any worker: a worker in one addon
+    // may be blocked on a thread-safe function belonging to another addon.
+    for env in &environments {
         env.closing.set(true);
-        begin_threadsafe_shutdown(&env);
+        begin_threadsafe_shutdown(env);
+    }
+    for env in environments.into_iter().rev() {
         shutdown_async_work(&env);
         if let Err(error) = finish_threadsafe_shutdown(&env, ctx) { first_error.get_or_insert(error); }
         loop {
