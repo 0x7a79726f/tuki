@@ -22,6 +22,8 @@ mod threadsafe;
 use threadsafe::*;
 mod buffers;
 use buffers::*;
+mod objects;
+use objects::*;
 mod lifecycle;
 use lifecycle::*;
 pub(crate) use lifecycle::initialize_lifecycle;
@@ -755,6 +757,25 @@ fn retain_symbols() {
         napi_reject_deferred as *const (),
         napi_is_promise as *const (),
         napi_get_last_error_info as *const (),
+        napi_define_class as *const (),
+        napi_get_new_target as *const (),
+        napi_new_instance as *const (),
+        napi_instanceof as *const (),
+        napi_create_symbol as *const (),
+        napi_create_bigint_int64 as *const (),
+        napi_create_bigint_uint64 as *const (),
+        napi_create_bigint_words as *const (),
+        napi_get_value_bigint_uint64 as *const (),
+        napi_get_value_bigint_int64 as *const (),
+        napi_get_value_bigint_words as *const (),
+        napi_create_date as *const (),
+        napi_is_date as *const (),
+        napi_get_date_value as *const (),
+        napi_run_script as *const (),
+        napi_get_property_names as *const (),
+        napi_get_all_property_names as *const (),
+        napi_object_freeze as *const (),
+        napi_object_seal as *const (),
         napi_create_arraybuffer as *const (),
         napi_is_arraybuffer as *const (),
         napi_get_arraybuffer_info as *const (),
