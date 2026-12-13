@@ -1,10 +1,12 @@
 import { primordials } from 'tuki:core/primordials';
 import process, { installProcessIpc, closeProcessIpc } from 'tuki:node/process-core';
-import { ipcRead, ipcSend, ipcClose, ipcRef } from 'tuki:node-stream/ops';
+import { bufferFrom, bufferToString, fromBytes } from 'tuki:node/buffer';
+import { ipcRead, ipcSend, ipcClose, ipcRef, ipcSerialize, ipcDeserialize } from 'tuki:node-stream/ops';
+import { initializeClusterWorker } from 'tuki:node-stream/cluster-worker';
 import { queueNextTick } from 'tuki:node/ops';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 
-const { JSONStringify, JSONParse, PromiseResolve, PromisePrototypeThen, Error, TypeError } =
+const { JSONStringify, JSONParse, PromiseResolve, PromisePrototypeThen, Error, TypeError, StringPrototypeStartsWith, ReflectApply, TypedArrayByteLength } =
     primordials;
 function noop() {}
 function closedError() {
@@ -20,12 +22,20 @@ export class Channel {
     #connected = true;
     #closed = false;
     #queued = 0;
+    #advanced: boolean;
 
-    constructor(handle: unknown, owner: any, onClose: () => void, beforeDisconnect = noop) {
+    constructor(
+        handle: unknown,
+        owner: any,
+        onClose: () => void,
+        beforeDisconnect = noop,
+        advanced = false,
+    ) {
         this.#handle = handle;
         this.#owner = owner;
         this.#onClose = onClose;
         this.#beforeDisconnect = beforeDisconnect;
+        this.#advanced = advanced;
     }
 
     get connected(): boolean {
@@ -57,10 +67,15 @@ export class Channel {
                 this.#finish();
                 return;
             }
-            const value = JSONParse(message);
+            const value = this.#advanced
+                ? ipcDeserialize(message)
+                : JSONParse(ReflectApply(bufferToString, fromBytes(message), ['utf8']));
             if (!this.#closed) {
                 try {
-                    this.#owner.emit('message', value, undefined);
+                    const internal = value !== null && typeof value === 'object' &&
+                        typeof value.cmd === 'string' && value.cmd.length > 5 &&
+                        StringPrototypeStartsWith(value.cmd, 'NODE_');
+                    this.#owner.emit(internal ? 'internalMessage' : 'message', value, undefined);
                 } catch (error) {
                     queueNextTick(() => {
                         throw error;
@@ -99,9 +114,16 @@ export class Channel {
             queueNextTick(() => (callback ? callback(error) : this.#owner.emit('error', error)));
             return false;
         }
-        const serialized = JSONStringify(message);
-        if (serialized === undefined) throw new TypeError('Message is not JSON serializable');
-        const size = serialized.length;
+        let serialized: Uint8Array;
+        if (this.#advanced) {
+            serialized = ipcSerialize(message);
+        } else {
+            const json = JSONStringify(message);
+            if (json === undefined) throw new TypeError('Message is not JSON serializable');
+            serialized = bufferFrom(json, 'utf8');
+        }
+        const size = TypedArrayByteLength(serialized);
+        if (size > 16 * 1024 * 1024) throw new primordials.RangeError('IPC message exceeds 16 MiB');
         this.#queued += size;
         const work = PromisePrototypeThen(this.#tail, () => ipcSend(this.#handle, serialized));
         this.#tail = PromisePrototypeThen(work, noop, noop);
@@ -157,7 +179,9 @@ export class Channel {
 }
 
 export function attachParent(handle: unknown): void {
-    const channel = new Channel(handle, process, noop, closeProcessIpc);
+    const advanced = process.env.TUKI_IPC_SERIALIZATION === 'advanced';
+    delete process.env.TUKI_IPC_SERIALIZATION;
+    const channel = new Channel(handle, process, noop, closeProcessIpc, advanced);
     installProcessIpc(channel);
     // Child IPC is initially unreferenced, as in Node. A message or disconnect
     // listener keeps the child alive. Explicit channel.ref()/unref() also work.
@@ -174,4 +198,5 @@ export function attachParent(handle: unknown): void {
     });
     channel.unref();
     channel.start();
+    initializeClusterWorker();
 }

@@ -15,6 +15,7 @@ use tokio::{
     sync::{Mutex, watch},
 };
 use tuki_core::{
+    bytes::Bytes,
     op, ops,
     scheduling::TaskId,
     state,
@@ -22,6 +23,27 @@ use tuki_core::{
 };
 
 const MAX_FRAME: usize = 16 * 1024 * 1024;
+const RECORD_VERSION: u8 = 1;
+
+#[op]
+pub fn ipc_serialize(value: Value<'_>) -> Result<Bytes> {
+    let record = tuki_core::structured_data::serialize_message(&value)?;
+    if record.len() >= MAX_FRAME {
+        return Err(Error::range_error("IPC message exceeds 16 MiB"));
+    }
+    let mut bytes = Vec::with_capacity(record.len() + 1);
+    bytes.push(RECORD_VERSION);
+    bytes.extend(record);
+    Ok(Bytes(bytes))
+}
+
+#[op]
+pub fn ipc_deserialize<'js>(ctx: Ctx<'js>, bytes: Bytes) -> Result<Value<'js>> {
+    if bytes.0.len() > MAX_FRAME || bytes.0.first() != Some(&RECORD_VERSION) {
+        return Err(Error::message("Invalid or unsupported IPC serialization record"));
+    }
+    tuki_core::structured_data::deserialize_message(ctx, &bytes.0[1..])
+}
 const PORT: &str = "TUKI_IPC_PORT";
 const TOKEN: &str = "TUKI_IPC_TOKEN";
 struct Connection {
@@ -230,7 +252,7 @@ pub fn ipc_read<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, IpcHandle>) -> Res
         ctx,
         async move {
             if *closed.borrow() {
-                return Ok::<Option<String>, String>(None);
+                return Ok::<Option<Bytes>, String>(None);
             }
             tokio::select! {
                 biased;
@@ -246,7 +268,7 @@ pub fn ipc_read<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, IpcHandle>) -> Res
                     if length > MAX_FRAME { return Err("IPC frame exceeds limit".into()); }
                     let mut bytes = vec![0; length];
                     reader.read_exact(&mut bytes).await.map_err(|e| e.to_string())?;
-                    String::from_utf8(bytes).map(Some).map_err(|e| e.to_string())
+                    Ok(Some(Bytes(bytes)))
                 } => result,
             }
         },
@@ -259,8 +281,9 @@ pub fn ipc_read<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, IpcHandle>) -> Res
 pub fn ipc_send<'js>(
     ctx: Ctx<'js>,
     handle: NativeObject<'js, IpcHandle>,
-    message: String,
+    message: Bytes,
 ) -> Result<Promise<'js>> {
+    let message = message.0;
     if message.len() > MAX_FRAME {
         return Err(Error::range_error("IPC message exceeds 16 MiB"));
     }
@@ -280,7 +303,7 @@ pub fn ipc_send<'js>(
                     let connection = channel.connection().await?;
                     let mut writer = connection.write.lock().await;
                     writer.write_u32(message.len() as u32).await.map_err(|e| e.to_string())?;
-                    writer.write_all(message.as_bytes()).await.map_err(|e| e.to_string())
+                    writer.write_all(&message).await.map_err(|e| e.to_string())
                 } => result,
             }
         },

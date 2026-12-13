@@ -164,7 +164,12 @@ impl<'js> IntoJs<'js> for Bound {
 
 // Binding is synchronous for the native Tuki API, but the listener is nonblocking.
 // The VM runs inside the same Tokio runtime used by spawn_tracked.
-fn bind_address(address: SocketAddr, backlog: u32, ipv6_only: bool) -> io::Result<Bound> {
+fn bind_address(
+    address: SocketAddr,
+    backlog: u32,
+    ipv6_only: bool,
+    reuse_port: bool,
+) -> io::Result<Bound> {
     let socket = socket2::Socket::new(
         socket2::Domain::for_address(address),
         socket2::Type::STREAM,
@@ -172,6 +177,12 @@ fn bind_address(address: SocketAddr, backlog: u32, ipv6_only: bool) -> io::Resul
     )?;
     #[cfg(unix)]
     socket.set_reuse_address(true)?;
+    if reuse_port {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        socket.set_reuse_port(true)?;
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        return Err(io::ErrorKind::Unsupported.into());
+    }
     if address.is_ipv6() {
         socket.set_only_v6(ipv6_only)?;
     }
@@ -185,10 +196,11 @@ fn bind_addresses(
     addresses: impl Iterator<Item = SocketAddr>,
     backlog: u32,
     ipv6_only: bool,
+    reuse_port: bool,
 ) -> io::Result<Bound> {
     let mut last = None;
     for address in addresses {
-        match bind_address(address, backlog, ipv6_only) {
+        match bind_address(address, backlog, ipv6_only, reuse_port) {
             Ok(listener) => return Ok(listener),
             Err(error) => last = Some(error),
         }
@@ -203,7 +215,7 @@ fn tcp_bind<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Value<'js
     // asynchronous listener API uses tcp_bind_options instead.
     let result = (hostname.as_str(), port)
         .to_socket_addrs()
-        .and_then(|addresses| bind_addresses(addresses, 511, false));
+        .and_then(|addresses| bind_addresses(addresses, 511, false, false));
     Io(result).into_js(ctx)
 }
 
@@ -345,11 +357,8 @@ fn tcp_bind_options<'js>(
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     ops::spawn(ctx, async move {
         let result = async {
-            if reuse_port {
-                return Err(io::ErrorKind::Unsupported.into());
-            }
             let addresses = tokio::net::lookup_host((hostname.as_str(), port)).await?;
-            bind_addresses(addresses, backlog, ipv6_only)
+            bind_addresses(addresses, backlog, ipv6_only, reuse_port)
         }
         .await;
         Ok::<_, String>(Io(result))
