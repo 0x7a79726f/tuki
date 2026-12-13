@@ -60,3 +60,7 @@ with the same identity as CommonJS exports. The dotenv parser is shared with the
 `node:async_hooks` exposes a synchronous-only `AsyncLocalStorage` compatibility subset: `run`, `getStore`, `exit`, static `bind` and static `snapshot` (also available as an instance convenience method). Context is restored after callback return or throw. Promises, timers and other asynchronous operations do not inherit context automatically. AsyncResource and async hooks are not implemented. Do not use this subset for asynchronous request isolation.
 
 The shared dotenv parser follows Node 24's actual native parser, including its permissive variable names, quote handling, carriage-return removal and duplicate assignments. Node startup options remain unsupported.
+
+### Source layout
+
+Related TypeScript modules live in family directories (`buffer/`, `path/`, `url/`, `querystring/`, `assert/`, `util/`, `stream/`). Shared helpers and bootstrap code live in `internal/`. Single-file modules remain at the root. Public module names and private registry identities are independent of filesystem paths.
