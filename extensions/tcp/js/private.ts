@@ -4,7 +4,7 @@ import { primordials } from 'tuki:core/primordials';
 import { nativeBytes } from 'tuki:encoding/bytes';
 import { encodeUtf8 } from 'tuki:encoding/mod';
 import {
-    tcpBind, tcpConnect, tcpAccept, tcpListenerClose, tcpListenerRef, tcpHold,
+    tcpBind, tcpBindOptions, tcpConnect, tcpConnectStart, tcpConnectCancel, tcpConnectRef, tcpAccept, tcpListenerClose, tcpListenerRef, tcpHold,
     tcpSocketRef, tcpRead, tcpWrite, tcpWritable, tcpShutdown, tcpClose,
     tcpNoDelay, tcpKeepAlive,
 } from 'tuki:tcp/ops';
@@ -55,6 +55,20 @@ export async function connect(hostname: string, port: number): Promise<Connectio
     endpoint(hostname, port);
     return unwrap(await tcpConnect(hostname, port), 'connect');
 }
+export async function bindOptions(hostname: string, port: number, backlog: number, ipv6Only: boolean) {
+    endpoint(hostname, port);
+    return unwrap(await tcpBindOptions(hostname, port, backlog, ipv6Only, false), 'listen');
+}
+export function startConnect(hostname: string, port: number, local: string, localPort: number, family: number, referenced: boolean) {
+    endpoint(hostname, port);
+    const [handle, result] = tcpConnectStart(hostname, port, local, localPort, family, referenced);
+    return { handle, result: unwrapConnect(result) };
+}
+async function unwrapConnect(result: Promise<Outcome<Connection | undefined>>) {
+    return unwrap(await result, 'connect');
+}
+export const cancelConnect = tcpConnectCancel;
+export const refConnect = tcpConnectRef;
 export async function accept(handle: unknown): Promise<Connection | undefined> {
     return unwrap(await tcpAccept(handle), 'accept');
 }

@@ -1,7 +1,7 @@
 //! Raw TCP transport. Native handles own sockets; no engine values cross threads.
 use std::{io, net::{Shutdown, SocketAddr}, sync::Arc, time::Duration};
 use socket2::{SockRef, TcpKeepalive};
-use tokio::{net::{TcpListener, TcpStream}, sync::watch};
+use tokio::{net::{TcpListener, TcpSocket, TcpStream}, sync::watch};
 use tuki_core::{
     bytes::Bytes, extension, op, ops, scheduling::TaskId,
     values::{Ctx, Error, IntoJs, NativeObject, Promise, Result, Value},
@@ -109,6 +109,100 @@ fn tcp_connect<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Promis
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     ops::spawn(ctx, async move {
         Ok::<_, String>(Io(TcpStream::connect((hostname.as_str(), port)).await.map(Connected)))
+    })
+}
+
+struct PendingConnect {
+    cancel: watch::Sender<bool>,
+    task: TaskId,
+}
+impl Drop for PendingConnect {
+    fn drop(&mut self) { self.cancel.send_replace(true); }
+}
+
+async fn connect_with_options(host: String, port: u16, local: String, local_port: u16, family: u32) -> io::Result<Connected> {
+    let mut last = None;
+    for address in tokio::net::lookup_host((host.as_str(), port)).await? {
+        if (family == 4 && !address.is_ipv4()) || (family == 6 && !address.is_ipv6()) {
+            continue;
+        }
+        let result = async {
+            let socket = if address.is_ipv4() { TcpSocket::new_v4()? } else { TcpSocket::new_v6()? };
+            if !local.is_empty() || local_port != 0 {
+                let ip: std::net::IpAddr = if local.is_empty() {
+                    if address.is_ipv4() { std::net::Ipv4Addr::UNSPECIFIED.into() }
+                    else { std::net::Ipv6Addr::UNSPECIFIED.into() }
+                } else {
+                    local.parse().map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?
+                };
+                socket.bind(SocketAddr::new(ip, local_port))?;
+            }
+            socket.connect(address).await.map(Connected)
+        }.await;
+        match result {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(last.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "No matching address")))
+}
+
+#[op]
+fn tcp_connect_start<'js>(ctx: Ctx<'js>, hostname: String, port: u32, local: String, local_port: u32, family: u32, referenced: bool) -> Result<Value<'js>> {
+    let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
+    let local_port = u16::try_from(local_port).map_err(|_| Error::range_error("Invalid local port"))?;
+    let (cancel, mut closed) = watch::channel(false);
+    let (promise, task) = ops::spawn_tracked(ctx, async move {
+        let result = if *closed.borrow() { Ok(None) } else {
+            tokio::select! {
+                biased;
+                _ = closed.changed() => Ok(None),
+                result = connect_with_options(hostname, port, local, local_port, family) => result.map(Some),
+            }
+        };
+        Ok::<_, String>(Io(result))
+    }, referenced)?;
+    let handle = NativeObject::new(ctx, PendingConnect { cancel, task })?;
+    vec![handle.into_js(ctx)?, promise.into_js(ctx)?].into_js(ctx)
+}
+
+#[op]
+fn tcp_connect_cancel(handle: NativeObject<'_, PendingConnect>) -> Result<()> {
+    handle.borrow()?.cancel.send_replace(true);
+    Ok(())
+}
+
+#[op]
+fn tcp_connect_ref(ctx: Ctx<'_>, handle: NativeObject<'_, PendingConnect>, referenced: bool) -> Result<()> {
+    ops::set_referenced(ctx, handle.borrow()?.task, referenced)
+}
+
+#[op]
+fn tcp_bind_options<'js>(ctx: Ctx<'js>, hostname: String, port: u32, backlog: u32, ipv6_only: bool, reuse_port: bool) -> Result<Promise<'js>> {
+    let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
+    ops::spawn(ctx, async move {
+        let result = async {
+            let mut last = None;
+            for address in tokio::net::lookup_host((hostname.as_str(), port)).await? {
+                let result = (|| -> io::Result<Bound> {
+                    let socket = socket2::Socket::new(socket2::Domain::for_address(address), socket2::Type::STREAM, Some(socket2::Protocol::TCP))?;
+                    #[cfg(unix)]
+                    socket.set_reuse_address(true)?;
+                    if reuse_port { return Err(io::ErrorKind::Unsupported.into()); }
+                    if address.is_ipv6() { socket.set_only_v6(ipv6_only)?; }
+                    socket.bind(&address.into())?;
+                    socket.listen(backlog.min(i32::MAX as u32) as i32)?;
+                    socket.set_nonblocking(true)?;
+                    TcpListener::from_std(socket.into()).map(Bound)
+                })();
+                match result {
+                    Ok(listener) => return Ok(listener),
+                    Err(error) => last = Some(error),
+                }
+            }
+            Err(last.unwrap_or_else(|| io::ErrorKind::AddrNotAvailable.into()))
+        }.await;
+        Ok::<_, String>(Io(result))
     })
 }
 
@@ -267,7 +361,7 @@ extension! {
     name = "tcp",
     dependencies = ["encoding", "timers"],
     grants = ["node-net"],
-    ops = [tcp_bind, tcp_connect, tcp_accept, tcp_listener_close, tcp_listener_ref,
+    ops = [tcp_bind, tcp_bind_options, tcp_connect, tcp_connect_start, tcp_connect_cancel, tcp_connect_ref, tcp_accept, tcp_listener_close, tcp_listener_ref,
         tcp_hold, tcp_socket_ref, tcp_read, tcp_write, tcp_writable, tcp_shutdown,
         tcp_close, tcp_no_delay, tcp_keep_alive],
     modules = {

@@ -47,3 +47,7 @@ future node:net integration. It is not a user-facing API. OS errors retain their
 native errno, error kind and syscall; translation to libuv error codes belongs
 in the Node adapter. This initial implementation does not include TLS, Unix
 sockets, named pipes, custom lookup, connect cancellation or Happy Eyeballs.
+
+For one-shot use, `await listen(options)` and `await connect(options)` are
+convenience functions equivalent to constructing a Server or Client and
+calling its corresponding method. Both return promises.

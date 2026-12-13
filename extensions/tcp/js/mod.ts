@@ -367,4 +367,14 @@ export class Client<T = unknown> {
     }
 }
 
-export default { Server, Client, Socket };
+/** Configure and start a server in one operation. */
+export function listen<T = unknown>(options: Options<T> = {}): Promise<Server<T>> {
+    return new Server<T>(options).listen();
+}
+
+/** Configure a client and open one connection. */
+export function connect<T = unknown>(options: Options<T> & Endpoint<T> = {}): Promise<Socket<T>> {
+    return new Client<T>(options).connect(options);
+}
+
+export default { Server, Client, Socket, listen, connect };

@@ -118,6 +118,13 @@ fn kind_code(kind: io::ErrorKind) -> &'static str {
         OutOfMemory => "ENOMEM",
         Interrupted => "EINTR",
         WouldBlock => "EAGAIN",
+        ConnectionRefused => "ECONNREFUSED",
+        ConnectionReset => "ECONNRESET",
+        ConnectionAborted => "ECONNABORTED",
+        AddrInUse => "EADDRINUSE",
+        AddrNotAvailable => "EADDRNOTAVAIL",
+        BrokenPipe => "EPIPE",
+        TimedOut => "ETIMEDOUT",
         _ => "EIO",
     }
 }
@@ -223,6 +230,13 @@ fn code_errno(code: &str) -> i32 {
         "ENOMEM" => libc::ENOMEM,
         "EINTR" => libc::EINTR,
         "EAGAIN" => libc::EAGAIN,
+        "ECONNREFUSED" => libc::ECONNREFUSED,
+        "ECONNRESET" => libc::ECONNRESET,
+        "ECONNABORTED" => libc::ECONNABORTED,
+        "EADDRINUSE" => libc::EADDRINUSE,
+        "EADDRNOTAVAIL" => libc::EADDRNOTAVAIL,
+        "EPIPE" => libc::EPIPE,
+        "ETIMEDOUT" => libc::ETIMEDOUT,
         _ => libc::EIO,
     };
 
