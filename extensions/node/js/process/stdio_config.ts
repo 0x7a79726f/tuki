@@ -8,5 +8,5 @@ export function registerStdioFactory(create: (fd: number) => any): void {
 
 export function getStdio(fd: number): any {
     if (factory === undefined) return undefined;
-    return streams[fd] ??= factory(fd);
+    return (streams[fd] ??= factory(fd));
 }

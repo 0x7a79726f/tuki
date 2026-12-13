@@ -854,7 +854,8 @@ fn watch_restarts_after_source_changes() {
 
 #[test]
 fn process_stdio_reads_and_writes_binary_data() {
-    let script = Script::new(r#"
+    let script = Script::new(
+        r#"
         import p, { stdin, stdout, stderr } from 'node:process';
         import { Readable, Writable } from 'node:stream';
         if (p !== process || stdin !== process.stdin || stdout !== process.stdout || stderr !== process.stderr)
@@ -865,8 +866,14 @@ fn process_stdio_reads_and_writes_binary_data() {
         if (stdout.isTTY !== undefined || stdin.isTTY !== undefined) throw new Error('unexpected tty');
         for await (const chunk of stdin) stdout.write(chunk);
         await new Promise(resolve => stderr.write('done', resolve));
-    "#);
-    let output = execute_with_input(env!("CARGO_BIN_EXE_tuki"), &script.0, &[], Some(b"hello\0\xff\n"));
+    "#,
+    );
+    let output = execute_with_input(
+        env!("CARGO_BIN_EXE_tuki"),
+        &script.0,
+        &[],
+        Some(b"hello\0\xff\n"),
+    );
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"hello\0\xff\n");
     assert_eq!(output.stderr, b"done");
@@ -874,7 +881,11 @@ fn process_stdio_reads_and_writes_binary_data() {
 
 #[test]
 fn paused_or_unrefed_stdin_does_not_prevent_exit() {
-    for operation in ["process.stdin.pause()", "process.stdin.unref()", "process.stdin.destroy()"] {
+    for operation in [
+        "process.stdin.pause()",
+        "process.stdin.unref()",
+        "process.stdin.destroy()",
+    ] {
         let script = Script::new(&format!(
             "process.stdin.resume(); await new Promise(r => setTimeout(r, 30)); {operation};"
         ));
@@ -883,7 +894,8 @@ fn paused_or_unrefed_stdin_does_not_prevent_exit() {
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
-            .spawn().unwrap();
+            .spawn()
+            .unwrap();
         // Keep the write end open so EOF cannot wake the pending read.
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {

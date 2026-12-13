@@ -1,13 +1,23 @@
 import { primordials } from 'tuki:core/primordials';
 import { Readable, Writable } from 'tuki:node-stream/core';
-import { stdioIsTerminal, stdioWrite, stdioRead, stdioReadRef, stdioReadCancel } from 'tuki:node-stream/ops';
+import {
+    stdioIsTerminal,
+    stdioWrite,
+    stdioRead,
+    stdioReadRef,
+    stdioReadCancel,
+} from 'tuki:node-stream/ops';
 
 const { PromisePrototypeThen, TypedArrayLength, ObjectDefineProperty, Error } = primordials;
 
 function describe(stream: object, fd: number): void {
     ObjectDefineProperty(stream, 'fd', { value: fd, enumerable: true });
     if (stdioIsTerminal(fd)) {
-        ObjectDefineProperty(stream, 'isTTY', { value: true, enumerable: true, configurable: true });
+        ObjectDefineProperty(stream, 'isTTY', {
+            value: true,
+            enumerable: true,
+            configurable: true,
+        });
     }
 }
 
@@ -25,20 +35,24 @@ class Stdin extends Readable {
         if (this.#pending !== undefined) return;
         const [handle, promise] = stdioRead(size, this.#referenced && !this.#paused);
         this.#pending = handle;
-        PromisePrototypeThen(promise, chunk => {
-            if (this.#pending !== handle) return;
-            this.#pending = undefined;
-            if (this.destroyed) return;
-            if (chunk === undefined) {
-                this._readableState.reading = false;
-                return;
-            }
-            this.push(TypedArrayLength(chunk) === 0 ? null : chunk);
-        }, error => {
-            if (this.#pending !== handle) return;
-            this.#pending = undefined;
-            if (!this.destroyed) this.destroy(error);
-        });
+        PromisePrototypeThen(
+            promise,
+            (chunk) => {
+                if (this.#pending !== handle) return;
+                this.#pending = undefined;
+                if (this.destroyed) return;
+                if (chunk === undefined) {
+                    this._readableState.reading = false;
+                    return;
+                }
+                this.push(TypedArrayLength(chunk) === 0 ? null : chunk);
+            },
+            (error) => {
+                if (this.#pending !== handle) return;
+                this.#pending = undefined;
+                if (!this.destroyed) this.destroy(error);
+            },
+        );
     }
 
     #updateRef(): void {
@@ -103,8 +117,12 @@ class StdioOutput extends Writable {
         callback(error);
     }
 
-    ref(): this { return this; }
-    unref(): this { return this; }
+    ref(): this {
+        return this;
+    }
+    unref(): this {
+        return this;
+    }
 }
 
 export function createStdio(fd: number): Readable | Writable {

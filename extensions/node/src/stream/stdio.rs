@@ -2,7 +2,9 @@
 use std::io::{self, IsTerminal, Write};
 use tokio::sync::watch;
 use tuki_core::{
-    bytes::Bytes, op, ops, scheduling::TaskId,
+    bytes::Bytes,
+    op, ops,
+    scheduling::TaskId,
     values::{Ctx, Error, IntoJs, NativeObject, Result, Value},
 };
 
@@ -39,22 +41,30 @@ pub fn stdio_write(ctx: Ctx<'_>, fd: u32, bytes: Bytes) -> Result<()> {
 pub fn stdio_read<'js>(ctx: Ctx<'js>, size: u32, referenced: bool) -> Result<Value<'js>> {
     let size = size.clamp(1, 64 * 1024) as usize;
     let (cancel, mut cancelled) = watch::channel(false);
-    let (promise, task) = ops::spawn_tracked(ctx, async move {
-        if *cancelled.borrow() {
-            return Ok::<Option<Bytes>, io::Error>(None);
-        }
-        tokio::select! {
-            biased;
-            _ = cancelled.changed() => Ok(None),
-            result = platform::read(size) => result.map(|bytes| Some(Bytes(bytes))),
-        }
-    }, referenced)?;
+    let (promise, task) = ops::spawn_tracked(
+        ctx,
+        async move {
+            if *cancelled.borrow() {
+                return Ok::<Option<Bytes>, io::Error>(None);
+            }
+            tokio::select! {
+                biased;
+                _ = cancelled.changed() => Ok(None),
+                result = platform::read(size) => result.map(|bytes| Some(Bytes(bytes))),
+            }
+        },
+        referenced,
+    )?;
     let handle = NativeObject::new(ctx, ReadHandle { task, cancel })?;
     vec![handle.into_js(ctx)?, promise.into_js(ctx)?].into_js(ctx)
 }
 
 #[op]
-pub fn stdio_read_ref(ctx: Ctx<'_>, handle: NativeObject<'_, ReadHandle>, referenced: bool) -> Result<()> {
+pub fn stdio_read_ref(
+    ctx: Ctx<'_>,
+    handle: NativeObject<'_, ReadHandle>,
+    referenced: bool,
+) -> Result<()> {
     ops::set_referenced(ctx, handle.borrow()?.task, referenced)
 }
 
@@ -72,14 +82,20 @@ mod platform {
     pub async fn read(size: usize) -> io::Result<Vec<u8>> {
         let mut bytes = vec![0; size];
         loop {
-            let mut poll = libc::pollfd { fd: libc::STDIN_FILENO, events: libc::POLLIN, revents: 0 };
+            let mut poll = libc::pollfd {
+                fd: libc::STDIN_FILENO,
+                events: libc::POLLIN,
+                revents: 0,
+            };
             // Never change the host descriptor's flags. A zero-timeout poll
             // allows the scheduler to cancel this future while waiting for input.
             // SAFETY: poll points to one initialized pollfd.
             let ready = unsafe { libc::poll(&mut poll, 1, 0) };
             if ready < 0 {
                 let error = io::Error::last_os_error();
-                if error.kind() == io::ErrorKind::Interrupted { continue; }
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
                 return Err(error);
             }
             if ready > 0 {
@@ -88,13 +104,18 @@ mod platform {
                 }
                 // SAFETY: bytes is writable for its length; fd remains host-owned.
                 // The host must coordinate access to stdin with other readers.
-                let count = unsafe { libc::read(libc::STDIN_FILENO, bytes.as_mut_ptr().cast(), bytes.len()) };
+                let count = unsafe {
+                    libc::read(libc::STDIN_FILENO, bytes.as_mut_ptr().cast(), bytes.len())
+                };
                 if count >= 0 {
                     bytes.truncate(count as usize);
                     return Ok(bytes);
                 }
                 let error = io::Error::last_os_error();
-                if !matches!(error.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) {
+                if !matches!(
+                    error.kind(),
+                    io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock
+                ) {
                     return Err(error);
                 }
             }
@@ -110,7 +131,10 @@ mod platform {
     use windows_sys::Win32::{
         Foundation::{ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, INVALID_HANDLE_VALUE},
         Storage::FileSystem::ReadFile,
-        System::{Console::{GetStdHandle, STD_INPUT_HANDLE}, IO::CancelSynchronousIo},
+        System::{
+            Console::{GetStdHandle, STD_INPUT_HANDLE},
+            IO::CancelSynchronousIo,
+        },
     };
 
     // A blocking console read on Tokio's blocking pool can prevent shutdown.
@@ -119,18 +143,30 @@ mod platform {
 
     impl Drop for Worker {
         fn drop(&mut self) {
-            let Some(worker) = self.0.take() else { return; };
-            if worker.is_finished() { let _ = worker.join(); return; }
+            let Some(worker) = self.0.take() else {
+                return;
+            };
+            if worker.is_finished() {
+                let _ = worker.join();
+                return;
+            }
             // Retry briefly in case cancellation precedes ReadFile. A device
             // that does not support cancellation must not stall VM shutdown.
-            let _ = thread::Builder::new().name("tuki-stdin-cancel".into()).spawn(move || {
-                for _ in 0..100 {
-                    if worker.is_finished() { let _ = worker.join(); return; }
-                    // SAFETY: the join handle owns the thread handle.
-                    unsafe { CancelSynchronousIo(worker.as_raw_handle().cast()); }
-                    thread::sleep(Duration::from_millis(10));
-                }
-            });
+            let _ = thread::Builder::new()
+                .name("tuki-stdin-cancel".into())
+                .spawn(move || {
+                    for _ in 0..100 {
+                        if worker.is_finished() {
+                            let _ = worker.join();
+                            return;
+                        }
+                        // SAFETY: the join handle owns the thread handle.
+                        unsafe {
+                            CancelSynchronousIo(worker.as_raw_handle().cast());
+                        }
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                });
         }
     }
 
@@ -143,11 +179,18 @@ mod platform {
             if handle.is_null() || handle == INVALID_HANDLE_VALUE {
                 return Err(io::Error::last_os_error());
             }
-            ReadFile(handle, bytes.as_mut_ptr(), size as u32, &mut count, std::ptr::null_mut())
+            ReadFile(
+                handle,
+                bytes.as_mut_ptr(),
+                size as u32,
+                &mut count,
+                std::ptr::null_mut(),
+            )
         };
         if success == 0 {
             let error = io::Error::last_os_error();
-            if matches!(error.raw_os_error(), Some(code) if code == ERROR_BROKEN_PIPE as i32 || code == ERROR_HANDLE_EOF as i32) {
+            if matches!(error.raw_os_error(), Some(code) if code == ERROR_BROKEN_PIPE as i32 || code == ERROR_HANDLE_EOF as i32)
+            {
                 return Ok(Vec::new());
             }
             return Err(error);
@@ -158,12 +201,18 @@ mod platform {
 
     pub async fn read(size: usize) -> io::Result<Vec<u8>> {
         let (send, receive) = oneshot::channel();
-        let worker = thread::Builder::new().name("tuki-stdin".into()).spawn(move || {
-            let _ = send.send(read_once(size));
-        })?;
+        let worker = thread::Builder::new()
+            .name("tuki-stdin".into())
+            .spawn(move || {
+                let _ = send.send(read_once(size));
+            })?;
         let mut worker = Worker(Some(worker));
-        let result = receive.await.map_err(|_| io::Error::other("stdin worker stopped"))?;
-        if let Some(worker) = worker.0.take() { let _ = worker.join(); }
+        let result = receive
+            .await
+            .map_err(|_| io::Error::other("stdin worker stopped"))?;
+        if let Some(worker) = worker.0.take() {
+            let _ = worker.join();
+        }
         result
     }
 }
@@ -172,6 +221,9 @@ mod platform {
 mod platform {
     use std::io;
     pub async fn read(_: usize) -> io::Result<Vec<u8>> {
-        Err(io::Error::new(io::ErrorKind::Unsupported, "stdin is not supported on this platform"))
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "stdin is not supported on this platform",
+        ))
     }
 }
