@@ -3,9 +3,10 @@ title: 'Node.js process, Buffer, and scheduling'
 description: 'Node.js process, Buffer, and scheduling in Tuki.'
 ---
 
-The `node` extension provides a subset of Node's process model: `Buffer` and `process`
-globals, `node:process`, `process.nextTick()`, and exit requests. Minimal runtimes built
-with `tuki_core::Tuki::builder()` do not define these globals.
+The `node` extension provides a subset of Node's process model, including `Buffer`,
+`process`, `global`, `Navigator`, and `navigator`, `node:process`, `process.nextTick()`,
+and exit requests. Minimal runtimes built with `tuki_core::Tuki::builder()` do not define
+these globals.
 
 ## Globals
 
@@ -29,6 +30,26 @@ Buffer === require('buffer').Buffer; // true
 `Buffer` is the existing `node:buffer` implementation. `Buffer.alloc()` zero-fills.
 `Buffer.allocUnsafe()` still allocates zero-initialized memory, because Tuki does not expose
 uninitialized memory to JavaScript.
+
+### Global object and navigator
+
+`global` is the legacy Node alias for the current runtime's global object.
+`global === globalThis` is true. It is an ordinary writable, enumerable,
+configurable data property, not a proxy.
+
+`navigator` is a read-only accessor returning a single `Navigator` instance per
+runtime. Its supported read-only properties are:
+
+| Property | Behavior |
+| --- | --- |
+| `hardwareConcurrency` | Available logical processors, using the same native operation as `node:os.availableParallelism()`; cached on first access. |
+| `language` | The default locale reported by LibJS's `Intl.DateTimeFormat`. |
+| `languages` | Frozen array containing the preferred language, cached on first access. |
+| `platform` | Node-compatible platform string, such as `MacIntel`, `Win32`, or `Linux x86_64`. |
+| `userAgent` | `Tuki/<version>`, using the full Tuki version. |
+
+Calling `new Navigator()` throws `ERR_ILLEGAL_CONSTRUCTOR`. Browser-only navigator
+members and the experimental Node `navigator.locks` API are not implemented.
 
 ## `node:process`
 
