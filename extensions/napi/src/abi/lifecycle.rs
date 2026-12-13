@@ -126,6 +126,7 @@ fn shutdown(ctx: Ctx<'_>) -> Result<()> {
         env.lifecycle.tags.borrow_mut().clear();
         env.references.borrow_mut().clear();
         env.deferred.borrow_mut().clear();
+        env.contexts.borrow_mut().clear();
     }
     first_error.map_or(Ok(()), Err)
 }
