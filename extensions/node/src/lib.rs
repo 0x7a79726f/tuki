@@ -187,7 +187,7 @@ fn teamcity_supports_color(version: &str) -> bool {
 extension! {
     name = "node",
     state = initialize,
-    dependencies = ["encoding"],
+    dependencies = ["encoding", "webidl"],
     grants = ["fs", "node-crypto", "console", "node-url"],
     ops = [
         console_colors_enabled,
@@ -228,6 +228,7 @@ extension! {
         tuki {
             Private "node/buffer" => ts("buffer.ts"),
             Private "node/bootstrap" => ts("bootstrap.ts"),
+            Private "node/mime" => ts("mime.ts"),
             Private "node/errors" => ts("errors.ts"),
             Private "node/querystring-encoding" => ts("querystring_encoding.ts"),
             Private "node/path-impl" => ts("path_impl.ts"),

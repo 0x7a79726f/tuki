@@ -18,11 +18,13 @@ extension! {
         "blob",
         "blob-url",
         "fetch",
+        "node",
     ],
     modules = {
         tuki {
             Private "webidl/interfaces" => ts("interfaces.ts"),
             Private "webidl/conversions" => ts("conversions.ts"),
+            Private "webidl/mime" => ts("mime.ts"),
         }
     },
 }

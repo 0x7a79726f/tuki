@@ -2,6 +2,7 @@ import { commonjsBuiltin } from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
 import { codedError, invalidArgType, invalidArgValue, quoteString } from 'tuki:node/errors';
 import { consoleColorsEnabled, parseEnvEntries, queueNextTick } from 'tuki:node/ops';
+import { MIMEType, MIMEParams } from 'tuki:node/mime';
 import { TextDecoder, TextEncoder } from 'tuki:encoding/mod';
 
 const {
@@ -1015,10 +1016,10 @@ export function styleText(format: string | string[], text: string,
     return text;
 }
 
-export { format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError };
+export { format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError, MIMEType, MIMEParams };
 
 // Like Node, the default export holds the same functions as the named exports.
 export default {
-    format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError,
+    format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError, MIMEType, MIMEParams,
     toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types, parseEnv, parseArgs, styleText,
 };
