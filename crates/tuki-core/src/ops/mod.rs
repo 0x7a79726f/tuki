@@ -151,3 +151,9 @@ pub(crate) fn native_addon_shutdown(ctx: Ctx<'_>) -> Result<()> {
     })?;
     callback.map_or(Ok(()), |callback| callback(ctx))
 }
+
+
+/// Resolve a public built-in namespace without looking up a mutable JS global.
+pub fn builtin_namespace<'js>(ctx: Ctx<'js>, name: &str) -> Result<crate::values::Object<'js>> {
+    crate::module_loader::commonjs::require_builtin(ctx, name)
+}
