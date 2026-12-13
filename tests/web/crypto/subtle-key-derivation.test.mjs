@@ -45,9 +45,14 @@ test('derivation validates key algorithm, usage, extractability, parameters and 
         await rejectsLike(subtle.importKey('raw', ascii('p'), name, false, ['sign']), {name:'SyntaxError'});
         await rejectsLike(subtle.importKey('raw', ascii('p'), name, false, []), {name:'SyntaxError'});
         const key = await subtle.importKey('raw', new Uint8Array(0), name, false, ['deriveBits']);
-        await rejectsLike(subtle.exportKey('raw',key), {name:'InvalidAccessError'});
+        await rejectsLike(subtle.exportKey('raw',key), {name:'NotSupportedError'});
         await rejectsLike(subtle.deriveBits(params,key,null), {name:'OperationError'});
         await rejectsLike(subtle.deriveBits(params,key,7), {name:'OperationError'});
+        // WebCryptoAPI/derive_bits_keys/derived_bits_length_testcases.js
+        // specifies [EnforceRange] for the nullable unsigned long length.
+        for (const length of [NaN, Infinity, -8, 2 ** 32 + 8]) {
+            await rejectsLike(subtle.deriveBits(params, key, length), { name: 'TypeError' });
+        }
         await rejectsLike(subtle.deriveBits({...params,hash:'MD5'},key,256), {name:'NotSupportedError'});
         await rejectsLike(subtle.deriveBits({name},key,256), {name:'TypeError'});
         await rejectsLike(subtle.deriveKey(params,key,{name:'HMAC',hash:'SHA-256'},false,['sign']), {name:'InvalidAccessError'});

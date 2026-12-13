@@ -377,5 +377,12 @@ for (const name of ['PBKDF2', 'HKDF']) {
     const params={name,hash:'SHA-256',salt:data,info:data,iterations:1};
     await recordAsync(name+' export denied',()=>subtle.exportKey('raw',key));
     await recordAsync(name+' invalid length',()=>subtle.deriveBits(params,key,7));
+    // Compare DOMException cases without implementation-dependent TypeError messages.
+    for (const length of [NaN, Infinity, -8, 2 ** 32 + 8]) {
+        await recordAsync(name+' range '+length,async()=>{
+            try { await subtle.deriveBits(params,key,length); return 'accepted'; }
+            catch(error) { return error.name; }
+        });
+    }
     await recordAsync(name+' zero length',()=>subtle.deriveBits(params,key,0));
 }

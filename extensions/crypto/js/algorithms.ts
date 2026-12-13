@@ -100,6 +100,7 @@ type Operation =
     | 'encrypt'
     | 'decrypt'
     | 'deriveBits'
+    | 'get key length'
     | 'wrapKey'
     | 'unwrapKey';
 
@@ -122,6 +123,7 @@ const supportedAlgorithms: Record<Operation, Record<string, DictionaryType>> = {
     encrypt: { __proto__: null },
     decrypt: { __proto__: null },
     deriveBits: { __proto__: null, PBKDF2: 'Pbkdf2Params', HKDF: 'HkdfParams' },
+    'get key length': { __proto__: null, HMAC: 'HmacKeyGenParams', PBKDF2: 'Algorithm', HKDF: 'Algorithm' },
     wrapKey: { __proto__: null },
     unwrapKey: { __proto__: null },
 } as never;
@@ -673,12 +675,12 @@ function exportKey(self: unknown, count: number, format: unknown, key: unknown) 
     const keyFormat = toEnum(format, keyFormats, 'KeyFormat', 'format');
     const cryptoKey = toCryptoKey(key, 'key');
 
-    if (!keyIsExtractable(cryptoKey)) {
-        throw domException('The key is not extractable', 'InvalidAccessError');
-    }
-
     if (keyAlgorithm(cryptoKey).name !== 'HMAC') {
         throw domException('The key algorithm does not support export', 'NotSupportedError');
+    }
+
+    if (!keyIsExtractable(cryptoKey)) {
+        throw domException('The key is not extractable', 'InvalidAccessError');
     }
 
     return PromiseResolve(exportHmacKey(keyFormat, cryptoKey));
@@ -724,7 +726,7 @@ function deriveBits(self: unknown, count: number, algorithm: unknown, baseKey: u
     requiredArguments(count, 2, context('deriveBits'));
     const identifier = toAlgorithmIdentifier(algorithm, 'algorithm');
     const key = toCryptoKey(baseKey, 'baseKey');
-    const bits = length == null ? null : toUnsignedLong(length, 'length');
+    const bits = length == null ? null : toEnforcedUnsignedLong(length, 'length');
     const normalized = normalizeAlgorithm(identifier, 'deriveBits');
     checkKeyOperation(normalized, key, 'deriveBits');
     return derive(normalized, key, bits);
@@ -743,17 +745,22 @@ function deriveKey(
     const usages = toKeyUsages(keyUsages, 'keyUsages');
     const normalized = normalizeAlgorithm(identifier, 'deriveBits');
     const imported = normalizeAlgorithm(target, 'importKey');
-    // HMAC is currently the only supported derived-key target with a key length.
-    if (imported.name !== 'HMAC')
-        throw domException('Unsupported derived key algorithm', 'NotSupportedError');
-    const params = normalizeAlgorithm(target, 'generateKey');
+    const params = normalizeAlgorithm(target, 'get key length');
     checkKeyOperation(normalized, key, 'deriveKey');
-    const length = params.length ?? hashBlockSize(params.hash!);
-    if (length === 0) throw domException('HMAC key length must not be zero', 'OperationError');
-    if (length % 8 !== 0)
-        throw domException('Derived HMAC key length must be byte-aligned', 'NotSupportedError');
-    return PromisePrototypeThen(derive(normalized, key, length), material =>
-        importHmacKey('raw', new Uint8Array(material), imported, isExtractable, usages));
+
+    // PBKDF2 and HKDF do not have an inherent key length. Deriving from them
+    // to another KDF therefore fails the source algorithm's length validation.
+    const length = params.name === 'HMAC'
+        ? params.length ?? hashBlockSize(params.hash!)
+        : null;
+    if (length === 0) {
+        throw domException('HMAC key length must not be zero', 'OperationError');
+    }
+    return PromisePrototypeThen(derive(normalized, key, length), (material) =>
+        imported.name === 'HMAC'
+            ? importHmacKey('raw', new Uint8Array(material), imported, isExtractable, usages)
+            : importDerivationKey('raw', new Uint8Array(material), imported, isExtractable, usages),
+    );
 }
 
 // Operations without a registered algorithm still validate their arguments, then
