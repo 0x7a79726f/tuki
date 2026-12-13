@@ -1,6 +1,7 @@
 import { primordials } from 'tuki:core/primordials';
 import { codedError, invalidArgType, outOfRange } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
+import { activeDomain, domainsEnabled } from 'tuki:node/domain-context';
 
 const {
     ArrayPrototypePush,
@@ -71,6 +72,7 @@ export function EventEmitter(this: any, options?: { captureRejections?: boolean 
     this._eventsCount = 0;
     this._maxListeners = undefined;
     this[capture] = options?.captureRejections ?? captureRejections;
+    if (domainsEnabled()) this.domain = activeDomain();
 }
 
 function events(emitter: any) {
@@ -158,6 +160,28 @@ prototype.prependOnceListener = function prependOnceListener(name, listener) {
     return this.prependListener(name, onceWrapper(this, name, listener));
 };
 prototype.emit = function emit(name, ...args) {
+    const domain = domainsEnabled() ? this.domain : null;
+    if (domain && name === 'error' && events(this)[name] === undefined) {
+        const error = args[0] ?? new Error('Unhandled error.');
+        if (error !== null && typeof error === 'object') {
+            try {
+                error.domainEmitter = this;
+                error.domain = domain;
+                error.domainThrown = false;
+            } catch { /* Preserve frozen errors. */ }
+        }
+        if (events(this)[errorMonitor] !== undefined) this.emit(errorMonitor, ...args);
+        return domain.emit('error', error);
+    }
+    if (domain && domain !== activeDomain()) {
+        domain.enter();
+        const result = ReflectApply(emitInternal, this, [name, ...args]);
+        domain.exit();
+        return result;
+    }
+    return ReflectApply(emitInternal, this, [name, ...args]);
+};
+function emitInternal(this: any, name, ...args) {
     const table = events(this);
     if (name === 'error' && table[errorMonitor] !== undefined) this.emit(errorMonitor, ...args);
     const handler = events(this)[name];
@@ -184,7 +208,7 @@ prototype.emit = function emit(name, ...args) {
         for (let i = 0; i < snapshot.length; i++) emitTo(this, name, snapshot[i], args);
     }
     return true;
-};
+}
 prototype.removeListener = function removeListener(name, listener) {
     validateListener(listener);
     const table = events(this);

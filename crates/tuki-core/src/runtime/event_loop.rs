@@ -330,12 +330,14 @@ impl EventLoop {
                 if pending.is_empty() {
                     None
                 } else {
-                    Some(Promise::from_raw(ctx, pending.remove(0)))
+                    let (promise, context) = pending.remove(0);
+                    Some((Promise::from_raw(ctx, promise), context))
                 }
             };
-            let Some(promise) = promise else {
+            let Some((promise, context)) = promise else {
                 break;
             };
+            let _guard = host.enter_context(context);
             let reason = promise.result();
             if !emit_lifecycle(
                 ctx,

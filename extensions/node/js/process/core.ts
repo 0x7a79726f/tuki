@@ -20,6 +20,7 @@ import {
     queueNextTick,
 } from 'tuki:node/ops';
 import { EventEmitter } from 'node:events';
+import { activeDomain, setActiveDomain, dispatchDomainError } from 'tuki:node/domain-context';
 import { getStdio } from 'tuki:node/stdio-config';
 import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
 import { rethrowUvException } from 'tuki:node/errors';
@@ -696,6 +697,7 @@ function dispatchLifecycle(event: string, value: any, extra: any): boolean {
         return true;
     }
     if (event === 'unhandledRejection') {
+        if (dispatchDomainError(value)) return true;
         primordials.WeakMapPrototypeSet(reported, extra, true);
         return ReflectApply(emitterEmit, process, ['unhandledRejection', value, extra]);
     }
@@ -704,6 +706,7 @@ function dispatchLifecycle(event: string, value: any, extra: any): boolean {
         return ReflectApply(emitterEmit, process, ['rejectionHandled', value]);
     }
     if (event === 'uncaughtException') {
+        if (dispatchDomainError(value)) return true;
         if (
             extra === 'unhandledRejection' &&
             !(primordials.ErrorIsError
@@ -750,6 +753,13 @@ defineReadOnly('version', version);
 defineReadOnly('versions', versions);
 defineReadOnly('release', release);
 defineReadOnly('features', features);
+
+ObjectDefineProperty(process, 'domain', {
+    get: activeDomain,
+    set: setActiveDomain,
+    enumerable: true,
+    configurable: true,
+});
 
 ObjectDefineProperty(process, 'exitCode', {
     get() {

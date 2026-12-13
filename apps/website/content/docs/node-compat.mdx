@@ -438,3 +438,5 @@ The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `local
 `--random-seed=SEED` selects a deterministic SplitMix64 sequence for the primary realm's `Math.random()` (not V8's sequence). Cryptographic randomness is unchanged. `--expose-gc` exposes synchronous `gc()`; `-v` is an alias for `--version`.
 
 `node:punycode` exposes the legacy Node-compatible Punycode.js 2.1.0 API.
+
+`node:domain` implements the legacy Domain/EventEmitter APIs with AsyncLocalStorage context, emitter association and error routing at timer, microtask and promise-rejection checkpoints. This is a compatibility implementation, not a safe recovery mechanism for arbitrary fatal errors. Native callback and VM-context behavior does not yet have full Node parity.

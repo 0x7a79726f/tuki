@@ -146,7 +146,7 @@ pub(crate) struct HostState {
     job_callback_pending: Cell<bool>,
     pub main_realm: Cell<Option<Gc<Realm>>>,
     pub ticks: GcRefCell<VecDeque<Tick>>,
-    pub rejections: GcRefCell<Vec<Gc<Promise>>>,
+    pub rejections: GcRefCell<Vec<(Gc<Promise>, AsyncContext)>>,
     pub handled_rejections: GcRefCell<Vec<Gc<Promise>>>,
     /// Optional host lifecycle dispatcher, registered by the embedding extension.
     pub lifecycle: Cell<Option<Gc<Object>>>,
@@ -404,10 +404,10 @@ fn track_rejection(vm: &Vm, promise: Gc<Promise>, operation: RejectionOperation)
     let mut rejections = host.rejections.borrow_mut(vm);
 
     match operation {
-        RejectionOperation::Reject => rejections.push(promise),
+        RejectionOperation::Reject => rejections.push((promise, host.async_context.get())),
         RejectionOperation::Handle => {
             let pending = rejections.len();
-            rejections.retain(|candidate| *candidate != promise);
+            rejections.retain(|(candidate, _)| *candidate != promise);
             // JS keeps a weak map of the rejections that were actually reported.
             // Do not retain a rejected promise forever waiting for a handler.
             if pending == rejections.len() && host.lifecycle.get().is_some() {
