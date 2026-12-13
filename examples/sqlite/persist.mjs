@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync, sql } from 'node:sqlite';
 
-const db = new DatabaseSync(import.meta.dirname + '/test.db');
+const db = new DatabaseSync(import.meta.dirname + '/test.db', {
+    wal: true,
+});
 
 db.exec(`
-    PRAGMA journal_mode = WAL;
-
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL UNIQUE,
