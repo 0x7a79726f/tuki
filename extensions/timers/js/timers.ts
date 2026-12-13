@@ -89,9 +89,10 @@ class Timeout {
     }
 
     static cancel(value: unknown): void {
-        const handle = typeof value === 'object' && value !== null && #id in value
-            ? value as Timeout
-            : MapPrototypeGet(activeTimeouts, Number(value));
+        const handle =
+            typeof value === 'object' && value !== null && #id in value
+                ? (value as Timeout)
+                : MapPrototypeGet(activeTimeouts, Number(value));
         if (handle !== undefined) {
             cancelTimer(handle.#id, false);
             MapPrototypeDelete(activeTimeouts, handle.#id);

@@ -446,7 +446,8 @@ impl EventLoop {
         let host = HostState::get(ctx.vm())?;
         {
             let inner = state.0.borrow();
-            if id == 0 || id > inner.next_id
+            if id == 0
+                || id > inner.next_id
                 || inner.pending.get(&id).is_some_and(|task| {
                     !matches!(
                         task.kind,
@@ -1487,8 +1488,17 @@ mod tests {
             event_loop.dispatch(ctx, old).unwrap();
             assert!(event_loop.state.0.borrow().pending.contains_key(&id));
             assert_eq!(event_loop.state.0.borrow().unreferenced, 1);
-            assert_eq!(ctx.global().unwrap().get::<Option<bool>>("stale").unwrap(), None);
-            assert_eq!(ctx.global().unwrap().get::<Option<bool>>("refreshed").unwrap(), None);
+            assert_eq!(
+                ctx.global().unwrap().get::<Option<bool>>("stale").unwrap(),
+                None
+            );
+            assert_eq!(
+                ctx.global()
+                    .unwrap()
+                    .get::<Option<bool>>("refreshed")
+                    .unwrap(),
+                None
+            );
         });
 
         let new = tokio::time::timeout(Duration::from_secs(5), event_loop.rx.recv())
