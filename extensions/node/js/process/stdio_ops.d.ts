@@ -11,5 +11,9 @@ declare module 'tuki:node-stream/ops' {
     export function ttyIsatty(fd: number): boolean;
     export function ttySize(fd: number): [number, number];
     export function ttyRawMode(fd: number, enabled: boolean): void;
-    export function ttyWatchSize(fd: number, columns: number, rows: number): [unknown, Promise<[number, number] | undefined>];
+    export function ttyWatchSize(
+        fd: number,
+        columns: number,
+        rows: number,
+    ): [unknown, Promise<[number, number] | undefined>];
 }

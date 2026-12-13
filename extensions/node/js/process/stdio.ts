@@ -132,6 +132,7 @@ export class StdioOutput extends Writable {
 
 export function createStdio(fd: number): Readable | Writable {
     if (fd === 0) return stdioIsTerminal(fd) ? new (loadTty().ReadStream)(fd) : new Stdin(fd);
-    if (fd === 1 || fd === 2) return stdioIsTerminal(fd) ? new (loadTty().WriteStream)(fd) : new StdioOutput(fd);
+    if (fd === 1 || fd === 2)
+        return stdioIsTerminal(fd) ? new (loadTty().WriteStream)(fd) : new StdioOutput(fd);
     throw new Error('Invalid standard stream descriptor');
 }

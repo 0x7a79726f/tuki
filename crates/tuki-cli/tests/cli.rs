@@ -915,7 +915,8 @@ fn paused_or_unrefed_stdin_does_not_prevent_exit() {
 
 #[test]
 fn tty_redirected_descriptors_and_module_identity() {
-    let script = Script::new(r#"
+    let script = Script::new(
+        r#"
         import tty, { isatty, ReadStream, WriteStream } from 'node:tty';
         import bare from 'tty';
         if (tty !== bare || tty.ReadStream !== ReadStream || tty.WriteStream !== WriteStream)
@@ -932,7 +933,8 @@ fn tty_redirected_descriptors_and_module_identity() {
             }
             throw new Error('nonterminal constructor succeeded');
         }
-    "#);
+    "#,
+    );
     let output = execute_with_input(env!("CARGO_BIN_EXE_tuki"), &script.0, &[], Some(b""));
     assert!(output.status.success(), "{output:?}");
 }

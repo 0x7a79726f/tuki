@@ -1,8 +1,11 @@
 //! Terminal capabilities shared by process stdio and node:tty.
+use super::stdio::ReadHandle;
 use std::{collections::HashMap, io, time::Duration};
 use tokio::sync::watch;
-use tuki_core::{op, ops, state, values::{Ctx, IntoJs, NativeObject, Result, Value}};
-use super::stdio::ReadHandle;
+use tuki_core::{
+    op, ops, state,
+    values::{Ctx, IntoJs, NativeObject, Result, Value},
+};
 
 #[derive(Default)]
 struct RawModes(HashMap<u32, platform::RawMode>);
@@ -21,7 +24,8 @@ pub fn tty_isatty(fd: u32) -> bool {
 
 #[op]
 pub fn tty_size(ctx: Ctx<'_>, fd: u32) -> Result<Vec<u32>> {
-    platform::size(fd).map(|(columns, rows)| vec![columns, rows])
+    platform::size(fd)
+        .map(|(columns, rows)| vec![columns, rows])
         .map_err(|error| crate::uv::throw_context(ctx, &error, "getWindowSize", None, None))
 }
 
@@ -31,11 +35,20 @@ pub fn tty_raw_mode(ctx: Ctx<'_>, fd: u32, enabled: bool) -> Result<()> {
     let result = state::with_state(ctx, |state| {
         let mut modes = state.get_mut::<RawModes>()?;
         let result = if enabled {
-            if modes.0.contains_key(&fd) { Ok(()) }
-            else { platform::RawMode::new(fd).map(|mode| { modes.0.insert(fd, mode); }) }
+            if modes.0.contains_key(&fd) {
+                Ok(())
+            } else {
+                platform::RawMode::new(fd).map(|mode| {
+                    modes.0.insert(fd, mode);
+                })
+            }
         } else if let Some(mode) = modes.0.get_mut(&fd) {
-            mode.restore().map(|()| { modes.0.remove(&fd); })
-        } else { Ok(()) };
+            mode.restore().map(|()| {
+                modes.0.remove(&fd);
+            })
+        } else {
+            Ok(())
+        };
         Ok(result)
     })?;
     result.map_err(|error| crate::uv::throw_context(ctx, &error, "setRawMode", None, None))
@@ -45,27 +58,34 @@ pub fn tty_raw_mode(ctx: Ctx<'_>, fd: u32, enabled: bool) -> Result<()> {
 #[op]
 pub fn tty_watch_size<'js>(ctx: Ctx<'js>, fd: u32, columns: u32, rows: u32) -> Result<Value<'js>> {
     let (cancel, mut cancelled) = watch::channel(false);
-    let (promise, task) = ops::spawn_tracked(ctx, async move {
-        loop {
-            tokio::select! {
-                biased;
-                _ = cancelled.changed() => return Ok::<Option<Vec<u32>>, io::Error>(None),
-                _ = tokio::time::sleep(Duration::from_millis(200)) => {
-                    let (width, height) = platform::size(fd)?;
-                    if (width, height) != (columns, rows) {
-                        return Ok(Some(vec![width, height]));
+    let (promise, task) = ops::spawn_tracked(
+        ctx,
+        async move {
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = cancelled.changed() => return Ok::<Option<Vec<u32>>, io::Error>(None),
+                    _ = tokio::time::sleep(Duration::from_millis(200)) => {
+                        let (width, height) = platform::size(fd)?;
+                        if (width, height) != (columns, rows) {
+                            return Ok(Some(vec![width, height]));
+                        }
                     }
                 }
             }
-        }
-    }, false)?;
+        },
+        false,
+    )?;
     let handle = NativeObject::new(ctx, ReadHandle { task, cancel })?;
     vec![handle.into_js(ctx)?, promise.into_js(ctx)?].into_js(ctx)
 }
 
 #[cfg(unix)]
 mod platform {
-    use std::{io, os::fd::{AsRawFd, FromRawFd, OwnedFd}};
+    use std::{
+        io,
+        os::fd::{AsRawFd, FromRawFd, OwnedFd},
+    };
 
     fn descriptor(fd: u32) -> io::Result<i32> {
         i32::try_from(fd).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))
@@ -96,7 +116,9 @@ mod platform {
             // Duplicate the descriptor so restoration is independent of the caller
             // closing or reusing its descriptor. The original remains host-owned.
             let duplicate = unsafe { libc::fcntl(descriptor(fd)?, libc::F_DUPFD_CLOEXEC, 0) };
-            if duplicate < 0 { return Err(io::Error::last_os_error()); }
+            if duplicate < 0 {
+                return Err(io::Error::last_os_error());
+            }
             // SAFETY: fcntl returned a new owned descriptor.
             let fd = unsafe { OwnedFd::from_raw_fd(duplicate) };
             let mut previous: libc::termios = unsafe { std::mem::zeroed() };
@@ -105,19 +127,27 @@ mod platform {
                 return Err(io::Error::last_os_error());
             }
             let mut raw = previous;
-            unsafe { libc::cfmakeraw(&mut raw); }
+            unsafe {
+                libc::cfmakeraw(&mut raw);
+            }
             // Input raw mode must not turn off output processing.
             raw.c_oflag = previous.c_oflag;
             if unsafe { libc::tcsetattr(fd.as_raw_fd(), libc::TCSANOW, &raw) } < 0 {
                 return Err(io::Error::last_os_error());
             }
-            Ok(Self { fd, previous, active: true })
+            Ok(Self {
+                fd,
+                previous,
+                active: true,
+            })
         }
 
         pub fn restore(&mut self) -> io::Result<()> {
             if self.active {
                 // SAFETY: owned descriptor and saved termios remain valid.
-                if unsafe { libc::tcsetattr(self.fd.as_raw_fd(), libc::TCSANOW, &self.previous) } < 0 {
+                if unsafe { libc::tcsetattr(self.fd.as_raw_fd(), libc::TCSANOW, &self.previous) }
+                    < 0
+                {
                     return Err(io::Error::last_os_error());
                 }
                 self.active = false;
@@ -127,7 +157,9 @@ mod platform {
     }
 
     impl Drop for RawMode {
-        fn drop(&mut self) { let _ = self.restore(); }
+        fn drop(&mut self) {
+            let _ = self.restore();
+        }
     }
 }
 
@@ -137,9 +169,10 @@ mod platform {
     use windows_sys::Win32::{
         Foundation::{HANDLE, INVALID_HANDLE_VALUE},
         System::Console::{
-            GetStdHandle, GetConsoleMode, SetConsoleMode, GetConsoleScreenBufferInfo,
-            CONSOLE_SCREEN_BUFFER_INFO, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE,
-            ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT, ENABLE_VIRTUAL_TERMINAL_INPUT,
+            CONSOLE_SCREEN_BUFFER_INFO, ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT,
+            ENABLE_PROCESSED_INPUT, ENABLE_VIRTUAL_TERMINAL_INPUT, GetConsoleMode,
+            GetConsoleScreenBufferInfo, GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
+            STD_OUTPUT_HANDLE, SetConsoleMode,
         },
     };
 
@@ -152,8 +185,11 @@ mod platform {
         };
         // SAFETY: standard console handles remain owned by the host.
         let handle = unsafe { GetStdHandle(id) };
-        if handle.is_null() || handle == INVALID_HANDLE_VALUE { Err(io::Error::last_os_error()) }
-        else { Ok(handle) }
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(handle)
+        }
     }
 
     pub fn isatty(fd: u32) -> bool {
@@ -167,8 +203,10 @@ mod platform {
         if unsafe { GetConsoleScreenBufferInfo(handle(fd)?, &mut info) } == 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(((i32::from(info.srWindow.Right) - i32::from(info.srWindow.Left) + 1) as u32,
-            (i32::from(info.srWindow.Bottom) - i32::from(info.srWindow.Top) + 1) as u32))
+        Ok((
+            (i32::from(info.srWindow.Right) - i32::from(info.srWindow.Left) + 1) as u32,
+            (i32::from(info.srWindow.Bottom) - i32::from(info.srWindow.Top) + 1) as u32,
+        ))
     }
 
     pub struct RawMode {
@@ -179,19 +217,26 @@ mod platform {
 
     impl RawMode {
         pub fn new(fd: u32) -> io::Result<Self> {
-            if fd != 0 { return Err(io::ErrorKind::InvalidInput.into()); }
+            if fd != 0 {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
             let handle = handle(fd)?;
             let mut previous = 0;
             // SAFETY: borrowed console input handle and writable mode.
             if unsafe { GetConsoleMode(handle, &mut previous) } == 0 {
                 return Err(io::Error::last_os_error());
             }
-            let raw = (previous & !(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT))
+            let raw = (previous
+                & !(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT))
                 | ENABLE_VIRTUAL_TERMINAL_INPUT;
             if unsafe { SetConsoleMode(handle, raw) } == 0 {
                 return Err(io::Error::last_os_error());
             }
-            Ok(Self { handle, previous, active: true })
+            Ok(Self {
+                handle,
+                previous,
+                active: true,
+            })
         }
 
         pub fn restore(&mut self) -> io::Result<()> {
@@ -206,19 +251,29 @@ mod platform {
     }
 
     impl Drop for RawMode {
-        fn drop(&mut self) { let _ = self.restore(); }
+        fn drop(&mut self) {
+            let _ = self.restore();
+        }
     }
 }
 
 #[cfg(not(any(unix, windows)))]
 mod platform {
     use std::io;
-    pub fn isatty(_: u32) -> bool { false }
-    pub fn size(_: u32) -> io::Result<(u32, u32)> { Err(io::ErrorKind::Unsupported.into()) }
+    pub fn isatty(_: u32) -> bool {
+        false
+    }
+    pub fn size(_: u32) -> io::Result<(u32, u32)> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
     pub struct RawMode;
     impl RawMode {
-        pub fn new(_: u32) -> io::Result<Self> { Err(io::ErrorKind::Unsupported.into()) }
-        pub fn restore(&mut self) -> io::Result<()> { Ok(()) }
+        pub fn new(_: u32) -> io::Result<Self> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+        pub fn restore(&mut self) -> io::Result<()> {
+            Ok(())
+        }
     }
 }
 
@@ -231,9 +286,25 @@ mod tests {
     fn pseudo_terminal_size_and_raw_mode_restoration() {
         let mut master = -1;
         let mut slave = -1;
-        let mut size = libc::winsize { ws_row: 30, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
+        let mut size = libc::winsize {
+            ws_row: 30,
+            ws_col: 100,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
         // SAFETY: openpty initializes both descriptors and reads the requested size.
-        assert_eq!(unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null(), &mut size) }, 0);
+        assert_eq!(
+            unsafe {
+                libc::openpty(
+                    &mut master,
+                    &mut slave,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    &mut size,
+                )
+            },
+            0
+        );
         let _master = unsafe { OwnedFd::from_raw_fd(master) };
         let slave = unsafe { OwnedFd::from_raw_fd(slave) };
         let fd = slave.as_raw_fd();

@@ -3,8 +3,8 @@ use tuki_core::extension;
 
 mod stdio;
 mod tty;
-use tty::{tty_isatty, tty_size, tty_raw_mode, tty_watch_size};
 use stdio::{stdio_is_terminal, stdio_read, stdio_read_cancel, stdio_read_ref, stdio_write};
+use tty::{tty_isatty, tty_raw_mode, tty_size, tty_watch_size};
 
 extension! {
     name = "node-stream",

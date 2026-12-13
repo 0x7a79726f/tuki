@@ -86,15 +86,18 @@ mod platform {
             let count = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
             if count < 0 {
                 let error = io::Error::last_os_error();
-                if error.kind() == io::ErrorKind::Interrupted { continue; }
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
                 return Err(error);
             }
-            if count == 0 { return Err(io::ErrorKind::WriteZero.into()); }
+            if count == 0 {
+                return Err(io::ErrorKind::WriteZero.into());
+            }
             bytes = &bytes[count as usize..];
         }
         Ok(())
     }
-
 
     pub async fn read(fd: u32, size: usize) -> io::Result<Vec<u8>> {
         let mut bytes = vec![0; size];
@@ -121,9 +124,7 @@ mod platform {
                 }
                 // SAFETY: bytes is writable for its length; fd remains host-owned.
                 // The host must coordinate access to stdin with other readers.
-                let count = unsafe {
-                    libc::read(poll.fd, bytes.as_mut_ptr().cast(), bytes.len())
-                };
+                let count = unsafe { libc::read(poll.fd, bytes.as_mut_ptr().cast(), bytes.len()) };
                 if count >= 0 {
                     bytes.truncate(count as usize);
                     return Ok(bytes);
@@ -149,13 +150,16 @@ mod platform {
         Foundation::{ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, INVALID_HANDLE_VALUE},
         Storage::FileSystem::ReadFile,
         System::{
-            Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE},
+            Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
             IO::CancelSynchronousIo,
         },
     };
 
     pub fn write(_: u32, _: &[u8]) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::InvalidInput, "Only standard output descriptors are supported on Windows"))
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Only standard output descriptors are supported on Windows",
+        ))
     }
 
     // A blocking console read on Tokio's blocking pool can prevent shutdown.
@@ -196,7 +200,17 @@ mod platform {
         let mut count = 0u32;
         // SAFETY: standard handle is borrowed; the buffer is valid for size bytes.
         let success = unsafe {
-            let handle = GetStdHandle(match fd { 0 => STD_INPUT_HANDLE, 1 => STD_OUTPUT_HANDLE, 2 => STD_ERROR_HANDLE, _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, "Unsupported Windows descriptor")) });
+            let handle = GetStdHandle(match fd {
+                0 => STD_INPUT_HANDLE,
+                1 => STD_OUTPUT_HANDLE,
+                2 => STD_ERROR_HANDLE,
+                _ => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "Unsupported Windows descriptor",
+                    ));
+                }
+            });
             if handle.is_null() || handle == INVALID_HANDLE_VALUE {
                 return Err(io::Error::last_os_error());
             }
