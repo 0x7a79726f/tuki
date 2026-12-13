@@ -53,6 +53,7 @@ ObjectDefineProperty(globalThis, 'global', {
     configurable: true,
 });
 
+const loadLocks = lazyModule<typeof import('tuki:workers/locks')>('tuki:workers/locks');
 const initializeNavigator = {};
 const DateTimeFormat = Intl.DateTimeFormat;
 const resolvedOptions = DateTimeFormat.prototype.resolvedOptions;
@@ -103,6 +104,11 @@ class Navigator {
         }
     }
 
+    get locks() {
+        if (!(#parallelism in this)) throw new TypeError('Illegal invocation');
+        return loadLocks().locks;
+    }
+
     get hardwareConcurrency(): number {
         return (this.#parallelism ??= osAvailableParallelism());
     }
@@ -129,7 +135,7 @@ class Navigator {
     }
 }
 
-const navigatorMembers = ['hardwareConcurrency', 'language', 'languages', 'userAgent', 'platform'];
+const navigatorMembers = ['hardwareConcurrency', 'language', 'languages', 'userAgent', 'platform', 'locks'];
 
 for (let index = 0; index < navigatorMembers.length; index++) {
     ObjectDefineProperty(Navigator.prototype, navigatorMembers[index], { enumerable: true });

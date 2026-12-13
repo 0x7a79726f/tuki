@@ -15,6 +15,8 @@ use tuki_core::{
     values::{Ctx, Error, Object, Promise, Result, Value},
 };
 
+use crate::locks::{LockClient, LockGroup};
+
 type Bytes = Vec<u8>;
 type Shared = Arc<Mailbox>;
 enum Packet { Message(Bytes), Online, Error(String), Exit(i32) }
@@ -111,6 +113,7 @@ pub struct WorkerContext {
     web: bool,
     inbox: Shared,
     peer: Shared,
+    locks: LockGroup,
 }
 #[derive(Default)]
 struct Workers {
@@ -148,8 +151,10 @@ fn missing() -> Error { Error::message("Message port is closed") }
 pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
     state::with_state(ctx, |state| {
         let mut workers = Workers::default();
+        let mut locks = LockGroup::default();
         if let Some(context) = state.remove::<WorkerContext>()? {
             workers.id = context.id;
+            locks = context.locks;
             workers.name = context.name;
             workers.data = Some(context.data);
             workers.web = context.web;
@@ -157,6 +162,7 @@ pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
             parent.referenced = false;
             workers.parent = Some(workers.add(parent)?);
         }
+        state.insert(LockClient::new(locks, workers.id))?;
         state.insert(workers)?;
         Ok(())
     })
@@ -320,11 +326,12 @@ pub fn spawn_worker<'js>(
         state.get::<WorkerFactory>().map(|factory| *factory)
             .map_err(|_| Error::message("Worker runtime factory is not configured"))
     })?;
+    let locks = state::with_state(ctx, |state| Ok(state.get::<LockClient>()?.group()))?;
     let thread_id = NEXT_THREAD.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .map_err(|_| Error::message("Worker thread ID exhausted"))?;
     let parent = Arc::new(Mailbox::default());
     let child = Arc::new(Mailbox::default());
-    let context = WorkerContext { id: thread_id, name: name.clone(), data: bytes, web, inbox: child.clone(), peer: parent.clone() };
+    let context = WorkerContext { id: thread_id, name: name.clone(), data: bytes, web, inbox: child.clone(), peer: parent.clone(), locks };
     let control = Arc::new(Control::default());
     let stop = control.clone();
     let events = parent.clone();

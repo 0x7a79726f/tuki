@@ -48,8 +48,7 @@ runtime. Its supported read-only properties are:
 | `platform`            | Node-compatible platform string, such as `MacIntel`, `Win32`, or `Linux x86_64`.                                           |
 | `userAgent`           | `Tuki/<version>`, using the full Tuki version.                                                                             |
 
-Calling `new Navigator()` throws `ERR_ILLEGAL_CONSTRUCTOR`. Browser-only navigator
-members and the experimental Node `navigator.locks` API are not implemented.
+Calling `new Navigator()` throws `ERR_ILLEGAL_CONSTRUCTOR`. `navigator.locks` and `node:worker_threads.locks` share a native lock manager with descendant worker runtimes. Exclusive and shared modes, FIFO queues, abort, ifAvailable, steal and query are supported. Independent embedded runtime families and separate processes do not share locks. Other browser-only navigator members are not implemented.
 
 ## `node:process`
 

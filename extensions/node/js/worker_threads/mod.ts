@@ -220,14 +220,8 @@ export function setEnvironmentData(_key: unknown, _value?: unknown): void {}
 export function getEnvironmentData(_key: unknown): undefined {
     return undefined;
 }
-export const locks = {
-    async request(_name: string, ..._args: any[]): Promise<never> {
-        throw unsupported('Worker locks');
-    },
-    async query(): Promise<{ held: unknown[]; pending: unknown[] }> {
-        return { held: [], pending: [] };
-    },
-};
+import { locks } from 'tuki:workers/locks';
+export { locks };
 export default {
     isMainThread,
     isInternalThread,

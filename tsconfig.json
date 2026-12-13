@@ -19,6 +19,7 @@
       "tuki:node/path-glob": ["./extensions/node/js/path/glob.ts"],
       "tuki:crypto/*": ["./extensions/crypto/js/*"],
       "tuki:wasm/*": ["./extensions/wasm/js/*"],
+      "tuki:workers/locks": ["./extensions/workers/js/locks.ts"],
       "tuki:webidl/*": ["./extensions/webidl/js/*"],
       "tuki:structured-clone/*": ["./extensions/structured-clone/js/*"],
       "tuki:performance/mod": ["./extensions/performance/js/performance.ts"],
