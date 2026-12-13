@@ -36,7 +36,7 @@ pub(crate) enum Job {
     Callback(Gc<Object>, AsyncContext),
 }
 
-// SAFETY: Visits the only cell each variant holds.
+// SAFETY: Visits the callback and context cells held by each variant.
 unsafe impl Trace for Job {
     fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
         match self {
@@ -102,7 +102,7 @@ pub(crate) struct Tick {
     pub arguments: Option<Gc<Object>>,
 }
 
-// SAFETY: Visits both cells.
+// SAFETY: Visits the callback, arguments and context cells.
 unsafe impl Trace for Tick {
     fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
         self.callback.trace(visitor);
@@ -379,7 +379,7 @@ fn call_job_callback(
         host.async_context.set(context);
         return api::call(
             vm,
-            api::Value::from_object(callback.callback().upcast()),
+            api::Value::from_object(callback.callback()),
             this_value,
             arguments,
         );
@@ -387,7 +387,7 @@ fn call_job_callback(
     let _guard = host.enter_context(context);
     api::call(
         vm,
-        api::Value::from_object(callback.callback().upcast()),
+        api::Value::from_object(callback.callback()),
         this_value,
         arguments,
     )

@@ -1,4 +1,4 @@
-// Frames are immutable after publication. Capture and restore are pointer operations.
+// Frame updates copy the map. disable() alone removes a store from the current shared frame.
 import { getAsyncContext, setAsyncContext } from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
 
@@ -10,7 +10,6 @@ const {
     MapPrototypeDelete,
     MapPrototypeEntries,
     MapIteratorPrototypeNext,
-    MapPrototypeGetSize,
     ReflectApply,
 } = primordials;
 
@@ -51,11 +50,8 @@ export function withValue(context: Context, key: object, value: unknown): Contex
     return next;
 }
 
-export function withoutValue(context: Context, key: object): Context {
-    if (!has(context, key)) return context;
-    const next = copy(context);
-    MapPrototypeDelete(next, key);
-    return MapPrototypeGetSize(next) === 0 ? undefined : next;
+export function disable(context: Context, key: object): void {
+    if (context !== undefined) MapPrototypeDelete(context, key);
 }
 
 export function inContext<T>(

@@ -1257,6 +1257,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn promise_callback_context_survives_gc_after_resolution_in_another_frame() {
+        let (engine, mut event_loop) = setup();
+        let called = Arc::new(AtomicBool::new(false));
+        engine.with(|ctx| {
+            let frame = Object::new(ctx).unwrap();
+            frame.set("marker", 42).unwrap();
+            HostState::get(ctx.vm())
+                .unwrap()
+                .async_context
+                .set(Some(frame.raw()));
+            let called = called.clone();
+            let check = Function::new(ctx, "checkContext", 0, move |arguments| {
+                let ctx = arguments.ctx();
+                let host = HostState::get(ctx.vm())?;
+                let frame = Object::from_raw(ctx, host.async_context.get().unwrap());
+                assert_eq!(frame.get::<i32>("marker")?, 42);
+                called.store(true, Ordering::SeqCst);
+                Ok(ctx.undefined())
+            })
+            .unwrap();
+            ctx.global().unwrap().set("checkContext", check).unwrap();
+        });
+        let evaluation = evaluate(
+            &engine,
+            "file:///context.mjs",
+            r#"
+                const pending = new Promise((resolve) => {
+                    globalThis.resolvePending = resolve;
+                });
+
+                pending.then(checkContext);
+            "#,
+        );
+        engine.with(|ctx| {
+            HostState::get(ctx.vm()).unwrap().async_context.set(None);
+            let resolve: Function = ctx.global().unwrap().get("resolvePending").unwrap();
+            resolve.call(ctx.undefined(), &[]).unwrap();
+        });
+
+        // The queued job has no frame. Its JobCallback custom data must trace the store.
+        engine.collect_garbage();
+        run(&engine, &mut event_loop, &evaluation).await.unwrap();
+        assert!(called.load(Ordering::SeqCst));
+        engine.with(|ctx| {
+            let host = HostState::get(ctx.vm()).unwrap();
+            assert!(host.async_context.get().is_none());
+            assert!(host.jobs.borrow().is_empty());
+            assert!(host.task_contexts.borrow().is_empty());
+        });
+    }
+
+    #[tokio::test]
     async fn pending_timer_context_is_traced_and_released() {
         let (engine, mut event_loop) = setup();
         let id = engine.with(|ctx| {

@@ -173,21 +173,33 @@ async fn independent_runtimes_keep_globals_modules_and_tasks_separate() {
             &mut first,
             "main.js",
             r#"
+                import { AsyncLocalStorage } from 'node:async_hooks';
                 globalThis.owner = 'a';
-                await new Promise((resolve) => setTimeout(resolve, 2));
+                const storage = new AsyncLocalStorage();
+                await storage.run('first', async () => {
+                    await new Promise((resolve) => setTimeout(resolve, 2));
 
-                equal(owner, 'a');
+                    equal(owner, 'a');
+                    equal(storage.getStore(), 'first');
+                });
+                equal(storage.getStore(), undefined);
             "#
         ),
         b.run_entry(
             &mut second,
             "main.js",
             r#"
+                import { AsyncLocalStorage } from 'node:async_hooks';
                 assert(!('owner' in globalThis));
                 globalThis.owner = 'b';
-                await new Promise((resolve) => setImmediate(resolve));
+                const storage = new AsyncLocalStorage();
+                await storage.run('second', async () => {
+                    await new Promise((resolve) => setImmediate(resolve));
 
-                equal(owner, 'b');
+                    equal(owner, 'b');
+                    equal(storage.getStore(), 'second');
+                });
+                equal(storage.getStore(), undefined);
             "#
         )
     );

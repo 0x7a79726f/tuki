@@ -1,32 +1,35 @@
 import { primordials } from 'tuki:core/primordials';
-import {
-    capture,
-    get,
-    has,
-    install,
-    inContext,
-    withValue,
-    withoutValue,
-} from 'tuki:core/async_context';
+import { capture, get, has, install, inContext, withValue, disable } from 'tuki:core/async_context';
 import type { Context } from 'tuki:core/async_context';
-import { invalidArgType } from 'tuki:node/errors';
+import { codedError, invalidArgType } from 'tuki:node/errors';
 
-const { ObjectIs } = primordials;
+const { ArrayIsArray, ObjectDefineProperty, ObjectIs, ReflectApply, Error } = primordials;
 type Callback<T, A extends unknown[]> = (...args: A) => T;
 
 function validate(fn: unknown): asserts fn is Function {
     if (typeof fn !== 'function') throw invalidArgType('callback', 'of type function', fn);
 }
 
+function bindContext<F extends Function>(context: Context, fn: F, thisArg?: unknown): F {
+    validate(fn);
+    const bound = function bound(this: unknown, ...args: unknown[]) {
+        return inContext(context, fn, thisArg === undefined ? this : thisArg, args);
+    };
+    ObjectDefineProperty(bound, 'length', { value: fn.length, configurable: true });
+    return bound as unknown as F;
+}
+
 export class AsyncLocalStorage<T = unknown> {
-    // Replacing the key invalidates previously captured stores after disable().
     #key: object = {};
     #defaultValue: T | undefined;
     #name: string;
 
-    constructor(options?: { defaultValue?: T; name?: string }) {
-        this.#defaultValue = options?.defaultValue;
-        this.#name = options?.name ?? '';
+    constructor(options: { defaultValue?: T; name?: string } = {}) {
+        if (options === null || typeof options !== 'object' || ArrayIsArray(options)) {
+            throw invalidArgType('options', 'of type object', options);
+        }
+        this.#defaultValue = options.defaultValue;
+        this.#name = options.name === undefined ? '' : `${options.name}`;
     }
 
     get name(): string {
@@ -39,13 +42,15 @@ export class AsyncLocalStorage<T = unknown> {
     }
 
     run<R, A extends unknown[]>(store: T, callback: Callback<R, A>, ...args: A): R {
-        validate(callback);
-        const context = capture();
-        const next =
-            has(context, this.#key) && ObjectIs(get(context, this.#key), store)
-                ? context
-                : withValue(context, this.#key, store);
-        return inContext<R>(next, callback, undefined, args);
+        const previous = this.getStore();
+        if (ObjectIs(previous, store)) return ReflectApply(callback, null, args);
+        this.enterWith(store);
+        try {
+            return ReflectApply(callback, null, args);
+        } finally {
+            // Restore this store while retaining changes to other storage instances.
+            this.enterWith(previous);
+        }
     }
 
     enterWith(store: T): void {
@@ -53,21 +58,16 @@ export class AsyncLocalStorage<T = unknown> {
     }
 
     disable(): void {
-        install(withoutValue(capture(), this.#key));
-        this.#key = {};
+        // Node 24 invalidates captures of this frame, but preserves older frames.
+        disable(capture(), this.#key);
     }
 
     exit<R, A extends unknown[]>(callback: Callback<R, A>, ...args: A): R {
-        validate(callback);
-        return inContext<R>(withoutValue(capture(), this.#key), callback, undefined, args);
+        return this.run(undefined, callback, ...args);
     }
 
     static bind<F extends Function>(fn: F): F {
-        validate(fn);
-        const context = capture();
-        return function bound(this: unknown, ...args: unknown[]) {
-            return inContext(context, fn, this, args);
-        } as unknown as F;
+        return bindContext(capture(), fn);
     }
 
     static snapshot() {
@@ -88,8 +88,15 @@ export class AsyncLocalStorage<T = unknown> {
 export class AsyncResource {
     #context: Context = capture();
 
-    constructor(type: string) {
+    constructor(type: string, options?: unknown) {
         if (typeof type !== 'string') throw invalidArgType('type', 'of type string', type);
+        if (options !== undefined) {
+            throw codedError(
+                Error,
+                'ERR_NOT_IMPLEMENTED',
+                'AsyncResource options are not supported',
+            );
+        }
     }
 
     runInAsyncScope<R, A extends unknown[]>(fn: Callback<R, A>, thisArg?: unknown, ...args: A): R {
@@ -98,11 +105,7 @@ export class AsyncResource {
     }
 
     bind<F extends Function>(fn: F, thisArg?: unknown): F {
-        validate(fn);
-        const context = this.#context;
-        return function bound(this: unknown, ...args: unknown[]) {
-            return inContext(context, fn, thisArg === undefined ? this : thisArg, args);
-        } as unknown as F;
+        return bindContext(this.#context, fn, thisArg);
     }
 
     static bind<F extends Function>(fn: F, type = 'bound-anonymous-fn', thisArg?: unknown): F {

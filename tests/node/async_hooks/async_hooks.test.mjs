@@ -149,7 +149,7 @@ test('enterWith, disable and AsyncResource scope', async () => {
         equal(als.getStore(), undefined);
         equal(
             resource.runInAsyncScope(() => als.getStore()),
-            undefined,
+            'resource',
         );
         als.run('new', () => equal(als.getStore(), 'new'));
     });
