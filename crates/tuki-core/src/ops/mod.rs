@@ -113,3 +113,41 @@ pub fn load_native_addon<'js>(
     })?;
     loader(ctx, path, exports)
 }
+
+
+type NativeAddonCallback = for<'js> fn(Ctx<'js>) -> Result<()>;
+
+struct NativeAddonLifecycle {
+    checkpoint: NativeAddonCallback,
+    shutdown: NativeAddonCallback,
+}
+
+/// Register optional owner-thread callbacks. The checkpoint runs outside the GC,
+/// and shutdown runs before runtime state and the VM are destroyed.
+pub fn register_native_addon_lifecycle(
+    ctx: Ctx<'_>,
+    checkpoint: NativeAddonCallback,
+    shutdown: NativeAddonCallback,
+) -> Result<()> {
+    crate::state::with_state(ctx, |state| {
+        if state.contains::<NativeAddonLifecycle>()? {
+            return Err(crate::values::Error::message("Native addon lifecycle already registered"));
+        }
+        state.insert(NativeAddonLifecycle { checkpoint, shutdown })?;
+        Ok(())
+    })
+}
+
+pub(crate) fn native_addon_checkpoint(ctx: Ctx<'_>) -> Result<()> {
+    let callback = crate::state::with_state(ctx, |state| {
+        Ok(state.get::<NativeAddonLifecycle>().ok().map(|hooks| hooks.checkpoint))
+    })?;
+    callback.map_or(Ok(()), |callback| callback(ctx))
+}
+
+pub(crate) fn native_addon_shutdown(ctx: Ctx<'_>) -> Result<()> {
+    let callback = crate::state::with_state(ctx, |state| {
+        Ok(state.get::<NativeAddonLifecycle>().ok().map(|hooks| hooks.shutdown))
+    })?;
+    callback.map_or(Ok(()), |callback| callback(ctx))
+}
