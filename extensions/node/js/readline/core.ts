@@ -644,7 +644,7 @@ export class InterfaceCore extends Emitter {
     }
 
     write(data?: string | ArrayBufferView, key?: Key): void {
-        if (this.closed) return;
+        if (this.closed) throw closedError();
         this.resume();
         if (this.terminal && key?.name) this.#key(typeof data === 'string' ? data : undefined, key);
         else if (data != null) this.#onData(data);
@@ -686,7 +686,6 @@ export class InterfaceCore extends Emitter {
     }
 
     [SymbolAsyncIterator]() {
-        const self = this;
         const iterator = this.closed ? undefined : eventsOn(this, 'line', { close: ['close'] });
         return {
             next() {
@@ -697,12 +696,10 @@ export class InterfaceCore extends Emitter {
             },
             return() {
                 iterator?.return();
-                self.close();
                 return PromiseResolve({ value: undefined, done: true });
             },
             throw(error: unknown) {
                 iterator?.return();
-                self.close();
                 return PromiseReject(error);
             },
             [SymbolAsyncIterator]() {

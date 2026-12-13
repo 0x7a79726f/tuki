@@ -1,4 +1,3 @@
-import { invalidArgType } from 'tuki:node/errors';
 import {
     InterfaceCore,
     clearLine,
@@ -10,13 +9,12 @@ import {
 import promises from 'node:readline/promises';
 
 export class Interface extends InterfaceCore {
-    question(query: string, options: any, callback?: (answer: string) => void): void {
+    question(query: string, options?: any, callback?: (answer: string) => void): void {
         if (typeof options === 'function') {
             callback = options;
             options = undefined;
         }
-        if (typeof callback !== 'function')
-            throw invalidArgType('callback', 'of type function', callback);
+        if (typeof callback !== 'function') return;
         this.ask(query, options?.signal, callback);
     }
 }

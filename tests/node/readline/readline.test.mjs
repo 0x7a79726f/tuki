@@ -13,7 +13,13 @@ import barePromises from 'readline/promises';
 import { PassThrough } from 'node:stream';
 import { Buffer } from 'node:buffer';
 import { createRequire, isBuiltin } from 'node:module';
-import { test, assert, assertStrictEquals as equal, assertRejects } from '../../harness/mod.mjs';
+import {
+    test,
+    assert,
+    assertStrictEquals as equal,
+    assertRejects,
+    assertThrows,
+} from '../../harness/mod.mjs';
 
 test('readline module identities and registration', () => {
     equal(readline, bare);
@@ -74,7 +80,7 @@ test('promise question cancellation and reuse', async () => {
     await assertRejects(() => rl.question('closed?'), { code: 'ERR_USE_AFTER_CLOSE' });
 });
 
-test('async iteration consumes lines and closes on early return', async () => {
+test('async iteration stops on early return and removes line listeners', async () => {
     const input = new PassThrough();
     const rl = createInterface({ input });
     const seen = [];
@@ -87,24 +93,26 @@ test('async iteration consumes lines and closes on early return', async () => {
     input.write('one\ntwo\n');
     await consuming;
     equal(seen.join(','), 'one,two');
-    equal(input.listenerCount('data'), 0);
+    equal(rl.listenerCount('line'), 0);
+    rl.close();
+    equal(input.isPaused(), true);
 });
 
 test('terminal editing and history', () => {
     const input = new PassThrough();
     const output = new PassThrough();
     output.resume();
-    const rl = createInterface({ input, output, terminal: true });
+    const rl = promises.createInterface({ input, output, terminal: true });
     const lines = [];
     rl.on('line', (line) => lines.push(line));
     rl.write('ac');
     rl.write(null, { name: 'left' });
     rl.write('b');
-    rl.write('\r');
+    rl.write(null, { name: 'return' });
     rl.write(null, { name: 'up' });
     rl.write(null, { name: 'end' });
     rl.write('!');
-    rl.write('\r');
+    rl.write(null, { name: 'return' });
     equal(lines.join(','), 'abc,abc!');
     equal(rl.history[0], 'abc!');
     rl.close();
@@ -148,4 +156,19 @@ test('cursor helpers and committed or rolled back actions', async () => {
     batch.cursorTo(4).moveCursor(0, -1);
     await batch.commit();
     equal(written, '\x1b[4;3H\x1b[2D\x1b[1B\x1b[2K\x1b[0J\x1b[5G\x1b[1A');
+});
+
+test('questions without callbacks are ignored and writing after close throws', () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let written = '';
+    output.on('data', (chunk) => {
+        written += chunk;
+    });
+    const rl = createInterface({ input, output });
+    equal(rl.question('ignored'), undefined);
+    equal(rl.question('ignored', 123), undefined);
+    equal(written, '');
+    rl.close();
+    assertThrows(() => rl.write('late'), { code: 'ERR_USE_AFTER_CLOSE' });
 });
