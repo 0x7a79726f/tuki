@@ -12,7 +12,7 @@ use tuki_core::extension;
 extension! {
     name = "fs",
     state = fd::initialize,
-    dependencies = ["node", "encoding", "node-url"],
+    dependencies = ["node", "encoding", "node-url", "node-stream"],
     ops = [
         read_file_async, read_file_sync, write_file_async, write_file_sync,
         fd_open, fd_open_async, fd_close, fd_close_async, fd_sync, fd_async,
@@ -21,6 +21,7 @@ extension! {
     modules = {
         tuki {
             Private "fs/glob" => ts("glob.ts"),
+            Private "fs/file_streams" => ts("fd/streams.ts"),
             Private "fs/file_handle" => ts("fd/file_handle.ts"),
             Private "fs/fd_api" => ts("fd/api.ts"),
             Private "fs/helpers" => ts("helpers.ts"),

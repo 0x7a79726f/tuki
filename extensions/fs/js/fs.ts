@@ -1,3 +1,5 @@
+import { ReadStream, WriteStream, createReadStream, createWriteStream } from 'tuki:fs/file_streams';
+export { ReadStream, WriteStream, createReadStream, createWriteStream };
 import { open, openSync, close, closeSync, read, readSync, write, writeSync, readv, readvSync, writev, writevSync, fstat, fstatSync, fsync, fsyncSync, fdatasync, fdatasyncSync, ftruncate, ftruncateSync, fchmod, fchmodSync, fchown, fchownSync, futimes, futimesSync } from 'tuki:fs/fd_api';
 export { open, openSync, close, closeSync, read, readSync, write, writeSync, readv, readvSync, writev, writevSync, fstat, fstatSync, fsync, fsyncSync, fdatasync, fdatasyncSync, ftruncate, ftruncateSync, fchmod, fchmodSync, fchown, fchownSync, futimes, futimesSync };
 import { primordials } from 'tuki:core/primordials';
@@ -242,6 +244,10 @@ export function writeFile(path, data, options, callback) {
 export const writeFileSync = api.writeFileSync;
 
 const fs = {
+    ReadStream,
+    WriteStream,
+    createReadStream,
+    createWriteStream,
     open,
     openSync,
     close,
