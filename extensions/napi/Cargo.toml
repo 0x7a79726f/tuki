@@ -9,3 +9,4 @@ tuki-core = { path = "../../crates/tuki-core", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libloading = "=0.8.9"
+tokio = { workspace = true, features = ["rt", "sync"] }
