@@ -43,6 +43,16 @@ impl<'a> SourceMetadata<'a> {
             .unwrap_or(self.identity);
         let mut analysis = ModuleAnalysis::new(path, self.content_type);
 
+        // Filesystem launchers (including package bin entries) need not have
+        // an extension. Treat them as JavaScript, not TypeScript, without
+        // changing their identity or accepting arbitrary unknown extensions.
+        if self.origin == SourceOrigin::File
+            && analysis.media_type == MediaType::Unknown
+            && Path::new(path).extension().is_none()
+        {
+            analysis = ModuleAnalysis::new("extensionless.js", None);
+        }
+
         if self.origin == SourceOrigin::Memory
             && self.identity == "tuki:main"
             && analysis.media_type == MediaType::Unknown
@@ -82,29 +92,28 @@ pub fn load_file(identity: &str) -> Result<ModuleSource<'_>> {
     })
 }
 
-/// Apply the nearest package type to `.js` and `.ts` files.
+/// Apply the nearest package type to `.js`, `.ts` and extensionless JavaScript files.
 pub(crate) fn analyze(
     resolution: &ModuleResolution,
     metadata: &SourceMetadata<'_>,
 ) -> std::result::Result<ModuleAnalysis, ResolutionError> {
     let identity = metadata.identity;
     let analysis = metadata.analyze();
-    let extension = identity
-        .split(['?', '#'])
-        .next()
-        .unwrap_or(identity)
-        .rsplit('.')
-        .next()
-        .unwrap_or_default();
-
-    if !identity.starts_with("file:")
-        || !(extension.eq_ignore_ascii_case("js") || extension.eq_ignore_ascii_case("ts"))
-    {
+    if !identity.starts_with("file:") {
         return Ok(analysis);
     }
 
     let path = super::identity::file_path(identity)
         .map_err(|error| ResolutionError::new("ERR_INVALID_FILE_URL_PATH", error.to_string()))?;
+    let extension = path.extension().and_then(|value| value.to_str());
+
+    if !extension.is_some_and(|value| {
+        value.eq_ignore_ascii_case("js") || value.eq_ignore_ascii_case("ts")
+    }) && !(path.extension().is_none() && analysis.media_type == MediaType::JavaScript)
+    {
+        return Ok(analysis);
+    }
+
     let package_type = resolution.package_type(&path)?;
 
     Ok(analysis.with_package_type(&path, package_type))

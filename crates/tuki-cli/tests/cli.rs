@@ -110,6 +110,52 @@ fn execute_with_input(
 }
 
 #[test]
+fn extensionless_package_launchers_execute_with_shebangs() {
+    let fixture = Script::new("");
+    let package = fixture.0.parent().unwrap().join("node_modules").join(".pnpm").join("package@7.0.2").join("node_modules").join("package");
+    let bin = package.join("bin");
+    let lib = package.join("lib");
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&lib).unwrap();
+    let launcher = bin.join("tsc");
+
+    for (package_type, launcher_source, target_source) in [
+        (
+            "module",
+            "#!/usr/bin/env node\nimport '../lib/tsc.js';\n",
+            "console.log(JSON.stringify(process.argv.slice(2)));",
+        ),
+        (
+            "commonjs",
+            "#!/usr/bin/env node\nrequire('../lib/tsc.js');\n",
+            "console.log(JSON.stringify(process.argv.slice(2)));",
+        ),
+    ] {
+        fs::write(package.join("package.json"), format!(r#"{{"type":"{package_type}"}}"#)).unwrap();
+        fs::write(&launcher, launcher_source).unwrap();
+        fs::write(lib.join("tsc.js"), target_source).unwrap();
+        let output = execute_with_arguments(env!("CARGO_BIN_EXE_tuki"), &launcher, &["--help"]);
+        assert!(output.status.success(), "{package_type}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "[\"--help\"]\n");
+    }
+}
+
+#[test]
+fn extensionless_sources_without_package_type_use_syntax_detection() {
+    let fixture = Script::new("");
+    let launcher = fixture.0.parent().unwrap().join("launcher");
+    for source in [
+        "#!/usr/bin/env node\nexport {}; console.log('ok');",
+        "#!/usr/bin/env node\nmodule.exports = {}; console.log('ok');",
+    ] {
+        fs::write(&launcher, source).unwrap();
+        let output = execute(env!("CARGO_BIN_EXE_tuki"), &launcher);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "ok\n");
+    }
+}
+
+#[test]
 fn jitless_executes_script() {
     let script = Script::new("console.log(6 * 7);");
     let output = Command::new(env!("CARGO_BIN_EXE_tuki"))

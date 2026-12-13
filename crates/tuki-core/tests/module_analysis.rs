@@ -251,3 +251,39 @@ fn package_type_changes_format_without_changing_media_or_transformation() {
 
     assert!(ModuleAnalysis::new("config.json", None).validate().is_ok());
 }
+
+#[test]
+fn extensionless_files_are_javascript_but_unknown_extensions_stay_unsupported() {
+    use std::path::Path;
+    use tuki_core::module_loader::analysis::PackageType;
+
+    let metadata = SourceMetadata {
+        identity: "/node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc",
+        origin: SourceOrigin::File,
+        content_type: None,
+    };
+    let analysis = metadata.analyze();
+    assert_eq!(analysis.media_type, MediaType::JavaScript);
+    assert_eq!(analysis.transformation, Transformation::None);
+    assert_eq!(
+        analysis.with_package_type(Path::new(metadata.identity), Some(PackageType::Module)).format,
+        ModuleFormat::Esm
+    );
+    assert_eq!(
+        analysis.with_package_type(Path::new(metadata.identity), Some(PackageType::CommonJs)).format,
+        ModuleFormat::CommonJs
+    );
+    assert_eq!(
+        analysis.with_package_type(Path::new(metadata.identity), None).format,
+        ModuleFormat::Ambiguous
+    );
+
+    for identity in ["/bin/launcher.unknown", "/bin/launcher.txt", "/bin/launcher.wasm"] {
+        let source = SourceMetadata {
+            identity,
+            origin: SourceOrigin::File,
+            content_type: None,
+        };
+        assert!(source.analyze().validate().is_err(), "{identity}");
+    }
+}

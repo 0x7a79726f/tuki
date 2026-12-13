@@ -64,7 +64,7 @@ impl MediaType {
 pub enum ModuleFormat {
     Esm,
     CommonJs,
-    /// A `.js` or `.ts` file without an explicit package type requires syntax detection.
+    /// A JavaScript or TypeScript file without an explicit package type requires syntax detection.
     Ambiguous,
     Data,
 }
@@ -128,7 +128,10 @@ impl ModuleAnalysis {
             .and_then(|value| value.to_str())
             .unwrap_or_default();
 
-        if extension.eq_ignore_ascii_case("js") || extension.eq_ignore_ascii_case("ts") {
+        if extension.eq_ignore_ascii_case("js")
+            || extension.eq_ignore_ascii_case("ts")
+            || (path.extension().is_none() && self.media_type == MediaType::JavaScript)
+        {
             self.format = match package_type {
                 Some(PackageType::Module) => ModuleFormat::Esm,
                 Some(PackageType::CommonJs) => ModuleFormat::CommonJs,
