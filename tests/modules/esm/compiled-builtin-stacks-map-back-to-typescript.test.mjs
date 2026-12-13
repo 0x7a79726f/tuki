@@ -17,14 +17,25 @@ test('compiled builtin stacks map back to typescript', async () => {
     assert(!stack.includes('OUT_DIR'), stack);
 
     const { Console } = await import('console');
+    let constructorStack;
+
+    try {
+        new Console();
+    } catch (error) {
+        constructorStack = error.stack;
+    }
+
+    assert(constructorStack.includes('extensions/console/js/console.ts:'), constructorStack);
+
     let trace;
-    const logger = new Console(undefined, (text) => {
-        trace = text;
+    const logger = new Console({
+        write(text) {
+            trace = text;
+        },
     });
 
     logger.trace('trace marker');
 
     assert(trace.includes('trace marker'), trace);
-    assert(trace.includes('extensions/console/js/console.ts:'), trace);
     assert(trace.includes('compiled-builtin-stacks-map-back-to-typescript.test.mjs:'), trace);
 });

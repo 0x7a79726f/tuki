@@ -1,14 +1,34 @@
 use std::io::{self, BufRead, Write};
+use std::sync::OnceLock;
+use std::time::Instant;
+
 use tuki_core::values::Result;
 use tuki_core::{extension, op};
 
+/// Writes one console line. Like Node's console, write failures such as a closed pipe
+/// are ignored, so `tuki script.js | head -1` does not abort the runtime.
 #[op]
 fn print(value: String, error: bool) {
-    if error {
-        eprintln!("{value}");
+    let _ = if error {
+        write_line(io::stderr().lock(), &value)
     } else {
-        println!("{value}");
-    }
+        write_line(io::stdout().lock(), &value)
+    };
+}
+
+fn write_line(mut stream: impl Write, value: &str) -> io::Result<()> {
+    stream.write_all(value.as_bytes())?;
+    stream.write_all(b"\n")?;
+    stream.flush()
+}
+
+/// Milliseconds on a monotonic clock for `console.time()`. Only differences between two
+/// readings are meaningful, so every runtime can share the same immutable origin.
+#[op]
+fn monotonic_now() -> f64 {
+    static ORIGIN: OnceLock<Instant> = OnceLock::new();
+
+    ORIGIN.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
 }
 
 #[op]
@@ -37,7 +57,7 @@ fn read_line(message: String) -> Result<Option<String>> {
 extension! {
     name = "console",
     dependencies = ["node"],
-    ops = [print, read_line],
+    ops = [print, monotonic_now, read_line],
     modules = {
         tuki { Private "console/bootstrap" => ts("bootstrap.ts") }
         node { "console" => ts("console.ts") }

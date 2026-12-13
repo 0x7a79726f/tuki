@@ -4,8 +4,10 @@ import { test, assertStrictEquals, assertThrows } from '../../harness/mod.mjs';
 
 test('console.table renders columns, missing values and primitive rows', () => {
     let output;
-    const console = new Console((value) => {
-        output = value;
+    const console = new Console({
+        write(chunk) {
+            output = chunk.slice(0, -1);
+        },
     });
 
     console.table([{ a: 1, b: 'x' }, { b: 'yy' }]);

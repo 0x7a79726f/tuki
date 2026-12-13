@@ -9,8 +9,10 @@ try {
 }
 
 let output;
-const logger = new Console(undefined, (text) => {
-    output = text;
+const logger = new Console({
+    write(text) {
+        output = text;
+    },
 });
 
 trace(logger);

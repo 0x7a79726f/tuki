@@ -1,62 +1,239 @@
-import { inspect } from 'node:util';
-import { invalidArgType } from 'tuki:node/errors';
+// Adapted from Node.js lib/internal/console/constructor.js and lib/internal/console/global.js.
+// Copyright Node.js contributors. All rights reserved. MIT License.
+//
+// There are no stream objects behind the global console. It writes through a native
+// operation instead, and constructed consoles write to the streams they receive.
+
+import { formatWithOptions, inspect } from 'node:util';
 import { primordials } from 'tuki:core/primordials';
-import { print } from 'tuki:console/ops';
-
-function formatArgs(args) {
-    let message = '';
-
-    for (let i = 0; i < args.length; i++) {
-        if (i !== 0) {
-            message += ' ';
-        }
-
-        const arg = args[i];
-
-        message += typeof arg === 'string' ? arg : inspect(arg);
-    }
-
-    return message;
-}
-
-function writeFunction(streamOrWriter) {
-    if (typeof streamOrWriter === 'function') {
-        return streamOrWriter;
-    }
-
-    if (streamOrWriter && typeof streamOrWriter.write === 'function') {
-        return (data) => streamOrWriter.write(data);
-    }
-
-    return undefined;
-}
+import { codedError, invalidArgType, invalidArgValue, validateInteger } from 'tuki:node/errors';
+import { monotonicNow, print } from 'tuki:console/ops';
 
 const {
     Map: MapCtor,
-    Error: ErrorCtor,
     String: StringCtor,
+    TypeError: TypeErrorCtor,
+    WeakMap: WeakMapCtor,
+    ArrayBufferIsView,
+    ArrayIsArray,
+    ArrayPrototypeIncludes,
+    ArrayPrototypeJoin,
+    ArrayPrototypePush,
+    ArrayPrototypeUnshift,
+    FunctionPrototypeBind,
+    MapIteratorPrototypeNext,
+    MapPrototypeDelete,
+    MapPrototypeEntries,
+    MapPrototypeGet,
+    MapPrototypeGetSize,
     MapPrototypeHas,
     MapPrototypeSet,
-    MapPrototypeGet,
-    MapPrototypeDelete,
-    DateNow,
-    ArrayIsArray,
-    ArrayPrototypePush,
-    ArrayPrototypeJoin,
-    ArrayPrototypeIncludes,
+    MathFloor,
+    MathMax,
+    NumberPrototypeToFixed,
+    ObjectDefineProperty,
     ObjectKeys,
     ObjectPrototypeHasOwnProperty,
-    MapPrototypeGetSize,
-    MapPrototypeEntries,
-    MapIteratorPrototypeNext,
+    ReflectApply,
+    ReflectConstruct,
+    ReflectGetOwnPropertyDescriptor,
+    ReflectOwnKeys,
+    SetIteratorPrototypeNext,
     SetPrototypeGetSize,
     SetPrototypeValues,
-    SetIteratorPrototypeNext,
+    StringPrototypeCharCodeAt,
+    StringPrototypeIncludes,
     StringPrototypeRepeat,
     StringPrototypeReplace,
-    StringPrototypeCharCodeAt,
-    MathMax,
+    StringPrototypeSlice,
+    StringPrototypeSplit,
+    SymbolHasInstance,
+    SymbolToStringTag,
+    WeakMapPrototypeGet,
+    WeakMapPrototypeHas,
+    WeakMapPrototypeSet,
 } = primordials;
+
+const { captureStackTrace } = primordials.Error as ErrorConstructor & {
+    captureStackTrace(target: object, constructor?: Function): void;
+};
+
+const kMaxGroupIndentation = 1000;
+
+interface WritableLike {
+    write(chunk: string): unknown;
+    isTTY?: boolean;
+    getColorDepth?: () => number;
+}
+
+interface ConsoleState {
+    // Undefined streams write to the process through the native operation.
+    stdout: WritableLike | undefined;
+    stderr: WritableLike | undefined;
+    ignoreErrors: boolean;
+    colorMode: 'auto' | boolean;
+    inspectOptions: Map<unknown, Record<string, unknown>> | undefined;
+    groupIndentationWidth: number;
+    groupIndentation: string;
+    times: Map<string, number>;
+    counts: Map<string, number>;
+}
+
+const states = new WeakMapCtor<object, ConsoleState>();
+
+function stateOf(console: object): ConsoleState {
+    const state = WeakMapPrototypeGet(states, console);
+
+    if (state === undefined) {
+        throw new TypeErrorCtor('Illegal invocation');
+    }
+
+    return state;
+}
+
+function emitWarning(message: string) {
+    print(`Warning: ${message}`, true);
+}
+
+function writeToConsole(state: ConsoleState, useStdout: boolean, text: string) {
+    const indentation = state.groupIndentation;
+
+    if (indentation.length !== 0) {
+        if (StringPrototypeIncludes(text, '\n')) {
+            text = StringPrototypeReplace(text, /\n/g, `\n${indentation}`);
+        }
+
+        text = indentation + text;
+    }
+
+    const stream = useStdout ? state.stdout : state.stderr;
+
+    if (stream === undefined) {
+        print(text, !useStdout);
+
+        return;
+    }
+
+    text += '\n';
+
+    if (!state.ignoreErrors) {
+        stream.write(text);
+
+        return;
+    }
+
+    try {
+        stream.write(text);
+    } catch {
+        // Like Node, a console created with ignoreErrors swallows write failures.
+    }
+}
+
+function shouldColorize(stream: WritableLike | undefined) {
+    if (stream === undefined) {
+        // Native output follows the runtime's color decision, which util.inspect()
+        // applies when no colors option is given.
+        return undefined;
+    }
+
+    if (!stream.isTTY) {
+        return false;
+    }
+
+    return typeof stream.getColorDepth === 'function' ? stream.getColorDepth() > 2 : true;
+}
+
+function inspectOptionsFor(state: ConsoleState, stream: WritableLike | undefined) {
+    let colors = state.colorMode === 'auto' ? shouldColorize(stream) : state.colorMode;
+    const options =
+        state.inspectOptions === undefined
+            ? undefined
+            : MapPrototypeGet(state.inspectOptions, stream);
+
+    if (options !== undefined) {
+        if (options.colors === undefined && colors !== undefined) {
+            options.colors = colors;
+        }
+
+        return options;
+    }
+
+    return colors === undefined ? {} : { colors };
+}
+
+function formatFor(state: ConsoleState, useStdout: boolean, args: unknown[]): string {
+    if (args.length === 1 && typeof args[0] === 'string') {
+        return args[0];
+    }
+
+    const stream = useStdout ? state.stdout : state.stderr;
+
+    ArrayPrototypeUnshift(args, inspectOptionsFor(state, stream));
+
+    return ReflectApply(formatWithOptions, null, args);
+}
+
+function pad(value: number | string) {
+    const text = `${value}`;
+
+    return text.length < 2 ? `0${text}` : text;
+}
+
+// Follows formatTime() in Node's lib/internal/util/debuglog.js.
+function formatTime(milliseconds: number): string {
+    let hours = 0;
+    let minutes = 0;
+    let seconds = 0;
+
+    if (milliseconds >= 1000) {
+        if (milliseconds >= 60_000) {
+            if (milliseconds >= 3_600_000) {
+                hours = MathFloor(milliseconds / 3_600_000);
+                milliseconds %= 3_600_000;
+            }
+
+            minutes = MathFloor(milliseconds / 60_000);
+            milliseconds %= 60_000;
+        }
+
+        seconds = milliseconds / 1000;
+    }
+
+    if (hours !== 0 || minutes !== 0) {
+        const parts = StringPrototypeSplit(NumberPrototypeToFixed(seconds, 3), '.', 2);
+        const prefix = hours !== 0 ? `${hours}:${pad(minutes)}` : `${minutes}`;
+
+        return `${prefix}:${pad(parts[0])}.${parts[1]} (${hours !== 0 ? 'h:m' : ''}m:ss.mmm)`;
+    }
+
+    if (seconds !== 0) {
+        return `${NumberPrototypeToFixed(seconds, 3)}s`;
+    }
+
+    return `${+NumberPrototypeToFixed(milliseconds, 3)}ms`;
+}
+
+function logTime(console, state: ConsoleState, label: string, method: string, data?: unknown[]) {
+    const start = MapPrototypeGet(state.times, label);
+
+    if (start === undefined) {
+        emitWarning(`No such label '${label}' for console.${method}()`);
+
+        return false;
+    }
+
+    const args = ['%s: %s', label, formatTime(monotonicNow() - start)];
+
+    if (data !== undefined) {
+        for (let i = 0; i < data.length; i++) {
+            ArrayPrototypePush(args, data[i]);
+        }
+    }
+
+    ReflectApply(console.log, console, args);
+
+    return true;
+}
 
 function collectionSize(getSize, value) {
     try {
@@ -66,9 +243,20 @@ function collectionSize(getSize, value) {
     }
 }
 
+// Node inspects table cells with a depth of 0, except plain objects with more than two
+// keys, which are summarized.
 function cell(value) {
+    const depth =
+        value !== null &&
+        typeof value === 'object' &&
+        !ArrayIsArray(value) &&
+        !ArrayBufferIsView(value) &&
+        ObjectKeys(value).length > 2
+            ? -1
+            : 0;
+
     return StringPrototypeReplace(
-        inspect(value, { depth: 0, colors: false, breakLength: Infinity }),
+        inspect(value, { depth, colors: false, breakLength: Infinity, maxArrayLength: 3 }),
         /\r?\n/g,
         '\\n',
     );
@@ -162,14 +350,6 @@ function renderTable(headers: string[], rows: string[][]) {
 }
 
 function tableText(data, properties) {
-    if (properties !== undefined && !ArrayIsArray(properties)) {
-        throw invalidArgType('properties', 'an instance of Array', properties);
-    }
-
-    if (data === null || typeof data !== 'object') {
-        return formatArgs([data]);
-    }
-
     const mapSize = collectionSize(MapPrototypeGetSize, data);
     const setSize = collectionSize(SetPrototypeGetSize, data);
     const rows: string[][] = [];
@@ -255,96 +435,382 @@ function tableText(data, properties) {
     return renderTable(headers, rows);
 }
 
-class Console {
-    #stdout;
-    #stderr;
-    #timers = new MapCtor();
-
-    constructor(stdout?: unknown, stderr?: unknown) {
-        this.#stdout = (stdout && writeFunction(stdout)) || ((value) => print(value, false));
-
-        this.#stderr = (stderr && writeFunction(stderr)) || ((value) => print(value, true));
-    }
-
+const consoleMethods = {
     log(...args) {
-        this.#stdout(formatArgs(args), false);
-    }
+        const state = stateOf(this);
 
-    error(...args) {
-        this.#stderr(formatArgs(args), true);
-    }
-
-    debug(...args) {
-        this.#stdout(formatArgs(args), false);
-    }
+        writeToConsole(state, true, formatFor(state, true, args));
+    },
 
     info(...args) {
-        this.#stdout(formatArgs(args), false);
-    }
+        const state = stateOf(this);
+
+        writeToConsole(state, true, formatFor(state, true, args));
+    },
+
+    debug(...args) {
+        const state = stateOf(this);
+
+        writeToConsole(state, true, formatFor(state, true, args));
+    },
 
     warn(...args) {
-        this.#stderr(formatArgs(args), true);
-    }
+        const state = stateOf(this);
+
+        writeToConsole(state, false, formatFor(state, false, args));
+    },
+
+    error(...args) {
+        const state = stateOf(this);
+
+        writeToConsole(state, false, formatFor(state, false, args));
+    },
+
+    dir(object, options) {
+        const state = stateOf(this);
+
+        writeToConsole(
+            state,
+            true,
+            inspect(object, {
+                customInspect: false,
+                ...inspectOptionsFor(state, state.stdout),
+                ...options,
+            }),
+        );
+    },
+
+    time(label: unknown = 'default') {
+        const state = stateOf(this);
+        const key = `${label}`;
+
+        if (MapPrototypeHas(state.times, key)) {
+            emitWarning(`Label '${key}' already exists for console.time()`);
+
+            return;
+        }
+
+        MapPrototypeSet(state.times, key, monotonicNow());
+    },
+
+    timeEnd(label: unknown = 'default') {
+        const state = stateOf(this);
+        const key = `${label}`;
+
+        if (logTime(this, state, key, 'timeEnd')) {
+            MapPrototypeDelete(state.times, key);
+        }
+    },
+
+    timeLog(label: unknown = 'default', ...data) {
+        logTime(this, stateOf(this), `${label}`, 'timeLog', data);
+    },
+
+    trace: function trace(...args) {
+        const state = stateOf(this);
+        const error = {
+            name: 'Trace',
+            message: formatFor(state, false, args),
+            stack: undefined as unknown,
+        };
+
+        captureStackTrace(error, trace);
+
+        // Tuki stacks do not repeat the `name: message` heading that V8 adds.
+        this.error(
+            `Trace: ${error.message}\n${StringPrototypeReplace(`${error.stack}`, /\n$/, '')}`,
+        );
+    },
+
+    assert(expression, ...args) {
+        if (expression) {
+            return;
+        }
+
+        if (args.length !== 0 && typeof args[0] === 'string') {
+            args[0] = `Assertion failed: ${args[0]}`;
+        } else {
+            ArrayPrototypeUnshift(args, 'Assertion failed');
+        }
+
+        ReflectApply(this.warn, this, args);
+    },
+
+    // Without a terminal stream there is nothing to clear, as in Node for non-TTY output.
+    clear() {
+        stateOf(this);
+    },
+
+    count(label: unknown = 'default') {
+        const state = stateOf(this);
+        const key = `${label}`;
+        const count = (MapPrototypeGet(state.counts, key) ?? 0) + 1;
+
+        MapPrototypeSet(state.counts, key, count);
+        this.log(`${key}: ${count}`);
+    },
+
+    countReset(label: unknown = 'default') {
+        const state = stateOf(this);
+        const key = `${label}`;
+
+        if (!MapPrototypeHas(state.counts, key)) {
+            emitWarning(`Count for '${key}' does not exist`);
+
+            return;
+        }
+
+        MapPrototypeDelete(state.counts, key);
+    },
+
+    group(...data) {
+        if (data.length > 0) {
+            ReflectApply(this.log, this, data);
+        }
+
+        const state = stateOf(this);
+
+        state.groupIndentation += StringPrototypeRepeat(' ', state.groupIndentationWidth);
+    },
+
+    groupEnd() {
+        const state = stateOf(this);
+        const indentation = state.groupIndentation;
+
+        state.groupIndentation = StringPrototypeSlice(
+            indentation,
+            0,
+            indentation.length - state.groupIndentationWidth,
+        );
+    },
 
     table(data, properties?) {
-        this.#stdout(tableText(data, properties), false);
-    }
-
-    dir(value, options) {
-        this.#stdout(inspect(value, options), false);
-    }
-
-    dirxml(value, options) {
-        this.#stdout(inspect(value, options), false);
-    }
-
-    trace(...args) {
-        const stack = new ErrorCtor().stack;
-
-        this.#stderr(`${formatArgs(args)}\n${stack}`, true);
-    }
-
-    assert(condition, ...args) {
-        if (!condition) {
-            const message = args.length > 0 ? formatArgs(args) : 'Assertion failed';
-
-            this.#stderr(message, true);
-        }
-    }
-
-    time(label = 'default') {
-        label = StringCtor(label);
-
-        if (MapPrototypeHas(this.#timers, label)) {
-            this.#stderr(`Timer already exists: ${label}`, true);
-
-            return;
+        if (properties !== undefined && !ArrayIsArray(properties)) {
+            throw invalidArgType('properties', 'an instance of Array', properties);
         }
 
-        MapPrototypeSet(this.#timers, label, DateNow());
-    }
-
-    timeEnd(label = 'default') {
-        label = StringCtor(label);
-
-        if (!MapPrototypeHas(this.#timers, label)) {
-            this.#stderr(`No such label: ${label}`, true);
-
-            return;
+        if (data === null || typeof data !== 'object') {
+            return this.log(data);
         }
 
-        const duration = DateNow() - MapPrototypeGet(this.#timers, label);
+        this.log(tableText(data, properties));
+    },
+};
 
-        MapPrototypeDelete(this.#timers, label);
+function createState(
+    stdout: WritableLike | undefined,
+    stderr: WritableLike | undefined,
+    ignoreErrors: unknown,
+    colorMode: 'auto' | boolean,
+    inspectOptions: ConsoleState['inspectOptions'],
+    groupIndentation = 2,
+): ConsoleState {
+    return {
+        stdout,
+        stderr,
+        ignoreErrors: !!ignoreErrors,
+        colorMode,
+        inspectOptions,
+        groupIndentationWidth: groupIndentation,
+        groupIndentation: '',
+        times: new MapCtor(),
+        counts: new MapCtor(),
+    };
+}
 
-        this.#stdout(`${label}: ${duration}ms`, false);
+function writableStreamError(name: string) {
+    return codedError(
+        TypeErrorCtor,
+        'ERR_CONSOLE_WRITABLE_STREAM',
+        `Console expects a writable stream instance for ${name}`,
+    );
+}
+
+function isMap(value: unknown): value is Map<unknown, Record<string, unknown>> {
+    try {
+        MapPrototypeGetSize(value);
+
+        return true;
+    } catch {
+        return false;
     }
 }
 
-const console = new Console() as Console & { Console: typeof Console };
+function Console(options /* or: stdout, stderr, ignoreErrors = true */) {
+    if (new.target === undefined) {
+        return ReflectConstruct(Console, arguments);
+    }
 
-console.Console = Console;
+    if (!options || typeof options.write === 'function') {
+        options = {
+            stdout: options,
+            stderr: arguments[1],
+            ignoreErrors: arguments[2],
+        };
+    }
 
-export const table = (data, properties?) => console.table(data, properties);
-export { console, Console };
+    const {
+        stdout,
+        stderr = stdout,
+        ignoreErrors = true,
+        colorMode = 'auto',
+        inspectOptions,
+        groupIndentation,
+    } = options;
+
+    if (!stdout || typeof stdout.write !== 'function') {
+        throw writableStreamError('stdout');
+    }
+
+    if (!stderr || typeof stderr.write !== 'function') {
+        throw writableStreamError('stderr');
+    }
+
+    if (colorMode !== 'auto' && colorMode !== true && colorMode !== false) {
+        throw invalidArgValue('colorMode', colorMode, "must be one of: 'auto', true, false");
+    }
+
+    if (groupIndentation !== undefined) {
+        validateInteger(groupIndentation, 'groupIndentation', 0, kMaxGroupIndentation);
+    }
+
+    let inspectOptionsMap: ConsoleState['inspectOptions'];
+
+    if (inspectOptions !== undefined) {
+        if (inspectOptions === null || typeof inspectOptions !== 'object') {
+            throw invalidArgType('options.inspectOptions', 'of type object', inspectOptions);
+        }
+
+        if (isMap(inspectOptions)) {
+            inspectOptionsMap = inspectOptions;
+        } else {
+            inspectOptionsMap = new MapCtor();
+            MapPrototypeSet(inspectOptionsMap, stdout, inspectOptions);
+            MapPrototypeSet(inspectOptionsMap, stderr, inspectOptions);
+        }
+
+        const entries = MapPrototypeEntries(inspectOptionsMap);
+
+        for (;;) {
+            const next = MapIteratorPrototypeNext(entries);
+
+            if (next.done) {
+                break;
+            }
+
+            if (next.value[1].colors !== undefined && options.colorMode !== undefined) {
+                throw codedError(
+                    TypeErrorCtor,
+                    'ERR_INCOMPATIBLE_OPTION_PAIR',
+                    'Option "options.inspectOptions.color" cannot be used in combination ' +
+                        'with option "colorMode"',
+                );
+            }
+        }
+    }
+
+    WeakMapPrototypeSet(
+        states,
+        this,
+        createState(stdout, stderr, ignoreErrors, colorMode, inspectOptionsMap, groupIndentation),
+    );
+
+    // Bind the methods found through the instance, so subclasses can override them.
+    const keys = ObjectKeys(Console.prototype);
+
+    for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+
+        this[key] = FunctionPrototypeBind(this[key], this);
+        ObjectDefineProperty(this[key], 'name', { value: key });
+    }
+
+    ObjectDefineProperty(this, SymbolToStringTag, {
+        value: 'console',
+        writable: false,
+        enumerable: false,
+        configurable: true,
+    });
+}
+
+ObjectDefineProperty(Console, SymbolHasInstance, {
+    value: function (instance: unknown) {
+        return (
+            instance !== null &&
+            (typeof instance === 'object' || typeof instance === 'function') &&
+            WeakMapPrototypeHas(states, instance)
+        );
+    },
+});
+
+{
+    const names = ReflectOwnKeys(consoleMethods);
+
+    for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+
+        Console.prototype[name] = consoleMethods[name];
+    }
+
+    Console.prototype.dirxml = Console.prototype.log;
+    Console.prototype.groupCollapsed = Console.prototype.group;
+}
+
+const console = { __proto__: {} } as Record<string, any>;
+
+{
+    const names = ReflectOwnKeys(Console.prototype);
+
+    for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+
+        if (name === 'constructor') {
+            continue;
+        }
+
+        const descriptor = ReflectGetOwnPropertyDescriptor(Console.prototype, name);
+        const method = descriptor.value;
+
+        descriptor.value = FunctionPrototypeBind(method, console);
+        ObjectDefineProperty(descriptor.value, 'name', { value: name });
+        ObjectDefineProperty(console, name, descriptor);
+    }
+
+    WeakMapPrototypeSet(
+        states,
+        console,
+        createState(undefined, undefined, true, 'auto', undefined),
+    );
+    ObjectDefineProperty(console, SymbolToStringTag, {
+        value: 'console',
+        writable: false,
+        enumerable: false,
+        configurable: true,
+    });
+    console.Console = Console;
+}
+
+export const {
+    log,
+    info,
+    debug,
+    warn,
+    error,
+    dir,
+    time,
+    timeEnd,
+    timeLog,
+    trace,
+    assert,
+    clear,
+    count,
+    countReset,
+    group,
+    groupEnd,
+    table,
+    dirxml,
+    groupCollapsed,
+} = console;
+
+export { Console, console };
 export default console;

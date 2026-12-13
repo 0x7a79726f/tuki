@@ -163,6 +163,34 @@ fn synchronous_console_dialogs_read_piped_input_and_handle_eof() {
 }
 
 #[test]
+fn console_ignores_a_closed_stdout_pipe() {
+    let script = Script::new(
+        r#"
+            for (let i = 0; i < 100000; i++) {
+                console.log('line ' + i);
+            }
+
+            console.error('finished');
+        "#,
+    );
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg(&script.0)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    // Closing the read end makes every later write to stdout fail with a broken pipe.
+    drop(child.stdout.take());
+
+    let output = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(stderr, "finished\n");
+}
+
+#[test]
 fn unresolved_top_level_await_exits_with_failure() {
     let output = Script::new("await new Promise(() => {});").run();
 

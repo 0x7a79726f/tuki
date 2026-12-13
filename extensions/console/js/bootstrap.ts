@@ -4,9 +4,9 @@ import { primordials } from 'tuki:core/primordials';
 
 primordials.ObjectDefineProperty(globalThis, 'console', {
     value: console,
-    writable: false,
-    enumerable: true,
-    configurable: false,
+    writable: true,
+    enumerable: false,
+    configurable: true,
 });
 
 const { String: StringCtor, StringPrototypeToLowerCase, StringPrototypeReplace } = primordials;
