@@ -127,6 +127,7 @@ impl Environment {
 struct CallbackInfo {
     id: NonZeroUsize,
     this: Handle,
+    new_target: Handle,
     args: Vec<Handle>,
     data: Handle,
 }
@@ -229,7 +230,7 @@ fn invoke<'js>(env: &Rc<Environment>, cb: Callback, data: Handle,
             .collect::<std::result::Result<Vec<_>, _>>().map_err(fail_status)?;
         let id = allocate_id().ok_or_else(|| Error::message("Callback IDs exhausted"))?;
         FRAMES.with(|frames| frames.borrow_mut().last_mut().unwrap().info =
-            Some(CallbackInfo { id, this, args: argv, data }));
+            Some(CallbackInfo { id, this, new_target: ptr::null_mut(), args: argv, data }));
         // SAFETY: the addon registered this C callback, and its library remains loaded.
         let result = unsafe { cb(env.handle(), ptr::without_provenance_mut(id.get())) };
         if result.is_null() { return Ok(ctx.undefined()); }
