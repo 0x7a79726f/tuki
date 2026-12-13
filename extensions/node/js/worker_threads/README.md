@@ -1,5 +1,8 @@
 # node:worker_threads (experimental)
 
+The shared transport lives in `extensions/workers`. The Web and Node interfaces
+use the same native queues and runtime factory.
+
 This draft replaces the inert worker, message channel and broadcast channel stubs with
 OS-thread-owned Tuki runtimes and native queues. Ordinary structured clone values,
 including cyclic graphs and typed arrays, are sent as VM-independent records.

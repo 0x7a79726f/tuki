@@ -1,6 +1,7 @@
 //! Native worker ownership and message queues. Only owned serialization records
 //! cross OS threads; VM-local handles stay on the owner thread.
 use std::{
+    any::Any,
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, OnceLock, Weak, atomic::{AtomicBool, AtomicU32, Ordering}},
     thread::JoinHandle,
@@ -10,9 +11,9 @@ use tuki_core::{
     Tuki, error::TukiError, op, ops, state,
     runtime::tuki::InterruptHandle,
     structured_data::{serialize_message, deserialize_message},
+    termination,
     values::{Ctx, Error, Object, Promise, Result, Value},
 };
-use crate::ProcessConfig;
 
 type Bytes = Vec<u8>;
 type Shared = Arc<Mailbox>;
@@ -90,13 +91,24 @@ impl Drop for Port {
 struct Child { control: Arc<Control>, join: JoinHandle<()> }
 
 /// Factory supplied by an embedding application, rather than depending on tuki-runtime.
+pub type WorkerInitialState = Option<Box<dyn Any + Send>>;
+
 #[derive(Clone, Copy)]
-pub struct WorkerFactory(pub fn(ProcessConfig, WorkerContext) -> std::result::Result<Tuki, TukiError>);
+pub struct WorkerFactory(pub fn(WorkerInitialState, WorkerContext) -> std::result::Result<Tuki, TukiError>);
+
+pub struct WorkerLaunch {
+    pub entry: String,
+    pub eval: bool,
+    pub name: String,
+    pub web: bool,
+    pub classic: bool,
+}
 
 pub struct WorkerContext {
     id: u32,
     name: String,
     data: Bytes,
+    web: bool,
     inbox: Shared,
     peer: Shared,
 }
@@ -105,6 +117,7 @@ struct Workers {
     id: u32,
     name: String,
     data: Option<Bytes>,
+    web: bool,
     parent: Option<u32>,
     next: u32,
     ports: HashMap<u32, Port>,
@@ -139,6 +152,7 @@ pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
             workers.id = context.id;
             workers.name = context.name;
             workers.data = Some(context.data);
+            workers.web = context.web;
             let mut parent = Port::new(context.inbox, Some(context.peer), false);
             parent.referenced = false;
             workers.parent = Some(workers.add(parent)?);
@@ -258,8 +272,15 @@ pub fn worker_ref(ctx: Ctx<'_>, id: u32, referenced: bool) -> Result<()> {
 }
 #[op]
 pub fn worker_close(ctx: Ctx<'_>, id: u32) -> Result<()> {
-    let port = state::with_state(ctx, |state| Ok(state.get_mut::<Workers>()?.ports.remove(&id)))?;
+    let (port, child) = state::with_state(ctx, |state| {
+        let mut workers = state.get_mut::<Workers>()?;
+        Ok((workers.ports.remove(&id), workers.children.remove(&id)))
+    })?;
     drop(port);
+    if let Some(child) = child {
+        child.control.stop();
+        let _ = child.join.join();
+    }
     Ok(())
 }
 #[op]
@@ -270,22 +291,40 @@ pub fn worker_terminate(ctx: Ctx<'_>, id: u32) -> Result<()> {
     })
 }
 #[op]
-pub fn worker_spawn<'js>(
-    ctx: Ctx<'js>, entry: String, eval: bool, name: String, data: Value<'js>,
-    argv: Vec<String>,
+pub fn worker_scope_port(ctx: Ctx<'_>) -> Result<Option<u32>> {
+    state::with_state(ctx, |state| {
+        let workers = state.get::<Workers>()?;
+        Ok(if workers.web { workers.parent } else { None })
+    })
+}
+
+#[op]
+pub fn worker_scope_close(ctx: Ctx<'_>) -> Result<()> {
+    if worker_scope_port(ctx)?.is_none() {
+        return Err(Error::message("Not a Web Worker global scope"));
+    }
+    Err(termination::request_exit(ctx, 0))
+}
+
+#[op]
+pub fn worker_spawn_web(ctx: Ctx<'_>, entry: String, name: String, classic: bool) -> Result<Vec<u32>> {
+    spawn_worker(ctx, WorkerLaunch { entry, eval: false, name, web: true, classic }, ctx.undefined(), None)
+}
+
+pub fn spawn_worker<'js>(
+    ctx: Ctx<'js>, launch: WorkerLaunch, data: Value<'js>, initial: WorkerInitialState,
 ) -> Result<Vec<u32>> {
+    let WorkerLaunch { entry, eval, name, web, classic } = launch;
     let bytes = serialize_message(&data)?;
-    let (factory, mut config) = state::with_state(ctx, |state| {
-        let factory = *state.get::<WorkerFactory>().map_err(|_| Error::message("Worker runtime factory is not configured"))?;
-        let config = state.get::<ProcessConfig>().map(|config| config.clone()).unwrap_or_default();
-        Ok((factory, config))
+    let factory = state::with_state(ctx, |state| {
+        state.get::<WorkerFactory>().map(|factory| *factory)
+            .map_err(|_| Error::message("Worker runtime factory is not configured"))
     })?;
-    config.argv = std::iter::once(config.exec_path.clone()).chain(std::iter::once(if eval { "[worker eval]".into() } else { entry.clone() })).chain(argv).collect();
     let thread_id = NEXT_THREAD.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .map_err(|_| Error::message("Worker thread ID exhausted"))?;
     let parent = Arc::new(Mailbox::default());
     let child = Arc::new(Mailbox::default());
-    let context = WorkerContext { id: thread_id, name: name.clone(), data: bytes, inbox: child.clone(), peer: parent.clone() };
+    let context = WorkerContext { id: thread_id, name: name.clone(), data: bytes, web, inbox: child.clone(), peer: parent.clone() };
     let control = Arc::new(Control::default());
     let stop = control.clone();
     let events = parent.clone();
@@ -295,7 +334,7 @@ pub fn worker_spawn<'js>(
                 let executor = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
                 executor.block_on(async {
                     if stop.cancelled.load(Ordering::Acquire) { return Ok(1); }
-                    let mut runtime = (factory.0)(config, context)?;
+                    let mut runtime = (factory.0)(initial, context)?;
                     stop.attach(runtime.interrupt_handle());
                     if stop.cancelled.load(Ordering::Acquire) { return Ok(1); }
                     events.push(Packet::Online);
@@ -304,6 +343,7 @@ pub fn worker_spawn<'js>(
                         _ = stop.wake.notified() => return Ok(1),
                         result = async {
                             if eval { runtime.execute_main(&entry, None).await }
+                            else if classic { runtime.execute_classic_script(&entry).await }
                             else { runtime.execute_main_module(&entry).await }
                         } => result,
                     };

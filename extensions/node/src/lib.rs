@@ -10,8 +10,8 @@ mod glob;
 mod os;
 mod process;
 mod vm;
-pub mod workers;
-use workers::{worker_info, worker_spawn, worker_send, worker_wait, worker_take, worker_ref, worker_close, worker_terminate, worker_channel, worker_broadcast};
+mod worker_threads;
+use worker_threads::worker_spawn;
 use vm::{vm_compile_function, vm_create_context, vm_run_script, vm_validate_script};
 mod process_signals;
 pub use process_signals::ProcessSignalEvents;
@@ -74,8 +74,7 @@ fn util_system_errors<'js>(ctx: Ctx<'js>) -> values::Result<Vec<values::Value<'j
 }
 
 fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
-    process::install(ctx)?;
-    workers::install(ctx)
+    process::install(ctx)
 }
 
 /// Whether `node:util` colors inspected values by default. Color settings come from the
@@ -222,7 +221,7 @@ fn teamcity_supports_color(version: &str) -> bool {
 extension! {
     name = "node",
     state = initialize,
-    dependencies = ["encoding", "webidl", "blob"],
+    dependencies = ["encoding", "webidl", "blob", "workers"],
     grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-sqlite", "node-tls", "node-http", "node-zlib"],
     ops = [
         console_colors_enabled,
@@ -271,8 +270,7 @@ extension! {
         vm_validate_script,
         vm_run_script,
         vm_compile_function,
-        worker_info, worker_spawn, worker_send, worker_wait, worker_take,
-        worker_ref, worker_close, worker_terminate, worker_channel, worker_broadcast,
+        worker_spawn,
     ],
     modules = {
         tuki {

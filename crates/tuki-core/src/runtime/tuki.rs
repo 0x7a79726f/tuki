@@ -183,6 +183,25 @@ impl Tuki {
         self.run_evaluation(evaluation, entry).await
     }
 
+    /// Run a classic Web Worker entry as a script rather than a module.
+    pub async fn execute_classic_script(&mut self, path: &str) -> Result<()> {
+        self.ensure_usable()?;
+        let identity = source::canonical_source_identity(path)?;
+        let code = std::fs::read_to_string(crate::module_loader::identity::file_path(&identity)?)?;
+        let evaluation = self.engine.with(|ctx| -> Result<Persistent> {
+            let source = ak::Utf16String::from_utf8(&code);
+            let script = libjs_rust::api::Script::parse_with_filename(ctx.vm(), &source, ctx.realm()?, &identity)
+                .map_err(|errors| event_loop::exception(ctx, evaluation::parse_error(&identity, &errors)))?;
+            if let Err(error) = ctx.vm().run_script(script, None) {
+                event_loop::handle_exception(ctx, values::Error::from_throw(ctx, error), "uncaughtException")?;
+            }
+            let promise = Promise::new(ctx)?;
+            promise.resolve(ctx.undefined())?;
+            Ok(Persistent::save(promise.as_value()))
+        });
+        self.run_evaluation(evaluation, EntryKind::Script).await
+    }
+
     pub async fn execute_main(&mut self, code: &str, path: Option<&str>) -> Result<()> {
         // Built-in names are trusted by the resolver, including for cached modules.
         if path.is_some_and(|path| path.starts_with("tuki:") || path.starts_with("node:")) {

@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import { primordials } from 'tuki:core/primordials';
 import { codedError } from 'tuki:node/errors';
 import { workerInfo, workerChannel, workerBroadcast, workerSend, workerWait, workerTake,
-    workerRef, workerClose, workerTerminate, workerSpawn, queueNextTick } from 'tuki:node/ops';
+    workerRef, workerClose, workerTerminate } from 'tuki:workers/ops';
+import { workerSpawn, queueNextTick } from 'tuki:node/ops';
 const { Error, Symbol, PromiseResolve, PromisePrototypeThen } = primordials;
 const Emitter = EventEmitter as any;
 function unsupported(feature: string): Error {
@@ -133,7 +134,7 @@ export class Worker extends Emitter {
     readonly resourceLimits = {};
     constructor(filename: unknown, options: any = {}) {
         super();
-        const entry = typeof filename === 'string' ? filename : filename instanceof URL && filename.protocol === 'file:' ? decodeURIComponent(filename.pathname) : null;
+        const entry = typeof filename === 'string' ? filename : filename instanceof URL && filename.protocol === 'file:' ? filename.href : null;
         if (entry === null) throw new TypeError('Worker filename must be a string or file URL');
         if (options.transferList?.length) throw unsupported('transfer lists');
         if (options.env !== undefined || options.execArgv !== undefined || options.resourceLimits !== undefined ||

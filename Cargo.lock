@@ -3265,6 +3265,7 @@ dependencies = [
  "tokio",
  "tuki-core",
  "tuki-transpiler",
+ "tuki-workers",
  "windows-sys 0.61.2",
 ]
 
@@ -3303,6 +3304,7 @@ dependencies = [
  "tuki-url",
  "tuki-wasm",
  "tuki-webidl",
+ "tuki-workers",
 ]
 
 [[package]]
@@ -3426,6 +3428,15 @@ dependencies = [
 name = "tuki-webidl"
 version = "0.1.0"
 dependencies = [
+ "tuki-core",
+ "tuki-transpiler",
+]
+
+[[package]]
+name = "tuki-workers"
+version = "0.1.0"
+dependencies = [
+ "tokio",
  "tuki-core",
  "tuki-transpiler",
 ]

@@ -9,8 +9,8 @@ pub use tuki_node::{ProcessConfig, ProcessSignalEvents, parse_env};
 /// Use the core builder to select a different set for an individual instance.
 pub fn builder() -> RuntimeBuilder {
     let builder = Tuki::builder().package_resolution(true);
-    #[cfg(feature = "node")]
-    let builder = builder.state(tuki_node::workers::WorkerFactory(build_worker));
+    #[cfg(feature = "workers")]
+    let builder = builder.state(tuki_workers::WorkerFactory(build_worker)).extension(tuki_workers::init());
 
     #[cfg(feature = "webidl")]
     let builder = builder.extension(tuki_webidl::init());
@@ -93,10 +93,23 @@ pub fn builder() -> RuntimeBuilder {
     builder
 }
 
-#[cfg(feature = "node")]
+#[cfg(feature = "workers")]
 fn build_worker(
-    config: ProcessConfig,
-    context: tuki_node::workers::WorkerContext,
+    initial: tuki_workers::WorkerInitialState,
+    context: tuki_workers::WorkerContext,
 ) -> Result<Tuki, error::TukiError> {
-    builder().state(config).state(context).build()
+    let builder = builder().state(context);
+    #[cfg(feature = "node")]
+    let builder = if let Some(initial) = initial {
+        let config = initial.downcast::<ProcessConfig>()
+            .map_err(|_| error::TukiError::Engine("Invalid worker initial state".into()))?;
+        builder.state(*config)
+    } else {
+        builder
+    };
+    #[cfg(not(feature = "node"))]
+    if initial.is_some() {
+        return Err(error::TukiError::Engine("Unsupported worker initial state".into()));
+    }
+    builder.build()
 }
