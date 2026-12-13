@@ -36,12 +36,19 @@ struct Descriptors(Arc<Mutex<Table>>);
 pub fn initialize(ctx: Ctx<'_>) -> Result<()> {
     state::with_state(ctx, |state| {
         state.insert(Descriptors::default())?;
+        state.insert(tuki_node::descriptor::DescriptorProvider(duplicate_for_child))?;
         Ok(())
     })
 }
 fn table(ctx: Ctx<'_>) -> Result<Descriptors> {
     state::with_state(ctx, |state| Ok(state.get::<Descriptors>()?.clone()))
 }
+fn duplicate_for_child(ctx: Ctx<'_>, fd: u32) -> Result<File> {
+    let entry = entry(&table(ctx)?, fd, "spawn").map_err(|e| e.throw(ctx))?;
+    let file = entry.lock().map_err(|_| err(io::Error::other("file lock poisoned"), "spawn").throw(ctx))?;
+    file.try_clone().map_err(|e| err(e, "spawn").throw(ctx))
+}
+
 fn bad_fd() -> io::Error {
     #[cfg(unix)]
     {

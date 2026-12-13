@@ -2,7 +2,7 @@ import { primordials } from 'tuki:core/primordials';
 import { EventEmitter } from 'node:events';
 import { Readable, Writable } from 'tuki:node-stream/core';
 import { constants } from 'node:os';
-import { env as processEnv, platform } from 'tuki:node/process-core';
+import process, { env as processEnv, platform } from 'tuki:node/process-core';
 import { bufferFrom, fromBytes, bufferToString, bufferConcat, Buffer } from 'tuki:node/buffer';
 import {
     invalidArgType,
@@ -98,12 +98,13 @@ function stdio(value): string[] {
     const result = [];
     for (let i = 0; i < 3; i++) {
         let item = items[i] ?? 'pipe';
-        if (item === i) item = 'inherit';
-        if (item !== 'pipe' && item !== 'inherit' && item !== 'ignore')
+        if (item !== null && typeof item === 'object') item = item.fd;
+        if (typeof item === 'number') item = 'fd:' + uint(item, 'stdio descriptor', 0x7fffffff);
+        if (item !== 'pipe' && item !== 'inherit' && item !== 'ignore' && !(typeof item === 'string' && primordials.StringPrototypeStartsWith(item, 'fd:')))
             throw invalidArgValue(
                 'stdio',
                 item,
-                'only pipe, inherit, ignore and matching standard descriptors are supported',
+                'only pipe, inherit, ignore and file descriptors are supported',
             );
         result[i] = item;
     }
@@ -135,6 +136,8 @@ function optionsFor(file, args, options) {
         }
     }
     const cwd = options.cwd === undefined ? undefined : text(options.cwd, 'cwd');
+    const argv0 = options.argv0 === undefined ? undefined : text(options.argv0, 'argv0');
+    let verbatim = !!options.windowsVerbatimArguments;
     let shellFile = file;
     let shellArgs = argv;
     if (options.shell) {
@@ -145,7 +148,9 @@ function optionsFor(file, args, options) {
                   ? (source.ComSpec ?? source.COMSPEC ?? 'cmd.exe')
                   : '/bin/sh';
         const line = file + (argv.length ? ' ' + ArrayPrototypeJoin(argv, ' ') : '');
-        shellArgs = windows ? ['/d', '/s', '/c', line] : ['-c', line];
+        const cmdShell = windows && primordials.StringPrototypeEndsWith(primordials.StringPrototypeToLowerCase(shellFile), 'cmd.exe');
+        shellArgs = cmdShell ? ['/d', '/s', '/c', '"' + line + '"'] : ['-c', line];
+        if (cmdShell) verbatim = true;
     }
     const modes = stdio(options.stdio);
     const timeout = uint(options.timeout ?? 0, 'timeout');
@@ -163,6 +168,7 @@ function optionsFor(file, args, options) {
         timeout,
         killSignal,
         options,
+        argv0, verbatim,
         detached: !!options.detached,
         hide: !!options.windowsHide,
         uid: options.uid === undefined ? undefined : uint(options.uid, 'uid'),
@@ -260,12 +266,16 @@ export class ChildProcess extends Emitter {
                 config.gid,
                 config.timeout,
                 config.killSignal,
+                config.argv0,
+                config.verbatim,
             );
             this.#handle = result[0];
             this.pid = result[1];
             wait = result[2];
         } catch (error) {
             const failure = normalizeError(error);
+            failure.path = config.file;
+            failure.spawnargs = config.args;
             queueNextTick(() => {
                 this.#exited = true;
                 this.emit('error', failure);
@@ -331,9 +341,14 @@ export class ChildProcess extends Emitter {
     kill(signal?: string | number): boolean {
         const number = signalNumber(signal);
         if (this.#handle === undefined || this.#exited) return false;
-        const result = childKill(this.#handle, number);
-        if (result && number !== 0) this.killed = true;
-        return result;
+        try {
+            const result = childKill(this.#handle, number);
+            if (result && number !== 0) this.killed = true;
+            return result;
+        } catch (error) {
+            this.emit('error', normalizeError(error));
+            return false;
+        }
     }
     ref(): void {
         if (this.#handle !== undefined) childRef(this.#handle, true);
@@ -376,6 +391,8 @@ export function spawnSync(file, args?, options?) {
             config.gid,
             config.timeout,
             config.killSignal,
+            config.argv0,
+            config.verbatim,
             input,
             max,
         );
@@ -544,6 +561,9 @@ export function execFileSync(file, args?, options?) {
         error.stdout = result.stdout;
         error.stderr = result.stderr;
         throw error;
+    }
+    if (parsed.options.stdio === undefined && result.stderr !== null) {
+        process.stderr.write(result.stderr);
     }
     return result.stdout;
 }

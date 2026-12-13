@@ -4,6 +4,7 @@ use tuki_core::values::{self, Ctx};
 use tuki_core::{extension, op, state};
 
 pub mod crypto;
+pub mod descriptor;
 mod dotenv;
 mod glob;
 mod os;

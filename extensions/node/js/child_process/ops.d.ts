@@ -11,6 +11,8 @@ declare module 'tuki:node-stream/ops' {
         gid: number | undefined,
         timeout: number,
         killSignal: number,
+        argv0: string | undefined,
+        verbatim: boolean,
     ): [unknown, number, Promise<[number | undefined, number | undefined, boolean]>];
     export function childSpawnSync(
         file: string,
@@ -24,6 +26,8 @@ declare module 'tuki:node-stream/ops' {
         gid: number | undefined,
         timeout: number,
         killSignal: number,
+        argv0: string | undefined,
+        verbatim: boolean,
         input: Uint8Array,
         max: number,
     ): [

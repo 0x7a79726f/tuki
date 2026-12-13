@@ -4,15 +4,14 @@ use std::{
     io,
     process::{ExitStatus, Stdio},
     sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+        Arc, Mutex as StdMutex,
     },
     time::Duration,
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::{Child, ChildStdin, Command},
-    sync::{Mutex, mpsc, watch},
+    sync::{Mutex, watch},
 };
 use tuki_core::{
     bytes::Bytes,
@@ -41,8 +40,7 @@ impl<T> Pipe<T> {
     }
 }
 pub struct ChildHandle {
-    control: mpsc::UnboundedSender<i32>,
-    alive: Arc<AtomicBool>,
+    process: Arc<StdMutex<Process>>,
     stdin: Arc<Pipe<ChildStdin>>,
     stdout: Arc<Pipe<Reader>>,
     stderr: Arc<Pipe<Reader>>,
@@ -53,41 +51,58 @@ pub struct ChildHandle {
 fn uv(ctx: Ctx<'_>, e: &io::Error, operation: &str, path: Option<&str>) -> Error {
     crate::uv::throw_context(ctx, e, operation, path, None)
 }
-fn stdio(mode: &str) -> io::Result<Stdio> {
+fn stdio(ctx: Ctx<'_>, mode: &str) -> Result<Stdio> {
     match mode {
         "pipe" => Ok(Stdio::piped()),
         "inherit" => Ok(Stdio::inherit()),
         "ignore" => Ok(Stdio::null()),
-        _ => Err(io::ErrorKind::InvalidInput.into()),
+        _ => {
+            let fd = mode.strip_prefix("fd:").and_then(|value| value.parse::<u32>().ok())
+                .ok_or_else(|| Error::type_error("Invalid stdio mode"))?;
+            Ok(Stdio::from(crate::descriptor::duplicate(ctx, fd)?))
+        }
     }
+}
+fn resolve_stdio(ctx: Ctx<'_>, modes: Vec<String>) -> Result<[Stdio; 3]> {
+    if modes.len() != 3 { return Err(Error::type_error("Invalid stdio count")); }
+    Ok([stdio(ctx, &modes[0])?, stdio(ctx, &modes[1])?, stdio(ctx, &modes[2])?])
 }
 fn command(
     file: &str,
     args: Vec<String>,
     cwd: Option<String>,
     env: Vec<String>,
-    modes: Vec<String>,
+    modes: [Stdio; 3],
     detached: bool,
     hide: bool,
     uid: Option<u32>,
     gid: Option<u32>,
+    argv0: Option<String>,
+    verbatim: bool,
 ) -> io::Result<Command> {
-    if modes.len() != 3 || env.len() % 2 != 0 {
+    if env.len() % 2 != 0 {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let mut cmd = Command::new(file);
-    cmd.args(args).env_clear();
+    #[cfg(windows)]
+    if verbatim {
+        use std::os::windows::process::CommandExt;
+        for arg in args { cmd.as_std_mut().raw_arg(arg); }
+    } else { cmd.args(args); }
+    #[cfg(not(windows))]
+    { cmd.args(args); let _ = verbatim; }
+    cmd.env_clear();
     for pair in env.chunks_exact(2) {
         cmd.env(&pair[0], &pair[1]);
     }
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
-    cmd.stdin(stdio(&modes[0])?)
-        .stdout(stdio(&modes[1])?)
-        .stderr(stdio(&modes[2])?);
+    let [stdin, stdout, stderr] = modes;
+    cmd.stdin(stdin).stdout(stdout).stderr(stderr);
     #[cfg(unix)]
     {
+        if let Some(argv0) = argv0 { cmd.arg0(argv0); }
         if let Some(uid) = uid {
             cmd.uid(uid);
         }
@@ -109,6 +124,7 @@ fn command(
     }
     #[cfg(windows)]
     {
+        let _ = argv0;
         if uid.is_some() || gid.is_some() {
             return Err(io::ErrorKind::Unsupported.into());
         }
@@ -173,30 +189,69 @@ impl<'js> IntoJs<'js> for Status {
         .into_js(ctx)
     }
 }
-async fn supervise(
-    mut child: Child,
-    mut control: mpsc::UnboundedReceiver<i32>,
-    alive: Arc<AtomicBool>,
-    timeout: u32,
-    kill_signal: i32,
-) -> io::Result<Status> {
-    let mut timer = Box::pin(tokio::time::sleep(Duration::from_millis(timeout as u64)));
-    let mut timed = timeout == 0;
-    let mut timed_out = false;
-    let mut channel_open = true;
-    let result = loop {
-        tokio::select! {
-            biased;
-            result = child.wait() => break result.map(|status| { let mut status = Status::from(status); status.timed_out = timed_out; status }),
-            request = control.recv(), if channel_open => match request {
-                Some(number) => { let _ = signal(&mut child, number); }
-                None => channel_open = false,
-            },
-            _ = &mut timer, if !timed => { timed = true; timed_out = true; let _ = signal(&mut child, kill_signal); }
+// The same lock protects polling wait and sending a signal. A PID cannot be
+// reused between reaping and kill, and kill reports the actual OS result.
+struct Process {
+    child: Option<Child>,
+    last_signal: Option<i32>,
+}
+fn send_signal(process: &mut Process, number: i32) -> io::Result<bool> {
+    let Some(child) = process.child.as_mut() else { return Ok(false); };
+    match signal(child, number) {
+        Ok(()) => {
+            if number != 0 { process.last_signal = Some(number); }
+            Ok(true)
         }
-    };
-    alive.store(false, Ordering::Release);
-    result
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        #[cfg(unix)]
+        Err(error) if error.raw_os_error() == Some(libc::ESRCH) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+async fn supervise(process: Arc<StdMutex<Process>>, timeout: u32, kill_signal: i32) -> io::Result<Status> {
+    use std::{future::{Future, poll_fn}, task::Poll};
+    let wait = poll_fn(|cx| {
+        let mut process = match process.lock() {
+            Ok(process) => process,
+            Err(_) => return Poll::Ready(Err(io::Error::other("child lock poisoned"))),
+        };
+        let result = {
+            let Some(child) = process.child.as_mut() else {
+                return Poll::Ready(Err(io::Error::other("child already reaped")));
+            };
+            let mut wait = std::pin::pin!(child.wait());
+            wait.as_mut().poll(cx)
+        };
+        match result {
+            Poll::Pending => Poll::Pending,
+            Poll::Ready(result) => {
+                process.child.take();
+                Poll::Ready(result.map(|status| {
+                    let status = Status::from(status);
+                    #[cfg(windows)]
+                    let status = if let Some(number) = process.last_signal {
+                        Status { code: None, signal: Some(number), ..status }
+                    } else { status };
+                    status
+                }))
+            }
+        }
+    });
+    tokio::pin!(wait);
+    if timeout == 0 { return wait.await; }
+    tokio::select! {
+        biased;
+        status = &mut wait => status,
+        _ = tokio::time::sleep(Duration::from_millis(timeout as u64)) => {
+            {
+                let mut process = process.lock().map_err(|_| io::Error::other("child lock poisoned"))?;
+                let _ = send_signal(&mut process, kill_signal);
+            }
+            let mut status = wait.await?;
+            status.timed_out = true;
+            Ok(status)
+        }
+    }
 }
 
 #[op]
@@ -213,26 +268,27 @@ pub fn child_spawn<'js>(
     gid: Option<u32>,
     timeout: u32,
     kill_signal: i32,
+    argv0: Option<String>,
+    verbatim: bool,
 ) -> Result<Value<'js>> {
-    let mut cmd = command(&file, args, cwd, env, modes, detached, hide, uid, gid)
+    let modes = resolve_stdio(ctx, modes)?;
+    let mut cmd = command(&file, args, cwd, env, modes, detached, hide, uid, gid, argv0, verbatim)
         .map_err(|e| uv(ctx, &e, "spawn", Some(&file)))?;
     let mut child = cmd.spawn().map_err(|e| uv(ctx, &e, "spawn", Some(&file)))?;
     let pid = child.id().unwrap_or(0);
     let stdin = Pipe::new(child.stdin.take());
     let stdout = Pipe::new(child.stdout.take().map(|pipe| Box::new(pipe) as Reader));
     let stderr = Pipe::new(child.stderr.take().map(|pipe| Box::new(pipe) as Reader));
-    let (control, receiver) = mpsc::unbounded_channel();
-    let alive = Arc::new(AtomicBool::new(true));
+    let process = Arc::new(StdMutex::new(Process { child: Some(child), last_signal: None }));
     let (wait, task) = ops::spawn_tracked(
         ctx,
-        supervise(child, receiver, alive.clone(), timeout, kill_signal),
+        supervise(process.clone(), timeout, kill_signal),
         true,
     )?;
     let handle = NativeObject::new(
         ctx,
         ChildHandle {
-            control,
-            alive,
+            process,
             stdin,
             stdout,
             stderr,
@@ -347,9 +403,10 @@ pub fn child_close_pipe(handle: NativeObject<'_, ChildHandle>, fd: u32) -> Resul
     Ok(())
 }
 #[op]
-pub fn child_kill(handle: NativeObject<'_, ChildHandle>, signal: i32) -> Result<bool> {
+pub fn child_kill(ctx: Ctx<'_>, handle: NativeObject<'_, ChildHandle>, signal: i32) -> Result<bool> {
     let child = handle.borrow()?;
-    Ok(child.alive.load(Ordering::Acquire) && child.control.send(signal).is_ok())
+    let mut process = child.process.lock().map_err(|_| Error::message("child lock poisoned"))?;
+    send_signal(&mut process, signal).map_err(|e| uv(ctx, &e, "kill", None))
 }
 #[op]
 pub fn child_ref(
@@ -476,17 +533,20 @@ pub fn child_spawn_sync<'js>(
     gid: Option<u32>,
     timeout: u32,
     kill_signal: i32,
+    argv0: Option<String>,
+    verbatim: bool,
     input: Bytes,
     max: u32,
 ) -> Result<Value<'js>> {
     // A separate runtime avoids nesting block_on inside Tuki's Tokio runtime.
     let path = file.clone();
+    let modes = resolve_stdio(ctx, modes)?;
     let worker = std::thread::spawn(move || -> io::Result<SyncResult> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
         runtime.block_on(async move {
-            let mut cmd = command(&file, args, cwd, env, modes, detached, hide, uid, gid)?;
+            let mut cmd = command(&file, args, cwd, env, modes, detached, hide, uid, gid, argv0, verbatim)?;
             let child = cmd.spawn()?;
             capture(child, input, timeout, kill_signal, max).await
         })

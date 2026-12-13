@@ -1026,3 +1026,25 @@ fn child_process_input_limits_and_failed_spawn() {
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
+
+#[test]
+fn child_process_redirects_runtime_file_descriptor() {
+    let child = Script::new("process.stdout.write('redirected')");
+    let source = format!(r#"
+        import fs from 'node:fs';
+        import {{ spawnSync }} from 'node:child_process';
+        const dir = fs.mkdtempSync('tuki-child-fd-');
+        try {{
+            const path = dir + '/out';
+            const fd = fs.openSync(path, 'w');
+            try {{
+                const result = spawnSync(process.execPath, [{:?}], {{ stdio: ['ignore', fd, 'pipe'] }});
+                if (result.status !== 0) throw result.error ?? new Error('child failed');
+                fs.writeSync(fd, '!');
+            }} finally {{ fs.closeSync(fd); }}
+            if (fs.readFileSync(path, 'utf8') !== 'redirected!') throw new Error('descriptor forwarding');
+        }} finally {{ fs.rmSync(dir, {{ recursive: true, force: true }}); }}
+    "#, child.0.to_string_lossy());
+    let output = Script::new(&source).run();
+    assert!(output.status.success(), "{output:?}");
+}
