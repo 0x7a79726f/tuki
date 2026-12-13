@@ -364,7 +364,10 @@ fn main() {
     if cli.jitless {
         // SAFETY: The CLI is still single-threaded, before Tokio or LibJS
         // starts any threads. LibJS reads this option during VM creation.
-        unsafe { env::set_var("LIBJS_JIT", "off") };
+        unsafe {
+            env::set_var("LIBJS_JIT", "off");
+            env::set_var("LIBWASM_JIT", "off");
+        };
     }
 
     let runtime = tokio::runtime::Builder::new_current_thread()
