@@ -23,7 +23,9 @@ test('prepared statements bind named and positional parameters and return null-p
         equal(rows[1].payload.byteLength, 0);
         equal(db.prepare('SELECT name FROM items WHERE id = ?').get(99), undefined);
         equal(select.columns()[0].name, 'id');
-    } finally { db.close(); }
+    } finally {
+        db.close();
+    }
 });
 
 test('large integers, arrays and iterator cleanup', () => {
@@ -39,7 +41,9 @@ test('large integers, arrays and iterator cleanup', () => {
         equal(iterator.next().value[0], 1);
         iterator.return();
         assert.deepEqual(stmt.all(), [[1], [2]]);
-    } finally { db.close(); }
+    } finally {
+        db.close();
+    }
 });
 
 test('transactions and deferred opening', () => {
@@ -76,9 +80,10 @@ test('sql tag binds data without interpolating SQL text', async () => {
         assert.throws(() => db.prepare(sql`SELECT ${1}; SELECT 2`));
         assert.throws(() => db.prepare(sql`SELECT ${1}, ?`).get());
         equal(db.prepare('SELECT count(*) AS n FROM users').get().n, 1);
-    } finally { db.close(); }
+    } finally {
+        db.close();
+    }
 });
-
 
 test('wal option matches Node journal mode and connection lifecycle', async () => {
     // Older Node releases ignore the newly introduced option.
@@ -98,7 +103,7 @@ test('wal option matches Node journal mode and connection lifecycle', async () =
     const { join } = await import('node:path');
     const dir = mkdtempSync(join(tmpdir(), 'tuki-sqlite-wal-'));
     const path = join(dir, 'test.db');
-    const mode = db => db.prepare('PRAGMA journal_mode').get().journal_mode;
+    const mode = (db) => db.prepare('PRAGMA journal_mode').get().journal_mode;
     const connections = [];
     const open = (path, options) => {
         const db = new DatabaseSync(path, options);
@@ -128,7 +133,9 @@ test('wal option matches Node journal mode and connection lifecycle', async () =
         const defaultMode = open(path);
         equal(mode(defaultMode), 'wal');
         defaultMode.close();
-        assert.throws(() => open(path, { wal: true, readOnly: true, open: false }), { code: 'ERR_INVALID_ARG_VALUE' });
+        assert.throws(() => open(path, { wal: true, readOnly: true, open: false }), {
+            code: 'ERR_INVALID_ARG_VALUE',
+        });
         assert.throws(() => open(path, { wal: 'yes' }), { code: 'ERR_INVALID_ARG_TYPE' });
         assert.throws(() => open(':memory:', { wal: true }), { code: 'ERR_INVALID_ARG_VALUE' });
         const memory = open(':memory:', { wal: true, open: false });
