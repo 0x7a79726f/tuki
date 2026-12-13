@@ -783,3 +783,19 @@ fn preloads_require_before_import_without_draining_host_work() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "require,import\ntrue\n");
 }
+
+#[test]
+fn run_finds_package_scripts_in_parent_directory() {
+    let script = Script::new("");
+    let directory = script.0.parent().unwrap();
+    let nested = directory.join("nested");
+    fs::create_dir(&nested).unwrap();
+    fs::write(directory.join("package.json"), r#"{"scripts":{"hello":"echo hello"}}"#).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .current_dir(nested)
+        .args(["--run", "hello"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hello");
+}

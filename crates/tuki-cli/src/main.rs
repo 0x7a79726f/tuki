@@ -6,6 +6,7 @@ use std::{
 };
 
 mod panic;
+mod scripts;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
 use tuki_runtime::{ProcessConfig, error::TukiError};
@@ -45,6 +46,10 @@ struct Cli {
     /// Preload an ES module (repeatable)
     #[arg(long, value_name = "MODULE")]
     import: Vec<String>,
+
+    /// Run a script from the nearest package.json
+    #[arg(long, value_name = "SCRIPT", conflicts_with_all = ["eval", "print", "require", "import"])]
+    run: Option<String>,
 
     /// Path to the JavaScript or TypeScript module to execute
     #[arg(value_name = "FILE")]
@@ -212,6 +217,17 @@ fn main() {
 
     let matches = Cli::command().get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
+    if let Some(name) = &cli.run {
+        let args: Vec<&str> = cli.file.iter().chain(cli.args.iter()).map(String::as_str).collect();
+        let code = match scripts::run(name, &args) {
+            Ok(code) => code,
+            Err(error) => {
+                eprintln!("{error}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
     let file_env = match read_env_files(&cli, &matches) {
         Ok(entries) => entries,
         Err(err) => {
