@@ -30,7 +30,12 @@ def main():
         existing = workloads(root)
         scripts = {
             name: existing[name]
-            for name in ["startup_javascript", "immediate_batched", "next_tick_recursive"]
+            for name in [
+                "startup_javascript",
+                "immediate_batched",
+                "next_tick_recursive",
+                "promise_chain",
+            ]
         }
         scripts["node_stream_pipeline"] = write(
             root,
@@ -63,13 +68,70 @@ for (let index = 0; index < 1000; index++) {
 }
 """,
         )
+        context_scripts = {
+            "async_context_await": write(
+                root,
+                "context-await.mjs",
+                """
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const storage = new AsyncLocalStorage();
+await storage.run(42, async () => {
+    let total = 0;
+
+    for (let index = 0; index < 10000; index++) {
+        total += await Promise.resolve(index);
+        if (storage.getStore() !== 42) throw new Error('Lost await context');
+    }
+
+    if (total !== 49995000) throw new Error('Incorrect await result');
+});
+if (storage.getStore() !== undefined) throw new Error('Context leaked');
+""",
+            ),
+            "async_context_tasks": write(
+                root,
+                "context-tasks.mjs",
+                """
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const storage = new AsyncLocalStorage();
+await Promise.all(
+    Array.from({ length: 1000 }, (_, index) =>
+        storage.run(index, () =>
+            new Promise((resolve) => {
+                process.nextTick(() => {
+                    if (storage.getStore() !== index) throw new Error('Lost tick context');
+
+                    setImmediate(() => {
+                        if (storage.getStore() !== index) throw new Error('Lost timer context');
+                        resolve();
+                    });
+                });
+            }),
+        ),
+    ),
+);
+if (storage.getStore() !== undefined) throw new Error('Context leaked');
+""",
+            ),
+        }
+        scripts.update(context_scripts)
         results = measure(binaries, scripts, args.warmups, args.samples, args.rss_samples)
-        if any(
-            "unsupported" in result
-            for binary in results.values()
-            for result in binary["benchmarks"].values()
-        ):
-            raise RuntimeError("Both binaries must execute every stabilization workload")
+        for binary, result in results.items():
+            for name, benchmark in result["benchmarks"].items():
+                if "unsupported" in benchmark and (binary == "after" or name not in context_scripts):
+                    raise RuntimeError(f"{binary} failed stabilization workload {name}")
+
+        metadata = write(
+            root,
+            "metadata.mjs",
+            "console.log(JSON.stringify(process.versions));\n",
+        )
+        versions = {
+            name: json.loads(subprocess.check_output([str(binary), str(metadata)], text=True))
+            for name, binary in binaries.items()
+        }
 
     output = {
         "system": platform.platform(),
@@ -78,15 +140,21 @@ for (let index = 0; index < 1000; index++) {
         "warmups": args.warmups,
         "samples": args.samples,
         "rss_samples": args.rss_samples,
+        "versions": versions,
         "results": results,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, indent=2) + "\n")
 
     for name in scripts:
-        before = results["before"]["benchmarks"][name]["median_ms"]
+        baseline = results["before"]["benchmarks"][name]
         after = results["after"]["benchmarks"][name]["median_ms"]
-        print(f"{name}: {before:.3f} ms before, {after:.3f} ms after")
+        before = (
+            "unsupported before"
+            if "unsupported" in baseline
+            else f"{baseline['median_ms']:.3f} ms before"
+        )
+        print(f"{name}: {before}, {after:.3f} ms after")
 
 
 if __name__ == "__main__":

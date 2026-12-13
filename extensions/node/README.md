@@ -57,7 +57,13 @@ with the same identity as CommonJS exports. The dotenv parser is shared with the
 
 `node:string_decoder` exposes StringDecoder using the shared Buffer codecs and encoding validation. It retains only incomplete UTF-8/UTF-16LE sequences or Base64 groups (at most four bytes), accepts Buffer, typed-array and DataView inputs, and supports reuse after end(). Undocumented native decoder internals are not exposed.
 
-`node:async_hooks` implements `AsyncLocalStorage` with host-backed propagation across promise callbacks, `await`, timers, microtasks, ticks and native tasks. It includes `run`, `getStore`, `enterWith`, `disable`, `exit`, static `bind` and `snapshot` (also available as an instance convenience method). `AsyncResource` implements context scope and binding. Full async hook lifecycle instrumentation and resource ID APIs are not implemented. Async propagation is experimental until the compatibility tests pass.
+`node:async_hooks` implements `AsyncLocalStorage` with host-backed propagation across
+promise callbacks, `await`, timers, microtasks, ticks and native tasks. It includes `run`,
+`getStore`, `enterWith`, `disable`, `exit`, static `bind` and `snapshot` (also available as
+an instance convenience method). Node 24 differential tests cover storage scopes and
+asynchronous boundaries. `AsyncResource` implements context scope and binding. Its
+constructor options throw `ERR_NOT_IMPLEMENTED`. Full async hook lifecycle instrumentation
+and resource ID APIs are not implemented.
 
 The shared dotenv parser follows Node 24's actual native parser, including its permissive variable names, quote handling, carriage-return removal and duplicate assignments. Node startup options remain unsupported.
 
@@ -67,7 +73,13 @@ Related TypeScript modules live in family directories (`buffer/`, `path/`, `url/
 
 ### Node streams
 
-The `node-stream` descriptor is registered when both Node and Blob are enabled (Blob depends on Web Streams). Embedders register `tuki_node::stream::init()` with `node`, `streams`, and `blob`. See `js/stream/` for event-driven Readable, Writable, Duplex, Transform, PassThrough, callback and promise pipeline/finished, Web adapters and consumers. The implementation is a compatibility subset, not Node's internal stream machinery. Legacy callable constructors, writev batching, experimental iterable operators, compose, exact lifecycle ordering and full cancellation parity are not implemented. Web finished currently observes unlocked streams only.
+The `node-stream` descriptor is registered when both Node and Blob are enabled (Blob depends
+on Web Streams). Embedders register `tuki_node::stream::init()` with `node`, `streams`, `blob`
+and `encoding`. See `js/stream/` for event-driven Readable, Writable, Duplex, Transform,
+PassThrough, callback and promise pipeline/finished, Web adapters and consumers. The
+implementation is a compatibility subset. Legacy callable constructors, writev batching,
+experimental iterable operators, compose, exact lifecycle ordering and full cancellation
+parity are not implemented. Web `finished()` observes completion without taking a lock.
 
 ### Upstream source notices
 

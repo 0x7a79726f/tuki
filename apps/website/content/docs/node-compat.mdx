@@ -165,7 +165,7 @@ Differences from Node:
 - Uncaught exceptions and unhandled rejections dispatch process events when listeners exist; otherwise they remain fatal.
 - Unhandled rejections are checked after each checkpoint instead of inside Node's tick loop.
   Programs that attach a handler within the same checkpoint behave the same way.
-- Async context propagation and `AsyncLocalStorage` are implemented experimentally; full `async_hooks` lifecycle instrumentation remains unsupported.
+- `AsyncLocalStorage` propagates through JavaScript and host tasks; full `async_hooks` lifecycle instrumentation remains unsupported.
 
 ## Exit
 
@@ -270,7 +270,15 @@ Callable assertions support equality, deep equality, exception and rejection mat
 
 ## Performance timing
 
-The independent `performance` extension installs the global `performance` object and the same object in `node:perf_hooks`. It uses a native monotonic clock, supports marks and measures, and reports those entries to PerformanceObserver through microtasks. Engine-specific metrics, resource timing and Node-exact observer scheduling remain unsupported. See the [performance extension README](https://github.com/tukijs/tuki/tree/main/extensions/performance).
+The independent `performance` extension installs the global `performance` object and the
+same object in `node:perf_hooks`. It uses a native monotonic clock, supports marks and
+measures, and reports those entries to PerformanceObserver through microtasks.
+
+Mark and measure options use Web IDL dictionary conversion, including getter order and
+timestamp conversion. These rules can differ from Node's type restrictions. Empty and
+null measure dictionaries accept a separate end mark. Engine-specific metrics, resource
+timing and Node-exact observer scheduling remain unsupported. See the
+[performance extension README](https://github.com/tukijs/tuki/tree/main/extensions/performance).
 
 ## `node:string_decoder`
 
@@ -278,7 +286,12 @@ The independent `performance` extension installs the global `performance` object
 
 ## `node:async_hooks`
 
-`AsyncLocalStorage` captures stores at promise reaction registration and host task scheduling. Context is restored after callbacks return or throw. `run()`, `exit()`, `getStore()`, `enterWith()`, `disable()`, static `bind()` and `snapshot()` are available, including Tuki's existing instance `snapshot()` alias. `AsyncResource` supports `runInAsyncScope()` and `bind()`; full hook lifecycle and resource ID APIs are not implemented. Async propagation is experimental pending compatibility validation.
+`AsyncLocalStorage` captures stores at promise reaction registration and host task scheduling.
+`run()`, `exit()`, `getStore()`, `enterWith()`, `disable()`, static `bind()` and `snapshot()`
+are available, including Tuki's existing instance `snapshot()` alias. `AsyncResource` supports
+`runInAsyncScope()` and `bind()`. Constructor options throw `ERR_NOT_IMPLEMENTED`; hook
+lifecycle and resource ID APIs remain unsupported. See [async context](/docs/async-context)
+for scope behavior and validation boundaries.
 
 ## Timer handles
 

@@ -11,6 +11,7 @@
     "extension",
     "lazy-loading",
     "node-compat",
+    "stabilization",
     "crypto",
     "structured-clone",
     "events"

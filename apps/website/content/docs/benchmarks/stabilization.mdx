@@ -1,0 +1,48 @@
+---
+title: API stabilization
+description: Release measurements for the December 2026 stabilization pass.
+---
+
+These measurements compare the release executable at `66402b7` with the stabilized code
+at `c72fac2`, including async context propagation from pull request 7. Both executables
+use default Cargo features, JIT, and the same pinned LibJS revision. The host runs macOS
+27.0.1 on ARM64 with Rust 1.98.0.
+
+Each workload uses five warmups, 30 interleaved wall-time samples, and five peak RSS
+samples. Times include process startup. Binary hashes, dependency versions, raw samples,
+and RSS observations are in the
+[recorded results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/stabilization-2026-12-13.json).
+
+| Workload                         | Before, median ms | After, median ms |
+| -------------------------------- | ----------------: | ---------------: |
+| Empty JavaScript entrypoint      |            11.269 |           11.256 |
+| Batched immediate callbacks      |            67.079 |           68.021 |
+| Recursive nextTick callbacks     |            35.525 |           36.010 |
+| 100,000 promise reactions        |            28.323 |           28.936 |
+| 2,000-chunk Node stream pipeline |            23.551 |           24.181 |
+| 1,000 Fetch response text reads  |            16.362 |           17.086 |
+
+Startup medians differ by less than 0.1 ms. Other measured medians increased by
+1.4% to 4.4%. These observations come from one host and do not establish a general
+performance difference or statistical significance.
+
+The stabilized executable also completes 10,000 context-preserving awaits in a median
+14.745 ms and 1,000 concurrent context-preserving tick/immediate pairs in 17.103 ms.
+Both fixtures verify store values and restoration. The baseline loses the stores and
+is recorded as unsupported for these workloads; its failing execution is not a timing
+comparison.
+
+## Reproduce
+
+Preserve both optimized executables, then run the existing benchmark helper:
+
+```sh
+python3 examples/bench/stabilization.py \
+    --before /path/to/baseline-tuki \
+    --after /path/to/stabilized-tuki \
+    --output /path/to/results.json
+```
+
+The helper checks pipeline output, response text, promise results, and async context
+values before recording timings. It rejects failed workloads in the stabilized build.
+It reuses the sampling and RSS implementation from `examples/bench/node_compat.py`.

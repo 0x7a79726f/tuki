@@ -303,3 +303,34 @@ node tests/runner/main.mjs --adapter node --runtime node --filter tests/node/url
 ```
 
 Use Node 24.22.1 for that command and for the differential and npm modes.
+
+## December 2026 stabilization results
+
+On December 13, the stabilized runtime code at `c72fac2` passed the following local
+checks on macOS ARM64. Debug and release results matched. These are selected regression
+suites, not a measure of complete Node.js or Web API compatibility.
+
+| Check                                    | Result                                                          |
+| ---------------------------------------- | --------------------------------------------------------------- |
+| Rust workspace                           | 283 passed in each profile                                      |
+| Runtime, with TypeScript                 | 536 passed, 6 expected failures, 2 skipped                      |
+| Runtime, JavaScript only                 | 527 passed, 5 expected failures, 2 skipped                      |
+| Shared Node API tests under Node 24.22.1 | 145 passed, 1 skipped                                           |
+| Node differential fixtures               | 31 passed, 1 expected failure                                   |
+| Pinned WPT subset                        | 10,946 passed, 15 expected failures                             |
+| Pinned npm smoke checks                  | 50 passed, including Hono streaming and request context storage |
+| Unmodified User Timing shell tests       | 81 passed in 20 files; 18 files blocked                         |
+| Runtime feature selections               | 18 initialized successfully                                     |
+
+Formatting, TypeScript checking, strict Clippy with and without default features, harness
+self-tests, and the website build/export checks also passed. Async context tests passed
+with JIT enabled and disabled. GC tests retained pending contexts and released completed
+or cancelled task entries. Linux and Windows were not tested during this local pass.
+
+The unmodified upstream Node async-local-storage selection remains blocked by missing
+`net` imports in Node's common helper and unsupported CLI flags. Those results do not
+validate the API assertions behind the barriers. The broader WPT report retains failures,
+missing APIs, and environment barriers separately from the curated subset above.
+
+See [async context](/docs/async-context) for the supported subset and
+[stabilization benchmarks](/docs/benchmarks/stabilization) for measured release timings.

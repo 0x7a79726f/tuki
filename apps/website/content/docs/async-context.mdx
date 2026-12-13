@@ -1,0 +1,68 @@
+---
+title: Async context
+description: Carry request-local state through asynchronous operations.
+---
+
+`AsyncLocalStorage` keeps a value available to asynchronous work started inside `run()`.
+Use it for request identifiers, tracing metadata, or other state that should follow an
+operation without passing it through every function.
+
+```js
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { readFile } from 'node:fs/promises';
+
+const requests = new AsyncLocalStorage({ name: 'requests' });
+
+await requests.run({ id: 'request-1' }, async () => {
+    const text = await readFile('./message.txt', 'utf8');
+    console.log(requests.getStore().id, text);
+});
+```
+
+Stores propagate through promise reactions, `await`, thenables, async generators, timers,
+`process.nextTick()`, `queueMicrotask()`, and native asynchronous operations. Concurrent
+operations retain independent stores. Promise reactions capture the context where they
+are registered, even when another context later resolves the promise.
+
+## Storage scopes
+
+`run(store, callback, ...args)` temporarily changes one storage instance. It restores that
+instance after the callback returns or throws. An asynchronous callback keeps its store
+across suspension. Changes to other storage instances inside the callback remain visible.
+
+`enterWith(store)` changes the current synchronous context and work created from it.
+Prefer `run()` for request boundaries. `exit(callback, ...args)` calls the callback with
+an explicit `undefined` store, including when the constructor specifies `defaultValue`.
+The constructor also accepts `name`.
+
+`disable()` removes the store from the current shared context. As in Node 24, captures
+of that same context observe the removal; captures of older contexts retain their stores.
+It does not cancel pending work.
+
+`AsyncLocalStorage.bind(callback)` captures all current stores in a function. Static
+`snapshot()` returns a function that invokes a supplied callback under the captured stores.
+Tuki also retains its instance `snapshot()` convenience alias.
+
+## `AsyncResource` subset
+
+`new AsyncResource(type)` captures the current context. `runInAsyncScope()` and instance
+or static `bind()` invoke callbacks with that context and preserve their receiver and
+arguments. They do not emit async hook lifecycle events.
+
+Resource IDs, `createHook()`, lifecycle instrumentation, manual destruction, and
+`AsyncResource` constructor options are unsupported. Supplying constructor options throws
+`ERR_NOT_IMPLEMENTED` instead of ignoring them.
+
+## Runtime ownership
+
+LibJS job callbacks retain their registration context. Tuki restores that context during
+execution and promise settlement. Host tasks retain their scheduling context until
+completion or cancellation. Context references remain on the owning VM thread and are
+traced during garbage collection. Independent runtime instances share no context state.
+
+Regression tests compare storage scopes and asynchronous boundaries against Node 24.
+They also cover concurrent HTTP requests, runtime isolation, pending callbacks during
+garbage collection, cancellation cleanup, and execution with JIT enabled and disabled.
+
+These checks cover the implemented subset; they do not establish full `async_hooks`
+compatibility.

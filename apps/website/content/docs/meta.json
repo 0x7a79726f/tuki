@@ -11,6 +11,7 @@
     "structured-clone",
     "webidl",
     "node-compat",
+    "async-context",
     "fetch",
     "http",
     "extensions",
