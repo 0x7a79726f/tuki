@@ -18,6 +18,7 @@ mod extra;
 use extra::*;
 mod lifecycle;
 use lifecycle::*;
+pub(crate) use lifecycle::initialize_lifecycle;
 
 type Handle = *mut c_void;
 type Status = i32;
