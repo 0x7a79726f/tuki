@@ -3,6 +3,7 @@ import {
     parseEnvEntries,
     readEnvFile,
     processCwd,
+    processDlopen,
     processExit,
     processHrtime,
     processMemoryUsage,
@@ -294,6 +295,17 @@ export function loadEnvFile(path: string = '.env'): void {
     }
 }
 
+export function dlopen(module: object, filename: string, flags?: number): void {
+    if (module === null || typeof module !== 'object') {
+        throw invalidType('module', 'an object', module);
+    }
+    if (typeof filename !== 'string') throw invalidType('filename', 'of type string', filename);
+    if (flags !== undefined) {
+        throw codedError(Error, 'ERR_DLOPEN_FAILED', 'Custom dlopen flags are not yet supported');
+    }
+    processDlopen(module, filename);
+}
+
 export function getBuiltinModule(id: string): unknown {
     if (typeof id !== 'string') throw invalidType('id', 'of type string', id);
     if (!isBuiltinModule(id)) return undefined;
@@ -533,6 +545,7 @@ const processProperties = {
     cwd,
     loadEnvFile,
     getBuiltinModule,
+    dlopen,
     uptime,
     hrtime,
     memoryUsage,

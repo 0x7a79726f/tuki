@@ -290,6 +290,9 @@ impl EventLoop {
         }
 
         vm.run_queued_finalization_registry_cleanup_jobs();
+        if let Err(error) = crate::ops::native_addon_checkpoint(ctx) {
+            handle_exception(ctx, error, "uncaughtException")?;
+        }
 
         Ok(())
     }
@@ -309,7 +312,7 @@ impl EventLoop {
 
             Self::drain_jobs(ctx)?;
 
-            if host.ticks.borrow().is_empty() || state.exit_requested().is_some() {
+            if (host.ticks.borrow().is_empty() && host.jobs.borrow().is_empty()) || state.exit_requested().is_some() {
                 return Ok(());
             }
         }

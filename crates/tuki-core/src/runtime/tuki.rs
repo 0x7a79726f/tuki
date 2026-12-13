@@ -306,6 +306,11 @@ impl Drop for Tuki {
         // Abort native futures first so none completes into a VM that is going away.
         self.event_loop.cancel_all(vm);
         self.resolution.release();
+        self.engine.with(|ctx| {
+            if let Err(error) = crate::ops::native_addon_shutdown(ctx) {
+                eprintln!("Native addon shutdown: {error}");
+            }
+        });
 
         // Extension state may hold Persistent values, which must go before the VM.
         self.state.clear();

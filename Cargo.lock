@@ -3228,6 +3228,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuki-napi"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "tokio",
+ "tuki-core",
+]
+
+[[package]]
 name = "tuki-node"
 version = "0.1.0"
 dependencies = [
@@ -3269,6 +3278,7 @@ dependencies = [
  "tuki-fetch",
  "tuki-fs",
  "tuki-http",
+ "tuki-napi",
  "tuki-node",
  "tuki-performance",
  "tuki-streams",

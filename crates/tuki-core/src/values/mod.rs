@@ -29,7 +29,7 @@ pub use convert::{FromArg, FromJs, IntoJs, IntoJsResult, JsString, Opt, Rest, Th
 pub use error::{Error, NativeErrorKind, Result};
 pub use function::{Arguments, Function};
 pub use native_object::NativeObject;
-pub use persistent::Persistent;
+pub use persistent::{Persistent, WeakPersistent};
 
 /// The VM of the running call. Every value created through it belongs to that VM.
 #[derive(Clone, Copy)]
@@ -103,6 +103,31 @@ impl<'js> Ctx<'js> {
         Value::from_raw(*self, api::Value::from_f64(number))
     }
 
+    pub fn bigint(&self, negative: bool, magnitude_be: &[u8]) -> Value<'js> {
+        let value = api::BigInt::create_from_magnitude_bytes_be(self.vm, negative, magnitude_be);
+        Value::from_raw(*self, api::Value::from_bigint(value))
+    }
+
+    pub fn symbol(&self, description: Option<&[u16]>) -> Value<'js> {
+        use libjs_rust::runtime::symbol::{Kind, Symbol};
+        let symbol = Symbol::create(self.vm, description.map(Utf16String::from_utf16), Kind::Unique);
+        Value::from_raw(*self, api::Value::from_symbol(symbol))
+    }
+
+    pub fn date(&self, milliseconds: f64) -> Result<Value<'js>> {
+        let date = api::Date::create(self.vm, self.realm()?, api::time_clip(milliseconds));
+        Ok(Value::from_raw(*self, api::Value::from_object(date)))
+    }
+
+    pub fn evaluate_script(&self, source: &[u16]) -> Result<Value<'js>> {
+        let source = Utf16String::from_utf16(source);
+        let script = api::Script::parse_with_filename(self.vm, &source, self.realm()?, "tuki:native-script")
+            .map_err(|errors| crate::module_loader::evaluation::parse_error("tuki:native-script", &errors))?;
+        self.vm.run_script(script, None)
+            .map(|value| Value::from_raw(*self, value))
+            .map_err(|error| Error::from_throw(*self, error))
+    }
+
     pub fn boolean(&self, value: bool) -> Value<'js> {
         Value::from_raw(*self, api::Value::from_bool(value))
     }
@@ -173,12 +198,62 @@ impl<'js> Value<'js> {
         self.raw.is_function()
     }
 
+    /// JavaScript IsArray, including proxies and revoked-proxy exceptions.
+    pub fn is_array(&self) -> Result<bool> {
+        self.raw.is_array(self.ctx.vm).map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
     pub fn is_string(&self) -> bool {
         self.raw.is_string()
     }
 
     pub fn is_number(&self) -> bool {
         self.raw.is_number()
+    }
+
+    pub fn is_symbol(&self) -> bool {
+        self.raw.is_symbol()
+    }
+
+    pub fn is_bigint(&self) -> bool {
+        self.raw.is_bigint()
+    }
+
+    pub fn bigint_parts(&self) -> Option<(bool, Vec<u8>)> {
+        if !self.is_bigint() { return None; }
+        let bigint = self.raw.as_bigint();
+        Some((bigint.is_negative(), bigint.magnitude_to_bytes_be()))
+    }
+
+    pub fn date_value(&self) -> Option<f64> {
+        self.as_object()?.raw.downcast::<api::Date>().map(|date| date.date_value())
+    }
+
+    pub fn instance_of(&self, constructor: &Value<'js>) -> Result<bool> {
+        self.ctx.ensure_same_vm(constructor.ctx())?;
+        libjs_rust::runtime::value::instance_of(self.ctx.vm, self.raw, constructor.raw)
+            .map(|value| value.to_boolean())
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn as_utf16(&self) -> Option<Vec<u16>> {
+        self.raw.is_string().then(|| self.raw.as_string().utf16_string_view().code_units().collect())
+    }
+
+    pub fn strict_equals(&self, other: &Self) -> bool {
+        if !std::ptr::eq(self.ctx.vm, other.ctx.vm) {
+            return false;
+        }
+        match (self.as_number(), other.as_number()) {
+            (Some(a), Some(b)) => a == b,
+            _ => api::same_value(self.raw, other.raw),
+        }
+    }
+
+    pub fn to_object(&self) -> Result<Object<'js>> {
+        self.raw.to_object(self.ctx.vm)
+            .map(|object| Object::from_raw(self.ctx, object))
+            .map_err(|error| Error::from_throw(self.ctx, error))
     }
 
     pub fn as_bool(&self) -> Option<bool> {
@@ -300,6 +375,11 @@ impl<'js> Object<'js> {
         Ok(Self::from_raw(ctx, object))
     }
 
+    pub fn new_null_prototype(ctx: Ctx<'js>) -> Result<Self> {
+        let object = api::Object::create(ctx.vm, ctx.realm()?, None);
+        Ok(Self::from_raw(ctx, object))
+    }
+
     pub fn ctx(&self) -> Ctx<'js> {
         self.ctx
     }
@@ -319,6 +399,118 @@ impl<'js> Object<'js> {
             .map_err(|error| Error::from_throw(self.ctx, error))?;
 
         T::from_js(self.ctx, Value::from_raw(self.ctx, value))
+    }
+
+    pub fn get_property(&self, key: Value<'js>) -> Result<Value<'js>> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        self.raw.get(self.ctx.vm, &key)
+            .map(|value| Value::from_raw(self.ctx, value))
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn set_property(&self, key: Value<'js>, value: Value<'js>) -> Result<()> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        self.ctx.ensure_same_vm(value.ctx())?;
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        self.raw.set(self.ctx.vm, &key, value.raw(), api::ShouldThrowExceptions::Yes)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        Ok(())
+    }
+
+    pub fn has_property(&self, key: Value<'js>, own: bool) -> Result<bool> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        if own { self.raw.has_own_property(self.ctx.vm, &key) }
+        else { self.raw.has_property(self.ctx.vm, &key) }
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn delete_property(&self, key: Value<'js>) -> Result<bool> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        self.raw.internal_delete(self.ctx.vm, &key)
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn set_integrity(&self, freeze: bool) -> Result<()> {
+        use libjs_rust::runtime::object::IntegrityLevel;
+        let level = if freeze { IntegrityLevel::Frozen } else { IntegrityLevel::Sealed };
+        let success = self.raw.set_integrity_level(self.ctx.vm, level)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        if success { Ok(()) } else { Err(Error::type_error("Could not set object integrity")) }
+    }
+
+    /// Collect property names in engine key order, optionally including prototypes.
+    pub fn property_names(&self, inherited: bool, filter: u32, numbers_to_strings: bool) -> Result<Object<'js>> {
+        let mut current = Some(self.clone());
+        let mut seen: Vec<Value<'js>> = Vec::new();
+        let mut names = Vec::new();
+        while let Some(object) = current {
+            let keys = object.raw.internal_own_property_keys(self.ctx.vm)
+                .map_err(|error| Error::from_throw(self.ctx, error))?;
+            for index in 0..keys.len() {
+                let Some(key) = keys.get(index) else { continue; };
+                let key = Value::from_raw(self.ctx, key);
+                if seen.iter().any(|previous| previous.strict_equals(&key)) { continue; }
+                seen.push(key.clone());
+                if (filter & 8 != 0 && key.is_string()) || (filter & 16 != 0 && key.is_symbol()) { continue; }
+                let raw_key = key.raw.to_property_key(self.ctx.vm)
+                    .map_err(|error| Error::from_throw(self.ctx, error))?;
+                let descriptor = object.raw.internal_get_own_property(self.ctx.vm, &raw_key)
+                    .map_err(|error| Error::from_throw(self.ctx, error))?;
+                let Some(descriptor) = descriptor else { continue; };
+                if (filter & 1 != 0 && descriptor.writable != Some(true))
+                    || (filter & 2 != 0 && descriptor.enumerable != Some(true))
+                    || (filter & 4 != 0 && descriptor.configurable != Some(true)) { continue; }
+                let key = if !numbers_to_strings && raw_key.is_number() {
+                    let string = key.to_string()?;
+                    self.ctx.number(string.parse::<u32>().map_err(|_| Error::message("Invalid indexed property"))? as f64)
+                } else { key };
+                names.push(key);
+            }
+            current = if inherited { object.prototype()?.as_object() } else { None };
+        }
+        Array::from_iter(self.ctx, names)
+    }
+
+    pub fn prototype(&self) -> Result<Value<'js>> {
+        self.raw.internal_get_prototype_of(self.ctx.vm)
+            .map(|prototype| prototype.map_or_else(|| self.ctx.null(), |object| Object::from_raw(self.ctx, object).as_value()))
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    /// Define a data or accessor property without invoking a mutable JS global.
+    pub fn define_descriptor(
+        &self, key: Value<'js>, value: Option<Value<'js>>,
+        get: Option<Function<'js>>, set: Option<Function<'js>>,
+        writable: bool, enumerable: bool, configurable: bool,
+    ) -> Result<()> {
+        self.ctx.ensure_same_vm(key.ctx())?;
+        if let Some(value) = &value { self.ctx.ensure_same_vm(value.ctx())?; }
+        if let Some(get) = &get { self.ctx.ensure_same_vm(get.ctx())?; }
+        if let Some(set) = &set { self.ctx.ensure_same_vm(set.ctx())?; }
+        let key = key.raw().to_property_key(self.ctx.vm)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        let accessor = get.is_some() || set.is_some();
+        let mut descriptor = api::PropertyDescriptor {
+            enumerable: Some(enumerable),
+            configurable: Some(configurable),
+            ..Default::default()
+        };
+        if accessor {
+            descriptor.get = Some(get.as_ref().and_then(|f| f.raw().downcast::<api::FunctionObject>()));
+            descriptor.set = Some(set.as_ref().and_then(|f| f.raw().downcast::<api::FunctionObject>()));
+        } else {
+            descriptor.value = Some(value.as_ref().map_or(api::Value::UNDEFINED, Value::raw));
+            descriptor.writable = Some(writable);
+        }
+        self.raw.define_property_or_throw(self.ctx.vm, &key, &mut descriptor)
+            .map_err(|error| Error::from_throw(self.ctx, error))
     }
 
     pub fn get_index<T: FromJs<'js>>(&self, index: u32) -> Result<T> {
@@ -547,6 +739,14 @@ impl<'js> Promise<'js> {
         Ok(())
     }
 
+    /// Attach reactions directly to the engine promise without invoking user-mutated then.
+    pub fn observe(&self, fulfilled: Function<'js>, rejected: Function<'js>) -> Result<()> {
+        self.ctx.ensure_same_vm(fulfilled.ctx())?;
+        self.ctx.ensure_same_vm(rejected.ctx())?;
+        self.raw.perform_then(self.ctx.vm, fulfilled.as_value().raw(), rejected.as_value().raw(), None);
+        Ok(())
+    }
+
     pub fn status(&self) -> PromiseStatus {
         match self.raw.state() {
             PromiseState::Pending => PromiseStatus::Pending,
@@ -641,6 +841,64 @@ pub struct ArrayBuffer<'js> {
 }
 
 impl<'js> ArrayBuffer<'js> {
+    pub fn zeroed(ctx: Ctx<'js>, length: usize) -> Result<Self> {
+        let buffer = RawArrayBuffer::create(ctx.vm, ctx.realm()?, length, api::ArrayBufferShared::No)
+            .map_err(|error| Error::from_throw(ctx, error))?;
+        Ok(Self::from_raw(ctx, buffer))
+    }
+
+    fn from_raw(ctx: Ctx<'js>, raw: Gc<RawArrayBuffer>) -> Self {
+        Self { ctx, raw, _root: RootedValue::new(ctx, api::Value::from_object(raw)) }
+    }
+
+    pub fn from_value(value: Value<'js>) -> Option<Self> {
+        let raw = value.as_object()?.raw.downcast::<RawArrayBuffer>()?;
+        if raw.is_shared_array_buffer() { return None; }
+        Some(Self::from_raw(value.ctx(), raw))
+    }
+
+    pub fn len(&self) -> usize { self.raw.byte_length() }
+
+    pub fn is_empty(&self) -> bool { self.len() == 0 }
+
+    pub fn is_detached(&self) -> bool { self.raw.is_detached() }
+
+    pub fn detach(&self) -> Result<()> {
+        api::detach_array_buffer(self.ctx.vm, self.raw, None)
+            .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    /// Return the native address of fixed, owned backing storage. The caller must
+    /// retain the buffer and prevent transfer, detachment and concurrent access.
+    /// Never construct a Rust reference across JavaScript execution.
+    pub fn data_pointer(&self, offset: usize) -> Result<*mut u8> {
+        if self.is_detached() { return Ok(std::ptr::null_mut()); }
+        if !self.raw.is_fixed_length() || self.raw.is_external() || self.raw.is_shared_array_buffer() {
+            return Err(Error::type_error("Only fixed owned buffer pointers are supported"));
+        }
+        if offset > self.len() { return Err(Error::range_error("Invalid buffer offset")); }
+        Ok(self.raw.with_data_block(|block| block.data_at(offset)))
+    }
+
+    pub fn typed_array(&self, kind: TypedArrayKind, length: usize, offset: usize) -> Result<Value<'js>> {
+        let element_size = kind.element_size();
+        if self.is_detached() || offset % element_size != 0
+            || length.checked_mul(element_size).and_then(|bytes| bytes.checked_add(offset)).is_none_or(|end| end > self.len()) {
+            return Err(Error::range_error("Invalid typed array range"));
+        }
+        let view = api::create_typed_array_on_buffer(self.ctx.vm, self.ctx.realm()?, kind.raw(), length, self.raw);
+        view.set_byte_offset(self.ctx.vm, offset);
+        Ok(Value::from_raw(self.ctx, api::Value::from_object(view)))
+    }
+
+    pub fn data_view(&self, length: usize, offset: usize) -> Result<Value<'js>> {
+        if self.is_detached() || offset.checked_add(length).is_none_or(|end| end > self.len()) {
+            return Err(Error::range_error("Invalid DataView range"));
+        }
+        let view = api::DataView::create(self.ctx.vm, self.ctx.realm()?, self.raw, api::ByteLength::Length(length), offset);
+        Ok(Value::from_raw(self.ctx, api::Value::from_object(view)))
+    }
+
     pub fn new(ctx: Ctx<'js>, bytes: &[u8]) -> Result<Self> {
         let buffer = RawArrayBuffer::create_from_bytes(
             ctx.vm,
@@ -671,3 +929,72 @@ pub(crate) fn utf16(text: &str) -> Utf16String {
 
 #[cfg(test)]
 mod tests;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypedArrayKind {
+    Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float32, Float64, BigInt64, BigUint64, Float16,
+}
+
+impl TypedArrayKind {
+    fn raw(self) -> api::TypedArrayKind {
+        use api::TypedArrayKind as K;
+        match self {
+            Self::Int8 => K::Int8Array, Self::Uint8 => K::Uint8Array, Self::Uint8Clamped => K::Uint8ClampedArray,
+            Self::Int16 => K::Int16Array, Self::Uint16 => K::Uint16Array, Self::Int32 => K::Int32Array,
+            Self::Uint32 => K::Uint32Array, Self::Float32 => K::Float32Array, Self::Float64 => K::Float64Array,
+            Self::BigInt64 => K::BigInt64Array, Self::BigUint64 => K::BigUint64Array, Self::Float16 => K::Float16Array,
+        }
+    }
+
+    fn from_raw(raw: api::TypedArrayKind) -> Self {
+        use api::TypedArrayKind as K;
+        match raw {
+            K::Int8Array => Self::Int8, K::Uint8Array => Self::Uint8, K::Uint8ClampedArray => Self::Uint8Clamped,
+            K::Int16Array => Self::Int16, K::Uint16Array => Self::Uint16, K::Int32Array => Self::Int32,
+            K::Uint32Array => Self::Uint32, K::Float32Array => Self::Float32, K::Float64Array => Self::Float64,
+            K::BigInt64Array => Self::BigInt64, K::BigUint64Array => Self::BigUint64, K::Float16Array => Self::Float16,
+        }
+    }
+
+    fn element_size(self) -> usize {
+        match self {
+            Self::Int8 | Self::Uint8 | Self::Uint8Clamped => 1,
+            Self::Int16 | Self::Uint16 | Self::Float16 => 2,
+            Self::Int32 | Self::Uint32 | Self::Float32 => 4,
+            _ => 8,
+        }
+    }
+}
+
+pub struct BufferView<'js> {
+    pub buffer: ArrayBuffer<'js>,
+    pub offset: usize,
+    pub length: usize,
+    pub byte_length: usize,
+    pub kind: Option<TypedArrayKind>,
+}
+
+impl<'js> BufferView<'js> {
+    pub fn from_value(value: Value<'js>) -> Option<Self> {
+        let object = value.as_object()?;
+        let ctx = value.ctx();
+        if let Some(view) = object.raw.downcast::<TypedArrayBase>() {
+            let buffer = ArrayBuffer::from_raw(ctx, view.viewed_array_buffer());
+            if buffer.raw.is_shared_array_buffer() { return None; }
+            let record = api::make_typed_array_with_buffer_witness_record(&view, api::ArrayBufferOrder::SeqCst);
+            let (offset, length, byte_length) = if api::is_typed_array_out_of_bounds(&record) {
+                (0, 0, 0)
+            } else {
+                (view.byte_offset(), api::typed_array_length(&record), api::typed_array_byte_length(&record))
+            };
+            return Some(Self { buffer, offset, length, byte_length, kind: Some(TypedArrayKind::from_raw(view.kind())) });
+        }
+        let view = object.raw.downcast::<api::DataView>()?;
+        let buffer = ArrayBuffer::from_raw(ctx, view.viewed_array_buffer());
+        if buffer.raw.is_shared_array_buffer() { return None; }
+        let record = api::make_data_view_with_buffer_witness_record(view, api::ArrayBufferOrder::SeqCst);
+        let (offset, length) = if api::is_view_out_of_bounds(&record) { (0, 0) }
+            else { (view.byte_offset(), api::get_view_byte_length(&record)) };
+        Some(Self { buffer, offset, length, byte_length: length, kind: None })
+    }
+}

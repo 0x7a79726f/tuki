@@ -276,13 +276,18 @@ pub(crate) fn load<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Object<'js>> {
         MediaType::JavaScript | MediaType::TypeScript => {}
         // Node runs files with other extensions as CommonJS JavaScript.
         _ if path.ends_with(".node") => {
-            return Err(error(
-                "ERR_DLOPEN_DISABLED",
-                format!(
-                    "Cannot load native addon {}: native addons are not supported",
-                    filename(identity)
-                ),
-            ));
+            let path = identity::file_path(identity)?;
+            let wrapper = Function::new(ctx, "loadNativeAddon", 5, move |args| {
+                let ctx = args.ctx();
+                let module = args.get(2).as_object()
+                    .ok_or_else(|| Error::type_error("Expected CommonJS module"))?;
+                let exports = crate::ops::load_native_addon(ctx, &path, args.get(0))?;
+                module.set("exports", exports)?;
+                Ok(ctx.undefined())
+            })?;
+            descriptor.define("kind", "commonjs")?;
+            descriptor.define("wrapper", wrapper)?;
+            return Ok(descriptor);
         }
         _ => {
             analysis.media_type = MediaType::JavaScript;
