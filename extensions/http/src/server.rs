@@ -394,11 +394,11 @@ pub fn request_done<'js>(ctx: Ctx<'js>, ticket: NativeObject<'js, Ticket>) -> Re
 }
 
 fn response_headers(pairs: Vec<String>) -> Result<HeaderMap> {
-    if pairs.len() % 2 != 0 {
+    if !pairs.len().is_multiple_of(2) {
         return Err(Error::type_error("Invalid response headers"));
     }
     let mut result = HeaderMap::new();
-    for pair in pairs.chunks_exact(2) {
+    for pair in pairs.as_chunks::<2>().0 {
         let name = HeaderName::from_bytes(pair[0].as_bytes())
             .map_err(|e| Error::type_error(e.to_string()))?;
         // Hyper decides connection framing. Do not forward conflicting hop-by-hop headers.

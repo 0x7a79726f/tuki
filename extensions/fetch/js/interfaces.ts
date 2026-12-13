@@ -6,6 +6,7 @@
 // Body algorithms live in `tuki:fetch/body`, which loads on first use together with the Web
 // IDL conversions, before any argument is read.
 import { lazyModule } from 'tuki:core/lazy';
+import { fetchMarkUncloneable } from 'tuki:fetch/ops';
 import { primordials } from 'tuki:core/primordials';
 import { createFileFromBlob, isBlob, isFile } from 'tuki:blob/private';
 import type { Blob, File } from 'tuki:blob/private';
@@ -131,6 +132,7 @@ export class FormData {
 
     // https://xhr.spec.whatwg.org/#dom-formdata
     constructor(form: unknown = undefined, submitter: unknown = null) {
+        fetchMarkUncloneable(this);
         if (pendingFormData !== undefined) {
             this.#entries = pendingFormData;
             pendingFormData = undefined;
@@ -567,6 +569,7 @@ export class Request {
 
     // https://fetch.spec.whatwg.org/#dom-request
     constructor(input: unknown, init: unknown = undefined) {
+        fetchMarkUncloneable(this);
         if (pendingRequest !== undefined) {
             this.#state = pendingRequest;
             pendingRequest = undefined;
@@ -1104,6 +1107,7 @@ export class Response {
 
     // https://fetch.spec.whatwg.org/#dom-response
     constructor(body: unknown = null, init: unknown = undefined) {
+        fetchMarkUncloneable(this);
         if (pendingResponse !== undefined) {
             this.#state = pendingResponse;
             pendingResponse = undefined;

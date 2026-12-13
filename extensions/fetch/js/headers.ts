@@ -4,6 +4,7 @@
 // returns names in lowercase. Argument conversion loads the Web IDL conversions on first
 // use, before reading any argument.
 import { lazyModule } from 'tuki:core/lazy';
+import { fetchMarkUncloneable } from 'tuki:fetch/ops';
 import { primordials } from 'tuki:core/primordials';
 import { isToken } from 'tuki:webidl/mime';
 export { isToken } from 'tuki:webidl/mime';
@@ -415,6 +416,7 @@ export class Headers {
     #state: HeadersRecord;
 
     constructor(init: unknown = undefined) {
+        fetchMarkUncloneable(this);
         if (pendingRecord !== undefined) {
             this.#state = pendingRecord;
             pendingRecord = undefined;

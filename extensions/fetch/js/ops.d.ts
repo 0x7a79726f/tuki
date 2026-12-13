@@ -1,4 +1,5 @@
 declare module 'tuki:fetch/ops' {
+    export function fetchMarkUncloneable(object: object): void;
     export function fetchAbortHandle(): unknown;
     export function fetchAbort(handle: unknown): void;
     export function fetchSend(
@@ -7,8 +8,7 @@ declare module 'tuki:fetch/ops' {
         method: string,
         headers: string[],
         body: Uint8Array | null,
-        replayable: boolean,
-        redirect: string,
+        options: { replayable: boolean; redirect: string },
     ): Promise<[number, string, string[], string[], string[], unknown | null]>;
     export function multipartBoundary(): string;
     /**

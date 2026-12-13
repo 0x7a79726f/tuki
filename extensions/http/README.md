@@ -60,7 +60,7 @@ connection tasks. The request signal is aborted on an incomplete exchange.
 
 ## Scope
 
-This is the initial blueprint, not a production-readiness claim. HTTP/1.1 TCP only.
+The server supports HTTP/1.1 over TCP.
 TLS listeners, HTTP/2, upgrades, WebSocket, Unix sockets, routing, idle timeout
 controls, exact status reason phrases, trailers, and Node's http module are deferred.
 Hyper controls hop-by-hop headers and response framing; explicit Content-Length
@@ -73,3 +73,5 @@ The server API is inspired by Bun, not a drop-in Bun server implementation.
 Runtime extension name and Cargo feature: http. The standard runtime includes
 it by default. Minimal embedders register tuki_http::init() with fetch, streams,
 events and url (and their transitive dependencies). Native operations remain private.
+
+Passing `tls`, `unix` or `websocket` options throws before binding a listener.

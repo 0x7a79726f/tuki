@@ -95,6 +95,13 @@ export class Server {
     constructor(options: ServerOptions = {}) {
         if (options === null || typeof options !== 'object')
             throw new TypeError('Invalid server options');
+        const unsupportedOptions = ['tls', 'unix', 'websocket'];
+        for (let index = 0; index < unsupportedOptions.length; index++) {
+            const name = unsupportedOptions[index];
+            if (options[name] !== undefined) {
+                throw new TypeError('Unsupported server option: ' + name);
+            }
+        }
         this.#port = portNumber(options.port ?? 3000);
         this.#hostname = hostnameValue(options.hostname ?? '0.0.0.0');
         this.#maxConnections = connectionLimit(options.maxConnections ?? 1024);

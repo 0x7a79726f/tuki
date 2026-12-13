@@ -20,7 +20,7 @@ use tokio::sync::Notify;
 use tuki_core::{
     bytes::Bytes as JsBytes,
     op, ops, state,
-    values::{Ctx, Error, IntoJs, NativeObject, Promise, Result, Value},
+    values::{Ctx, Error, IntoJs, NativeObject, Object, Promise, Result, Value},
     version,
 };
 use tuki_streams::native::{ByteSource, Bytes, readable_handle};
@@ -127,11 +127,11 @@ impl<'js> IntoJs<'js> for HttpResponse {
 }
 
 fn headers_from_pairs(pairs: Vec<String>) -> Result<HeaderMap> {
-    if pairs.len() % 2 != 0 {
+    if !pairs.len().is_multiple_of(2) {
         return Err(Error::type_error("Invalid header pairs"));
     }
     let mut headers = HeaderMap::new();
-    for pair in pairs.chunks_exact(2) {
+    for pair in pairs.as_chunks::<2>().0 {
         let name = HeaderName::from_bytes(pair[0].as_bytes())
             .map_err(|error| Error::type_error(error.to_string()))?;
         let bytes = pair[1]
@@ -274,9 +274,10 @@ pub fn fetch_send<'js>(
     method: String,
     headers: Vec<String>,
     body: Option<JsBytes>,
-    replayable: bool,
-    redirect: String,
+    options: Object<'js>,
 ) -> Result<Promise<'js>> {
+    let replayable: bool = options.get("replayable")?;
+    let redirect: String = options.get("redirect")?;
     let abort = Arc::clone(&*handle.borrow()?);
     let url = Url::parse(&url).map_err(|error| Error::type_error(error.to_string()))?;
     validate_url(&url).map_err(Error::type_error)?;

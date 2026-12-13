@@ -13,7 +13,14 @@ import {
     removeAbortAlgorithm,
 } from 'tuki:events/algorithms';
 import type { AbortSignal } from 'tuki:events/interfaces';
-import { createNativeReadableStream, abortNativeReadableStream } from 'tuki:streams/private';
+import {
+    createNativeReadableStream,
+    abortNativeReadableStream,
+    acquireDefaultReader,
+    readDefaultReader,
+    cancelDefaultReader,
+    releaseDefaultReader,
+} from 'tuki:streams/private';
 
 const {
     TypeError,
@@ -35,11 +42,11 @@ async function upload(body: BodyRecord, signal: AbortSignal, headers): Promise<U
     if (isBodyUnusable(body)) throw new TypeError('The request body is unusable');
     if (body.stream === null) return (await consumeBody(body, 'bytes', headers)) as Uint8Array;
 
-    const reader = bodyStream(body).getReader();
+    const reader = acquireDefaultReader(bodyStream(body));
     const parts: Uint8Array[] = [];
     let length = 0;
     const abort = () => {
-        PromisePrototypeThen(reader.cancel(abortReason(signal)), noop, noop);
+        PromisePrototypeThen(cancelDefaultReader(reader, abortReason(signal)), noop, noop);
     };
     addAbortAlgorithm(signal, abort);
     try {
@@ -48,11 +55,11 @@ async function upload(body: BodyRecord, signal: AbortSignal, headers): Promise<U
             throw abortReason(signal);
         }
         while (true) {
-            const entry = await reader.read();
+            const entry = await readDefaultReader(reader);
             if (isAborted(signal)) throw abortReason(signal);
             if (entry.done) break;
             if (TypedArrayTag(entry.value) !== 'Uint8Array') {
-                PromisePrototypeThen(reader.cancel(), noop, noop);
+                PromisePrototypeThen(cancelDefaultReader(reader), noop, noop);
                 throw new TypeError('Fetch request body chunks must be Uint8Array values');
             }
             // Copy now: a user-supplied stream may reuse its buffer for another chunk.
@@ -69,7 +76,7 @@ async function upload(body: BodyRecord, signal: AbortSignal, headers): Promise<U
         return result;
     } finally {
         removeAbortAlgorithm(signal, abort);
-        reader.releaseLock();
+        releaseDefaultReader(reader);
     }
 }
 
@@ -109,15 +116,10 @@ export async function fetchRequest(input: unknown, init: unknown = undefined): P
     addAbortAlgorithm(signal, abort);
     let keepAbort = false;
     try {
-        const result = await fetchSend(
-            handle,
-            state.url,
-            state.method,
-            pairs,
-            payload,
+        const result = await fetchSend(handle, state.url, state.method, pairs, payload, {
             replayable,
-            state.redirect,
-        );
+            redirect: state.redirect,
+        });
         if (isAborted(signal)) throw abortReason(signal);
         const [status, statusText, urls, names, values, source] = result;
         const stream = source === null ? null : createNativeReadableStream(source, cleanup);

@@ -379,7 +379,7 @@ export function consumeBody(
             return PromiseResolve(packageSource(body, kind, headers));
         }
 
-        const deferred = PromiseWithResolvers<unknown>();
+        const deferred = PromiseWithResolvers();
 
         readAllBytes(
             body.stream,

@@ -12,9 +12,14 @@ use tuki_blob::{BlobData, BlobHandle, create_handle};
 use tuki_core::{
     bytes::with_bytes,
     extension, op,
-    values::{Ctx, Error, FromJs, IntoJs, NativeObject, Result, Uint8Array, Value},
+    values::{Ctx, Error, FromJs, IntoJs, NativeObject, Object, Result, Uint8Array, Value},
 };
 use tuki_streams::native::Bytes;
+
+#[op]
+fn fetch_mark_uncloneable(object: Object<'_>) -> Result<()> {
+    tuki_core::structured_data::mark_uncloneable(object)
+}
 
 /// A boundary for an encoded `FormData` body. Random bytes make it unlikely that an entry
 /// contains it.
@@ -92,7 +97,7 @@ extension! {
     grants = ["http"],
     dependencies = ["webidl", "events", "encoding", "url", "streams", "blob"],
     state = http::initialize,
-    ops = [multipart_boundary, multipart_parse, fetch_abort_handle, fetch_abort, fetch_send],
+    ops = [fetch_mark_uncloneable, multipart_boundary, multipart_parse, fetch_abort_handle, fetch_abort, fetch_send],
     modules = {
         tuki {
             Private "fetch/headers" => ts("headers.ts"),

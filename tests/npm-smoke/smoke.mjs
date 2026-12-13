@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { customAlphabet } from 'nanoid/non-secure';
 import { nanoid } from 'nanoid';
 import { Hono } from 'hono';
+import { streamText } from 'hono/streaming';
+import { Readable } from 'node:stream';
+import { text as consumeText } from 'node:stream/consumers';
 import { RegExpRouter } from 'hono/router/reg-exp-router';
 import { nanoid as insecureNanoid } from 'nanoid/non-secure';
 import semver, { satisfies } from 'semver';
@@ -98,6 +101,22 @@ await check('hono routes', () => {
 
     return app.routes.map((route) => `${route.method} ${route.path}`);
 });
+await check('hono streaming through Node Web adapters', async () => {
+    const app = new Hono();
+    app.get('/stream', (context) =>
+        streamText(context, async (stream) => {
+            await stream.write('first ');
+            await stream.writeln('second');
+        }),
+    );
+
+    const response = await app.request('http://localhost/stream');
+    return {
+        status: response.status,
+        text: await consumeText(Readable.fromWeb(response.body)),
+    };
+});
+
 await check('hono require', () => typeof require('hono').Hono);
 await check('hono router matches parameters', () => {
     const router = new RegExpRouter();
