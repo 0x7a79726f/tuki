@@ -31,7 +31,7 @@ export function nativeOperationTypes() {
     const bytes: Uint8Array = nodeEncode('hello', 'utf8');
     const decoder = createTextDecoder('utf-8', false, false);
     const decoded: string = textDecode(decoder, bytes, false);
-    const file: Promise<Uint8Array> = readFileAsync('example.txt');
+    const file: Promise<Uint8Array> = readFileAsync('example.txt', 0);
     const timer: number = scheduleTimer(() => {}, 1, false);
     const syncResult: number = double(2);
     const asyncResult: Promise<number> = later(2);

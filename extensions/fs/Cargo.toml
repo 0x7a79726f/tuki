@@ -6,9 +6,8 @@ publish.workspace = true
 
 [dependencies]
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
-tokio = { workspace = true, features = ["fs", "rt"] }
-serde_json = "1"
-tempfile = "3"
+tuki-node = { path = "../node" }
+tokio = { workspace = true, features = ["rt"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

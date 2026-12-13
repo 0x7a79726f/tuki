@@ -1,70 +1,110 @@
-import { readFileAsync, writeFileAsync } from 'tuki:fs/ops';
-import { primordials } from 'tuki:core/primordials';
-import { readEncoding, readResult, writeData } from 'tuki:fs/helpers';
+import { constants } from 'tuki:fs/helpers';
+import * as api from 'tuki:fs/path_api';
 
-import { promiseOperation, constants } from 'tuki:fs/path_api';
+// Async functions turn validation errors into rejections, as in Node.
 
-const { PromisePrototypeThen, PromiseReject } = primordials;
-
-export function readFile(path, options) {
-    try {
-        const encoding = readEncoding(options);
-
-        return PromisePrototypeThen(readFileAsync(path), (bytes) => readResult(bytes, encoding));
-    } catch (error) {
-        return PromiseReject(error);
-    }
+export async function access(path, mode = constants.F_OK) {
+    return api.accessAsync(path, mode);
 }
 
-export function writeFile(path, data, options) {
-    try {
-        return writeFileAsync(path, writeData(data, options));
-    } catch (error) {
-        return PromiseReject(error);
-    }
+export async function appendFile(path, data, options) {
+    return api.appendFileAsync(path, data, options);
+}
+
+export async function chmod(path, mode) {
+    return api.chmodAsync(path, mode);
+}
+
+export async function copyFile(src, dest, mode) {
+    return api.copyFileAsync(src, dest, mode);
+}
+
+export async function link(existingPath, newPath) {
+    return api.linkAsync(existingPath, newPath);
+}
+
+export async function lstat(path, options = { bigint: false }) {
+    return api.lstatAsync(path, options);
+}
+
+export async function mkdir(path, options) {
+    return api.mkdirAsync(path, options);
+}
+
+export async function mkdtemp(prefix, options) {
+    return api.mkdtempAsync(prefix, options);
+}
+
+export async function readdir(path, options) {
+    return api.readdirPromise(path, options);
+}
+
+export async function readFile(path, options) {
+    return api.readFileAsync(path, options);
+}
+
+export async function readlink(path, options) {
+    return api.readlinkAsync(path, options);
+}
+
+export async function realpath(path, options) {
+    return api.realpathAsync(path, options, true);
+}
+
+export async function rename(oldPath, newPath) {
+    return api.renameAsync(oldPath, newPath);
+}
+
+export async function rm(path, options) {
+    return api.rmAsync(path, options);
+}
+
+export async function rmdir(path, options) {
+    return api.rmdirAsync(path, options);
+}
+
+export async function stat(path, options = { bigint: false }) {
+    return api.statAsync(path, options);
+}
+
+export async function symlink(target, path, type) {
+    return api.symlinkAsync(target, path, type);
+}
+
+export async function truncate(path, len = 0) {
+    return api.truncateAsync(path, len, false);
+}
+
+export async function unlink(path) {
+    return api.unlinkAsync(path);
+}
+
+export async function writeFile(path, data, options) {
+    return api.writeFileAsync(path, data, options);
 }
 
 export { constants };
 
-export const access = promiseOperation('access');
-export const appendFile = promiseOperation('appendFile');
-export const chmod = promiseOperation('chmod');
-export const copyFile = promiseOperation('copyfile');
-export const link = promiseOperation('link');
-export const lstat = promiseOperation('lstat');
-export const mkdir = promiseOperation('mkdir');
-export const mkdtemp = promiseOperation('mkdtemp');
-export const readdir = promiseOperation('readdir');
-export const readlink = promiseOperation('readlink');
-export const realpath = promiseOperation('realpath');
-export const rename = promiseOperation('rename');
-export const rm = promiseOperation('rm');
-export const rmdir = promiseOperation('rmdir');
-export const stat = promiseOperation('stat');
-export const symlink = promiseOperation('symlink');
-export const truncate = promiseOperation('truncate');
-export const unlink = promiseOperation('unlink');
-
 export default {
-    constants,
-    readFile,
-    writeFile,
     access,
-    appendFile,
-    chmod,
     copyFile,
-    link,
-    lstat,
-    mkdir,
-    mkdtemp,
-    readdir,
-    readlink,
-    realpath,
     rename,
+    truncate,
     rm,
     rmdir,
-    stat,
+    mkdir,
+    readdir,
+    readlink,
     symlink,
-    truncate,
+    lstat,
+    stat,
+    link,
     unlink,
+    chmod,
+    realpath,
+    mkdtemp,
+    writeFile,
+    appendFile,
+    readFile,
+    constants,
 };

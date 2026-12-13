@@ -6,7 +6,11 @@ A subset of Node's filesystem API.
 
 `node:fs` provides synchronous and callback-based file reads, writes, append, access, chmod, copyFile, link, lstat, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, truncate and unlink. `exists` and `existsSync` are also available. `node:fs/promises` and `fs.promises` expose the promise versions (except exists). Both modules have default exports.
 
-`stat` and `lstat` return numeric metadata with `Stats` predicates; `readdir` supports `withFileTypes`, recursive traversal and encodings. The native operations support string and UTF-8 Buffer paths. File URLs, non-UTF-8 paths, BigInt stats, descriptor APIs, streams, watchers, forced reflinks, Windows junctions and recursive rmdir are not implemented. Windows access and metadata are approximate, and rm retries are not implemented.
+Errors follow Node 24. System errors are ordinary `Error` objects with Node's `errno`, `code`, `syscall`, `path` and `dest` properties, and they name the same system call Node reports. For example, `readFileSync()` on a missing file fails in `open`, and `realpathSync()` fails in `lstat` while `realpathSync.native()` and `fs.promises.realpath()` fail in `realpath`. `rm()` on a directory without `recursive` throws a `SystemError` with the code `ERR_FS_EISDIR`. Invalid arguments throw Node's `ERR_INVALID_ARG_TYPE`, `ERR_INVALID_ARG_VALUE` and `ERR_OUT_OF_RANGE` errors.
+
+`stat()` and `lstat()` return `Stats` objects with Node's properties and lazily created dates. `{ bigint: true }` returns BigInt values, but they come from 64-bit floats, so device and inode numbers above 2^53 lose precision. `readdir()` sorts names on Unix like libuv and supports `withFileTypes`, `recursive` and encodings. Each recursive form keeps Node's traversal order. `fs.constants` has Node's platform values. `readFile()`, `writeFile()` and `appendFile()` accept Node's `flag` strings, numeric flags and `mode`.
+
+Paths may be strings, Buffers or Uint8Arrays. URL objects with the `file:` scheme are accepted, although Tuki has no `URL` global yet. Paths are decoded as UTF-8, so non-UTF-8 paths are not supported. Descriptor APIs, streams, watchers, `AbortSignal` options, `rm` retries and `fs.glob()` are not implemented. Deprecation warnings, such as the one for `rmdir()` with `recursive`, are not printed. `COPYFILE_FICLONE_FORCE` works only on macOS. Windows junctions are created as directory symbolic links, and Windows access checks and metadata are approximate.
 
 ## Integration
 
@@ -14,6 +18,6 @@ Runtime extension name: `fs`. Required extensions: [`node`](../node), [`encoding
 
 Included by the standard runtime through its `fs` Cargo feature. Embedders using the minimal core builder must register `tuki_fs::init()` and all required dependencies (including transitive ones).
 
-Synchronous operations use Rust filesystem access; asynchronous operations use Tokio. The TypeScript wrappers handle callback dispatch, Buffer results and encoding conversion. This is not the complete Node filesystem API and does not provide filesystem permission isolation.
+Synchronous operations use Rust filesystem access. Asynchronous operations run the same code on Tokio's blocking thread pool. The TypeScript wrappers handle callback dispatch, Buffer results and encoding conversion. This is not the complete Node filesystem API and does not provide filesystem permission isolation.
 
 See [runtime extensions](../../docs/extensions.md).

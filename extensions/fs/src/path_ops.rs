@@ -1,233 +1,526 @@
+//! Path-based filesystem operations.
+//!
+//! Each operation returns a typed value. Failures throw (or reject with) the libuv error
+//! context from `tuki_node::uv`, which the JavaScript layer turns into Node's errors. The
+//! system call names follow the ones Node reports for the same operation.
+
 use std::{
+    collections::hash_map::RandomState,
     fs::{self, Metadata, OpenOptions},
-    io::{self, Write},
+    hash::{BuildHasher, Hasher},
+    io,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde_json::{Value, json};
-use tuki_core::{bytes::Bytes, op};
+use tuki_core::{
+    op,
+    values::{Ctx, Error, IntoJs, Result, Value},
+};
 
-fn error_code(error: &io::Error) -> &'static str {
-    use io::ErrorKind::*;
-    #[cfg(unix)]
-    match error.raw_os_error() {
-        Some(libc::EPERM) => return "EPERM",
-        Some(libc::ELOOP) => return "ELOOP",
-        Some(libc::ENOTEMPTY) => return "ENOTEMPTY",
-        Some(libc::EXDEV) => return "EXDEV",
-        Some(libc::ENOTDIR) => return "ENOTDIR",
-        Some(libc::EISDIR) => return "EISDIR",
-        Some(libc::EROFS) => return "EROFS",
-        Some(libc::ENOSPC) => return "ENOSPC",
-        Some(libc::ENAMETOOLONG) => return "ENAMETOOLONG",
-        _ => {}
+/// A failed system call and the paths Node reports with it.
+pub(crate) struct FsError {
+    error: io::Error,
+    syscall: &'static str,
+    path: Option<String>,
+    dest: Option<String>,
+}
+
+impl FsError {
+    pub(crate) fn new(error: io::Error, syscall: &'static str, path: &Path) -> Self {
+        Self {
+            error,
+            syscall,
+            path: Some(path.to_string_lossy().into_owned()),
+            dest: None,
+        }
     }
-    #[cfg(windows)]
-    match error.raw_os_error() {
-        Some(145) => return "ENOTEMPTY",
-        Some(267) => return "ENOTDIR",
-        Some(17) => return "EXDEV",
-        _ => {}
+
+    fn with_dest(mut self, dest: &Path) -> Self {
+        self.dest = Some(dest.to_string_lossy().into_owned());
+        self
     }
-    match error.kind() {
-        NotFound => "ENOENT",
-        PermissionDenied => "EACCES",
-        AlreadyExists => "EEXIST",
-        InvalidInput | InvalidData => "EINVAL",
-        IsADirectory => "EISDIR",
-        NotADirectory => "ENOTDIR",
-        DirectoryNotEmpty => "ENOTEMPTY",
-        _ => "EIO",
+
+    /// An error without a path, as Node reports failed reads of open files.
+    pub(crate) fn without_path(error: io::Error, syscall: &'static str) -> Self {
+        Self {
+            error,
+            syscall,
+            path: None,
+            dest: None,
+        }
+    }
+
+    pub(crate) fn throw(self, ctx: Ctx<'_>) -> Error {
+        tuki_node::uv::throw_context(
+            ctx,
+            &self.error,
+            self.syscall,
+            self.path.as_deref(),
+            self.dest.as_deref(),
+        )
     }
 }
 
-fn encode(result: io::Result<Value>) -> String {
-    match result {
-        Ok(value) => json!({"value": value}).to_string(),
-        Err(error) => json!({
-            "error": {
-                "code": error_code(&error),
-                "message": error.to_string(),
-            }
-        })
-        .to_string(),
+pub(crate) type FsResult<T> = std::result::Result<T, FsError>;
+
+/// Attach a system call and path to an I/O result.
+pub(crate) trait Syscall<T> {
+    fn syscall(self, syscall: &'static str, path: &Path) -> FsResult<T>;
+}
+
+impl<T> Syscall<T> for io::Result<T> {
+    fn syscall(self, syscall: &'static str, path: &Path) -> FsResult<T> {
+        self.map_err(|error| FsError::new(error, syscall, path))
     }
 }
 
-fn millis(time: io::Result<SystemTime>) -> f64 {
-    match time {
-        Ok(time) => match time.duration_since(UNIX_EPOCH) {
-            Ok(duration) => duration.as_secs_f64() * 1000.0,
-            Err(error) => -error.duration().as_secs_f64() * 1000.0,
-        },
-        Err(_) => 0.0,
+/// The result of an asynchronous operation. Converting a failure rejects the promise
+/// with the error context.
+pub(crate) struct Outcome<T>(pub(crate) FsResult<T>);
+
+impl<'js, T: IntoJs<'js>> IntoJs<'js> for Outcome<T> {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        match self.0 {
+            Ok(value) => value.into_js(ctx),
+            Err(error) => Err(error.throw(ctx)),
+        }
     }
 }
 
-fn kind(metadata: &Metadata) -> u32 {
-    let ty = metadata.file_type();
-    if ty.is_file() {
-        return 1;
+pub(crate) enum Output {
+    Undefined,
+    Text(String),
+    /// See [`stats`] for the layout.
+    Stats(Vec<f64>),
+    /// Alternating entry names and `UV_DIRENT_*` types.
+    Entries(Vec<Entry>),
+}
+
+pub(crate) enum Entry {
+    Name(String),
+    Type(u32),
+}
+
+impl<'js> IntoJs<'js> for Entry {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        match self {
+            Self::Name(name) => name.into_js(ctx),
+            Self::Type(kind) => kind.into_js(ctx),
+        }
     }
-    if ty.is_dir() {
-        return 2;
+}
+
+impl<'js> IntoJs<'js> for Output {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        match self {
+            Self::Undefined => Ok(ctx.undefined()),
+            Self::Text(text) => text.into_js(ctx),
+            Self::Stats(values) => values.into_js(ctx),
+            Self::Entries(entries) => entries.into_js(ctx),
+        }
     }
-    if ty.is_symlink() {
-        return 3;
+}
+
+// Operation numbers shared with `path_api.ts`.
+const STAT: u32 = 0;
+const LSTAT: u32 = 1;
+const READDIR: u32 = 2;
+const MKDIR: u32 = 3;
+const REALPATH: u32 = 4;
+const READLINK: u32 = 5;
+const MKDTEMP: u32 = 6;
+const ACCESS: u32 = 7;
+const RENAME: u32 = 8;
+const COPYFILE: u32 = 9;
+const UNLINK: u32 = 10;
+const RMDIR: u32 = 11;
+const RM: u32 = 12;
+const TRUNCATE: u32 = 13;
+const CHMOD: u32 = 14;
+const LINK: u32 = 15;
+const SYMLINK: u32 = 16;
+
+// libuv's `uv_dirent_type_t` values, which Node's Dirent uses.
+const DIRENT_UNKNOWN: u32 = 0;
+const DIRENT_FILE: u32 = 1;
+const DIRENT_DIR: u32 = 2;
+const DIRENT_LINK: u32 = 3;
+#[cfg(unix)]
+const DIRENT_FIFO: u32 = 4;
+#[cfg(unix)]
+const DIRENT_SOCKET: u32 = 5;
+#[cfg(unix)]
+const DIRENT_CHAR: u32 = 6;
+#[cfg(unix)]
+const DIRENT_BLOCK: u32 = 7;
+
+fn dirent_type(file_type: fs::FileType) -> u32 {
+    if file_type.is_file() {
+        return DIRENT_FILE;
     }
+
+    if file_type.is_dir() {
+        return DIRENT_DIR;
+    }
+
+    if file_type.is_symlink() {
+        return DIRENT_LINK;
+    }
+
     #[cfg(unix)]
     {
         use std::os::unix::fs::FileTypeExt;
-        if ty.is_block_device() {
-            return 4;
+
+        if file_type.is_fifo() {
+            return DIRENT_FIFO;
         }
-        if ty.is_char_device() {
-            return 5;
+
+        if file_type.is_socket() {
+            return DIRENT_SOCKET;
         }
-        if ty.is_fifo() {
-            return 6;
+
+        if file_type.is_char_device() {
+            return DIRENT_CHAR;
         }
-        if ty.is_socket() {
-            return 7;
+
+        if file_type.is_block_device() {
+            return DIRENT_BLOCK;
         }
     }
-    0
+
+    DIRENT_UNKNOWN
 }
 
-fn stats(metadata: Metadata) -> Value {
-    let mut value = json!({
-        "kind": kind(&metadata),
-        "size": metadata.len(),
-        "dev": 0,
-        "ino": 0,
-        "mode": if metadata.is_dir() { 0o40777 } else { 0o100666 },
-        "nlink": 1,
-        "uid": 0,
-        "gid": 0,
-        "rdev": 0,
-        "blksize": 0,
-        "blocks": 0,
-        "atimeMs": millis(metadata.accessed()),
-        "mtimeMs": millis(metadata.modified()),
-        "ctimeMs": millis(metadata.modified()),
-        "birthtimeMs": millis(metadata.created()),
-    });
+#[cfg(windows)]
+fn time_spec(time: io::Result<SystemTime>) -> (f64, f64) {
+    let Ok(time) = time else {
+        return (0.0, 0.0);
+    };
+
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(duration) => (
+            duration.as_secs() as f64,
+            f64::from(duration.subsec_nanos()),
+        ),
+        Err(error) => {
+            // Before the epoch: keep the nanoseconds positive like a `timespec`.
+            let duration = error.duration();
+            let nanoseconds = duration.subsec_nanos();
+            let seconds = duration.as_secs() as f64;
+
+            if nanoseconds == 0 {
+                (-seconds, 0.0)
+            } else {
+                (-seconds - 1.0, f64::from(1_000_000_000 - nanoseconds))
+            }
+        }
+    }
+}
+
+/// The values of Node's `Stats` constructor, with each time as seconds and nanoseconds:
+/// `dev, mode, nlink, uid, gid, rdev, blksize, ino, size, blocks`, then access,
+/// modification, change and birth times.
+fn stats(metadata: &Metadata) -> Vec<f64> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        value["dev"] = json!(metadata.dev());
-        value["ino"] = json!(metadata.ino());
-        value["mode"] = json!(metadata.mode());
-        value["nlink"] = json!(metadata.nlink());
-        value["uid"] = json!(metadata.uid());
-        value["gid"] = json!(metadata.gid());
-        value["rdev"] = json!(metadata.rdev());
-        value["blksize"] = json!(metadata.blksize());
-        value["blocks"] = json!(metadata.blocks());
-        value["ctimeMs"] =
-            json!(metadata.ctime() as f64 * 1000.0 + metadata.ctime_nsec() as f64 / 1_000_000.0);
+
+        let (birth_seconds, birth_nanoseconds) = birth_time(metadata);
+
+        vec![
+            metadata.dev() as f64,
+            f64::from(metadata.mode()),
+            metadata.nlink() as f64,
+            f64::from(metadata.uid()),
+            f64::from(metadata.gid()),
+            metadata.rdev() as f64,
+            metadata.blksize() as f64,
+            metadata.ino() as f64,
+            metadata.size() as f64,
+            metadata.blocks() as f64,
+            metadata.atime() as f64,
+            metadata.atime_nsec() as f64,
+            metadata.mtime() as f64,
+            metadata.mtime_nsec() as f64,
+            metadata.ctime() as f64,
+            metadata.ctime_nsec() as f64,
+            birth_seconds,
+            birth_nanoseconds,
+        ]
     }
+
     #[cfg(windows)]
     {
-        if metadata.permissions().readonly() {
-            value["mode"] = json!(if metadata.is_dir() { 0o40555 } else { 0o100444 });
-        }
+        use std::os::windows::fs::MetadataExt;
+
+        let file_type = metadata.file_type();
+        let permissions = if metadata.permissions().readonly() {
+            0o444
+        } else {
+            0o666
+        };
+        let mode = if file_type.is_symlink() {
+            0o120000 | permissions
+        } else if file_type.is_dir() {
+            0o040000 | permissions | 0o111
+        } else {
+            0o100000 | permissions
+        };
+        let (access_seconds, access_nanoseconds) = time_spec(metadata.accessed());
+        let (modify_seconds, modify_nanoseconds) = time_spec(metadata.modified());
+        let (birth_seconds, birth_nanoseconds) = time_spec(metadata.created());
+
+        vec![
+            0.0,
+            f64::from(mode),
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            4096.0,
+            0.0,
+            metadata.file_size() as f64,
+            0.0,
+            access_seconds,
+            access_nanoseconds,
+            modify_seconds,
+            modify_nanoseconds,
+            modify_seconds,
+            modify_nanoseconds,
+            birth_seconds,
+            birth_nanoseconds,
+        ]
     }
-    value
 }
 
-fn read_dir(root: &Path, recursive: bool) -> io::Result<Value> {
-    let mut entries = Vec::new();
-    let mut pending = vec![root.to_owned()];
-    while let Some(directory) = pending.pop() {
-        for entry in fs::read_dir(&directory)? {
-            let entry = entry?;
-            let ty = entry.file_type()?;
-            let path = entry.path();
-            let metadata = fs::symlink_metadata(&path)?;
-            entries.push(json!({
-                "name": entry.file_name().to_string_lossy(),
-                "path": directory.to_string_lossy(),
-                "relative": path.strip_prefix(root).unwrap_or(&path).to_string_lossy(),
-                "kind": kind(&metadata),
-            }));
-            if recursive && ty.is_dir() {
-                pending.push(path);
-            }
-        }
+/// Like libuv, report the change time when the file system has no birth time.
+#[cfg(unix)]
+fn birth_time(metadata: &Metadata) -> (f64, f64) {
+    use std::os::unix::fs::MetadataExt;
+
+    match metadata
+        .created()
+        .map(|time| time.duration_since(UNIX_EPOCH))
+    {
+        Ok(Ok(duration)) => (
+            duration.as_secs() as f64,
+            f64::from(duration.subsec_nanos()),
+        ),
+        _ => (metadata.ctime() as f64, metadata.ctime_nsec() as f64),
     }
-    Ok(json!(entries))
 }
 
-fn mkdir(path: &Path, recursive: bool, mode: u32) -> io::Result<Value> {
+fn read_dir(path: &Path) -> FsResult<Output> {
+    let mut found = Vec::new();
+
+    for entry in fs::read_dir(path).syscall("scandir", path)? {
+        let entry = entry.syscall("scandir", path)?;
+        let kind = entry.file_type().map_or(DIRENT_UNKNOWN, dirent_type);
+
+        found.push((entry.file_name(), kind));
+    }
+
+    // libuv sorts entries by their bytes with scandir(3) on Unix. Windows keeps the order
+    // the file system returns.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+
+        found.sort_unstable_by(|(left, _), (right, _)| left.as_bytes().cmp(right.as_bytes()));
+    }
+
+    let mut entries = Vec::with_capacity(found.len() * 2);
+
+    for (name, kind) in found {
+        entries.push(Entry::Name(name.to_string_lossy().into_owned()));
+        entries.push(Entry::Type(kind));
+    }
+
+    Ok(Output::Entries(entries))
+}
+
+fn create_directory(path: &Path, mode: u32) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
-    builder.recursive(recursive);
+
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
+
         builder.mode(mode);
     }
+
     #[cfg(not(unix))]
     let _ = mode;
-    let mut first = path.to_owned();
-    if recursive {
-        while let Some(parent) = first.parent() {
-            if parent.as_os_str().is_empty() || parent.exists() {
-                break;
-            }
-            first = parent.to_owned();
-        }
-    }
-    let existed = path.is_dir();
-    builder.create(path)?;
-    Ok(if recursive && !existed {
-        json!(first.to_string_lossy())
-    } else {
-        Value::Null
-    })
+
+    builder.create(path)
 }
 
-fn remove(path: &Path, recursive: bool, force: bool) -> io::Result<()> {
-    let result = match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.is_dir() && recursive => fs::remove_dir_all(path),
-        Ok(metadata) if metadata.is_dir() => Err(io::Error::from(io::ErrorKind::IsADirectory)),
-        #[cfg(windows)]
-        Ok(metadata)
-            if {
-                use std::os::windows::fs::FileTypeExt;
-                metadata.file_type().is_symlink_dir()
-            } =>
-        {
-            fs::remove_dir(path)
+/// Creates `path` and its missing parents. Returns the first directory created, which
+/// Node's recursive `mkdir` reports. Errors name the requested path, as in Node.
+fn mkdir_recursive(path: &Path, mode: u32) -> FsResult<Output> {
+    let mut missing = Vec::new();
+    let mut current = path;
+
+    loop {
+        match fs::metadata(current) {
+            Ok(metadata) if metadata.is_dir() => break,
+            Ok(_) => {
+                let kind = if current == path {
+                    io::ErrorKind::AlreadyExists
+                } else {
+                    io::ErrorKind::NotADirectory
+                };
+
+                return Err(FsError::new(kind.into(), "mkdir", path));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                missing.push(current);
+
+                match current.parent() {
+                    Some(parent) if !parent.as_os_str().is_empty() => current = parent,
+                    _ => break,
+                }
+            }
+            Err(error) => return Err(FsError::new(error, "mkdir", path)),
         }
-        Ok(_) => fs::remove_file(path),
-        Err(error) => Err(error),
-    };
-    match result {
-        Err(error) if force && error.kind() == io::ErrorKind::NotFound => Ok(()),
-        result => result,
     }
+
+    let first = missing
+        .last()
+        .map(|first| first.to_string_lossy().into_owned());
+
+    for directory in missing.into_iter().rev() {
+        match create_directory(directory, mode) {
+            Ok(()) => {}
+            // Another process may create a directory at the same time.
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && directory.is_dir() => {}
+            Err(error) => return Err(FsError::new(error, "mkdir", path)),
+        }
+    }
+
+    Ok(first.map_or(Output::Undefined, Output::Text))
+}
+
+fn real_path_text(path: PathBuf) -> String {
+    let text = path.to_string_lossy();
+
+    #[cfg(windows)]
+    {
+        if let Some(path) = text.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{path}");
+        }
+
+        if let Some(path) = text.strip_prefix(r"\\?\") {
+            return path.to_owned();
+        }
+    }
+
+    text.into_owned()
+}
+
+/// `fs.realpathSync()` and `fs.realpath()` resolve paths in JavaScript in Node. A missing
+/// component fails in `lstat`, with the resolved path of that component.
+fn realpath_component_error(path: &Path, error: io::Error) -> FsError {
+    let Ok(absolute) = std::path::absolute(path) else {
+        return FsError::new(error, "lstat", path);
+    };
+    let mut resolved = PathBuf::new();
+
+    for component in absolute.components() {
+        resolved.push(component);
+
+        if let Err(error) = fs::symlink_metadata(&resolved) {
+            return FsError::new(error, "lstat", &resolved);
+        }
+
+        if let Ok(canonical) = fs::canonicalize(&resolved) {
+            resolved = canonical;
+        }
+    }
+
+    FsError::new(error, "lstat", &absolute)
+}
+
+fn realpath(path: &Path, native: bool) -> FsResult<Output> {
+    match fs::canonicalize(path) {
+        Ok(resolved) => Ok(Output::Text(real_path_text(resolved))),
+        Err(error) if native => Err(FsError::new(error, "realpath", path)),
+        Err(error) => Err(realpath_component_error(path, error)),
+    }
+}
+
+/// Six random characters, like the `XXXXXX` that `mkdtemp(3)` replaces. Exclusive
+/// creation guarantees uniqueness; the randomness only avoids predictable names.
+fn random_suffix(attempt: u32) -> String {
+    const CHARACTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+    let mut hasher = RandomState::new().build_hasher();
+
+    hasher.write_u32(attempt);
+    hasher.write_u128(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos()),
+    );
+
+    let mut value = hasher.finish();
+    let mut suffix = String::with_capacity(6);
+
+    for _ in 0..6 {
+        let index = (value % CHARACTERS.len() as u64) as usize;
+
+        suffix.push(char::from(CHARACTERS[index]));
+        value /= CHARACTERS.len() as u64;
+    }
+
+    suffix
+}
+
+fn mkdtemp(prefix: &str) -> FsResult<Output> {
+    let template = || format!("{prefix}XXXXXX");
+
+    for attempt in 0..100 {
+        let candidate = format!("{prefix}{}", random_suffix(attempt));
+
+        match create_directory(Path::new(&candidate), 0o700) {
+            Ok(()) => return Ok(Output::Text(candidate)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(FsError::new(error, "mkdtemp", Path::new(&template()))),
+        }
+    }
+
+    Err(FsError::new(
+        io::ErrorKind::AlreadyExists.into(),
+        "mkdtemp",
+        Path::new(&template()),
+    ))
 }
 
 fn access(path: &Path, mode: u32) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::{ffi::CString, os::unix::ffi::OsStrExt};
+
         let path = CString::new(path.as_os_str().as_bytes())
             .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+
         // SAFETY: CString provides a valid NUL-terminated path for this call.
         if unsafe { libc::access(path.as_ptr(), mode as libc::c_int) } != 0 {
             return Err(io::Error::last_os_error());
         }
+
         Ok(())
     }
+
     #[cfg(windows)]
     {
         let metadata = fs::metadata(path)?;
+
         if mode & 2 != 0 && metadata.permissions().readonly() {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
         }
+
         Ok(())
     }
 }
@@ -236,215 +529,261 @@ fn chmod(path: &Path, mode: u32) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+
         fs::set_permissions(path, fs::Permissions::from_mode(mode))
     }
+
     #[cfg(windows)]
     {
         let mut permissions = fs::metadata(path)?.permissions();
+
         permissions.set_readonly(mode & 0o200 == 0);
         fs::set_permissions(path, permissions)
     }
 }
 
-fn real_path(path: PathBuf) -> String {
-    let text = path.to_string_lossy();
-    #[cfg(windows)]
-    {
-        if let Some(path) = text.strip_prefix(r"\\?\UNC\") {
-            return format!(r"\\{path}");
-        }
-        if let Some(path) = text.strip_prefix(r"\\?\") {
-            return path.to_owned();
-        }
-    }
-    text.into_owned()
+#[cfg(unix)]
+fn same_file(source: &Metadata, target: &Metadata, _path: &Path, _dest: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    source.dev() == target.dev() && source.ino() == target.ino()
 }
 
-fn copy_file(path: &Path, dest: &Path, exclusive: bool) -> io::Result<()> {
-    if !exclusive {
-        // Rust's copy can truncate the source when both paths identify the same file.
-        let source = fs::metadata(path)?;
-        if let Ok(target) = fs::metadata(dest) {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::MetadataExt;
-                if source.dev() == target.dev() && source.ino() == target.ino() {
-                    return Ok(());
-                }
-            }
-            #[cfg(windows)]
-            {
-                let _ = (&source, &target);
-                if fs::canonicalize(path)? == fs::canonicalize(dest)? {
-                    return Ok(());
-                }
-            }
+#[cfg(windows)]
+fn same_file(_source: &Metadata, _target: &Metadata, path: &Path, dest: &Path) -> bool {
+    matches!(
+        (fs::canonicalize(path), fs::canonicalize(dest)),
+        (Ok(source), Ok(target)) if source == target
+    )
+}
+
+const COPYFILE_EXCL: u32 = 1;
+const COPYFILE_FICLONE_FORCE: u32 = 4;
+
+fn copy_file(path: &Path, dest: &Path, flags: u32) -> io::Result<()> {
+    let source = fs::metadata(path)?;
+
+    // The standard library clones files on macOS when the file system supports it. Other
+    // platforms always copy, so a required clone fails like libuv without reflink
+    // support: ENOTSUP on Unix and ENOSYS on Windows.
+    if flags & COPYFILE_FICLONE_FORCE != 0 && !cfg!(target_os = "macos") {
+        #[cfg(unix)]
+        return Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP));
+
+        #[cfg(windows)]
+        return Err(io::Error::from(io::ErrorKind::Unsupported));
+    }
+
+    if flags & COPYFILE_EXCL != 0 {
+        let mut reader = fs::File::open(path)?;
+        let mut writer = OpenOptions::new().write(true).create_new(true).open(dest)?;
+        let result = io::copy(&mut reader, &mut writer)
+            .and_then(|_| writer.set_permissions(source.permissions()));
+
+        drop(writer);
+
+        if result.is_err() {
+            let _ = fs::remove_file(dest);
         }
-        fs::copy(path, dest)?;
+
+        return result;
+    }
+
+    // Copying a file onto itself would truncate it before reading.
+    if let Ok(target) = fs::metadata(dest)
+        && same_file(&source, &target, path, dest)
+    {
         return Ok(());
     }
-    let mut source = fs::File::open(path)?;
-    let permissions = source.metadata()?.permissions();
-    let mut target = OpenOptions::new().write(true).create_new(true).open(dest)?;
-    let result =
-        io::copy(&mut source, &mut target).and_then(|_| target.set_permissions(permissions));
-    drop(target);
-    if result.is_err() {
-        let _ = fs::remove_file(dest);
+
+    fs::copy(path, dest).map(|_| ())
+}
+
+fn unlink(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt;
+
+        if fs::symlink_metadata(path)?.file_type().is_symlink_dir() {
+            return fs::remove_dir(path);
+        }
     }
-    result
+
+    fs::remove_file(path)
+}
+
+/// Follows Node's `rm`: `lstat` first, then a directory needs `recursive`. A directory
+/// without it fails with EISDIR from `rm`, which JavaScript reports as `ERR_FS_EISDIR`.
+fn rm(path: &Path, recursive: bool, force: bool) -> FsResult<Output> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if force && error.kind() == io::ErrorKind::NotFound => {
+            return Ok(Output::Undefined);
+        }
+        Err(error) => return Err(FsError::new(error, "lstat", path)),
+    };
+
+    let result = if metadata.is_dir() {
+        if !recursive {
+            return Err(FsError::new(io::ErrorKind::IsADirectory.into(), "rm", path));
+        }
+
+        fs::remove_dir_all(path)
+    } else {
+        unlink(path)
+    };
+
+    match result {
+        Err(error) if force && error.kind() == io::ErrorKind::NotFound => Ok(Output::Undefined),
+        result => result.syscall("rm", path).map(|()| Output::Undefined),
+    }
+}
+
+/// Node 24 still accepts `rmdir(path, { recursive: true })`, which removes a directory
+/// tree like `rm` and fails for other files like `rmdir`.
+fn rmdir_recursive(path: &Path) -> FsResult<Output> {
+    let metadata = fs::symlink_metadata(path).syscall("lstat", path)?;
+
+    if metadata.is_dir() {
+        fs::remove_dir_all(path).syscall("rm", path)?;
+    } else {
+        fs::remove_dir(path).syscall("rmdir", path)?;
+    }
+
+    Ok(Output::Undefined)
+}
+
+/// Like Node, open the file first and only then apply the length. A negative length
+/// only checks that the file opens, for callers that reject the length afterwards.
+fn truncate(path: &Path, length: f64) -> FsResult<Output> {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .syscall("open", path)?;
+
+    if length >= 0.0 {
+        file.set_len(length as u64)
+            .map_err(|error| FsError::without_path(error, "ftruncate"))?;
+    }
+
+    Ok(Output::Undefined)
+}
+
+#[cfg(unix)]
+fn symlink(target: &Path, path: &Path, _kind: u32) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, path)
+}
+
+#[cfg(windows)]
+fn symlink(target: &Path, path: &Path, kind: u32) -> io::Result<()> {
+    const DIRECTORY: u32 = 1;
+    const JUNCTION: u32 = 3;
+
+    let directory = match kind {
+        DIRECTORY | JUNCTION => true,
+        0 => path
+            .parent()
+            .map_or_else(|| target.to_owned(), |parent| parent.join(target))
+            .is_dir(),
+        _ => false,
+    };
+
+    if directory {
+        std::os::windows::fs::symlink_dir(target, path)
+    } else {
+        std::os::windows::fs::symlink_file(target, path)
+    }
 }
 
 fn execute(
-    operation: &str,
-    path: &Path,
-    dest: &Path,
+    operation: u32,
+    path_text: &str,
+    dest: &str,
     flags: u32,
     mode: u32,
-    length: u64,
-) -> io::Result<Value> {
+    length: f64,
+) -> FsResult<Output> {
+    let path = Path::new(path_text);
+    let dest = Path::new(dest);
+    let done = |result: io::Result<()>, syscall: &'static str| {
+        result.syscall(syscall, path).map(|()| Output::Undefined)
+    };
+    let done_with_dest = |result: io::Result<()>, syscall: &'static str| {
+        result
+            .map_err(|error| FsError::new(error, syscall, path).with_dest(dest))
+            .map(|()| Output::Undefined)
+    };
+
     match operation {
-        "stat" => return fs::metadata(path).map(stats),
-        "lstat" => return fs::symlink_metadata(path).map(stats),
-        "readdir" => return read_dir(path, flags & 1 != 0),
-        "mkdir" => return mkdir(path, flags & 1 != 0, mode),
-        "realpath" => return fs::canonicalize(path).map(|path| json!(real_path(path))),
-        "readlink" => return fs::read_link(path).map(|path| json!(path.to_string_lossy())),
-        "mkdtemp" => {
-            let parent = path
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or_else(|| Path::new("."));
-            let prefix = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-            let temp = tempfile::Builder::new()
-                .prefix(prefix)
-                .rand_bytes(6)
-                .tempdir_in(parent)?;
-            let created = temp.keep();
-            return Ok(json!(created.to_string_lossy()));
-        }
-        "access" => access(path, mode)?,
-        "rename" => fs::rename(path, dest)?,
-        "copyfile" => copy_file(path, dest, flags & 1 != 0)?,
-        "unlink" => {
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::FileTypeExt;
-                if fs::symlink_metadata(path)?.file_type().is_symlink_dir() {
-                    fs::remove_dir(path)?;
-                } else {
-                    fs::remove_file(path)?;
-                }
-            }
-            #[cfg(not(windows))]
-            fs::remove_file(path)?;
-        }
-        "rmdir" => fs::remove_dir(path)?,
-        "rm" => remove(path, flags & 1 != 0, flags & 2 != 0)?,
-        "truncate" => OpenOptions::new().write(true).open(path)?.set_len(length)?,
-        "chmod" => chmod(path, mode)?,
-        "link" => fs::hard_link(path, dest)?,
-        "symlink" => {
-            #[cfg(unix)]
-            std::os::unix::fs::symlink(path, dest)?;
-            #[cfg(windows)]
-            if flags & 1 != 0 || (flags == 0 && path.is_dir()) {
-                std::os::windows::fs::symlink_dir(path, dest)?;
-            } else {
-                std::os::windows::fs::symlink_file(path, dest)?;
-            }
-        }
-        _ => return Err(io::Error::from(io::ErrorKind::InvalidInput)),
+        STAT => fs::metadata(path)
+            .syscall("stat", path)
+            .map(|metadata| Output::Stats(stats(&metadata))),
+        LSTAT => fs::symlink_metadata(path)
+            .syscall("lstat", path)
+            .map(|metadata| Output::Stats(stats(&metadata))),
+        READDIR => read_dir(path),
+        MKDIR if flags & 1 != 0 => mkdir_recursive(path, mode),
+        MKDIR => done(create_directory(path, mode), "mkdir"),
+        REALPATH => realpath(path, flags & 1 != 0),
+        READLINK => fs::read_link(path)
+            .syscall("readlink", path)
+            .map(|target| Output::Text(target.to_string_lossy().into_owned())),
+        MKDTEMP => mkdtemp(path_text),
+        ACCESS => done(access(path, mode), "access"),
+        RENAME => done_with_dest(fs::rename(path, dest), "rename"),
+        COPYFILE => done_with_dest(copy_file(path, dest, flags), "copyfile"),
+        UNLINK => done(unlink(path), "unlink"),
+        RMDIR if flags & 1 != 0 => rmdir_recursive(path),
+        RMDIR => done(fs::remove_dir(path), "rmdir"),
+        RM => rm(path, flags & 1 != 0, flags & 2 != 0),
+        TRUNCATE => truncate(path, length),
+        CHMOD => done(chmod(path, mode), "chmod"),
+        LINK => done_with_dest(fs::hard_link(path, dest), "link"),
+        SYMLINK => done_with_dest(symlink(path, dest, flags), "symlink"),
+        _ => Err(FsError::new(io::ErrorKind::InvalidInput.into(), "fs", path)),
     }
-    Ok(Value::Null)
 }
 
 #[op]
-pub fn path_sync(
-    operation: String,
+pub fn path_sync<'js>(
+    ctx: Ctx<'js>,
+    operation: u32,
     path: String,
     dest: String,
     flags: u32,
     mode: u32,
-    length: u64,
-) -> String {
-    encode(execute(
-        &operation,
-        Path::new(&path),
-        Path::new(&dest),
-        flags,
-        mode,
-        length,
-    ))
+    length: f64,
+) -> Result<Value<'js>> {
+    match execute(operation, &path, &dest, flags, mode, length) {
+        Ok(output) => output.into_js(ctx),
+        Err(error) => Err(error.throw(ctx)),
+    }
 }
 
 #[op]
 pub async fn path_async(
-    operation: String,
+    operation: u32,
     path: String,
     dest: String,
     flags: u32,
     mode: u32,
-    length: u64,
-) -> std::result::Result<String, String> {
+    length: f64,
+) -> std::result::Result<Outcome<Output>, String> {
     tokio::task::spawn_blocking(move || {
-        encode(execute(
-            &operation,
-            Path::new(&path),
-            Path::new(&dest),
-            flags,
-            mode,
-            length,
-        ))
+        Outcome(execute(operation, &path, &dest, flags, mode, length))
     })
     .await
     .map_err(|error| error.to_string())
 }
 
-fn append(path: &str, bytes: Bytes, flag: String, mode: u32) -> io::Result<Value> {
-    let mut options = OpenOptions::new();
-    match flag.as_str() {
-        "a" | "a+" => {
-            options.append(true).create(true);
-        }
-        "ax" | "ax+" | "xa" | "xa+" => {
-            options.append(true).create_new(true);
-        }
-        "w" | "w+" => {
-            options.write(true).truncate(true).create(true);
-        }
-        "wx" | "wx+" | "xw" | "xw+" => {
-            options.write(true).create_new(true);
-        }
-        "r+" => {
-            options.write(true);
-        }
-        _ => return Err(io::Error::from(io::ErrorKind::InvalidInput)),
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(mode);
-    }
-    #[cfg(not(unix))]
-    let _ = mode;
-    options.open(path)?.write_all(&bytes.0)?;
-    Ok(Value::Null)
-}
-
+/// Node's `internalModuleStat`, which recursive `readdir` uses to descend into symbolic
+/// links to directories: 1 for a directory, 0 for another file and -1 on failure.
 #[op]
-pub fn append_sync(path: String, bytes: Bytes, flag: String, mode: u32) -> String {
-    encode(append(&path, bytes, flag, mode))
-}
-
-#[op]
-pub async fn append_async(
-    path: String,
-    bytes: Bytes,
-    flag: String,
-    mode: u32,
-) -> std::result::Result<String, String> {
-    tokio::task::spawn_blocking(move || encode(append(&path, bytes, flag, mode)))
-        .await
-        .map_err(|error| error.to_string())
+pub fn internal_module_stat(path: String) -> i32 {
+    match fs::metadata(path) {
+        Ok(metadata) if metadata.is_dir() => 1,
+        Ok(_) => 0,
+        Err(_) => -1,
+    }
 }

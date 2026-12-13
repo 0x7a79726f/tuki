@@ -43,6 +43,7 @@ const primordials = Object.freeze({
     Uint8Array,
     DataView,
     BigInt,
+    Symbol,
     Proxy,
     DOMException,
     QuotaExceededError,
@@ -122,6 +123,7 @@ const primordials = Object.freeze({
 
     // Function
     FunctionPrototypeBind: uncurryThis(Function.prototype.bind),
+    FunctionPrototypeCall: uncurryThis(Function.prototype.call),
     FunctionPrototypeSymbolHasInstance: uncurryThis(Function.prototype[Symbol.hasInstance]),
 
     // Error
@@ -178,6 +180,7 @@ const primordials = Object.freeze({
     ReflectGet: Reflect.get,
     ReflectGetOwnPropertyDescriptor: Reflect.getOwnPropertyDescriptor,
     ReflectHas: Reflect.has,
+    DecodeURIComponent: decodeURIComponent,
     JSONStringify: JSON.stringify,
     JSONParse: JSON.parse,
     MathAbs: Math.abs,
@@ -186,6 +189,7 @@ const primordials = Object.freeze({
     MathFround: Math.fround,
     MathMin: Math.min,
     MathMax: Math.max,
+    MathRound: Math.round,
     MathTrunc: Math.trunc,
     NumberIsFinite: Number.isFinite,
     NumberIsInteger: Number.isInteger,

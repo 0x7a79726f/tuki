@@ -1,142 +1,225 @@
-import {
-    readFileSync as opReadFileSync,
-    writeFileSync as opWriteFileSync,
-    readFileAsync,
-    writeFileAsync,
-} from 'tuki:fs/ops';
 import { primordials } from 'tuki:core/primordials';
-import { readEncoding, readResult, writeData, validateCallback } from 'tuki:fs/helpers';
-
-import {
-    callbackOperation,
-    syncOperation,
-    constants,
-    Stats,
-    Dirent,
-    exists,
-    existsSync,
-} from 'tuki:fs/path_api';
+import { constants, validateCallback } from 'tuki:fs/helpers';
+import { validateInteger } from 'tuki:node/errors';
+import * as api from 'tuki:fs/path_api';
 import promises from 'node:fs/promises';
 
-const { PromisePrototypeThen } = primordials;
+const { ObjectDefineProperty, PromisePrototypeThen } = primordials;
+
+export const { Stats, Dirent } = api;
+export { constants, promises };
+
+function deliver(promise: Promise<unknown>, callback) {
+    PromisePrototypeThen(
+        promise,
+        (value) => {
+            if (value === undefined) {
+                callback(null);
+            } else {
+                callback(null, value);
+            }
+        },
+        (error) => {
+            callback(error);
+        },
+    );
+}
+
+// Node resolves the callback from the last argument before validating anything else.
+function lastCallback(optional, callback) {
+    const resolved = typeof optional === 'function' ? optional : callback;
+
+    validateCallback(resolved);
+
+    return resolved;
+}
+
+function optionalArgument(optional) {
+    return typeof optional === 'function' ? undefined : optional;
+}
+
+export function access(path, mode, callback) {
+    callback = lastCallback(mode, callback);
+    deliver(api.accessAsync(path, optionalArgument(mode)), callback);
+}
+
+export const accessSync = api.accessSync;
+
+export function appendFile(path, data, options, callback) {
+    callback = lastCallback(options, callback);
+    deliver(api.appendFileAsync(path, data, optionalArgument(options)), callback);
+}
+
+export const appendFileSync = api.appendFileSync;
+
+export function chmod(path, mode, callback) {
+    validateCallback(callback);
+    deliver(api.chmodAsync(path, mode), callback);
+}
+
+export const chmodSync = api.chmodSync;
+
+export function copyFile(src, dest, mode, callback) {
+    callback = lastCallback(mode, callback);
+    deliver(api.copyFileAsync(src, dest, optionalArgument(mode)), callback);
+}
+
+export const copyFileSync = api.copyFileSync;
+
+export function exists(path, callback) {
+    validateCallback(callback);
+
+    let promise;
+
+    try {
+        promise = api.accessAsync(path, undefined);
+    } catch {
+        callback(false);
+
+        return;
+    }
+
+    PromisePrototypeThen(
+        promise,
+        () => callback(true),
+        () => callback(false),
+    );
+}
+
+export const existsSync = api.existsSync;
+
+export function link(existingPath, newPath, callback) {
+    validateCallback(callback);
+    deliver(api.linkAsync(existingPath, newPath), callback);
+}
+
+export const linkSync = api.linkSync;
+
+export function lstat(path, options = { bigint: false }, callback?) {
+    callback = lastCallback(options, callback);
+    deliver(api.lstatAsync(path, optionalArgument(options)), callback);
+}
+
+export const lstatSync = api.lstatSync;
+
+export function mkdir(path, options, callback) {
+    callback = lastCallback(options, callback);
+    deliver(api.mkdirAsync(path, optionalArgument(options)), callback);
+}
+
+export const mkdirSync = api.mkdirSync;
+
+export function mkdtemp(prefix, options, callback) {
+    callback = lastCallback(options, callback);
+    deliver(api.mkdtempAsync(prefix, optionalArgument(options)), callback);
+}
+
+export const mkdtempSync = api.mkdtempSync;
+
+export function readdir(path, options, callback) {
+    callback = lastCallback(options, callback);
+    deliver(api.readdirCallbackAsync(path, optionalArgument(options)), callback);
+}
+
+export const readdirSync = api.readdirSync;
 
 export function readFile(path, options, callback) {
-    if (typeof options === 'function') {
-        callback = options;
-        options = undefined;
-    }
-    validateCallback(callback);
-
-    const encoding = readEncoding(options);
-
-    PromisePrototypeThen(
-        readFileAsync(path),
-        (bytes) => {
-            callback(null, readResult(bytes, encoding));
-        },
-        (error) => {
-            callback(error);
-        },
-    );
+    callback = lastCallback(options, callback);
+    deliver(api.readFileAsync(path, optionalArgument(options)), callback);
 }
+
+export const readFileSync = api.readFileSync;
+
+export function readlink(path, options, callback) {
+    callback = lastCallback(options, callback);
+    deliver(api.readlinkAsync(path, optionalArgument(options)), callback);
+}
+
+export const readlinkSync = api.readlinkSync;
+
+export function realpath(path, options, callback) {
+    callback = lastCallback(options, callback);
+    deliver(api.realpathAsync(path, optionalArgument(options), false), callback);
+}
+
+// Assignment keeps these functions anonymous, as in Node.
+realpath.native = (path, options, callback) => {
+    callback = lastCallback(options, callback);
+    deliver(api.realpathAsync(path, optionalArgument(options), true), callback);
+};
+
+export function realpathSync(path, options) {
+    return api.realpathSync(path, options, false);
+}
+
+realpathSync.native = (path, options) => api.realpathSync(path, options, true);
+
+export function rename(oldPath, newPath, callback) {
+    validateCallback(callback);
+    deliver(api.renameAsync(oldPath, newPath), callback);
+}
+
+export const renameSync = api.renameSync;
+
+export function rm(path, options, callback) {
+    callback = lastCallback(options, callback);
+    deliver(api.rmAsync(path, optionalArgument(options)), callback);
+}
+
+export const rmSync = api.rmSync;
+
+export function rmdir(path, options, callback) {
+    callback = lastCallback(options, callback);
+    deliver(api.rmdirAsync(path, optionalArgument(options)), callback);
+}
+
+export const rmdirSync = api.rmdirSync;
+
+export function stat(path, options = { bigint: false }, callback?) {
+    callback = lastCallback(options, callback);
+    deliver(api.statAsync(path, optionalArgument(options)), callback);
+}
+
+export const statSync = api.statSync;
+
+export function symlink(target, path, type, callback) {
+    callback = lastCallback(type, callback);
+    deliver(api.symlinkAsync(target, path, optionalArgument(type)), callback);
+}
+
+export const symlinkSync = api.symlinkSync;
+
+export function truncate(path, len, callback) {
+    if (typeof len === 'function') {
+        callback = len;
+        len = 0;
+    } else if (len === undefined) {
+        len = 0;
+    }
+
+    // Unlike the other forms, the callback form checks the length before the file.
+    validateInteger(len, 'len');
+    validateCallback(callback);
+    deliver(api.truncateAsync(path, len, true), callback);
+}
+
+export const truncateSync = api.truncateSync;
+
+export function unlink(path, callback) {
+    validateCallback(callback);
+    deliver(api.unlinkAsync(path), callback);
+}
+
+export const unlinkSync = api.unlinkSync;
 
 export function writeFile(path, data, options, callback) {
-    if (typeof options === 'function') {
-        callback = options;
-        options = undefined;
-    }
-    validateCallback(callback);
-
-    const bytes = writeData(data, options);
-
-    PromisePrototypeThen(
-        writeFileAsync(path, bytes),
-        () => {
-            callback(null);
-        },
-        (error) => {
-            callback(error);
-        },
-    );
+    callback = lastCallback(options, callback);
+    deliver(api.writeFileAsync(path, data, optionalArgument(options)), callback);
 }
 
-export function readFileSync(path, options) {
-    const encoding = readEncoding(options);
+export const writeFileSync = api.writeFileSync;
 
-    return readResult(opReadFileSync(path), encoding);
-}
-
-export function writeFileSync(path, data, options) {
-    return opWriteFileSync(path, writeData(data, options));
-}
-
-export { constants, Stats, Dirent, exists, existsSync, promises };
-
-export const access = callbackOperation('access', 1, true);
-export const accessSync = syncOperation('access');
-
-export const appendFile = callbackOperation('appendFile', 2, true);
-export const appendFileSync = syncOperation('appendFile');
-
-export const chmod = callbackOperation('chmod', 2);
-export const chmodSync = syncOperation('chmod');
-
-export const copyFile = callbackOperation('copyfile', 2, true);
-export const copyFileSync = syncOperation('copyfile');
-
-export const link = callbackOperation('link', 2);
-export const linkSync = syncOperation('link');
-
-export const lstat = callbackOperation('lstat', 1, true);
-export const lstatSync = syncOperation('lstat');
-
-export const mkdir = callbackOperation('mkdir', 1, true);
-export const mkdirSync = syncOperation('mkdir');
-
-export const mkdtemp = callbackOperation('mkdtemp', 1, true);
-export const mkdtempSync = syncOperation('mkdtemp');
-
-export const readdir = callbackOperation('readdir', 1, true);
-export const readdirSync = syncOperation('readdir');
-
-export const readlink = callbackOperation('readlink', 1, true);
-export const readlinkSync = syncOperation('readlink');
-
-export const realpath = callbackOperation('realpath', 1, true);
-export const realpathSync = syncOperation('realpath');
-
-export const rename = callbackOperation('rename', 2);
-export const renameSync = syncOperation('rename');
-
-export const rm = callbackOperation('rm', 1, true);
-export const rmSync = syncOperation('rm');
-
-export const rmdir = callbackOperation('rmdir', 1, true);
-export const rmdirSync = syncOperation('rmdir');
-
-export const stat = callbackOperation('stat', 1, true);
-export const statSync = syncOperation('stat');
-
-export const symlink = callbackOperation('symlink', 2, true);
-export const symlinkSync = syncOperation('symlink');
-
-export const truncate = callbackOperation('truncate', 1, true);
-export const truncateSync = syncOperation('truncate');
-
-export const unlink = callbackOperation('unlink', 1);
-export const unlinkSync = syncOperation('unlink');
-
-export default {
-    constants,
-    Stats,
-    Dirent,
-    exists,
-    existsSync,
-    promises,
-    readFile,
-    readFileSync,
-    writeFile,
-    writeFileSync,
+const fs = {
     access,
     accessSync,
     appendFile,
@@ -145,6 +228,8 @@ export default {
     chmodSync,
     copyFile,
     copyFileSync,
+    exists,
+    existsSync,
     link,
     linkSync,
     lstat,
@@ -155,6 +240,8 @@ export default {
     mkdtempSync,
     readdir,
     readdirSync,
+    readFile,
+    readFileSync,
     readlink,
     readlinkSync,
     realpath,
@@ -173,4 +260,25 @@ export default {
     truncateSync,
     unlink,
     unlinkSync,
+    writeFile,
+    writeFileSync,
+    Dirent,
+    Stats,
 };
+
+// Node defines these two after the functions, with the same descriptors.
+ObjectDefineProperty(fs, 'constants', {
+    value: constants,
+    writable: false,
+    enumerable: true,
+    configurable: false,
+});
+ObjectDefineProperty(fs, 'promises', {
+    get() {
+        return promises;
+    },
+    enumerable: true,
+    configurable: true,
+});
+
+export default fs;
