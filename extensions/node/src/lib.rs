@@ -243,6 +243,7 @@ extension! {
             "path/win32" => ts("path_win32.ts"),
             "process" => ts("process.ts"),
             "util" => ts("util.ts"),
+            "events" => ts("events.ts"),
             "querystring" => ts("querystring.ts"),
         }
     },

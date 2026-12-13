@@ -4,7 +4,7 @@ Selected Node.js compatibility APIs and process configuration.
 
 ## API
 
-The `Buffer`, `process`, `global`, `Navigator`, and `navigator` globals; `node:buffer`, `node:process`, `node:module`, `node:os`, `node:path` (including `node:path/posix` and `node:path/win32`), `node:querystring`, and `node:util`. The crate also contains the separate `node-crypto` and `node-url` extensions for `node:crypto` and `node:url`.
+The `Buffer`, `process`, `global`, `Navigator`, and `navigator` globals; `node:buffer`, `node:process`, `node:module`, `node:os`, `node:path` (including `node:path/posix` and `node:path/win32`), `node:querystring`, `node:events`, and `node:util`. The crate also contains the separate `node-crypto` and `node-url` extensions for `node:crypto` and `node:url`.
 
 ## Integration
 
@@ -50,3 +50,5 @@ engine introspection (such as proxy and promise detection) remain unsupported.
 without overwriting existing keys or mutating the host. It currently accepts string
 paths only. `process.getBuiltinModule(id)` returns only installed public Node modules,
 with the same identity as CommonJS exports. The dotenv parser is shared with the CLI.
+
+`node:events` includes the JavaScript EventEmitter, listener management, error monitoring, captureRejections, and promise/async-iterator event consumption. Listener limits are configurable; warning emission, EventTarget listener introspection, backpressure watermarks and async-resource integration are deferred.

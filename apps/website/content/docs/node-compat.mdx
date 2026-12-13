@@ -261,3 +261,7 @@ scheduling costs.
 Only the members listed above exist. `process.on`, `emit`, `stdout`, `stderr`, `stdin`,
 `chdir`, `kill`, signals, `title`, `emitWarning`, `cpuUsage`, `resourceUsage`, and
 process event APIs are not implemented. The process object is not an `EventEmitter`.
+
+## `node:events`
+
+`EventEmitter` supports ordinary, prepended and once listeners, listener removal and introspection, error events, error monitoring, and captureRejections. `once()` returns a promise and `on()` returns an async iterator. Both support cancellation by AbortSignal. The emitter is independent of Web EventTarget. Listener limits are stored but warnings are not emitted; EventTarget introspection, iterator backpressure and async-resource integration are not implemented.

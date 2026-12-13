@@ -46,6 +46,8 @@
       "process": ["./extensions/node/js/process.ts"],
       "node:crypto": ["./extensions/node/js/crypto.ts"],
       "crypto": ["./extensions/node/js/crypto.ts"],
+      "node:events": ["./extensions/node/js/events.ts"],
+      "events": ["./extensions/node/js/events.ts"],
       "node:util": ["./extensions/node/js/util.ts"],
       "util": ["./extensions/node/js/util.ts"],
       "node:console": ["./extensions/console/js/console.ts"],
