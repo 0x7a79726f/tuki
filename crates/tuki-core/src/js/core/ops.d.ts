@@ -1,4 +1,6 @@
 declare module 'tuki:core/ops' {
+    export function getAsyncContext(): object | undefined;
+    export function setAsyncContext(context: object | undefined): void;
     export function enqueueMicrotask(callback: () => void): void;
 
     export function commonjsResolve(base: string, specifier: string): [string, string];

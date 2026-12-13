@@ -4,10 +4,12 @@ use tuki_macros::generate_ops_module;
 
 use crate::values::{Ctx, IntoJs, Promise, Result};
 
+mod async_context;
 mod dom_exception;
 mod microtasks;
 mod modules;
 mod stack;
+use async_context::{get_async_context, set_async_context};
 use dom_exception::register_dom_exception;
 use microtasks::enqueue_microtask;
 use modules::{
@@ -18,6 +20,8 @@ use stack::{capture_stack_frames, map_stack_frames, stack_frames};
 
 generate_ops_module!(
     ops = [
+        get_async_context,
+        set_async_context,
         enqueue_microtask,
         commonjs_resolve,
         commonjs_load,
