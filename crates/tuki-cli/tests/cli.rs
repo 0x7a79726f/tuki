@@ -750,3 +750,19 @@ fn environment_files_preserve_host_values_and_last_file_wins() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "second host\n");
 }
+
+#[test]
+fn inline_eval_and_print() {
+    for (flag, code, expected) in [
+        ("--eval", "console.log(6 * 7)", "42\n"),
+        ("--print", "let x = 6; x * 7", "42\n"),
+        ("-p", "require('node:path').basename('/a/b')", "b\n"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+            .args([flag, code])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    }
+}

@@ -30,9 +30,17 @@ struct Cli {
     #[arg(long, value_name = "FILE")]
     env_file_if_exists: Vec<String>,
 
+    /// Evaluate inline JavaScript
+    #[arg(short = 'e', long, value_name = "CODE", allow_hyphen_values = true, conflicts_with = "print")]
+    eval: Option<String>,
+
+    /// Evaluate inline JavaScript and print its completion value
+    #[arg(short = 'p', long, value_name = "CODE", allow_hyphen_values = true)]
+    print: Option<String>,
+
     /// Path to the JavaScript or TypeScript module to execute
     #[arg(value_name = "FILE")]
-    file: String,
+    file: Option<String>,
 
     /// Arguments passed to the script as `process.argv.slice(2)`
     #[arg(
@@ -52,14 +60,21 @@ fn process_config(cli: &Cli, file_env: &[(String, String)]) -> ProcessConfig {
     let exec_path = env::current_exe()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| argv0.clone());
-    let script = std::path::absolute(Path::new(&cli.file))
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| cli.file.clone());
+
 
     let mut argv = Vec::with_capacity(cli.args.len() + 2);
 
     argv.push(exec_path.clone());
-    argv.push(script);
+    if let Some(file) = &cli.file {
+        if cli.eval.is_some() || cli.print.is_some() {
+            argv.push(file.clone());
+        } else {
+            let script = std::path::absolute(Path::new(file))
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| file.clone());
+            argv.push(script);
+        }
+    }
     argv.extend(cli.args.iter().cloned());
 
     let mut env: Vec<(String, String)> = env::vars_os()
@@ -135,7 +150,24 @@ async fn run(cli: &Cli, file_env: &[(String, String)]) -> i32 {
         }
     };
 
-    match tuki.execute_main_module(&cli.file).await {
+    let result = if let Some(code) = &cli.eval {
+        tuki.execute_main(code, Some("__tuki_eval__.mjs")).await
+    } else if let Some(code) = &cli.print {
+        // Direct eval returns the completion value of statements as well as expressions.
+        // The module-local require resolves from the working directory.
+        let source = format!(
+            "import {{ createRequire }} from 'node:module';\nconst require = createRequire(import.meta.url);\nconsole.log(eval({}));",
+            serde_json::to_string(code).expect("a string is serializable"),
+        );
+        tuki.execute_main(&source, Some("__tuki_print__.mjs")).await
+    } else if let Some(file) = &cli.file {
+        tuki.execute_main_module(file).await
+    } else {
+        eprintln!("A script file, --eval, or --print is required");
+        return 1;
+    };
+
+    match result {
         Ok(()) => tuki.exit_code().unwrap_or(0),
         Err(TukiError::Exit(code)) => code,
         Err(err) => {
