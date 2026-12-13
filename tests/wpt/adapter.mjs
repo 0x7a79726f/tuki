@@ -67,10 +67,12 @@ export async function runWpt(test, expectedFailures) {
             if (reason) seen.add(result.name);
 
             const passed = result.status === 0;
-            // TIMEOUT and NOTRUN remain failures regardless of expectations.
+            // FAIL and PRECONDITION_FAILED, which tests report for unsupported optional
+            // features, can match an expectation. TIMEOUT and NOTRUN remain failures.
+            const expectedStatus = result.status === 1 || result.status === 4;
             const outcome =
                 reason &&
-                (passed || (result.status === 1 && result.message.includes(expectation.includes)))
+                (passed || (expectedStatus && result.message.includes(expectation.includes)))
                     ? passed
                         ? 'xpass'
                         : 'xfail'

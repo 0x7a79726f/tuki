@@ -12,9 +12,9 @@
 //! https://html.spec.whatwg.org/multipage/structured-data.html
 //!
 //! Adapted from Ladybird's `Libraries/LibWeb/Bindings/Rust/src/html/structured_serialize`
-//! at revision 6a723286c2e4fe07ae6b2029812530e47e8799e7. Tuki has no other platform objects
-//! to serialize, no storage records, and one agent, so this keeps the algorithms for
-//! ECMAScript values, `DOMException`, and `ArrayBuffer` transfer.
+//! at revision 6a723286c2e4fe07ae6b2029812530e47e8799e7. Tuki has no storage records and one
+//! agent, so this keeps the algorithms for ECMAScript values, `DOMException`, `ArrayBuffer`
+//! transfer, and the serializable interfaces that extensions register, such as `Blob`.
 //!
 //! Serialization writes a byte record in the format of [`record`]. Shared and transferred
 //! buffers travel beside it, so a future message channel can carry the same record.
@@ -73,9 +73,11 @@ enum Tag {
     QuotaExceededError,
     /// A value that the record holds earlier, by its position in the memory.
     Reference,
+    /// An instance of an interface that an extension registered as serializable.
+    PlatformObject,
 }
 
-const TAGS: [Tag; 27] = [
+const TAGS: [Tag; 28] = [
     Tag::Undefined,
     Tag::Null,
     Tag::False,
@@ -103,6 +105,7 @@ const TAGS: [Tag; 27] = [
     Tag::DomException,
     Tag::QuotaExceededError,
     Tag::Reference,
+    Tag::PlatformObject,
 ];
 
 impl Tag {
@@ -150,6 +153,7 @@ pub struct SerializedTransfer<'js> {
     ctx: Ctx<'js>,
     record: Vec<u8>,
     shared_buffers: MarkedVec<'js, Gc<ArrayBuffer>>,
+    platform_objects: MarkedVec<'js, Gc<Object>>,
     transferred: Vec<TransferredArrayBuffer>,
 }
 
@@ -238,6 +242,7 @@ pub fn serialize_with_transfer<'js>(
         ctx,
         record: serializer.record.into_bytes(),
         shared_buffers: serializer.shared_buffers,
+        platform_objects: serializer.platform_objects,
         transferred,
     })
 }
@@ -248,9 +253,10 @@ pub fn deserialize_with_transfer<'js>(serialized: SerializedTransfer<'js>) -> Re
         ctx,
         record,
         shared_buffers,
+        platform_objects,
         transferred,
     } = serialized;
-    let mut deserializer = Deserializer::new(ctx, &record, &shared_buffers)?;
+    let mut deserializer = Deserializer::new(ctx, &record, &shared_buffers, &platform_objects)?;
     let vm = ctx.vm();
 
     // 5. For each transferDataHolder of serializeWithTransferResult.[[TransferDataHolders]]:
@@ -406,7 +412,104 @@ struct Serializer<'js> {
     record: Writer,
     memory: SerializationMemory<'js>,
     shared_buffers: MarkedVec<'js, Gc<ArrayBuffer>>,
+    platform_objects: MarkedVec<'js, Gc<Object>>,
     dom_exception: Option<DomExceptionInterfaces>,
+}
+
+/// The serializable interfaces of a runtime. `instances` is a WeakMap from each instance to
+/// the index of its interface in `deserializers`.
+struct SerializableInterfaces {
+    instances: crate::values::Persistent,
+    deserializers: Vec<crate::values::Persistent>,
+}
+
+fn serializable_instances<'js>(ctx: Ctx<'js>) -> Result<Gc<api::WeakMap>> {
+    let map = crate::state::with_state(ctx, |state| {
+        if !state.contains::<SerializableInterfaces>()? {
+            let map = api::WeakMap::create(ctx.vm(), ctx.realm()?);
+            let map = crate::values::Object::from_raw(ctx, map.upcast());
+
+            state.insert(SerializableInterfaces {
+                instances: crate::values::Persistent::save(map.as_value()),
+                deserializers: Vec::new(),
+            })?;
+        }
+
+        state
+            .get::<SerializableInterfaces>()?
+            .instances
+            .restore::<crate::values::Object<'_>>(ctx)
+    })?;
+
+    map.raw()
+        .downcast::<api::WeakMap>()
+        .ok_or_else(|| Error::message("Invalid serializable object registry"))
+}
+
+/// Register a serializable platform interface of an extension and return its identifier.
+///
+/// Structured serialization records instances that [`mark_serializable`] marked with this
+/// identifier. Deserialization calls `deserialize` with the original instance and uses
+/// its result as the copy. Records never leave their runtime, so the interface must only
+/// copy state that cannot change, such as the bytes and type of a `Blob`.
+pub fn register_serializable(deserialize: crate::values::Function<'_>) -> Result<u32> {
+    let ctx = deserialize.ctx();
+
+    serializable_instances(ctx)?;
+    crate::state::with_state(ctx, |state| {
+        let mut interfaces = state.get_mut::<SerializableInterfaces>()?;
+        let identifier = u32::try_from(interfaces.deserializers.len())
+            .map_err(|_| Error::range_error("Too many serializable interfaces"))?;
+
+        interfaces
+            .deserializers
+            .push(crate::values::Persistent::save(deserialize.as_value()));
+
+        Ok(identifier)
+    })
+}
+
+/// Mark `object` as an instance of the serializable interface `identifier`. The mark is an
+/// internal brand, so changing the object's prototype does not remove it.
+pub fn mark_serializable(object: crate::values::Object<'_>, identifier: u32) -> Result<()> {
+    let map = serializable_instances(object.ctx())?;
+
+    map.weak_map_set(
+        object.ctx().vm(),
+        object.raw().upcast(),
+        api::Value::from_i32(identifier as i32),
+    );
+
+    Ok(())
+}
+
+fn serializable_interface(ctx: Ctx<'_>, object: Gc<Object>) -> Result<Option<u32>> {
+    let registered =
+        crate::state::with_state(ctx, |state| state.contains::<SerializableInterfaces>())?;
+
+    if !registered {
+        return Ok(None);
+    }
+
+    let identifier = serializable_instances(ctx)?.weak_map_get(object.upcast());
+
+    Ok(identifier
+        .filter(|value| value.is_number())
+        .map(|value| value.as_f64() as u32))
+}
+
+fn serializable_deserializer<'js>(
+    ctx: Ctx<'js>,
+    identifier: u32,
+) -> Result<crate::values::Persistent> {
+    crate::state::with_state(ctx, |state| {
+        state
+            .get::<SerializableInterfaces>()?
+            .deserializers
+            .get(identifier as usize)
+            .cloned()
+            .ok_or_else(|| Error::message("Unknown serializable interface"))
+    })
 }
 
 struct UncloneableObjects(crate::values::Persistent);
@@ -468,6 +571,7 @@ impl<'js> Serializer<'js> {
             record: Writer::default(),
             memory: SerializationMemory::new(vm),
             shared_buffers: MarkedVec::new(vm),
+            platform_objects: MarkedVec::new(vm),
             dom_exception: HostState::get(vm)?.dom_exception.get(),
         })
     }
@@ -619,6 +723,14 @@ impl<'js> Serializer<'js> {
         // 22. Otherwise, if IsCallable(value) is true, then throw a "DataCloneError".
         else if value.is_function() {
             return Err(self.data_clone_error("Functions cannot be cloned"));
+        }
+        // 20. Otherwise, if value is a platform object that is a serializable object, record
+        //     the instance. Its interface copies the immutable state when deserializing.
+        else if let Some(identifier) = serializable_interface(self.ctx, object)? {
+            self.tag(Tag::PlatformObject);
+            self.record.u32(identifier);
+            self.record.usize(self.platform_objects.len());
+            self.platform_objects.push(object);
         }
         // 21, 23, 24. Platform objects, objects with other internal slots, and exotic objects
         //     cannot be cloned.
@@ -940,6 +1052,7 @@ struct Deserializer<'a, 'js> {
     reader: Reader<'a>,
     memory: MarkedVec<'js, api::Value>,
     shared_buffers: &'a MarkedVec<'js, Gc<ArrayBuffer>>,
+    platform_objects: &'a MarkedVec<'js, Gc<Object>>,
     dom_exception: Option<DomExceptionInterfaces>,
 }
 
@@ -948,6 +1061,7 @@ impl<'a, 'js> Deserializer<'a, 'js> {
         ctx: Ctx<'js>,
         record: &'a [u8],
         shared_buffers: &'a MarkedVec<'js, Gc<ArrayBuffer>>,
+        platform_objects: &'a MarkedVec<'js, Gc<Object>>,
     ) -> Result<Self> {
         let vm = ctx.vm();
 
@@ -958,6 +1072,7 @@ impl<'a, 'js> Deserializer<'a, 'js> {
             reader: Reader::new(record),
             memory: MarkedVec::new(vm),
             shared_buffers,
+            platform_objects,
             dom_exception: HostState::get(vm)?.dom_exception.get(),
         })
     }
@@ -1098,6 +1213,14 @@ impl<'a, 'js> Deserializer<'a, 'js> {
             // 22. Otherwise, if serialized.[[Type]] is "Error":
             Tag::Error => return self.error(),
 
+            Tag::PlatformObject => {
+                let value = self.platform_object()?;
+
+                self.memory.push(value);
+
+                return Ok(value);
+            }
+
             // 23. Platform objects. The interfaces create the instance from the fields.
             Tag::DomException | Tag::QuotaExceededError => {
                 let value = self.dom_exception(tag)?;
@@ -1213,6 +1336,25 @@ impl<'a, 'js> Deserializer<'a, 'js> {
         }
 
         Ok(value)
+    }
+
+    fn platform_object(&mut self) -> Result<api::Value> {
+        let identifier = self.reader.u32().map_err(|_| self.malformed())?;
+        let position = self.reader.usize().map_err(|_| self.malformed())?;
+        let original = self
+            .platform_objects
+            .values()
+            .get(position)
+            .copied()
+            .ok_or_else(|| self.malformed())?;
+        let deserialize = serializable_deserializer(self.ctx, identifier)?;
+        let function = deserialize.restore::<crate::values::Function<'js>>(self.ctx)?;
+        let copy = function.call(
+            self.ctx.undefined(),
+            &[Value::from_raw(self.ctx, api::Value::from_object(original))],
+        )?;
+
+        Ok(copy.raw())
     }
 
     fn dom_exception(&mut self, tag: Tag) -> Result<api::Value> {

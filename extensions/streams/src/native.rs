@@ -386,8 +386,7 @@ pub fn native_source_read_into<'js>(
     let source = source_of(&handle)?;
     let capacity = view.byte_length()?;
 
-    // Pull-into views are never empty, but a detached one reports no bytes. Reading would
-    // take a chunk that does not fit.
+    // Pull-into views are never empty. An empty view would take a chunk that does not fit.
     if capacity == 0 {
         return Ok(ctx.number(0.0));
     }

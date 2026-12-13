@@ -207,95 +207,86 @@
     {
       "file": "html/webappapis/structured-clone/structured-clone.any.js",
       "environment": "shell",
-      "placeholders": ["Blob", "File"],
       "expectedFailures": {
         "Blob basic": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Blob unpaired high surrogate (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Blob unpaired low surrogate (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Blob paired surrogates (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Blob empty": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Blob NUL": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Array Blob object, Blob basic": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Array Blob object, Blob unpaired high surrogate (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Array Blob object, Blob unpaired low surrogate (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Array Blob object, Blob paired surrogates (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Array Blob object, Blob empty": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Array Blob object, Blob NUL": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Object Blob object, Blob basic": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Object Blob object, Blob unpaired high surrogate (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Object Blob object, Blob unpaired low surrogate (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Object Blob object, Blob paired surrogates (invalid utf-8)": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Object Blob object, Blob empty": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Object Blob object, Blob NUL": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Array Blob object, two Blobs": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "instanceof Blob expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "File basic": {
-          "reason": "Tuki does not implement File",
-          "includes": "instanceof File expected true got false"
-        },
-        "A subclass instance will deserialize as its closest serializable superclass": {
-          "reason": "Tuki does not implement File",
-          "includes": "assert_equals: expected object"
-        },
-        "An object whose interface is deleted from the global must still deserialize": {
-          "reason": "Tuki does not implement Blob",
-          "includes": "assert_true: expected true got false"
+          "reason": "The test reads the copy through Response, which Tuki does not implement",
+          "includes": "'Response' is not defined"
         },
         "Serializing a non-serializable platform object fails": {
           "reason": "Tuki does not implement Response",
@@ -326,8 +317,8 @@
           "includes": "'OffscreenCanvas' is not defined"
         },
         "A subclass instance will be received as its closest transferable superclass": {
-          "reason": "Tuki does not implement ReadableStream",
-          "includes": "'ReadableStream' is not defined"
+          "reason": "Tuki does not implement transferable streams",
+          "includes": "ReadableStream isn't transferable"
         }
       }
     },

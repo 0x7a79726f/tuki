@@ -2488,6 +2488,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuki-blob"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "tuki-core",
+ "tuki-streams",
+ "tuki-transpiler",
+ "uuid",
+]
+
+[[package]]
 name = "tuki-cli"
 version = "0.1.0"
 dependencies = [
@@ -2610,6 +2621,7 @@ name = "tuki-runtime"
 version = "0.1.0"
 dependencies = [
  "tokio",
+ "tuki-blob",
  "tuki-console",
  "tuki-core",
  "tuki-crypto",

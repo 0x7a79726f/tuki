@@ -29,7 +29,7 @@ pub fn clone_chunk<'js>(ctx: Ctx<'js>, chunk: Value<'js>) -> Result<Value<'js>> 
 extension! {
     name = "streams",
     dependencies = ["webidl", "events"],
-    grants = ["encoding-streams"],
+    grants = ["encoding-streams", "blob"],
     ops = [
         clone_chunk,
         native_source_read,

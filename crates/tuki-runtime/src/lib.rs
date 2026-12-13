@@ -21,6 +21,8 @@ pub fn builder() -> RuntimeBuilder {
     let builder = builder.extension(tuki_structured_clone::init());
     #[cfg(feature = "streams")]
     let builder = builder.extension(tuki_streams::init());
+    #[cfg(feature = "blob")]
+    let builder = builder.extension(tuki_blob::init());
     #[cfg(feature = "encoding")]
     let builder = builder.extension(tuki_encoding::init());
     #[cfg(feature = "node")]
@@ -38,6 +40,9 @@ pub fn builder() -> RuntimeBuilder {
 
     #[cfg(all(feature = "streams", feature = "encoding"))]
     let builder = builder.extension(tuki_streams::encoding::init());
+
+    #[cfg(all(feature = "blob", feature = "url"))]
+    let builder = builder.extension(tuki_blob::url::init());
 
     #[cfg(all(feature = "url", feature = "node"))]
     let builder = builder.extension(tuki_node::url::init());

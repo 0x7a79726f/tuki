@@ -46,6 +46,7 @@ import {
     isReadableStream,
     isWritableStream,
     readableStreamRecord,
+    transformStreamRecord,
     writableStreamRecord,
 } from 'tuki:streams/interfaces';
 import {
@@ -5322,6 +5323,24 @@ function cancelReadableStream(stream: ReadableStream, reason: unknown): Promise<
     return readableStreamCancel(readableStreamRecord(stream), reason);
 }
 
+// https://streams.spec.whatwg.org/#readablestream-pipe-through
+// Both streams must be unlocked, as they are when another specification creates them.
+function pipeThroughTransform(stream: ReadableStream, transform: TransformStream): ReadableStream {
+    const record = transformStreamRecord(transform);
+    const promise = readableStreamPipeTo(
+        readableStreamRecord(stream),
+        record.writable,
+        false,
+        false,
+        false,
+        undefined,
+    );
+
+    setPromiseIsHandledToTrue(promise);
+
+    return record.readable.object;
+}
+
 // https://streams.spec.whatwg.org/#readablestream-tee
 function teeReadableStream(stream: ReadableStream): [ReadableStream, ReadableStream] {
     const branches = readableStreamTee(readableStreamRecord(stream), true);
@@ -5455,6 +5474,7 @@ export const internal = ObjectFreeze({
     readableStreamStoredError,
     readableStreamNativeHandle,
     cancelReadableStream,
+    pipeThroughTransform,
     teeReadableStream,
     readAllBytes,
 });

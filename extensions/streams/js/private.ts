@@ -99,6 +99,14 @@ export function cancelReadableStream(stream: ReadableStream, reason: unknown): P
     return internal().cancelReadableStream(stream, reason);
 }
 
+/** Pipe an unlocked stream into a TransformStream and return its readable side. */
+export function pipeThroughTransform(
+    stream: ReadableStream,
+    transform: TransformStream,
+): ReadableStream {
+    return internal().pipeThroughTransform(stream, transform);
+}
+
 /** Tee a stream for another specification, cloning the chunks of the second branch. */
 export function teeReadableStream(stream: ReadableStream): [ReadableStream, ReadableStream] {
     return internal().teeReadableStream(stream);

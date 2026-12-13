@@ -52,6 +52,8 @@ let runtime = tuki_core::Tuki::builder()
   buffers. A cloned `SharedArrayBuffer` shares memory with the original.
 - Typed arrays and `DataView`. A view and its buffer keep their relationship: two views of
   one buffer become two views of one copied buffer.
+- `Blob` and `File`, when the `blob` extension is installed. The copy shares the original's
+  immutable contents, so no bytes are copied.
 
 Anything else throws a `DataCloneError` `DOMException`. That includes functions, symbols,
 `WeakMap`, `WeakSet`, `WeakRef`, `Promise`, `Proxy`, and module namespace objects.
@@ -113,10 +115,18 @@ let copy = deserialize_with_transfer(serialized)?;
 ```
 
 `serialize_with_transfer` returns a `SerializedTransfer`: the byte record, the data of the
-transferred buffers, and the shared buffers it refers to. It is tied to its runtime's
+transferred buffers, the shared buffers it refers to, and the serializable platform objects it
+recorded. It is tied to its runtime's
 lifetime, so it cannot yet cross threads. The implementation adapts Ladybird's LibWeb
 `structured_serialize` module at revision `6a723286c2e4fe07ae6b2029812530e47e8799e7`,
 under its BSD-2-Clause license, without linking LibWeb.
+
+Extensions make their own interfaces serializable with `register_serializable(deserialize)`,
+which returns an identifier, and `mark_serializable(object, identifier)` for each instance.
+The mark is an internal brand, so changing an instance's prototype does not remove it.
+Deserialization calls `deserialize` with the original instance and uses the result as the
+copy. Records never leave their runtime, so an interface may only share state that cannot
+change. The `blob` extension uses this for `Blob` and `File`.
 
 ## Testing
 
@@ -128,7 +138,7 @@ cargo test -p tuki-runtime --test structured_clone
 
 Conformance tests are in `tests/web/structured-clone`. Files without a `META` comment also
 run under Node. The WPT suite runs the upstream `structured-clone.any.js` battery. Its
-expected failures need `Blob`, `File`, `MessageChannel`, `OffscreenCanvas`, `Response`,
-`ReadableStream`, or `WebAssembly.Memory`, which Tuki does not provide.
+expected failures need `MessageChannel`, `OffscreenCanvas`, transferable streams, or
+`WebAssembly.Memory`, which Tuki does not provide.
 
 See [the measurements](/docs/benchmarks/structured-clone) for size, startup, and throughput.
