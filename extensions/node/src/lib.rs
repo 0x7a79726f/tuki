@@ -17,6 +17,7 @@ use process_signals::{process_signal_start, process_signal_stop, process_signal_
 pub mod dgram;
 pub mod dns;
 pub mod ffi;
+pub mod sqlite;
 pub mod http;
 pub mod net;
 pub mod stream;
@@ -219,7 +220,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding", "webidl", "blob"],
-    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-tls", "node-http", "node-zlib"],
+    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-sqlite", "node-tls", "node-http", "node-zlib"],
     ops = [
         console_colors_enabled,
         util_type_brand,

@@ -102,6 +102,8 @@
       "node:zlib": ["./extensions/node/js/zlib/mod.ts"],
       "zlib": ["./extensions/node/js/zlib/mod.ts"],
       "tuki:node-zlib/ops": ["./extensions/node/js/zlib/ops.d.ts"],
+      "node:sqlite": ["./extensions/node/js/sqlite/mod.ts"],
+      "tuki:node-sqlite/ops": ["./extensions/node/js/sqlite/ops.d.ts"],
       "node:vm": ["./extensions/node/js/vm/mod.ts"],
       "vm": ["./extensions/node/js/vm/mod.ts"],
       "node:events": ["./extensions/node/js/events.ts"],

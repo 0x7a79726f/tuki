@@ -1503,6 +1503,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libsqlite3-sys"
+version = "0.39.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14a5f01b87b92705d07b433c06f96cbc764637d81a0bffb5734ce17cf0f9a2b3"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "libtextcodec_rust"
 version = "0.1.0"
 source = "git+https://github.com/LadybirdBrowser/ladybird?rev=6a723286c2e4fe07ae6b2029812530e47e8799e7#6a723286c2e4fe07ae6b2029812530e47e8799e7"
@@ -3248,6 +3257,7 @@ dependencies = [
  "libloading",
  "libregex_compiler",
  "libregex_rust",
+ "libsqlite3-sys",
  "serde_json",
  "socket2",
  "tokio",
