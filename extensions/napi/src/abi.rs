@@ -14,6 +14,9 @@ use std::{
 use super::{LocalHandles, allocate_id};
 use tuki_core::values::{Array, Ctx, Error, Function, Object, Persistent, Promise, Result, Value};
 
+mod extra;
+use extra::*;
+
 type Handle = *mut c_void;
 type Status = i32;
 type Callback = unsafe extern "C" fn(Handle, Handle) -> Handle;
@@ -46,6 +49,7 @@ struct Environment {
     pending: RefCell<Option<Error>>,
     last_error: Cell<ErrorInfo>,
     deferred: RefCell<std::collections::HashMap<NonZeroUsize, Persistent>>,
+    references: RefCell<std::collections::HashMap<NonZeroUsize, Reference>>,
 }
 
 impl Environment {
@@ -61,6 +65,7 @@ impl Environment {
                 error_code: OK,
             }),
             deferred: RefCell::default(),
+            references: RefCell::default(),
         }))
     }
 
@@ -375,8 +380,8 @@ pub unsafe extern "C" fn napi_typeof(env: Handle, value: Handle, result: *mut i3
         let v = e.value(ctx, value)?;
         let kind = if v.is_undefined() { 0 } else if v.is_null() { 1 }
             else if v.as_bool().is_some() { 2 } else if v.is_number() { 3 }
-            else if v.is_string() { 4 } else if v.is_function() { 7 }
-            else if v.is_object() { 6 } else { return Err(FAILURE); };
+            else if v.is_string() { 4 } else if v.is_symbol() { 5 } else if v.is_function() { 7 }
+            else if v.is_object() { 6 } else if v.is_bigint() { 9 } else { return Err(FAILURE); };
         unsafe { output(result, kind) }
     })
 }
@@ -498,7 +503,7 @@ pub unsafe extern "C" fn napi_close_handle_scope(env: Handle, scope: Handle) -> 
         let id = NonZeroUsize::new(scope.addr()).ok_or(INVALID)?;
         let base = FRAMES.with(|f| f.borrow().last().unwrap().implicit_depth);
         let mut handles = e.handles.borrow_mut();
-        if handles.arena.scopes.len() <= base || !handles.close_scope(id) {
+        if handles.arena.scopes.len() <= base || handles.arena.scopes.last().is_none_or(|s| s.2.is_some()) || !handles.close_scope(id) {
             return Err(SCOPE_MISMATCH);
         }
         Ok(())
