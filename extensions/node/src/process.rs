@@ -142,6 +142,12 @@ pub fn queue_next_tick<'js>(
     scheduling::queue_tick(ctx, callback, arguments)
 }
 
+/// Host identity for navigator, without copying the embedder's process configuration.
+#[tuki_core::op]
+pub fn navigator_identity() -> Vec<String> {
+    vec![platform().into(), arch().into(), version::version().into()]
+}
+
 /// Node's names for the compile-time target platform.
 fn platform() -> &'static str {
     match std::env::consts::OS {
