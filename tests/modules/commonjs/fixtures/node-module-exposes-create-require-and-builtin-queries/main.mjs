@@ -8,8 +8,8 @@ equal(requireFromLib('./value.cjs'), 'from lib');
 assert(requireFromLib.resolve('./value.cjs').endsWith('value.cjs'), 'resolve path');
 equal(requireFromLib.resolve.paths('node:fs'), null);
 assert(Array.isArray(requireFromLib.resolve.paths('./value.cjs')), 'relative paths');
-// Built-ins without a default export are required as their namespace.
-assert(requireFromLib('node:fs') === fs, 'builtins share exports');
+// Like Node, require() of a built-in returns the same object as its default export.
+assert(requireFromLib('node:fs') === fs.default, 'builtins share exports');
 
 assert(builtinModules.includes('fs'), 'fs is listed');
 assert(isBuiltin('node:fs'), 'node:fs is builtin');
