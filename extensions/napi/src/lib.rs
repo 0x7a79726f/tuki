@@ -216,5 +216,8 @@ pub fn init() -> tuki_core::extension::Extension {
 }
 
 fn initialize(ctx: Ctx<'_>) -> Result<()> {
-    tuki_core::ops::register_native_addon_loader(ctx, load_addon)
+    tuki_core::ops::register_native_addon_loader(ctx, load_addon)?;
+    #[cfg(unix)]
+    abi::initialize_lifecycle(ctx)?;
+    Ok(())
 }
