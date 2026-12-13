@@ -1,0 +1,143 @@
+import readline, {
+    createInterface, Interface, emitKeypressEvents, cursorTo, moveCursor, clearLine, clearScreenDown,
+} from 'node:readline';
+import bare from 'readline';
+import promises, { Readline } from 'node:readline/promises';
+import barePromises from 'readline/promises';
+import { PassThrough } from 'node:stream';
+import { Buffer } from 'node:buffer';
+import { createRequire, isBuiltin } from 'node:module';
+import { test, assert, assertStrictEquals as equal, assertRejects } from '../../harness/mod.mjs';
+
+test('readline module identities and registration', () => {
+    equal(readline, bare);
+    equal(readline.promises, promises);
+    equal(promises, barePromises);
+    const require = createRequire(import.meta.url);
+    equal(require('readline'), readline);
+    equal(require('node:readline/promises'), promises);
+    assert(isBuiltin('node:readline'));
+    assert(isBuiltin('readline/promises'));
+});
+
+test('line splitting across chunks, UTF-8 boundaries and EOF', async () => {
+    const input = new PassThrough();
+    const rl = createInterface({ input, crlfDelay: Infinity });
+    assert(rl instanceof Interface);
+    const lines = [];
+    const closed = new Promise((resolve) => rl.on('close', resolve));
+    rl.on('line', (line) => lines.push(line));
+    input.write(Buffer.from([0xf0, 0x9f]));
+    input.write(Buffer.from([0x98, 0x80, 13]));
+    input.write('\n\none\rtwo');
+    input.end('\nlast');
+    await closed;
+    equal(JSON.stringify(lines), JSON.stringify(['😀', '', 'one', 'two', 'last']));
+    equal(input.listenerCount('data'), 0);
+});
+
+test('callback question consumes one line and restores prompt', async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let written = '';
+    output.on('data', (chunk) => {
+        written += chunk.toString();
+    });
+    const rl = createInterface({ input, output, prompt: 'ready> ' });
+    const answer = new Promise((resolve) => rl.question('Name? ', resolve));
+    input.write('Tuki\n');
+    equal(await answer, 'Tuki');
+    equal(rl.getPrompt(), 'ready> ');
+    equal(written, 'Name? ');
+    rl.close();
+    rl.close();
+    equal(input.listenerCount('data'), 0);
+});
+
+test('promise question cancellation and reuse', async () => {
+    const input = new PassThrough();
+    const rl = promises.createInterface({ input });
+    const controller = new AbortController();
+    const question = rl.question('cancel? ', { signal: controller.signal });
+    controller.abort();
+    await assertRejects(() => question, { name: 'AbortError', code: 'ABORT_ERR' });
+    const answer = rl.question('again? ');
+    input.write('yes\n');
+    equal(await answer, 'yes');
+    rl.close();
+    await assertRejects(() => rl.question('closed?'), { code: 'ERR_USE_AFTER_CLOSE' });
+});
+
+test('async iteration consumes lines and closes on early return', async () => {
+    const input = new PassThrough();
+    const rl = createInterface({ input });
+    const seen = [];
+    const consuming = (async () => {
+        for await (const line of rl) {
+            seen.push(line);
+            if (line === 'two') break;
+        }
+    })();
+    input.write('one\ntwo\n');
+    await consuming;
+    equal(seen.join(','), 'one,two');
+    equal(input.listenerCount('data'), 0);
+});
+
+test('terminal editing and history', () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    output.resume();
+    const rl = createInterface({ input, output, terminal: true });
+    const lines = [];
+    rl.on('line', (line) => lines.push(line));
+    rl.write('ac');
+    rl.write(null, { name: 'left' });
+    rl.write('b');
+    rl.write('\r');
+    rl.write(null, { name: 'up' });
+    rl.write(null, { name: 'end' });
+    rl.write('!');
+    rl.write('\r');
+    equal(lines.join(','), 'abc,abc!');
+    equal(rl.history[0], 'abc!');
+    rl.close();
+});
+
+test('keypress decoding across ANSI and UTF-8 chunks', async () => {
+    const input = new PassThrough();
+    emitKeypressEvents(input);
+    emitKeypressEvents(input);
+    const keys = [];
+    const done = new Promise((resolve) => input.on('keypress', (character, key) => {
+        keys.push([character, key.name, key.ctrl]);
+        if (keys.length === 3) resolve();
+    }));
+    input.write('\x1b[');
+    input.write('A');
+    input.write('\x03');
+    input.write(Buffer.from([0xf0, 0x9f]));
+    input.end(Buffer.from([0x98, 0x80]));
+    await done;
+    equal(keys[0][1], 'up');
+    equal(keys[1][1], 'c');
+    equal(keys[1][2], true);
+    equal(keys[2][0], '😀');
+});
+
+test('cursor helpers and committed or rolled back actions', async () => {
+    const output = new PassThrough();
+    let written = '';
+    output.on('data', (chunk) => {
+        written += chunk.toString();
+    });
+    cursorTo(output, 2, 3);
+    moveCursor(output, -2, 1);
+    clearLine(output, 0);
+    clearScreenDown(output);
+    const batch = new Readline(output);
+    batch.cursorTo(1).clearLine(-1).rollback();
+    batch.cursorTo(4).moveCursor(0, -1);
+    await batch.commit();
+    equal(written, '\x1b[4;3H\x1b[2D\x1b[1B\x1b[2K\x1b[0J\x1b[5G\x1b[1A');
+});
