@@ -4,9 +4,8 @@ use tuki_core::values::{self, Ctx};
 use tuki_core::{extension, op, state};
 
 pub mod crypto;
-mod glob;
 mod dotenv;
-pub use dotenv::parse_env;
+mod glob;
 mod os;
 mod process;
 pub mod url;
@@ -18,6 +17,7 @@ use os::{
     os_get_priority, os_hostname, os_information, os_loadavg, os_network_interfaces,
     os_set_priority, os_total_memory, os_uptime, os_user_info,
 };
+pub use dotenv::parse_env;
 pub use process::ProcessConfig;
 use process::{
     navigator_identity, process_config, process_cwd, process_exit, process_hrtime,
@@ -33,8 +33,9 @@ fn parse_env_entries(content: String) -> Vec<String> {
 }
 
 #[op]
-fn read_env_file(path: String) -> values::Result<String> {
-    let bytes = std::fs::read(&path)?;
+fn read_env_file(ctx: Ctx<'_>, path: String) -> values::Result<String> {
+    let bytes = std::fs::read(&path)
+        .map_err(|error| uv::throw_context(ctx, &error, "open", Some(&path), None))?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 

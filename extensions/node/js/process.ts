@@ -11,6 +11,8 @@ import {
     processUptime,
     queueNextTick,
 } from 'tuki:node/ops';
+import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
+import { rethrowUvException } from 'tuki:node/errors';
 import { primordials } from 'tuki:core/primordials';
 
 const {
@@ -36,6 +38,7 @@ const {
     ReflectGetOwnPropertyDescriptor,
     ReflectHas,
     StringPrototypeToUpperCase,
+    StringPrototypeStartsWith,
     SymbolToStringTag,
 } = primordials;
 
@@ -246,11 +249,25 @@ export const exitCode = undefined;
 
 export function loadEnvFile(path: string = '.env'): void {
     if (typeof path !== 'string') throw invalidType('path', 'of type string', path);
-    const entries = parseEnvEntries(readEnvFile(path));
+    let content: string;
+    try {
+        content = readEnvFile(path);
+    } catch (error) {
+        rethrowUvException(error);
+    }
+    const entries = parseEnvEntries(content);
     for (let index = 0; index < entries.length; index += 2) {
         const key = entries[index];
         if (!ObjectPrototypeHasOwnProperty(env, key)) env[key] = entries[index + 1];
     }
+}
+
+export function getBuiltinModule(id: string): unknown {
+    if (typeof id !== 'string') throw invalidType('id', 'of type string', id);
+    if (!isBuiltinModule(id)) return undefined;
+    const name = StringPrototypeStartsWith(id, 'node:') ? id : 'node:' + id;
+    const namespace = commonjsBuiltin(name);
+    return ObjectPrototypeHasOwnProperty(namespace, 'default') ? namespace.default : namespace;
 }
 
 export function cwd(): string {
@@ -341,6 +358,7 @@ const process = {
     release,
     cwd,
     loadEnvFile,
+    getBuiltinModule,
     uptime,
     hrtime,
     memoryUsage,
