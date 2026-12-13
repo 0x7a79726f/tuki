@@ -1,0 +1,16 @@
+[package]
+name = "tuki-url"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tuki-core = { path = "../../crates/tuki-core", default-features = false }
+ada-url = "=4.0.0"
+urlpattern = "=0.6.0"
+url = "2.5.8"
+libregex_rust = { workspace = true }
+libregex_compiler = { workspace = true }
+
+[build-dependencies]
+tuki-transpiler = { path = "../../crates/tuki-transpiler" }
