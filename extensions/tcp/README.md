@@ -16,7 +16,7 @@ const server = new Server({
         },
     },
 });
-await server.listen();
+server.listen();
 
 const client = new Client({
     hostname: '127.0.0.1',
@@ -30,7 +30,7 @@ const client = new Client({
 await client.connect();
 ```
 
-Constructors do not perform I/O. Both listen() and connect() return promises.
+Constructors do not perform I/O. listen() binds synchronously and returns the server. connect() returns a promise.
 A Client may create multiple independent sockets with the same handlers.
 Data handlers receive Uint8Array chunks, not messages. write() returns the
 number of bytes accepted (possibly zero); retain and retry the remainder on
@@ -43,11 +43,11 @@ Server.stop() stops accepting and waits for existing connections; stop(true)
 terminates them. A socket and its listener have independent ref/unref state.
 
 The private tuki:tcp/private module defines the pull-based byte transport for
-future node:net integration. It is not a user-facing API. OS errors retain their
+the node:net adapter. It is not a user-facing API. OS errors retain their
 native errno, error kind and syscall; translation to libuv error codes belongs
 in the Node adapter. This initial implementation does not include TLS, Unix
 sockets, named pipes, custom lookup, connect cancellation or Happy Eyeballs.
 
-For one-shot use, `await listen(options)` and `await connect(options)` are
+For one-shot use, `listen(options)` and `await connect(options)` are
 convenience functions equivalent to constructing a Server or Client and
-calling its corresponding method. Both return promises.
+calling its corresponding method. Only connect() returns a promise. Binding a hostname may perform synchronous DNS resolution, like tuki:http. Accept and socket I/O remain nonblocking.

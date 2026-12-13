@@ -27,7 +27,8 @@ async fn tcp_echo_and_context_isolation() {
             }
         });
         equal(server.listening, false);
-        await als.run('listener', () => server.listen());
+        equal(als.run('listener', () => server.listen()), server);
+        equal(server.listening, true);
         assert(server.port > 0);
         const client = new Client({
             hostname: '127.0.0.1', port: server.port,
@@ -76,7 +77,7 @@ async fn tcp_unreferenced_listener_does_not_keep_runtime_alive() {
     Fixture::new().run_entry(&mut runtime, "unref.mjs", r#"
         import { Server } from 'tuki:tcp';
         const server = new Server({ hostname: '127.0.0.1', port: 0 });
-        await server.listen();
+        equal(server.listen(), server);
         server.unref();
     "#).await.unwrap();
 }
@@ -109,7 +110,7 @@ async fn tcp_partial_writes_and_pause_resume() {
                 error(socket, error) { done.reject(error); }
             }
         });
-        await server.listen();
+        equal(server.listen(), server);
         let offset = 0;
         function send(socket) {
             const count = socket.write(payload.subarray(offset));
@@ -132,6 +133,25 @@ async fn tcp_partial_writes_and_pause_resume() {
             await done.promise;
             assert(partial);
             equal(received, size);
+        } finally { await server.stop(true); }
+    "#).await.unwrap();
+}
+
+#[tokio::test]
+async fn tcp_listen_is_synchronous_and_reports_bind_errors_immediately() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new().run_entry(&mut runtime, "listen.mjs", r#"
+        import { listen, Server } from 'tuki:tcp';
+        const server = listen({ hostname: '127.0.0.1', port: 0 });
+        try {
+            assert(server instanceof Server);
+            equal(server.listening, true);
+            assert(server.port > 0);
+            const other = new Server({ hostname: '127.0.0.1', port: server.port });
+            let failed = false;
+            try { other.listen(); } catch { failed = true; }
+            assert(failed);
+            equal(other.listening, false);
         } finally { await server.stop(true); }
     "#).await.unwrap();
 }

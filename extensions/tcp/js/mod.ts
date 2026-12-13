@@ -254,7 +254,6 @@ export class Server<T = unknown> {
     #hostname: string;
     #port: number;
     #handle: unknown = null;
-    #starting = false;
     #stopping = false;
     #referenced = true;
     #sockets = new Set<Socket<T>>();
@@ -271,29 +270,26 @@ export class Server<T = unknown> {
     get port() { return this.#port; }
     get listening() { return this.#handle !== null && !this.#stopping; }
     get pendingConnections() { return SetPrototypeGetSize(this.#sockets); }
-    async listen(options: Endpoint<T> = {}): Promise<this> {
-        if (this.#starting || this.#handle !== null) throw new TypeError('Server is already running or stopping');
-        this.#starting = true;
-        try {
-            const [handle, address] = await transport.bind(options.hostname ?? this.#hostname, options.port ?? this.#port);
-            this.#handle = handle;
-            this.#hostname = address[0];
-            this.#port = address[1];
-            this.#acceptDone = false;
-            this.#stopping = false;
-            this.#completion = PromiseWithResolvers<void>();
-            // Observe rejection even if stop() is never called.
-            observe(this.#completion.promise, noop);
-            transport.refListener(handle, this.#referenced);
-            observe(this.#accept(handle), error => {
-                this.#stopping = true;
-                transport.closeListener(handle);
-                this.#acceptDone = true;
-                this.#completion?.reject(error);
-                this.#settle();
-            });
-            return this;
-        } finally { this.#starting = false; }
+    listen(options: Endpoint<T> = {}): this {
+        if (this.#handle !== null) throw new TypeError('Server is already running or stopping');
+        const [handle, address] = transport.bind(options.hostname ?? this.#hostname, options.port ?? this.#port);
+        this.#handle = handle;
+        this.#hostname = address[0];
+        this.#port = address[1];
+        this.#acceptDone = false;
+        this.#stopping = false;
+        this.#completion = PromiseWithResolvers<void>();
+        // Observe rejection even if stop() is never called.
+        observe(this.#completion.promise, noop);
+        transport.refListener(handle, this.#referenced);
+        observe(this.#accept(handle), error => {
+            this.#stopping = true;
+            transport.closeListener(handle);
+            this.#acceptDone = true;
+            this.#completion?.reject(error);
+            this.#settle();
+        });
+        return this;
     }
     async #accept(handle: unknown) {
         while (!this.#stopping) {
@@ -318,7 +314,6 @@ export class Server<T = unknown> {
         this.#completion?.resolve();
     }
     stop(force = false): Promise<void> {
-        if (this.#starting) throw new TypeError('Server is starting');
         if (this.#handle === null) return this.#completion?.promise ?? PromiseResolve(undefined);
         this.#stopping = true;
         transport.closeListener(this.#handle);
@@ -368,7 +363,7 @@ export class Client<T = unknown> {
 }
 
 /** Configure and start a server in one operation. */
-export function listen<T = unknown>(options: Options<T> = {}): Promise<Server<T>> {
+export function listen<T = unknown>(options: Options<T> = {}): Server<T> {
     return new Server<T>(options).listen();
 }
 

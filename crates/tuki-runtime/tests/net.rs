@@ -148,11 +148,13 @@ async fn tuki_tcp_convenience_functions() {
         import tcp, { listen, connect, Server, Socket } from 'tuki:tcp';
         equal(tcp.listen, listen);
         equal(tcp.connect, connect);
-        const server = await listen({
+        const server = listen({
             hostname: '127.0.0.1', port: 0,
             socket: { data(socket, data) { socket.end(data); } }
         });
         assert(server instanceof Server);
+        equal(server.listening, true);
+        assert(server.port > 0);
         const done = Promise.withResolvers();
         const chunks = [];
         try {

@@ -3,7 +3,7 @@ declare module 'tuki:tcp/ops' {
     export type Connection = [unknown, Address, Address];
     export type Listener = [unknown, Address];
     export type Outcome<T> = [T, null] | [undefined, [string, number | undefined, string]];
-    export function tcpBind(hostname: string, port: number): Promise<Outcome<Listener>>;
+    export function tcpBind(hostname: string, port: number): Outcome<Listener>;
     export function tcpConnect(hostname: string, port: number): Promise<Outcome<Connection>>;
     export function tcpBindOptions(hostname: string, port: number, backlog: number, ipv6Only: boolean, reusePort: boolean): Promise<Outcome<Listener>>;
     export function tcpConnectStart(hostname: string, port: number, local: string, localPort: number, family: number, referenced: boolean): [unknown, Promise<Outcome<Connection | undefined>>];

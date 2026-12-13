@@ -1,5 +1,5 @@
 //! Raw TCP transport. Native handles own sockets; no engine values cross threads.
-use std::{io, net::{Shutdown, SocketAddr}, sync::Arc, time::Duration};
+use std::{io, net::{Shutdown, SocketAddr, ToSocketAddrs}, sync::Arc, time::Duration};
 use socket2::{SockRef, TcpKeepalive};
 use tokio::{net::{TcpListener, TcpSocket, TcpStream}, sync::watch};
 use tuki_core::{
@@ -96,12 +96,44 @@ impl<'js> IntoJs<'js> for Bound {
     }
 }
 
+// Binding is synchronous for the native Tuki API, but the listener is nonblocking.
+// The VM runs inside the same Tokio runtime used by spawn_tracked.
+fn bind_address(address: SocketAddr, backlog: u32, ipv6_only: bool) -> io::Result<Bound> {
+    let socket = socket2::Socket::new(
+        socket2::Domain::for_address(address),
+        socket2::Type::STREAM,
+        Some(socket2::Protocol::TCP),
+    )?;
+    #[cfg(unix)]
+    socket.set_reuse_address(true)?;
+    if address.is_ipv6() {
+        socket.set_only_v6(ipv6_only)?;
+    }
+    socket.bind(&address.into())?;
+    socket.listen(backlog.min(i32::MAX as u32) as i32)?;
+    socket.set_nonblocking(true)?;
+    TcpListener::from_std(socket.into()).map(Bound)
+}
+
+fn bind_addresses(addresses: impl Iterator<Item = SocketAddr>, backlog: u32, ipv6_only: bool) -> io::Result<Bound> {
+    let mut last = None;
+    for address in addresses {
+        match bind_address(address, backlog, ipv6_only) {
+            Ok(listener) => return Ok(listener),
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(last.unwrap_or_else(|| io::ErrorKind::AddrNotAvailable.into()))
+}
+
 #[op]
-fn tcp_bind<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Promise<'js>> {
+fn tcp_bind<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Value<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
-    ops::spawn(ctx, async move {
-        Ok::<_, String>(Io(TcpListener::bind((hostname.as_str(), port)).await.map(Bound)))
-    })
+    // DNS for a bind hostname may block, just as in tuki:http. Node's
+    // asynchronous listener API uses tcp_bind_options instead.
+    let result = (hostname.as_str(), port).to_socket_addrs()
+        .and_then(|addresses| bind_addresses(addresses, 511, false));
+    Io(result).into_js(ctx)
 }
 
 #[op]
@@ -182,25 +214,11 @@ fn tcp_bind_options<'js>(ctx: Ctx<'js>, hostname: String, port: u32, backlog: u3
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     ops::spawn(ctx, async move {
         let result = async {
-            let mut last = None;
-            for address in tokio::net::lookup_host((hostname.as_str(), port)).await? {
-                let result = (|| -> io::Result<Bound> {
-                    let socket = socket2::Socket::new(socket2::Domain::for_address(address), socket2::Type::STREAM, Some(socket2::Protocol::TCP))?;
-                    #[cfg(unix)]
-                    socket.set_reuse_address(true)?;
-                    if reuse_port { return Err(io::ErrorKind::Unsupported.into()); }
-                    if address.is_ipv6() { socket.set_only_v6(ipv6_only)?; }
-                    socket.bind(&address.into())?;
-                    socket.listen(backlog.min(i32::MAX as u32) as i32)?;
-                    socket.set_nonblocking(true)?;
-                    TcpListener::from_std(socket.into()).map(Bound)
-                })();
-                match result {
-                    Ok(listener) => return Ok(listener),
-                    Err(error) => last = Some(error),
-                }
+            if reuse_port {
+                return Err(io::ErrorKind::Unsupported.into());
             }
-            Err(last.unwrap_or_else(|| io::ErrorKind::AddrNotAvailable.into()))
+            let addresses = tokio::net::lookup_host((hostname.as_str(), port)).await?;
+            bind_addresses(addresses, backlog, ipv6_only)
         }.await;
         Ok::<_, String>(Io(result))
     })

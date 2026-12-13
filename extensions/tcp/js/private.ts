@@ -47,9 +47,9 @@ export function slice(data: Uint8Array, start: number, end: number): Uint8Array 
     return new Uint8Array(TypedArrayBuffer(data), TypedArrayByteOffset(data) + start, end - start);
 }
 
-export async function bind(hostname: string, port: number): Promise<Listener> {
+export function bind(hostname: string, port: number): Listener {
     endpoint(hostname, port);
-    return unwrap(await tcpBind(hostname, port), 'listen');
+    return unwrap(tcpBind(hostname, port), 'listen');
 }
 export async function connect(hostname: string, port: number): Promise<Connection> {
     endpoint(hostname, port);
