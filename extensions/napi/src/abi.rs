@@ -16,6 +16,8 @@ use tuki_core::values::{Array, Ctx, Error, Function, Object, Persistent, Promise
 
 mod extra;
 use extra::*;
+mod asynchronous;
+use asynchronous::*;
 mod lifecycle;
 use lifecycle::*;
 pub(crate) use lifecycle::initialize_lifecycle;
@@ -55,6 +57,7 @@ struct Environment {
     references: RefCell<std::collections::HashMap<NonZeroUsize, Reference>>,
     lifecycle: Lifecycle,
     closing: Cell<bool>,
+    works: RefCell<std::collections::HashMap<NonZeroUsize, Rc<AsyncWork>>>,
 }
 
 impl Environment {
@@ -73,6 +76,7 @@ impl Environment {
             references: RefCell::default(),
             lifecycle: Lifecycle::default(),
             closing: Cell::new(false),
+            works: RefCell::default(),
         }))
     }
 
