@@ -18,8 +18,8 @@ use os::{
 };
 pub use process::ProcessConfig;
 use process::{
-    navigator_identity, process_config, process_cwd, process_exit, process_hrtime, process_memory_usage, process_rss,
-    process_set_exit_code, process_uptime, queue_next_tick,
+    navigator_identity, process_config, process_cwd, process_exit, process_hrtime,
+    process_memory_usage, process_rss, process_set_exit_code, process_uptime, queue_next_tick,
 };
 
 fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
