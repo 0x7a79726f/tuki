@@ -14,6 +14,16 @@ pub fn schedule_timer<'js>(
     EventLoop::schedule_timer(ctx, callback, kind)
 }
 
+pub fn refresh_timer<'js>(
+    ctx: Ctx<'js>,
+    id: TaskId,
+    callback: Function<'js>,
+    kind: TimerKind,
+    referenced: bool,
+) -> Result<()> {
+    EventLoop::refresh_timer(ctx, id, callback, kind, referenced)
+}
+
 pub fn cancel_timer(ctx: Ctx<'_>, id: TaskId, immediate: bool) -> Result<()> {
     EventLoop::cancel_timer(ctx, id, immediate)
 }

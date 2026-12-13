@@ -24,6 +24,24 @@ pub fn schedule_timer<'js>(
 }
 
 #[op]
+pub fn refresh_timer<'js>(
+    ctx: Ctx<'js>,
+    id: TaskId,
+    callback: Function<'js>,
+    delay: u32,
+    repeat: bool,
+    referenced: bool,
+) -> Result<()> {
+    let delay = Duration::from_millis(u64::from(delay.max(1)));
+    let kind = if repeat {
+        TimerKind::Interval(delay)
+    } else {
+        TimerKind::Timeout(delay)
+    };
+    scheduling::refresh_timer(ctx, id, callback, kind, referenced)
+}
+
+#[op]
 pub fn schedule_immediate<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> Result<TaskId> {
     scheduling::schedule_timer(ctx, callback, TimerKind::Immediate)
 }
