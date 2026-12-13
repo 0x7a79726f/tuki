@@ -2613,6 +2613,7 @@ dependencies = [
  "tuki-structured-clone",
  "tuki-test-extension",
  "tuki-timers",
+ "tuki-url",
  "tuki-webidl",
 ]
 
@@ -2656,8 +2657,10 @@ dependencies = [
  "ada-url",
  "libregex_compiler",
  "libregex_rust",
+ "tokio",
  "tuki-core",
  "tuki-transpiler",
+ "tuki-webidl",
  "url",
  "urlpattern",
 ]

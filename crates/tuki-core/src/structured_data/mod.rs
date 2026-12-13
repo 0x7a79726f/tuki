@@ -409,6 +409,55 @@ struct Serializer<'js> {
     dom_exception: Option<DomExceptionInterfaces>,
 }
 
+struct UncloneableObjects(crate::values::Persistent);
+
+/// Mark an extension's platform object as ineligible for structured cloning.
+/// The registry holds weak keys and belongs to the object's runtime. Changing the
+/// object's prototype or @@toStringTag cannot remove this internal brand.
+pub fn mark_uncloneable(object: crate::values::Object<'_>) -> Result<()> {
+    let ctx = object.ctx();
+    let registry = crate::state::with_state(ctx, |state| {
+        if !state.contains::<UncloneableObjects>()? {
+            let map = api::WeakMap::create(ctx.vm(), ctx.realm()?);
+            let map = crate::values::Object::from_raw(ctx, map.upcast());
+
+            state.insert(UncloneableObjects(crate::values::Persistent::save(
+                map.as_value(),
+            )))?;
+        }
+
+        Ok(state.get::<UncloneableObjects>()?.0.clone())
+    })?;
+    let map = registry
+        .restore::<crate::values::Object<'_>>(ctx)?
+        .raw()
+        .downcast::<api::WeakMap>()
+        .ok_or_else(|| Error::message("Invalid platform object registry"))?;
+
+    map.weak_map_set(ctx.vm(), object.raw().upcast(), api::Value::UNDEFINED);
+
+    Ok(())
+}
+
+fn is_uncloneable(ctx: Ctx<'_>, object: Gc<Object>) -> Result<bool> {
+    crate::state::with_state(ctx, |state| {
+        if !state.contains::<UncloneableObjects>()? {
+            return Ok(false);
+        }
+
+        let registry = state
+            .get::<UncloneableObjects>()?
+            .0
+            .restore::<crate::values::Object<'_>>(ctx)?;
+        let map = registry
+            .raw()
+            .downcast::<api::WeakMap>()
+            .ok_or_else(|| Error::message("Invalid platform object registry"))?;
+
+        Ok(map.weak_map_has(object.upcast()))
+    })
+}
+
 impl<'js> Serializer<'js> {
     fn new(ctx: Ctx<'js>) -> Result<Self> {
         let vm = ctx.vm();
@@ -575,7 +624,10 @@ impl<'js> Serializer<'js> {
         //     cannot be cloned.
         // NB: LibJS reports every exotic object but arrays and %Object.prototype% as having
         //     internal slots, including proxies, module namespaces, and arguments objects.
-        else if object.is_platform_object() || object.has_internal_slots() {
+        else if object.is_platform_object()
+            || object.has_internal_slots()
+            || is_uncloneable(self.ctx, object)?
+        {
             return Err(self.data_clone_error("Objects of this type cannot be cloned"));
         }
         // 25. Otherwise, set serialized to { [[Type]]: "Object", [[Properties]]: « » }.

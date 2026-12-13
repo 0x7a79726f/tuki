@@ -1,6 +1,6 @@
 use ada_url::{Url, UrlSearchParams};
 use tuki_core::op;
-use tuki_core::values::{Ctx, Error, NativeObject, Result};
+use tuki_core::values::{Array, Ctx, Error, NativeObject, Object, Result, Uint8Array};
 
 /// The same native handle is retained by a URL and its associated search parameters.
 /// It contains no JavaScript roots, so cycles remain collectible by the VM.
@@ -9,14 +9,46 @@ pub struct UrlState {
     params: Option<UrlSearchParams>,
 }
 
+fn parse_params(input: &str) -> Result<UrlSearchParams> {
+    // Ada's query parser preserves arbitrary decoded bytes, while the official
+    // bindings expose them as &str without UTF-8 validation. Decode with the
+    // WHATWG form parser first, including replacement of malformed UTF-8, so
+    // every name and value passed to Ada is a valid scalar string.
+    let mut params =
+        UrlSearchParams::parse("").map_err(|_| Error::type_error("Invalid search parameters"))?;
+    let input = input.strip_prefix('?').unwrap_or(input);
+
+    for (name, value) in url::form_urlencoded::parse(input.as_bytes()) {
+        params.append(&name, &value);
+    }
+
+    Ok(params)
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static LIVE_URLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+impl Drop for UrlState {
+    fn drop(&mut self) {
+        LIVE_URLS.with(|count| count.set(count.get() - 1));
+    }
+}
+
 impl UrlState {
+    fn new(url: Option<Url>, params: Option<UrlSearchParams>) -> Self {
+        #[cfg(test)]
+        LIVE_URLS.with(|count| count.set(count.get() + 1));
+
+        Self { url, params }
+    }
+
     fn params(&mut self) -> Result<&mut UrlSearchParams> {
         if self.params.is_none() {
             let search = self.url.as_ref().map_or("", Url::search);
-            self.params = Some(
-                UrlSearchParams::parse(search)
-                    .map_err(|_| Error::type_error("Invalid search parameters"))?,
-            );
+            self.params = Some(parse_params(search)?);
         }
 
         self.params
@@ -43,14 +75,7 @@ pub fn url_parse<'js>(
         return Ok(None);
     };
 
-    NativeObject::new(
-        ctx,
-        UrlState {
-            url: Some(url),
-            params: None,
-        },
-    )
-    .map(Some)
+    NativeObject::new(ctx, UrlState::new(Some(url), None)).map(Some)
 }
 
 #[op]
@@ -80,6 +105,48 @@ pub fn url_get(state: NativeObject<'_, UrlState>, component: String) -> Result<S
         "hash" => url.hash().into(),
         _ => return Err(Error::type_error("Unknown URL component")),
     })
+}
+
+#[op]
+pub fn url_snapshot<'js>(ctx: Ctx<'js>, state: NativeObject<'js, UrlState>) -> Result<Object<'js>> {
+    let state = state.borrow()?;
+    let url = state
+        .url
+        .as_ref()
+        .ok_or_else(|| Error::type_error("Expected a URL"))?;
+    let href = url.href();
+    let components = url.components();
+    let end = href.len() as u32;
+    let offsets = [
+        components.protocol_end,
+        components.username_end,
+        components.host_start,
+        components.host_end,
+        components.pathname_start.unwrap_or(end),
+        components.search_start.unwrap_or(end),
+        components.hash_start.unwrap_or(end),
+    ];
+    let ascii = href.is_ascii();
+    let mut values = Vec::with_capacity(8);
+
+    values.push(ctx.string(href));
+
+    for offset in offsets {
+        // Ada reports byte offsets. WHATWG serialization is ASCII, but keep
+        // this conversion correct if an upstream serializer preserves Unicode.
+        let offset = if ascii {
+            offset as usize
+        } else {
+            href.get(..offset as usize)
+                .ok_or_else(|| Error::message("Invalid URL component offset"))?
+                .encode_utf16()
+                .count()
+        };
+
+        values.push(ctx.number(offset as f64));
+    }
+
+    Array::from_iter(ctx, values)
 }
 
 #[op]
@@ -134,26 +201,19 @@ pub fn params_create<'js>(
     input: String,
     entries: Option<Vec<String>>,
 ) -> Result<NativeObject<'js, UrlState>> {
-    let mut params = UrlSearchParams::parse(&input)
-        .map_err(|_| Error::type_error("Invalid search parameters"))?;
+    let mut params = parse_params(&input)?;
 
     if let Some(entries) = entries {
         if entries.len() % 2 != 0 {
             return Err(Error::type_error("Expected name/value pairs"));
         }
 
-        for pair in entries.chunks_exact(2) {
+        for pair in entries.as_chunks::<2>().0 {
             params.append(&pair[0], &pair[1]);
         }
     }
 
-    NativeObject::new(
-        ctx,
-        UrlState {
-            url: None,
-            params: Some(params),
-        },
-    )
+    NativeObject::new(ctx, UrlState::new(None, Some(params)))
 }
 
 #[op]
@@ -264,4 +324,89 @@ pub fn domain_to_unicode(input: String) -> String {
     let ascii = domain_ascii(&input);
 
     ada_url::Idna::unicode(&ascii)
+}
+
+#[op]
+pub fn idna_to_ascii(input: String) -> String {
+    ada_url::Idna::ascii(&input)
+}
+
+#[op]
+pub fn url_mark(object: Object<'_>) -> Result<()> {
+    tuki_core::structured_data::mark_uncloneable(object)
+}
+
+#[op]
+pub fn file_url_from_path(
+    input: String,
+    windows: bool,
+    hostname: Option<String>,
+) -> Result<String> {
+    let mut encoded = String::with_capacity(input.len().saturating_add(7));
+
+    encoded.push_str("file://");
+
+    for character in input.chars() {
+        if windows && character == '\\' {
+            encoded.push('/');
+        } else if matches!(
+            character,
+            '\0' | '\t'
+                | '\n'
+                | '\r'
+                | ' '
+                | '"'
+                | '#'
+                | '%'
+                | '?'
+                | '['
+                | '\\'
+                | ']'
+                | '^'
+                | '|'
+                | '~'
+        ) {
+            use std::fmt::Write;
+
+            write!(encoded, "%{:02X}", u32::from(character))
+                .map_err(|_| Error::message("Cannot encode file URL"))?;
+        } else {
+            encoded.push(character);
+        }
+    }
+
+    let mut url = Url::parse(&encoded, None)
+        .map_err(|_| Error::type_error("Invalid URL").with_code("ERR_INVALID_URL"))?;
+
+    if let Some(hostname) = hostname {
+        url.set_hostname(Some(&hostname))
+            .map_err(|_| Error::type_error("Invalid URL").with_code("ERR_INVALID_URL"))?;
+    }
+
+    Ok(url.href().to_owned())
+}
+
+#[op]
+pub fn percent_decode<'js>(ctx: Ctx<'js>, input: String) -> Result<Uint8Array<'js>> {
+    let bytes = input.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let high = char::from(bytes[index + 1]).to_digit(16);
+            let low = char::from(bytes[index + 2]).to_digit(16);
+
+            if let Some((high, low)) = high.zip(low) {
+                decoded.push((high * 16 + low) as u8);
+                index += 3;
+                continue;
+            }
+        }
+
+        decoded.push(bytes[index]);
+        index += 1;
+    }
+
+    Uint8Array::new(ctx, &decoded)
 }

@@ -3,7 +3,11 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "types": [],
     "noEmit": true,
     "paths": {
@@ -59,7 +63,9 @@
       "deferred:exposed": ["./tests/extension-fixture/js/deferred/exposed.ts"],
       "probe-private": ["./tests/extension-fixture/js/private.ts"],
       "probe:api": ["./tests/extension-fixture/js/mod.ts"],
-      "probe": ["./tests/extension-fixture/js/mod.ts"]
+      "probe": ["./tests/extension-fixture/js/mod.ts"],
+      "tuki:url/*": ["./extensions/url/js/*"],
+      "tuki:url/pattern-algorithms": ["./extensions/url/js/pattern_algorithms.ts"]
     },
     "strict": false
   },

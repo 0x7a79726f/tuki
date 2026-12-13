@@ -1,0 +1,28 @@
+# tuki-url
+
+`URL`, `URLSearchParams`, and `URLPattern` globals, with native URL parsing, IDNA
+conversion, search parameter operations, and pattern matching.
+
+```js
+const url = new URL('../items?tag=a&tag=b', 'https://example.test/catalog/');
+
+url.searchParams.append('page', '2');
+console.log(url.href);
+
+const route = new URLPattern({ pathname: '/items/:id' });
+console.log(route.exec('https://example.test/items/42').pathname.groups.id);
+```
+
+Runtime extension name: `url`. Dependency: [`webidl`](../webidl).
+The standard runtime's `url` Cargo feature selects both. Embedders can install
+`tuki_webidl::init()` and `tuki_url::init()` on the minimal core builder without Node.
+When `node` is also selected, the standard builder installs the separate
+`tuki_node::url::init()` descriptor for `node:url`.
+
+All extension modules and native operations are private. Trusted dependents use
+`tuki:url/private` through a dependency and a grant. There is no public `tuki:url`
+module because applications use the standardized globals.
+
+Object URL creation and revocation are deferred until Blob exists. Neither method
+is exposed. See [URL behavior and backend choices](../../docs/url.md),
+[Node compatibility](../../docs/node-compat.md), and [measurements](../../docs/url-benchmarks.md).

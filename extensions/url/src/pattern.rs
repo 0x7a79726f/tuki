@@ -62,7 +62,7 @@ impl EcmaRegex {
 
         let mut captures = Vec::with_capacity(self.regex.capture_count() as usize);
 
-        for pair in offsets[2..].chunks_exact(2) {
+        for pair in offsets[2..].as_chunks::<2>().0 {
             if pair[0] < 0 || pair[1] < 0 {
                 captures.push(None);
                 continue;
@@ -91,7 +91,7 @@ impl RegExp for EcmaRegex {
         let regex = Regex::compile(
             pattern,
             Flags {
-                unicode: true,
+                unicode_sets: true,
                 ignore_case: flags.contains('i'),
                 ..Flags::default()
             },
@@ -128,9 +128,21 @@ struct PatternComponent {
     regex: EcmaRegex,
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static LIVE_PATTERNS: Cell<usize> = const { Cell::new(0) };
+}
+
 pub struct PatternState {
     components: [PatternComponent; 8],
     has_regexp_groups: bool,
+}
+
+#[cfg(test)]
+impl Drop for PatternState {
+    fn drop(&mut self) {
+        LIVE_PATTERNS.with(|count| count.set(count.get() - 1));
+    }
 }
 
 fn input(value: Value<'_>) -> Result<StringOrInit<'static>> {
@@ -216,6 +228,9 @@ pub fn pattern_create<'js>(
         component(pattern.hash)?,
     ];
 
+    #[cfg(test)]
+    LIVE_PATTERNS.with(|count| count.set(count.get() + 1));
+
     NativeObject::new(
         ctx,
         PatternState {
@@ -299,7 +314,13 @@ pub fn pattern_match<'js>(
 
     let result = Object::new(ctx)?;
 
-    for (index, captures) in matches.iter().enumerate() {
+    // Web IDL dictionaries create their members in lexicographic order.
+    for index in [7, 3, 2, 5, 4, 0, 6, 1] {
+        if index == 2 {
+            result.define("inputs", ctx.undefined())?;
+        }
+
+        let captures = &matches[index];
         let component = &state.components[index];
         let groups = Object::new(ctx)?;
 
@@ -312,8 +333,8 @@ pub fn pattern_match<'js>(
 
         let matched = Object::new(ctx)?;
 
-        matched.define("input", inputs[index].as_str())?;
         matched.define("groups", groups)?;
+        matched.define("input", inputs[index].as_str())?;
         result.define(COMPONENTS[index], matched)?;
     }
 

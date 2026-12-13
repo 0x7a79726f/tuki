@@ -26,6 +26,14 @@ fn missing<T>() -> Error {
 }
 
 impl State {
+    pub(crate) fn contains<T: 'static>(&self) -> Result<bool> {
+        Ok(self
+            .0
+            .try_borrow()
+            .map_err(|_| borrowed())?
+            .contains_key(&TypeId::of::<T>()))
+    }
+
     pub(crate) fn insert_initial<T: 'static>(&mut self, value: T) {
         self.0.get_mut().insert(TypeId::of::<T>(), Box::new(value));
     }

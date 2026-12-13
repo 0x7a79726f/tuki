@@ -14,3 +14,7 @@ libregex_compiler = { workspace = true }
 
 [build-dependencies]
 tuki-transpiler = { path = "../../crates/tuki-transpiler" }
+
+[dev-dependencies]
+tuki-webidl = { path = "../webidl" }
+tokio = { workspace = true, features = ["rt", "macros"] }
