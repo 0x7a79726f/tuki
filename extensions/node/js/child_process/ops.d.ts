@@ -1,7 +1,7 @@
 declare module 'tuki:node-stream/ops' {
     export function childSpawn(file: string, args: string[], cwd: string | undefined, env: string[], modes: string[],
         detached: boolean, hide: boolean, uid: number | undefined, gid: number | undefined,
-        timeout: number, killSignal: number): [unknown, number, Promise<[number | undefined, number | undefined]>];
+        timeout: number, killSignal: number): [unknown, number, Promise<[number | undefined, number | undefined, boolean]>];
     export function childSpawnSync(file: string, args: string[], cwd: string | undefined, env: string[], modes: string[],
         detached: boolean, hide: boolean, uid: number | undefined, gid: number | undefined,
         timeout: number, killSignal: number, input: Uint8Array, max: number):

@@ -322,3 +322,5 @@ Windows console encoding and `net.Socket` inheritance are not yet compatible.
 File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding FileHandle methods) use the Node Streams implementation with asynchronous descriptor operations, ranges, backpressure and auto-close. The `fs` feature includes the Node Streams dependencies. Custom filesystem implementations and exact Node stream lifecycle parity are deferred.
 
 `node:child_process` provides initial `spawn`, `spawnSync` and `ChildProcess` implementations with streamed stdio, lifecycle events and process control. Fork/IPC and arbitrary descriptor forwarding are deferred.
+
+`exec`, `execFile`, `execSync`, and `execFileSync` provide buffered subprocess execution with output limits, encoding, callbacks, and `util.promisify` integration for asynchronous execution. IPC is not implemented.

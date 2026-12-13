@@ -94,33 +94,34 @@ fn signal(child: &mut Child, signal: i32) -> io::Result<()> {
         child.start_kill()
     }
 }
-struct Status { code: Option<i32>, signal: Option<i32> }
+struct Status { code: Option<i32>, signal: Option<i32>, timed_out: bool }
 impl From<ExitStatus> for Status {
     fn from(status: ExitStatus) -> Self {
         #[cfg(unix)] let signal = std::os::unix::process::ExitStatusExt::signal(&status);
         #[cfg(not(unix))] let signal = None;
-        Self { code: status.code(), signal }
+        Self { code: status.code(), signal, timed_out: false }
     }
 }
 impl<'js> IntoJs<'js> for Status {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
-        vec![self.code.into_js(ctx)?, self.signal.into_js(ctx)?].into_js(ctx)
+        vec![self.code.into_js(ctx)?, self.signal.into_js(ctx)?, self.timed_out.into_js(ctx)?].into_js(ctx)
     }
 }
 async fn supervise(mut child: Child, mut control: mpsc::UnboundedReceiver<i32>, alive: Arc<AtomicBool>,
     timeout: u32, kill_signal: i32) -> io::Result<Status> {
     let mut timer = Box::pin(tokio::time::sleep(Duration::from_millis(timeout as u64)));
     let mut timed = timeout == 0;
+    let mut timed_out = false;
     let mut channel_open = true;
     let result = loop {
         tokio::select! {
             biased;
-            result = child.wait() => break result.map(Status::from),
+            result = child.wait() => break result.map(|status| { let mut status = Status::from(status); status.timed_out = timed_out; status }),
             request = control.recv(), if channel_open => match request {
                 Some(number) => { let _ = signal(&mut child, number); }
                 None => channel_open = false,
             },
-            _ = &mut timer, if !timed => { timed = true; let _ = signal(&mut child, kill_signal); }
+            _ = &mut timer, if !timed => { timed = true; timed_out = true; let _ = signal(&mut child, kill_signal); }
         }
     };
     alive.store(false, Ordering::Release);

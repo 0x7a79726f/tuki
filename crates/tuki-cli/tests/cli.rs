@@ -956,3 +956,23 @@ fn child_process_spawn_and_sync() {
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
+
+#[test]
+fn child_process_exec_file_and_promisify() {
+    let child = Script::new("console.log('hello'); console.error('world');");
+    let source = format!(r#"
+        import {{ execFile, execFileSync, exec, execSync }} from 'node:child_process';
+        import {{ promisify }} from 'node:util';
+        const pending = promisify(execFile)(process.execPath, [{:?}]);
+        if (!pending.child) throw new Error('missing child');
+        const result = await pending;
+        if (result.stdout.trim() !== 'hello' || result.stderr.trim() !== 'world') throw new Error('execFile');
+        const sync = execFileSync(process.execPath, [{:?}], {{ encoding: 'utf8' }});
+        if (sync.trim() !== 'hello') throw new Error('execFileSync');
+        const shell = await promisify(exec)('echo tuki');
+        if (shell.stdout.trim() !== 'tuki' || execSync('echo tuki', {{ encoding: 'utf8' }}).trim() !== 'tuki')
+            throw new Error('shell');
+    "#, child.0.to_string_lossy(), child.0.to_string_lossy());
+    let output = Script::new(&source).run();
+    assert!(output.status.success(), "{output:?}");
+}
