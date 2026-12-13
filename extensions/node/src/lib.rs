@@ -18,6 +18,7 @@ pub mod dgram;
 pub mod dns;
 pub mod ffi;
 pub mod net;
+pub mod tls;
 pub mod stream;
 pub mod url;
 pub mod uv;
@@ -200,7 +201,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding", "webidl"],
-    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi"],
+    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-tls"],
     ops = [
         console_colors_enabled,
         navigator_identity,

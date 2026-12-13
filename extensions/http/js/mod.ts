@@ -1,5 +1,7 @@
 // Public Tuki HTTP server. The transport never calls JS directly.
 import { primordials } from 'tuki:core/primordials';
+import { prepare } from 'tuki:tls/private';
+import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
 import { Request, Response, createIncomingRequest, responseForHttp } from 'tuki:fetch/interfaces';
 import { headersRecord } from 'tuki:fetch/headers';
 import { bodyStream, isBodyUnusable } from 'tuki:fetch/body';
@@ -48,6 +50,7 @@ export interface ServerOptions {
     fetch?: FetchHandler;
     error?: ErrorHandler;
     maxConnections?: number;
+    tls?: TLSOptions | boolean;
 }
 
 export interface SocketAddress {
@@ -70,9 +73,9 @@ function hostnameValue(value: string): string {
     if (typeof value !== 'string' || value.length === 0) throw new TypeError('Invalid hostname');
     return value;
 }
-function formatURL(hostname: string, port: number): string {
+function formatURL(hostname: string, port: number, protocol: 'http' | 'https'): string {
     return (
-        'http://' +
+        protocol + '://' +
         (StringPrototypeIncludes(hostname, ':') ? '[' + hostname + ']' : hostname) +
         ':' +
         port +
@@ -86,6 +89,7 @@ export class Server {
     #port: number;
     #hostname: string;
     #maxConnections: number;
+    #tls: PreparedTLS | undefined;
     #handle: unknown = null;
     #completion: Promise<void> | undefined;
     #stopping = false;
@@ -95,7 +99,7 @@ export class Server {
     constructor(options: ServerOptions = {}) {
         if (options === null || typeof options !== 'object')
             throw new TypeError('Invalid server options');
-        const unsupportedOptions = ['tls', 'unix', 'websocket'];
+        const unsupportedOptions = ['unix', 'websocket'];
         for (let index = 0; index < unsupportedOptions.length; index++) {
             const name = unsupportedOptions[index];
             if (options[name] !== undefined) {
@@ -105,6 +109,7 @@ export class Server {
         this.#port = portNumber(options.port ?? 3000);
         this.#hostname = hostnameValue(options.hostname ?? '0.0.0.0');
         this.#maxConnections = connectionLimit(options.maxConnections ?? 1024);
+        this.#tls = options.tls === undefined || options.tls === false ? undefined : prepare(options.tls, true, true);
         this.reload(options);
     }
 
@@ -114,11 +119,11 @@ export class Server {
     get hostname(): string {
         return this.#hostname;
     }
-    get protocol(): 'http' {
-        return 'http';
+    get protocol(): 'http' | 'https' {
+        return this.#tls === undefined ? 'http' : 'https';
     }
     get url(): URL {
-        return new URL(formatURL(this.#hostname, this.#port));
+        return new URL(formatURL(this.#hostname, this.#port, this.protocol));
     }
     get listening(): boolean {
         return this.#handle !== null && !this.#stopping;
@@ -134,6 +139,8 @@ export class Server {
             hostnameValue(hostname),
             portNumber(port),
             this.#maxConnections,
+            this.#tls?.handle ?? null,
+            this.#tls?.timeout ?? 10000,
         );
         this.#port = boundPort;
         this.#hostname = boundHost;

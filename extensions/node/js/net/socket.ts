@@ -7,6 +7,7 @@ import { setTimeout, clearTimeout } from 'node:timers';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 import * as tcp from 'tuki:tcp/private';
+import type { PreparedTLS } from 'tuki:tls/private';
 import { addressObject, isIP, options, port, systemError, unsupported } from 'tuki:node-net/common';
 
 const {
@@ -25,6 +26,8 @@ function closedError() {
     return codedError(Error, 'ERR_SOCKET_CLOSED', 'Socket is closed');
 }
 
+let configureTLS: (socket: Socket, context: PreparedTLS) => void;
+let tlsInfo: (socket: Socket) => tcp.TLSInfo | undefined;
 let acceptSocket: (socket: Socket, connection: tcp.Connection, onClose: () => void) => void;
 
 export class Socket extends Duplex {
@@ -34,6 +37,9 @@ export class Socket extends Duplex {
     _server: any = null;
     #handle: unknown = null;
     #pendingConnect: unknown = null;
+    #handshake: unknown = null;
+    #tls: PreparedTLS | undefined;
+    #tlsInfo: tcp.TLSInfo | undefined;
     #ready = PromiseWithResolvers<unknown>();
     #context: Context;
     #local: tcp.Address | undefined;
@@ -114,6 +120,7 @@ export class Socket extends Duplex {
             return;
         }
         this.#handle = connection[0];
+        this.#tlsInfo = connection[3];
         this.#local = connection[1];
         this.#remote = connection[2];
         this.pending = false;
@@ -127,6 +134,8 @@ export class Socket extends Duplex {
         this.#touch();
     }
     static {
+        configureTLS = (socket, context) => { socket.#tls = context; };
+        tlsInfo = socket => socket.#tlsInfo;
         acceptSocket = (socket, connection, onClose) => {
             socket.#onClose = onClose;
             socket.#attach(connection);
@@ -223,15 +232,23 @@ export class Socket extends Duplex {
             this.#referenced,
         );
         this.#pendingConnect = pending.handle;
-        const connection = await pending.result;
+        let connection = await pending.result;
         this.#pendingConnect = null;
         if (connection === undefined) return;
         if (this.destroyed) {
             tcp.closeSocket(connection[0]);
             return;
         }
+        if (this.#tls !== undefined) {
+            this.#handshake = connection[0];
+            tcp.refSocket(this.#handshake,this.#referenced);
+            try { connection = await tcp.upgrade(connection,this.#tls,host); }
+            finally { this.#handshake = null; }
+            if (this.destroyed) { tcp.closeSocket(connection[0]); return; }
+        }
         this.#attach(connection);
         this.emit('connect');
+        if (this.#tls !== undefined && !this.destroyed) this.emit('secureConnect');
         if (!this.destroyed) this.emit('ready');
         if (!this.destroyed && this.readableFlowing !== false) this.read(0);
     }
@@ -306,12 +323,7 @@ export class Socket extends Duplex {
         PromisePrototypeThen(
             this.#getHandle(),
             (handle) => {
-                try {
-                    tcp.shutdown(handle);
-                    callback();
-                } catch (error) {
-                    callback(systemError(error));
-                }
+                PromisePrototypeThen(tcp.shutdown(handle), () => callback(), error => callback(systemError(error)));
             },
             (error) => callback(error),
         );
@@ -323,6 +335,8 @@ export class Socket extends Duplex {
         this.#timer = undefined;
         if (this.#pendingConnect !== null) tcp.cancelConnect(this.#pendingConnect);
         this.#pendingConnect = null;
+        if (this.#handshake !== null) tcp.closeSocket(this.#handshake);
+        this.#handshake = null;
         if (this.#handle !== null) tcp.closeSocket(this.#handle);
         this.#handle = null;
         this.#writtenBytes += this.#activeWritten;
@@ -372,6 +386,7 @@ export class Socket extends Duplex {
         this.#referenced = true;
         if (this.#handle !== null) tcp.refSocket(this.#handle, true);
         if (this.#pendingConnect !== null) tcp.refConnect(this.#pendingConnect, true);
+        if (this.#handshake !== null) tcp.refSocket(this.#handshake,true);
         this.#timer?.ref();
         return this;
     }
@@ -379,6 +394,7 @@ export class Socket extends Duplex {
         this.#referenced = false;
         if (this.#handle !== null) tcp.refSocket(this.#handle, false);
         if (this.#pendingConnect !== null) tcp.refConnect(this.#pendingConnect, false);
+        if (this.#handshake !== null) tcp.refSocket(this.#handshake,false);
         this.#timer?.unref();
         return this;
     }
@@ -390,4 +406,4 @@ export class Socket extends Duplex {
         }
     }
 }
-export { acceptSocket };
+export { acceptSocket, configureTLS, tlsInfo };

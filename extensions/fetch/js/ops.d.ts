@@ -8,7 +8,7 @@ declare module 'tuki:fetch/ops' {
         method: string,
         headers: string[],
         body: Uint8Array | null,
-        options: { replayable: boolean; redirect: string },
+        options: { replayable: boolean; redirect: string; tls?: unknown; tlsTimeout?: number },
     ): Promise<[number, string, string[], string[], string[], unknown | null]>;
     export function multipartBoundary(): string;
     /**

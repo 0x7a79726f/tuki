@@ -22,9 +22,10 @@ webidl = ["dep:tuki-webidl"]
 url = ["dep:tuki-url", "webidl"]
 streams = ["dep:tuki-streams", "webidl", "events"]
 blob = ["dep:tuki-blob", "streams", "encoding"]
-fetch = ["dep:tuki-fetch", "blob", "url", "events"]
+fetch = ["dep:tuki-fetch", "blob", "url", "events", "tls"]
 http = ["dep:tuki-http", "fetch"]
-tcp = ["dep:tuki-tcp", "encoding", "timers"]
+tcp = ["dep:tuki-tcp", "encoding", "timers", "tls"]
+tls = ["dep:tuki-tls", "encoding"]
 udp = ["dep:tuki-udp", "encoding"]
 
 [dependencies]
@@ -45,6 +46,7 @@ tuki-blob = { path = "../../extensions/blob", optional = true }
 tuki-fetch = { path = "../../extensions/fetch", optional = true }
 tuki-http = { path = "../../extensions/http", optional = true }
 
+tuki-tls = { path = "../../extensions/tls", optional = true }
 tuki-tcp = { path = "../../extensions/tcp", optional = true }
 tuki-udp = { path = "../../extensions/udp", optional = true }
 

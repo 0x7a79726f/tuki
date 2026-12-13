@@ -95,7 +95,7 @@ fn multipart_parse<'js>(
 extension! {
     name = "fetch",
     grants = ["http"],
-    dependencies = ["webidl", "events", "encoding", "url", "streams", "blob"],
+    dependencies = ["webidl", "events", "encoding", "url", "streams", "blob", "tls"],
     state = http::initialize,
     ops = [fetch_mark_uncloneable, multipart_boundary, multipart_parse, fetch_abort_handle, fetch_abort, fetch_send],
     modules = {

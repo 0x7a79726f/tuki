@@ -52,6 +52,9 @@ pub fn builder() -> RuntimeBuilder {
     #[cfg(feature = "fetch")]
     let builder = builder.extension(tuki_fetch::init());
 
+    #[cfg(feature = "tls")]
+    let builder = builder.extension(tuki_tls::init());
+
     #[cfg(feature = "tcp")]
     let builder = builder.extension(tuki_tcp::init());
 
@@ -66,6 +69,9 @@ pub fn builder() -> RuntimeBuilder {
 
     #[cfg(all(feature = "tcp", feature = "blob", feature = "node"))]
     let builder = builder.extension(tuki_node::net::init());
+
+    #[cfg(all(feature = "tcp", feature = "blob", feature = "node"))]
+    let builder = builder.extension(tuki_node::tls::init());
 
     #[cfg(all(feature = "udp", feature = "node"))]
     let builder = builder.extension(tuki_node::dgram::init());
