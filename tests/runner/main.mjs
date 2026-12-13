@@ -256,7 +256,8 @@ async function runEntry(entry, runtime, options) {
 }
 
 export async function main(arguments_ = process.argv.slice(2)) {
-    if (arguments_[arguments_.indexOf('--mode') + 1] === 'compatibility') {
+    const modeIndex = arguments_.indexOf('--mode');
+    if (modeIndex >= 0 && arguments_[modeIndex + 1] === 'compatibility') {
         const { main: compatibilityMain } = await import('../compatibility/main.mjs');
         return compatibilityMain(arguments_);
     }

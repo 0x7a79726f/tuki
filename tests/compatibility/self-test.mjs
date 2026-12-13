@@ -194,6 +194,19 @@ try {
         await executableSha256(path.join(sourceDirectory, fixtureFile)),
         hash(fixtureSource),
     );
+    const pathExecutable = path.join(
+        temporary,
+        process.platform === 'win32' ? 'report-hash-probe.exe' : 'report-hash-probe',
+    );
+    await fs.writeFile(pathExecutable, 'executable fixture', { mode: 0o755 });
+    const originalPath = process.env.PATH;
+    try {
+        process.env.PATH = temporary;
+        assert.equal(await executableSha256('report-hash-probe'), hash('executable fixture'));
+    } finally {
+        if (originalPath === undefined) delete process.env.PATH;
+        else process.env.PATH = originalPath;
+    }
 
     const wptDriver = path.join(temporary, 'wpt-driver.mjs');
     const adapter = pathToFileURL(path.join(root, 'tests/wpt/adapter.mjs')).href;

@@ -1,15 +1,39 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { createReadStream } from 'node:fs';
+import { constants, createReadStream } from 'node:fs';
+import { access, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 export const pinnedNode = 'v24.22.1';
 
 export async function executableSha256(filename) {
+    let resolved = filename;
+    if (!filename.includes('/') && !filename.includes('\\')) {
+        const extensions =
+            process.platform === 'win32' && !path.extname(filename)
+                ? (process.env.PATHEXT ?? '.EXE;.COM;.CMD;.BAT').split(';')
+                : [''];
+        resolved = undefined;
+        for (const directory of (process.env.PATH ?? '').split(path.delimiter)) {
+            for (const extension of extensions) {
+                const candidate = path.resolve(directory, filename + extension);
+                try {
+                    await access(candidate, constants.X_OK);
+                    if (!(await stat(candidate)).isFile()) continue;
+                    resolved = candidate;
+                    break;
+                } catch (error) {
+                    if (!['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) throw error;
+                }
+            }
+            if (resolved) break;
+        }
+        if (!resolved) throw new Error(`Cannot locate executable for report hashing: ${filename}`);
+    }
     const hash = createHash('sha256');
-    for await (const chunk of createReadStream(filename)) hash.update(chunk);
+    for await (const chunk of createReadStream(resolved)) hash.update(chunk);
     return hash.digest('hex');
 }
 
