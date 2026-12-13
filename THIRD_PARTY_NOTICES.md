@@ -779,3 +779,8 @@ The brace expansion code also adapts brace-expansion and balanced-match from tha
 bundle. Both are Copyright (c) Julian Gruber and are licensed under the MIT License
 reproduced above. Their sources are https://github.com/juliangruber/brace-expansion
 and https://github.com/juliangruber/balanced-match.
+
+`extensions/fs/js/glob.ts` and the upstream baseline cases in
+`tests/node/path/glob.test.mjs` adapt Node.js v24.22.1's filesystem glob implementation
+and `test/parallel/test-path-glob.js`. They are Copyright Joyent, Inc. and other Node
+contributors and use the Node.js MIT License reproduced above.

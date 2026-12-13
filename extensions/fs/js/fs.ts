@@ -3,6 +3,7 @@ import { constants, validateCallback } from 'tuki:fs/helpers';
 import { validateInteger } from 'tuki:node/errors';
 import * as api from 'tuki:fs/path_api';
 import promises from 'node:fs/promises';
+import { Glob } from 'tuki:fs/glob';
 
 const { ObjectDefineProperty, PromisePrototypeThen } = primordials;
 
@@ -36,6 +37,25 @@ function lastCallback(optional, callback) {
 
 function optionalArgument(optional) {
     return typeof optional === 'function' ? undefined : optional;
+}
+
+export function glob(pattern, options, callback) {
+    callback = lastCallback(options, callback);
+    const iterator = new Glob(pattern, optionalArgument(options)).glob();
+
+    async function collect() {
+        const results = [];
+        for await (const entry of iterator) {
+            primordials.ArrayPrototypePush(results, entry);
+        }
+        return results;
+    }
+
+    deliver(collect(), callback);
+}
+
+export function globSync(pattern, options?) {
+    return new Glob(pattern, options).globSync();
 }
 
 export function access(path, mode, callback) {
@@ -220,6 +240,8 @@ export function writeFile(path, data, options, callback) {
 export const writeFileSync = api.writeFileSync;
 
 const fs = {
+    glob,
+    globSync,
     access,
     accessSync,
     appendFile,

@@ -141,9 +141,14 @@ function fileURLToPath(url) {
     return StringPrototypeSlice(path, 1);
 }
 
+/** Converts file URLs without validating other values, as Node's glob cwd handling does. */
+export function toPathIfFileURL(value) {
+    return isURL(value) ? fileURLToPath(value) : value;
+}
+
 /** Accepts a string, Buffer, Uint8Array or file URL and returns the path as a string. */
 export function getValidatedPath(value, name = 'path'): string {
-    let path = isURL(value) ? fileURLToPath(value) : value;
+    let path = toPathIfFileURL(value);
 
     if (typeof path !== 'string') {
         if (!isUint8Array(path)) {

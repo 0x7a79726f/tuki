@@ -1,5 +1,10 @@
 import { constants } from 'tuki:fs/helpers';
 import * as api from 'tuki:fs/path_api';
+import { Glob } from 'tuki:fs/glob';
+
+export async function* glob(pattern, options?) {
+    yield* new Glob(pattern, options).glob();
+}
 
 // Async functions turn validation errors into rejections, as in Node.
 
@@ -86,6 +91,7 @@ export async function writeFile(path, data, options) {
 export { constants };
 
 export default {
+    glob,
     access,
     copyFile,
     rename,

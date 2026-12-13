@@ -140,6 +140,7 @@ const primordials = Object.freeze({
     RegExpPrototypeExec: uncurryThis(RegExp.prototype.exec),
 
     // Map
+    MapPrototypeClear: uncurryThis(Map.prototype.clear),
     MapPrototypeGet: uncurryThis(Map.prototype.get),
     MapPrototypeSet: uncurryThis(Map.prototype.set),
     MapPrototypeHas: uncurryThis(Map.prototype.has),
