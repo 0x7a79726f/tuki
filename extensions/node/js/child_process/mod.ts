@@ -73,7 +73,11 @@ function text(value, name) {
 function pathValue(value, name) {
     if (value !== null && typeof value === 'object' && isBuiltinModule('node:url')) {
         const urlModule = commonjsBuiltin('node:url');
-        value = urlModule.fileURLToPath(value);
+        const fileURLToPath = urlModule.fileURLToPath;
+        if (typeof fileURLToPath !== 'function') {
+            throw new TypeError('node:url does not export fileURLToPath');
+        }
+        value = fileURLToPath(value);
     }
     return text(value, name);
 }
@@ -298,21 +302,7 @@ export class ChildProcess extends Emitter {
                 ipcHandle = handle;
                 ArrayPrototypePush(config.env, 'TUKI_IPC_PORT', port, 'TUKI_IPC_TOKEN', token);
             }
-            const result = childSpawn(
-                config.file,
-                config.args,
-                config.cwd,
-                config.env,
-                config.modes,
-                config.detached,
-                config.hide,
-                config.uid,
-                config.gid,
-                config.timeout,
-                config.killSignal,
-                config.argv0,
-                config.verbatim,
-            );
+            const result = childSpawn(config);
             this.#handle = result[0];
             this.pid = result[1];
             wait = result[2];
@@ -489,23 +479,7 @@ export function spawnSync(file, args?, options?) {
     if (o.encoding != null && o.encoding !== 'buffer' && !isEncoding(o.encoding))
         throw invalidArgValue('encoding', o.encoding, 'is invalid');
     try {
-        const result = childSpawnSync(
-            config.file,
-            config.args,
-            config.cwd,
-            config.env,
-            config.modes,
-            config.detached,
-            config.hide,
-            config.uid,
-            config.gid,
-            config.timeout,
-            config.killSignal,
-            config.argv0,
-            config.verbatim,
-            input,
-            max,
-        );
+        const result = childSpawnSync(config, input, max);
         const stdout = decode(result[3], o.encoding),
             stderr = decode(result[4], o.encoding);
         const value: any = {

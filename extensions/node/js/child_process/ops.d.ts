@@ -1,33 +1,25 @@
 declare module 'tuki:node-stream/ops' {
+    interface SpawnOptions {
+        file: string;
+        args: string[];
+        cwd: string | undefined;
+        env: string[];
+        modes: string[];
+        detached: boolean;
+        hide: boolean;
+        uid: number | undefined;
+        gid: number | undefined;
+        timeout: number;
+        killSignal: number;
+        argv0: string | undefined;
+        verbatim: boolean;
+    }
+
     export function childSpawn(
-        file: string,
-        args: string[],
-        cwd: string | undefined,
-        env: string[],
-        modes: string[],
-        detached: boolean,
-        hide: boolean,
-        uid: number | undefined,
-        gid: number | undefined,
-        timeout: number,
-        killSignal: number,
-        argv0: string | undefined,
-        verbatim: boolean,
+        options: SpawnOptions,
     ): [unknown, number, Promise<[number | undefined, number | undefined, boolean]>];
     export function childSpawnSync(
-        file: string,
-        args: string[],
-        cwd: string | undefined,
-        env: string[],
-        modes: string[],
-        detached: boolean,
-        hide: boolean,
-        uid: number | undefined,
-        gid: number | undefined,
-        timeout: number,
-        killSignal: number,
-        argv0: string | undefined,
-        verbatim: boolean,
+        options: SpawnOptions,
         input: Uint8Array,
         max: number,
     ): [

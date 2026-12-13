@@ -15,7 +15,7 @@ use tuki_core::{
     bytes::Bytes,
     op, ops,
     scheduling::TaskId,
-    values::{Ctx, Error, IntoJs, NativeObject, Promise, Result, Value},
+    values::{Ctx, Error, FromJs, IntoJs, NativeObject, Object, Promise, Result, Value},
 };
 
 type Reader = Box<dyn AsyncRead + Send + Unpin>;
@@ -46,6 +46,43 @@ pub struct ChildHandle {
     referenced: bool,
 }
 
+pub struct SpawnOptions {
+    file: String,
+    args: Vec<String>,
+    cwd: Option<String>,
+    env: Vec<String>,
+    modes: Vec<String>,
+    detached: bool,
+    hide: bool,
+    uid: Option<u32>,
+    gid: Option<u32>,
+    timeout: u32,
+    kill_signal: i32,
+    argv0: Option<String>,
+    verbatim: bool,
+}
+
+impl<'js> FromJs<'js> for SpawnOptions {
+    fn from_js(ctx: Ctx<'js>, value: Value<'js>) -> Result<Self> {
+        let options = Object::from_js(ctx, value)?;
+        Ok(Self {
+            file: options.get("file")?,
+            args: options.get("args")?,
+            cwd: options.get("cwd")?,
+            env: options.get("env")?,
+            modes: options.get("modes")?,
+            detached: options.get("detached")?,
+            hide: options.get("hide")?,
+            uid: options.get("uid")?,
+            gid: options.get("gid")?,
+            timeout: options.get("timeout")?,
+            kill_signal: options.get("killSignal")?,
+            argv0: options.get("argv0")?,
+            verbatim: options.get("verbatim")?,
+        })
+    }
+}
+
 fn uv(ctx: Ctx<'_>, e: &io::Error, operation: &str, path: Option<&str>) -> Error {
     crate::uv::throw_context(ctx, e, operation, path, None)
 }
@@ -63,7 +100,7 @@ fn stdio(ctx: Ctx<'_>, mode: &str) -> Result<Stdio> {
         }
     }
 }
-fn resolve_stdio(ctx: Ctx<'_>, modes: Vec<String>) -> Result<[Stdio; 3]> {
+fn resolve_stdio(ctx: Ctx<'_>, modes: &[String]) -> Result<[Stdio; 3]> {
     if modes.len() != 3 {
         return Err(Error::type_error("Invalid stdio count"));
     }
@@ -73,58 +110,46 @@ fn resolve_stdio(ctx: Ctx<'_>, modes: Vec<String>) -> Result<[Stdio; 3]> {
         stdio(ctx, &modes[2])?,
     ])
 }
-fn command(
-    file: &str,
-    args: Vec<String>,
-    cwd: Option<String>,
-    env: Vec<String>,
-    modes: [Stdio; 3],
-    detached: bool,
-    hide: bool,
-    uid: Option<u32>,
-    gid: Option<u32>,
-    argv0: Option<String>,
-    verbatim: bool,
-) -> io::Result<Command> {
-    if env.len() % 2 != 0 {
+fn command(config: &SpawnOptions, modes: [Stdio; 3]) -> io::Result<Command> {
+    if !config.env.len().is_multiple_of(2) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let mut cmd = Command::new(file);
+    let mut cmd = Command::new(&config.file);
     #[cfg(windows)]
-    if verbatim {
+    if config.verbatim {
         use std::os::windows::process::CommandExt;
-        for arg in args {
+        for arg in &config.args {
             cmd.as_std_mut().raw_arg(arg);
         }
     } else {
-        cmd.args(args);
+        cmd.args(&config.args);
     }
     #[cfg(not(windows))]
     {
-        cmd.args(args);
-        let _ = verbatim;
+        cmd.args(&config.args);
+        let _ = config.verbatim;
     }
     cmd.env_clear();
-    for pair in env.chunks_exact(2) {
+    for pair in config.env.as_chunks::<2>().0 {
         cmd.env(&pair[0], &pair[1]);
     }
-    if let Some(cwd) = cwd {
+    if let Some(cwd) = &config.cwd {
         cmd.current_dir(cwd);
     }
     let [stdin, stdout, stderr] = modes;
     cmd.stdin(stdin).stdout(stdout).stderr(stderr);
     #[cfg(unix)]
     {
-        if let Some(argv0) = argv0 {
+        if let Some(argv0) = &config.argv0 {
             cmd.arg0(argv0);
         }
-        if let Some(uid) = uid {
+        if let Some(uid) = config.uid {
             cmd.uid(uid);
         }
-        if let Some(gid) = gid {
+        if let Some(gid) = config.gid {
             cmd.gid(gid);
         }
-        if detached {
+        if config.detached {
             // SAFETY: setsid is async-signal-safe and the closure allocates nothing on success.
             unsafe {
                 cmd.pre_exec(|| {
@@ -135,26 +160,26 @@ fn command(
                 });
             }
         }
-        let _ = hide;
+        let _ = config.hide;
     }
     #[cfg(windows)]
     {
-        let _ = argv0;
-        if uid.is_some() || gid.is_some() {
+        let _ = config.argv0;
+        if config.uid.is_some() || config.gid.is_some() {
             return Err(io::ErrorKind::Unsupported.into());
         }
         let mut flags = 0;
-        if detached {
+        if config.detached {
             flags |= 0x00000200 | 0x00000008;
         } // CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
-        if hide && !detached {
+        if config.hide && !config.detached {
             flags |= 0x08000000;
         } // CREATE_NO_WINDOW
         cmd.creation_flags(flags);
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = (detached, hide, uid, gid);
+        let _ = (config.detached, config.hide, config.uid, config.gid);
     }
     Ok(cmd)
 }
@@ -300,28 +325,13 @@ async fn supervise(
 }
 
 #[op]
-pub fn child_spawn<'js>(
-    ctx: Ctx<'js>,
-    file: String,
-    args: Vec<String>,
-    cwd: Option<String>,
-    env: Vec<String>,
-    modes: Vec<String>,
-    detached: bool,
-    hide: bool,
-    uid: Option<u32>,
-    gid: Option<u32>,
-    timeout: u32,
-    kill_signal: i32,
-    argv0: Option<String>,
-    verbatim: bool,
-) -> Result<Value<'js>> {
-    let modes = resolve_stdio(ctx, modes)?;
-    let mut cmd = command(
-        &file, args, cwd, env, modes, detached, hide, uid, gid, argv0, verbatim,
-    )
-    .map_err(|e| uv(ctx, &e, "spawn", Some(&file)))?;
-    let mut child = cmd.spawn().map_err(|e| uv(ctx, &e, "spawn", Some(&file)))?;
+pub fn child_spawn<'js>(ctx: Ctx<'js>, config: SpawnOptions) -> Result<Value<'js>> {
+    let modes = resolve_stdio(ctx, &config.modes)?;
+    let mut cmd =
+        command(&config, modes).map_err(|error| uv(ctx, &error, "spawn", Some(&config.file)))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|error| uv(ctx, &error, "spawn", Some(&config.file)))?;
     let pid = child.id().unwrap_or(0);
     let stdin = Pipe::new(child.stdin.take());
     let stdout = Pipe::new(child.stdout.take().map(|pipe| Box::new(pipe) as Reader));
@@ -330,8 +340,11 @@ pub fn child_spawn<'js>(
         child: Some(child),
         last_signal: None,
     }));
-    let (wait, task) =
-        ops::spawn_tracked(ctx, supervise(process.clone(), timeout, kill_signal), true)?;
+    let (wait, task) = ops::spawn_tracked(
+        ctx,
+        supervise(process.clone(), config.timeout, config.kill_signal),
+        true,
+    )?;
     let handle = NativeObject::new(
         ctx,
         ChildHandle {
@@ -589,35 +602,21 @@ async fn capture(
 #[op]
 pub fn child_spawn_sync<'js>(
     ctx: Ctx<'js>,
-    file: String,
-    args: Vec<String>,
-    cwd: Option<String>,
-    env: Vec<String>,
-    modes: Vec<String>,
-    detached: bool,
-    hide: bool,
-    uid: Option<u32>,
-    gid: Option<u32>,
-    timeout: u32,
-    kill_signal: i32,
-    argv0: Option<String>,
-    verbatim: bool,
+    config: SpawnOptions,
     input: Bytes,
     max: u32,
 ) -> Result<Value<'js>> {
     // A separate runtime avoids nesting block_on inside Tuki's Tokio runtime.
-    let path = file.clone();
-    let modes = resolve_stdio(ctx, modes)?;
+    let path = config.file.clone();
+    let modes = resolve_stdio(ctx, &config.modes)?;
     let worker = std::thread::spawn(move || -> io::Result<SyncResult> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
         runtime.block_on(async move {
-            let mut cmd = command(
-                &file, args, cwd, env, modes, detached, hide, uid, gid, argv0, verbatim,
-            )?;
+            let mut cmd = command(&config, modes)?;
             let child = cmd.spawn()?;
-            capture(child, input, timeout, kill_signal, max).await
+            capture(child, input, config.timeout, config.kill_signal, max).await
         })
     });
     let result = worker

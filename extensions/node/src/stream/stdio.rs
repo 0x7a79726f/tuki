@@ -77,7 +77,13 @@ pub fn stdio_read_cancel(ctx: Ctx<'_>, handle: NativeObject<'_, ReadHandle>) -> 
 
 #[cfg(unix)]
 mod platform {
-    use std::{io, time::Duration};
+    use std::{
+        io,
+        os::{
+            fd::{AsRawFd, FromRawFd, OwnedFd},
+            unix::net::UnixStream,
+        },
+    };
 
     pub fn write(fd: u32, mut bytes: &[u8]) -> io::Result<()> {
         let fd = i32::try_from(fd).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?;
@@ -99,18 +105,25 @@ mod platform {
         Ok(())
     }
 
-    pub async fn read(fd: u32, size: usize) -> io::Result<Vec<u8>> {
+    fn read_ready(fd: OwnedFd, cancelled: UnixStream, size: usize) -> io::Result<Vec<u8>> {
         let mut bytes = vec![0; size];
-        loop {
-            let mut poll = libc::pollfd {
-                fd: i32::try_from(fd).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?,
+        let mut descriptors = [
+            libc::pollfd {
+                fd: fd.as_raw_fd(),
                 events: libc::POLLIN,
                 revents: 0,
-            };
-            // Never change the host descriptor's flags. A zero-timeout poll
-            // allows the scheduler to cancel this future while waiting for input.
-            // SAFETY: poll points to one initialized pollfd.
-            let ready = unsafe { libc::poll(&mut poll, 1, 0) };
+            },
+            libc::pollfd {
+                fd: cancelled.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        loop {
+            // A closed cancellation socket wakes the blocking worker immediately.
+            // Host descriptor flags stay unchanged, and Tokio never blocks on stdin.
+            // SAFETY: descriptors contains two initialized, owned descriptors.
+            let ready = unsafe { libc::poll(descriptors.as_mut_ptr(), 2, -1) };
             if ready < 0 {
                 let error = io::Error::last_os_error();
                 if error.kind() == io::ErrorKind::Interrupted {
@@ -118,27 +131,45 @@ mod platform {
                 }
                 return Err(error);
             }
-            if ready > 0 {
-                if poll.revents & libc::POLLNVAL != 0 {
-                    return Err(io::Error::from_raw_os_error(libc::EBADF));
-                }
-                // SAFETY: bytes is writable for its length; fd remains host-owned.
-                // The host must coordinate access to stdin with other readers.
-                let count = unsafe { libc::read(poll.fd, bytes.as_mut_ptr().cast(), bytes.len()) };
-                if count >= 0 {
-                    bytes.truncate(count as usize);
-                    return Ok(bytes);
-                }
-                let error = io::Error::last_os_error();
-                if !matches!(
-                    error.kind(),
-                    io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock
-                ) {
-                    return Err(error);
-                }
+            if descriptors[1].revents != 0 {
+                return Err(io::ErrorKind::Interrupted.into());
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            if descriptors[0].revents & libc::POLLNVAL != 0 {
+                return Err(io::Error::from_raw_os_error(libc::EBADF));
+            }
+            // The embedder must coordinate other readers of its host descriptor.
+            // SAFETY: bytes is writable for its length and fd is owned by this worker.
+            let count =
+                unsafe { libc::read(fd.as_raw_fd(), bytes.as_mut_ptr().cast(), bytes.len()) };
+            if count >= 0 {
+                bytes.truncate(count as usize);
+                return Ok(bytes);
+            }
+            let error = io::Error::last_os_error();
+            if !matches!(
+                error.kind(),
+                io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock
+            ) {
+                return Err(error);
+            }
         }
+    }
+
+    pub async fn read(fd: u32, size: usize) -> io::Result<Vec<u8>> {
+        let fd = i32::try_from(fd).map_err(|_| io::Error::from_raw_os_error(libc::EBADF))?;
+        // SAFETY: fcntl duplicates the borrowed host descriptor without changing its flags.
+        let duplicate = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
+        if duplicate < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: fcntl returned a new descriptor owned by this read.
+        let fd = unsafe { OwnedFd::from_raw_fd(duplicate) };
+        let (cancel, cancelled) = UnixStream::pair()?;
+        let worker = tokio::task::spawn_blocking(move || read_ready(fd, cancelled, size));
+        let result = worker.await.map_err(io::Error::other)?;
+        // Dropping this future also drops cancel and wakes a still-pending worker.
+        drop(cancel);
+        result
     }
 }
 
