@@ -35,12 +35,26 @@ pub fn initialize(ctx: Ctx<'_>) -> Result<()> {
     })
 }
 
+struct CachedResolver(tuki_core::dns_cache::Cache);
+impl reqwest::dns::Resolve for CachedResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        let cache = self.0.clone();
+        Box::pin(async move {
+            let addresses = cache.resolve(&host, 0).await?;
+            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 fn client(ctx: Ctx<'_>) -> Result<Client> {
+    let cache = tuki_core::dns_cache::cache(ctx)?;
     state::with_state(ctx, |state| {
         let mut client = state.get_mut::<FetchClient>()?;
         if client.0.is_none() {
             client.0 = Some(
                 Client::builder()
+                    .dns_resolver(Arc::new(CachedResolver(cache)))
                     .redirect(Policy::none())
                     .no_proxy()
                     .user_agent(format!("Tuki/{}", version::version()))

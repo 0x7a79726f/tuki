@@ -28,7 +28,7 @@ libgc_rust = { workspace = true }
 libtextcodec_rust = { workspace = true }
 libunicode_rust = { workspace = true, features = ["idna"] }
 thiserror = "2.0.21"
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time", "net"] }
 tuki-macros = { path = "../tuki-macros" }
 
 [build-dependencies]

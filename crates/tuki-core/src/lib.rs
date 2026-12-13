@@ -8,6 +8,7 @@ use libunicode_rust as _;
 pub use tuki_macros::{builtin_modules, extension, generate_ops_module, op};
 
 pub mod bytes;
+pub mod dns_cache;
 pub mod engine;
 pub mod error;
 pub mod extension;

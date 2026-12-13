@@ -139,8 +139,15 @@ fn tcp_bind<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Value<'js
 #[op]
 fn tcp_connect<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Promise<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
+    let cache = tuki_core::dns_cache::cache(ctx)?;
     ops::spawn(ctx, async move {
-        Ok::<_, String>(Io(TcpStream::connect((hostname.as_str(), port)).await.map(Connected)))
+        let result = async {
+            let addresses = cache.resolve(&hostname, port).await?;
+            let result = TcpStream::connect(addresses.as_slice()).await.map(Connected);
+            if result.is_err() { cache.invalidate(&hostname); }
+            result
+        }.await;
+        Ok::<_, String>(Io(result))
     })
 }
 
@@ -152,9 +159,9 @@ impl Drop for PendingConnect {
     fn drop(&mut self) { self.cancel.send_replace(true); }
 }
 
-async fn connect_with_options(host: String, port: u16, local: String, local_port: u16, family: u32) -> io::Result<Connected> {
+async fn connect_with_options(cache: tuki_core::dns_cache::Cache, host: String, port: u16, local: String, local_port: u16, family: u32) -> io::Result<Connected> {
     let mut last = None;
-    for address in tokio::net::lookup_host((host.as_str(), port)).await? {
+    for address in cache.resolve(&host, port).await? {
         if (family == 4 && !address.is_ipv4()) || (family == 6 && !address.is_ipv6()) {
             continue;
         }
@@ -176,6 +183,7 @@ async fn connect_with_options(host: String, port: u16, local: String, local_port
             Err(error) => last = Some(error),
         }
     }
+    cache.invalidate(&host);
     Err(last.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "No matching address")))
 }
 
@@ -183,13 +191,14 @@ async fn connect_with_options(host: String, port: u16, local: String, local_port
 fn tcp_connect_start<'js>(ctx: Ctx<'js>, hostname: String, port: u32, local: String, local_port: u32, family: u32, referenced: bool) -> Result<Value<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     let local_port = u16::try_from(local_port).map_err(|_| Error::range_error("Invalid local port"))?;
+    let cache = tuki_core::dns_cache::cache(ctx)?;
     let (cancel, mut closed) = watch::channel(false);
     let (promise, task) = ops::spawn_tracked(ctx, async move {
         let result = if *closed.borrow() { Ok(None) } else {
             tokio::select! {
                 biased;
                 _ = closed.changed() => Ok(None),
-                result = connect_with_options(hostname, port, local, local_port, family) => result.map(Some),
+                result = connect_with_options(cache, hostname, port, local, local_port, family) => result.map(Some),
             }
         };
         Ok::<_, String>(Io(result))

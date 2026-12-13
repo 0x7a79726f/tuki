@@ -105,8 +105,12 @@ async fn resolve(host: &str, port: u16, family: u32) -> io::Result<SocketAddr> {
 
 #[op]
 fn udp_resolve<'js>(ctx: Ctx<'js>, host: String, family: u32) -> Result<Promise<'js>> {
+    let cache = tuki_core::dns_cache::cache(ctx)?;
     ops::spawn(ctx, async move {
-        Ok::<_, String>(Outcome(resolve(&host, 0, family).await.map(Address)))
+        let result = cache.resolve(&host, 0).await.and_then(|addresses| addresses.into_iter()
+            .find(|addr| family == 0 || (family == 4 && addr.is_ipv4()) || (family == 6 && addr.is_ipv6()))
+            .ok_or_else(|| io::ErrorKind::AddrNotAvailable.into()));
+        Ok::<_, String>(Outcome(result.map(Address)))
     })
 }
 
@@ -139,6 +143,7 @@ fn udp_bind<'js>(ctx: Ctx<'js>, host: String, port: u32, family: u32, reuse_addr
 #[op]
 fn udp_connect<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, Handle>, host: String, port: u32, family: u32) -> Result<Promise<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
+    let cache = tuki_core::dns_cache::cache(ctx)?;
     let (socket, mut closed, referenced) = {
         let h = handle.borrow()?;
         (h.socket()?, h.closed.subscribe(), h.referenced)
@@ -149,7 +154,9 @@ fn udp_connect<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, Handle>, host: Stri
                 biased;
                 _ = closed.changed() => Ok(None),
                 result = async {
-                    let addr = resolve(&host, port, family).await?;
+                    let addr = cache.resolve(&host, port).await?.into_iter()
+                        .find(|addr| family == 0 || (family == 4 && addr.is_ipv4()) || (family == 6 && addr.is_ipv6()))
+                        .ok_or_else(|| io::Error::from(io::ErrorKind::AddrNotAvailable))?;
                     socket.connect(addr).await?;
                     socket.peer_addr().map(|addr| Some(Address(addr)))
                 } => result,
