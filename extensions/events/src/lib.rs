@@ -12,7 +12,7 @@ use tuki_core::extension;
 extension! {
     name = "events",
     dependencies = ["webidl"],
-    grants = ["streams", "fetch"],
+    grants = ["streams", "fetch", "performance"],
     ops = [event_time_stamp, schedule_unreferenced_timeout],
     modules = {
         tuki {

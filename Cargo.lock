@@ -2630,6 +2630,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuki-performance"
+version = "0.1.0"
+dependencies = [
+ "tuki-core",
+ "tuki-transpiler",
+]
+
+[[package]]
 name = "tuki-runtime"
 version = "0.1.0"
 dependencies = [
@@ -2643,6 +2651,7 @@ dependencies = [
  "tuki-fetch",
  "tuki-fs",
  "tuki-node",
+ "tuki-performance",
  "tuki-streams",
  "tuki-structured-clone",
  "tuki-test-extension",

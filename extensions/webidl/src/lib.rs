@@ -18,6 +18,7 @@ extension! {
         "blob",
         "blob-url",
         "fetch",
+        "performance",
         "node",
     ],
     modules = {

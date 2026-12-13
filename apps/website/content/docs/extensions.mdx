@@ -43,12 +43,13 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 | `tuki-fs`               | Filesystem operations and `node:fs` modules                                        | `node`, `encoding`, `node-url` |
 | `tuki-node`             | Buffer, `node:util`, and formatting defaults                                       | `encoding`                     |
 
+| `tuki-performance` | Monotonic clock, user timing and `node:perf_hooks` | `events`, `webidl` |
 | `tuki-streams`          | Web Streams and native byte sources and sinks | `webidl`, `events` |
 | `tuki-blob`             | `Blob`, `File`, and object URL integration | `webidl`, `encoding`, `streams` |
 | `tuki-fetch`            | `Headers`, `Request`, `Response`, `FormData`, and body processing | `webidl`, `events`, `encoding`, `url`, `streams`, `blob` |
 
 The extensions live in
-`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,url,webidl,streams,blob,fetch}`. Each owns its
+`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,url,webidl,streams,blob,fetch,performance}`. Each owns its
 TypeScript sources, build script, and native operations. Their Rust dependencies
 point toward core. Encoding owns the reusable codecs, including distinct WHATWG
 and Node behavior. Core owns only the binary interop needed to transfer owned

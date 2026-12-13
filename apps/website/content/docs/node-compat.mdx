@@ -269,3 +269,7 @@ process event APIs are not implemented. The process object is not an `EventEmitt
 ## `node:assert` and `node:assert/strict`
 
 Callable assertions support equality, deep equality, exception and rejection matching, `match()`, `doesNotMatch()` and `ifError()`. The strict module aliases loose equality methods to strict versions. `util.isDeepStrictEqual()` shares the comparison algorithm. Deep comparison handles cycles, arrays, ordinary objects, enumerable symbol keys, maps, sets, dates, regular expressions, boxed primitives and binary views. Exact Node diagnostics and engine-opaque object checks remain incomplete.
+
+## Performance timing
+
+The independent `performance` extension installs the global `performance` object and the same object in `node:perf_hooks`. It uses a native monotonic clock, supports marks and measures, and reports those entries to PerformanceObserver through microtasks. Engine-specific metrics, resource timing and Node-exact observer scheduling remain unsupported. See the [performance extension README](https://github.com/tukijs/tuki/tree/main/extensions/performance).
