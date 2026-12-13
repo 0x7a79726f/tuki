@@ -13,6 +13,17 @@ console.log(db.prepare('SELECT * FROM users').all());
 db.close();
 ```
 
+## WAL mode
+
+```js
+const db = new DatabaseSync(import.meta.dirname + '/test.db', { wal: true });
+```
+
+The default is `false`, which leaves the database's journal mode unchanged.
+Setting `wal: true` enables write-ahead logging on each open and throws if
+SQLite cannot switch modes, including for in-memory databases. It cannot be
+combined with `readOnly: true`. WAL persists in the database file after closing.
+
 ## Tuki SQL template tag
 
 Tuki also exports `sql`, which is not a Node.js API. Interpolated values become

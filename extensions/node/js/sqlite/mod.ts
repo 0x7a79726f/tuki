@@ -1,58 +1,19 @@
 import { primordials } from 'tuki:core/primordials';
 import { nativeBytes } from 'tuki:encoding/bytes';
+import { codedError, invalidArgType, validateBoolean, validateInteger, validateObject, validateString } from 'tuki:node/errors';
 import {
-    codedError,
-    invalidArgType,
-    validateBoolean,
-    validateInteger,
-    validateObject,
-    validateString,
-} from 'tuki:node/errors';
-import {
-    sqliteCreate,
-    sqliteOpen,
-    sqliteClose,
-    sqliteIsOpen,
-    sqliteIsTransaction,
-    sqliteExec,
-    sqliteLocation,
-    sqliteEnableExtension,
-    sqliteLoadExtension,
-    sqliteDefensive,
-    sqlitePrepare,
-    sqliteStatementClose,
-    sqliteStatementSql,
-    sqliteColumns,
-    sqliteExecute,
-    sqliteIterate,
-    sqliteNext,
-    sqliteIteratorClose,
+    sqliteCreate, sqliteOpen, sqliteClose, sqliteIsOpen, sqliteIsTransaction, sqliteExec,
+    sqliteLocation, sqliteEnableExtension, sqliteLoadExtension, sqliteDefensive,
+    sqlitePrepare, sqliteStatementClose, sqliteStatementSql, sqliteColumns,
+    sqliteExecute, sqliteIterate, sqliteNext, sqliteIteratorClose,
 } from 'tuki:node-sqlite/ops';
 
 const {
-    Error,
-    TypeError,
-    ArrayBufferIsView,
-    ArrayIsArray,
-    ObjectFreeze,
-    ObjectGetOwnPropertyNames,
-    ObjectCreate,
-    WeakMap,
-    WeakMapPrototypeGet,
-    WeakMapPrototypeSet,
-    Symbol,
-    SymbolIterator,
+    Error, TypeError, ArrayBufferIsView, ArrayIsArray, ObjectFreeze, ObjectGetOwnPropertyNames,
+    ObjectCreate, WeakMap, WeakMapPrototypeGet, WeakMapPrototypeSet, Symbol, SymbolIterator,
 } = primordials;
 
-export type SQLInputValue =
-    | null
-    | undefined
-    | number
-    | bigint
-    | string
-    | boolean
-    | ArrayBuffer
-    | ArrayBufferView;
+export type SQLInputValue = null | undefined | number | bigint | string | boolean | ArrayBuffer | ArrayBufferView;
 export type SQLOutputValue = null | number | bigint | string | Uint8Array;
 export type Row = Record<string, SQLOutputValue> | SQLOutputValue[];
 export interface SQLQuery {
@@ -66,14 +27,8 @@ function invalid(message: string): never {
 }
 
 function binding(value: unknown): SQLInputValue {
-    if (
-        value === null ||
-        value === undefined ||
-        typeof value === 'number' ||
-        typeof value === 'bigint' ||
-        typeof value === 'string' ||
-        typeof value === 'boolean'
-    ) {
+    if (value === null || value === undefined || typeof value === 'number' ||
+        typeof value === 'bigint' || typeof value === 'string' || typeof value === 'boolean') {
         return value as SQLInputValue;
     }
     if (typeof value === 'object') {
@@ -88,11 +43,7 @@ function binding(value: unknown): SQLInputValue {
 
 /** Tuki extension. Interpolations are SQLite parameters, never SQL fragments. */
 export function sql(strings: TemplateStringsArray, ...values: SQLInputValue[]): SQLQuery {
-    if (
-        !ArrayIsArray(strings) ||
-        strings.length !== values.length + 1 ||
-        !ArrayIsArray(strings.raw)
-    ) {
+    if (!ArrayIsArray(strings) || strings.length !== values.length + 1 || !ArrayIsArray(strings.raw)) {
         throw invalidArgType('strings', 'a template strings array', strings);
     }
     let text = '';
@@ -126,6 +77,7 @@ function sourceOf(value: string | SQLQuery): [string, SQLQuery | undefined] {
 interface DatabaseOptions {
     open?: boolean;
     readOnly?: boolean;
+    wal?: boolean;
     enableForeignKeyConstraints?: boolean;
     enableDoubleQuotedStringLiterals?: boolean;
     allowExtension?: boolean;
@@ -136,11 +88,7 @@ interface DatabaseOptions {
     allowUnknownNamedParameters?: boolean;
 }
 
-function booleanOption(
-    options: DatabaseOptions,
-    key: keyof DatabaseOptions,
-    fallback: boolean,
-): boolean {
+function booleanOption(options: DatabaseOptions, key: keyof DatabaseOptions, fallback: boolean): boolean {
     const value = options[key];
     if (value === undefined) return fallback;
     validateBoolean(value, 'options.' + key);
@@ -160,6 +108,7 @@ export class DatabaseSync {
         validateObject(options, 'options');
         const open = booleanOption(options, 'open', true);
         const readOnly = booleanOption(options, 'readOnly', false);
+        const wal = booleanOption(options, 'wal', false);
         const foreignKeys = booleanOption(options, 'enableForeignKeyConstraints', true);
         const doubleQuoted = booleanOption(options, 'enableDoubleQuotedStringLiterals', false);
         const allowExtension = booleanOption(options, 'allowExtension', false);
@@ -168,20 +117,8 @@ export class DatabaseSync {
         this.#readBigInts = booleanOption(options, 'readBigInts', false);
         this.#returnArrays = booleanOption(options, 'returnArrays', false);
         this.#allowBareNamedParameters = booleanOption(options, 'allowBareNamedParameters', true);
-        this.#allowUnknownNamedParameters = booleanOption(
-            options,
-            'allowUnknownNamedParameters',
-            false,
-        );
-        this.#handle = sqliteCreate(
-            location,
-            open,
-            readOnly,
-            foreignKeys,
-            doubleQuoted,
-            timeout,
-            allowExtension,
-        );
+        this.#allowUnknownNamedParameters = booleanOption(options, 'allowUnknownNamedParameters', false);
+        this.#handle = sqliteCreate(location, open, readOnly, foreignKeys, doubleQuoted, timeout, allowExtension, wal);
     }
     get isOpen(): boolean {
         return sqliteIsOpen(this.#handle);
@@ -214,13 +151,8 @@ export class DatabaseSync {
     prepare(source: string | SQLQuery): StatementSync {
         const [text, query] = sourceOf(source);
         return new StatementSync(
-            statementToken,
-            sqlitePrepare(this.#handle, text, query !== undefined),
-            query,
-            this.#readBigInts,
-            this.#returnArrays,
-            this.#allowBareNamedParameters,
-            this.#allowUnknownNamedParameters,
+            statementToken, sqlitePrepare(this.#handle, text, query !== undefined), query,
+            this.#readBigInts, this.#returnArrays, this.#allowBareNamedParameters, this.#allowUnknownNamedParameters,
         );
     }
     location(dbName = 'main'): string | null {
@@ -253,10 +185,7 @@ function parameters(args: Parameters): Bindings {
     if (first !== null && typeof first === 'object' && !ArrayBufferIsView(first)) {
         // ArrayBuffers are scalar BLOBs, other objects supply named bindings.
         let isBuffer = false;
-        try {
-            nativeBytes(first);
-            isBuffer = true;
-        } catch {}
+        try { nativeBytes(first); isBuffer = true; } catch {}
         if (!isBuffer) {
             const keys = ObjectGetOwnPropertyNames(first);
             for (let i = 0; i < keys.length; i++) {
@@ -293,15 +222,8 @@ export class StatementSync {
     #unknown: boolean;
     #closed = false;
 
-    constructor(
-        token: unknown,
-        handle: unknown,
-        query: SQLQuery | undefined,
-        bigints: boolean,
-        arrays: boolean,
-        bare: boolean,
-        unknown: boolean,
-    ) {
+    constructor(token: unknown, handle: unknown, query: SQLQuery | undefined,
+        bigints: boolean, arrays: boolean, bare: boolean, unknown: boolean) {
         if (token !== statementToken) {
             throw codedError(TypeError, 'ERR_ILLEGAL_CONSTRUCTOR', 'Illegal constructor');
         }
@@ -329,18 +251,8 @@ export class StatementSync {
     }
     #execute(args: Parameters, mode: number): unknown {
         const [names, named, positional] = this.#bindings(args);
-        return sqliteExecute(
-            this.#handle,
-            names,
-            named,
-            positional,
-            this.#bare,
-            this.#unknown,
-            this.#query !== undefined,
-            this.#bigints,
-            this.#arrays,
-            mode,
-        );
+        return sqliteExecute(this.#handle, names, named, positional, this.#bare, this.#unknown,
+            this.#query !== undefined, this.#bigints, this.#arrays, mode);
     }
     all(...args: Parameters): Row[] {
         return this.#execute(args, 0) as Row[];
@@ -353,17 +265,8 @@ export class StatementSync {
     }
     iterate(...args: Parameters): IterableIterator<Row> {
         const [names, named, positional] = this.#bindings(args);
-        const cursor = sqliteIterate(
-            this.#handle,
-            names,
-            named,
-            positional,
-            this.#bare,
-            this.#unknown,
-            this.#query !== undefined,
-            this.#bigints,
-            this.#arrays,
-        );
+        const cursor = sqliteIterate(this.#handle, names, named, positional,
+            this.#bare, this.#unknown, this.#query !== undefined, this.#bigints, this.#arrays);
         let done = false;
         return {
             next(): IteratorResult<Row> {
@@ -386,9 +289,7 @@ export class StatementSync {
                 }
                 return { done: true, value: undefined };
             },
-            [SymbolIterator]() {
-                return this;
-            },
+            [SymbolIterator]() { return this; },
         };
     }
     get sourceSQL(): string {

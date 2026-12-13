@@ -78,3 +78,64 @@ test('sql tag binds data without interpolating SQL text', async () => {
         equal(db.prepare('SELECT count(*) AS n FROM users').get().n, 1);
     } finally { db.close(); }
 });
+
+
+test('wal option matches Node journal mode and connection lifecycle', async () => {
+    // Older Node releases ignore the newly introduced option.
+    if (!process.versions.tuki) {
+        const probe = new DatabaseSync(':memory:', { open: false, wal: true });
+        try {
+            probe.open();
+            return;
+        } catch (error) {
+            if (error.code !== 'ERR_INVALID_ARG_VALUE') throw error;
+        } finally {
+            if (probe.isOpen) probe.close();
+        }
+    }
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'tuki-sqlite-wal-'));
+    const path = join(dir, 'test.db');
+    const mode = db => db.prepare('PRAGMA journal_mode').get().journal_mode;
+    const connections = [];
+    const open = (path, options) => {
+        const db = new DatabaseSync(path, options);
+        connections.push(db);
+        return db;
+    };
+    try {
+        const initial = open(path);
+        equal(mode(initial), 'delete');
+        initial.close();
+        const explicit = open(path, { wal: false });
+        equal(mode(explicit), 'delete');
+        explicit.close();
+        const deferred = open(path, { wal: true, open: false });
+        equal(deferred.isOpen, false);
+        deferred.open();
+        equal(mode(deferred), 'wal');
+        deferred.exec('PRAGMA journal_mode = DELETE');
+        equal(mode(deferred), 'delete');
+        deferred.close();
+        deferred.open();
+        equal(mode(deferred), 'wal');
+        deferred.close();
+        const persisted = open(path, { wal: false });
+        equal(mode(persisted), 'wal');
+        persisted.close();
+        const defaultMode = open(path);
+        equal(mode(defaultMode), 'wal');
+        defaultMode.close();
+        assert.throws(() => open(path, { wal: true, readOnly: true, open: false }), { code: 'ERR_INVALID_ARG_VALUE' });
+        assert.throws(() => open(path, { wal: 'yes' }), { code: 'ERR_INVALID_ARG_TYPE' });
+        assert.throws(() => open(':memory:', { wal: true }), { code: 'ERR_INVALID_ARG_VALUE' });
+        const memory = open(':memory:', { wal: true, open: false });
+        assert.throws(() => memory.open(), { code: 'ERR_INVALID_ARG_VALUE' });
+        equal(memory.isOpen, false);
+    } finally {
+        for (const db of connections) if (db.isOpen) db.close();
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
