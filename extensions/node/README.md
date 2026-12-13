@@ -4,7 +4,7 @@ Selected Node.js compatibility APIs and process configuration.
 
 ## API
 
-The `Buffer` and `process` globals; `node:buffer`, `node:process`, `node:module`, `node:os`, `node:path` (including `node:path/posix` and `node:path/win32`), `node:querystring`, and `node:util`. The crate also contains the separate `node-crypto` and `node-url` extensions for `node:crypto` and `node:url`.
+The `Buffer`, `process`, `global`, `Navigator`, and `navigator` globals; `node:buffer`, `node:process`, `node:module`, `node:os`, `node:path` (including `node:path/posix` and `node:path/win32`), `node:querystring`, and `node:util`. The crate also contains the separate `node-crypto` and `node-url` extensions for `node:crypto` and `node:url`.
 
 ## Integration
 
@@ -12,7 +12,13 @@ Runtime extension name: `node`. Required extensions: [`encoding`](../encoding).
 
 Included by the standard runtime through its `node` Cargo feature. Embedders using the minimal core builder must register `tuki_node::init()` and all required dependencies (including transitive ones).
 
-Buffer and process are installed as lazy globals and share identity with their module exports. The embedder supplies `ProcessConfig`; the environment is per runtime. `process.nextTick()` and exit requests delegate to core scheduling and termination.
+Buffer and process are installed as lazy globals and share identity with their module exports. The legacy `global` alias is identical to `globalThis`. The embedder supplies `ProcessConfig`; the environment is per runtime. `process.nextTick()` and exit requests delegate to core scheduling and termination.
+
+The navigator exposes `hardwareConcurrency`, `language`, `languages`, `platform`, and
+`userAgent`. It shares the affinity-aware CPU count operation with `node:os`, uses LibJS's
+default Intl locale, and reports `Tuki/<version>` rather than impersonating Node.
+The language list is frozen. CPU count and host identity are resolved lazily.
+`navigator.locks` is not implemented.
 
 The `node-crypto` descriptor, registered using `tuki_node::crypto::init()`, requires `crypto`, `encoding` and `node`. The standard runtime installs it when both `crypto` and `node` features are enabled. It reuses native operations from [`tuki-crypto`](../crypto).
 
