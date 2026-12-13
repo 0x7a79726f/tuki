@@ -34,7 +34,7 @@ pub struct PropertyDescriptor {
     getter: Option<Callback>,
     setter: Option<Callback>,
     value: Handle,
-    attributes: u32,
+    pub(super) attributes: u32,
     data: Handle,
 }
 
