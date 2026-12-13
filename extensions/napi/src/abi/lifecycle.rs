@@ -41,7 +41,7 @@ pub(super) struct Lifecycle {
 #[derive(Default)]
 struct RuntimeEnvironments(RefCell<Vec<Rc<Environment>>>);
 
-pub(super) fn initialize_lifecycle(ctx: Ctx<'_>) -> Result<()> {
+pub(crate) fn initialize_lifecycle(ctx: Ctx<'_>) -> Result<()> {
     state::with_state(ctx, |s| {
         s.insert(RuntimeEnvironments::default())?;
         Ok(())
@@ -60,7 +60,7 @@ fn environments(ctx: Ctx<'_>) -> Result<Vec<Rc<Environment>>> {
     state::with_state(ctx, |s| Ok(s.get::<RuntimeEnvironments>()?.0.borrow().clone()))
 }
 
-fn matches(target: &WeakPersistent, ctx: Ctx<'_>, value: &Value<'_>) -> Result<bool> {
+fn matches<'js>(target: &WeakPersistent, ctx: Ctx<'js>, value: &Value<'js>) -> Result<bool> {
     Ok(target.value(ctx)?.is_some_and(|object| object.strict_equals(value)))
 }
 
@@ -127,14 +127,14 @@ fn shutdown(ctx: Ctx<'_>) -> Result<()> {
     first_error.map_or(Ok(()), Err)
 }
 
-fn find_attachment(env: &Environment, ctx: Ctx<'_>, value: &Value<'_>, kind: Kind) -> Result<Option<usize>> {
+fn find_attachment<'js>(env: &Environment, ctx: Ctx<'js>, value: &Value<'js>, kind: Kind) -> Result<Option<usize>> {
     for (i, item) in env.lifecycle.attachments.borrow().iter().enumerate() {
         if item.kind == kind && matches(&item.target, ctx, value)? { return Ok(Some(i)); }
     }
     Ok(None)
 }
 
-pub(super) fn is_external(ctx: Ctx<'_>, value: &Value<'_>) -> Result<bool> {
+pub(super) fn is_external<'js>(ctx: Ctx<'js>, value: &Value<'js>) -> Result<bool> {
     for env in environments(ctx)? {
         if find_attachment(&env, ctx, value, Kind::External)?.is_some() { return Ok(true); }
     }
