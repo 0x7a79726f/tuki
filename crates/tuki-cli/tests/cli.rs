@@ -724,3 +724,29 @@ fn module_interop_edge_cases_fail_with_javascript_errors_instead_of_aborting() {
         );
     }
 }
+
+#[test]
+fn environment_files_preserve_host_values_and_last_file_wins() {
+    let script = Script::new("console.log(process.env.TUKI_ENV_A, process.env.TUKI_ENV_B);");
+    let directory = script.0.parent().unwrap();
+    let first = directory.join("first.env");
+    let second = directory.join("second.env");
+    fs::write(&first, "TUKI_ENV_A=first\nTUKI_ENV_B=first\n").unwrap();
+    fs::write(&second, "TUKI_ENV_A=second\nTUKI_ENV_B=second\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--env-file")
+        .arg(first)
+        .arg("--env-file-if-exists")
+        .arg(directory.join("missing.env"))
+        .arg("--env-file")
+        .arg(second)
+        .arg(&script.0)
+        .env_remove("TUKI_ENV_A")
+        .env("TUKI_ENV_B", "host")
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "second host\n");
+}

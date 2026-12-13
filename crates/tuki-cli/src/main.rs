@@ -1,12 +1,13 @@
 use std::{
-    env,
+    collections::BTreeMap,
+    env, fs,
     io::{self, Write},
     path::Path,
 };
 
 mod panic;
 
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches, Parser};
 use tuki_runtime::{ProcessConfig, error::TukiError};
 
 #[derive(Parser, Debug)]
@@ -20,6 +21,14 @@ struct Cli {
     /// Disable LibJS's optimizing JIT and execute using the interpreter
     #[arg(long)]
     jitless: bool,
+
+    /// Load environment variables from a dotenv file (repeatable)
+    #[arg(long, value_name = "FILE")]
+    env_file: Vec<String>,
+
+    /// Load a dotenv file if it exists (repeatable)
+    #[arg(long, value_name = "FILE")]
+    env_file_if_exists: Vec<String>,
 
     /// Path to the JavaScript or TypeScript module to execute
     #[arg(value_name = "FILE")]
@@ -35,7 +44,7 @@ struct Cli {
 }
 
 /// Build `process` metadata from the host, as Node does for its own entrypoint.
-fn process_config(cli: &Cli) -> ProcessConfig {
+fn process_config(cli: &Cli, file_env: &[(String, String)]) -> ProcessConfig {
     let argv0 = env::args_os()
         .next()
         .map(|value| value.to_string_lossy().into_owned())
@@ -53,7 +62,7 @@ fn process_config(cli: &Cli) -> ProcessConfig {
     argv.push(script);
     argv.extend(cli.args.iter().cloned());
 
-    let env = env::vars_os()
+    let mut env: Vec<(String, String)> = env::vars_os()
         .map(|(name, value)| {
             (
                 name.to_string_lossy().into_owned(),
@@ -61,6 +70,11 @@ fn process_config(cli: &Cli) -> ProcessConfig {
             )
         })
         .collect();
+    for (key, value) in file_env {
+        if !env.iter().any(|(name, _)| env_name_eq(name, key)) {
+            env.push((key.clone(), value.clone()));
+        }
+    }
 
     ProcessConfig {
         argv,
@@ -75,10 +89,45 @@ fn process_config(cli: &Cli) -> ProcessConfig {
     }
 }
 
+fn env_name_eq(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
+fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, String)>, String> {
+    let mut files = Vec::new();
+    for (id, paths, optional) in [
+        ("env_file", &cli.env_file, false),
+        ("env_file_if_exists", &cli.env_file_if_exists, true),
+    ] {
+        if let Some(indices) = matches.indices_of(id) {
+            files.extend(indices.zip(paths).map(|(index, path)| (index, path, optional)));
+        }
+    }
+    files.sort_by_key(|(index, _, _)| *index);
+
+    let mut entries = BTreeMap::new();
+    for (_, path, optional) in files {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(err) if optional && err.kind() == io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(format!("{path}: {err}")),
+        };
+        for (name, value) in tuki_runtime::parse_env(&String::from_utf8_lossy(&bytes)) {
+            let key = if cfg!(windows) { name.to_ascii_uppercase() } else { name };
+            entries.insert(key, value);
+        }
+    }
+    Ok(entries.into_iter().collect())
+}
+
 /// Run the entrypoint and return its exit code. The runtime is dropped before the
 /// caller exits, so retained JavaScript values are released first.
-async fn run(cli: &Cli) -> i32 {
-    let mut tuki = match tuki_runtime::builder().state(process_config(cli)).build() {
+async fn run(cli: &Cli, file_env: &[(String, String)]) -> i32 {
+    let mut tuki = match tuki_runtime::builder().state(process_config(cli, file_env)).build() {
         Ok(tuki) => tuki,
         Err(err) => {
             eprintln!("{err}");
@@ -100,7 +149,15 @@ fn main() {
     // Installed first so that panics during startup are reported too.
     panic::install();
 
-    let cli = Cli::parse();
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
+    let file_env = match read_env_files(&cli, &matches) {
+        Ok(entries) => entries,
+        Err(err) => {
+            eprintln!("{err}");
+            std::process::exit(1);
+        }
+    };
     if cli.jitless {
         // SAFETY: The CLI is still single-threaded, before Tokio or LibJS
         // starts any threads. LibJS reads this option during VM creation.
@@ -111,7 +168,7 @@ fn main() {
         .enable_all()
         .build();
     let code = match runtime {
-        Ok(runtime) => runtime.block_on(run(&cli)),
+        Ok(runtime) => runtime.block_on(run(&cli, &file_env)),
         Err(err) => {
             eprintln!("Failed to start the async runtime: {err}");
             1
