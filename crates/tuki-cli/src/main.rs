@@ -7,6 +7,7 @@ use std::{
 
 mod panic;
 mod scripts;
+mod watch;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
 use tuki_runtime::{ProcessConfig, error::TukiError};
@@ -50,6 +51,14 @@ struct Cli {
     /// Run a script from the nearest package.json
     #[arg(long, value_name = "SCRIPT", conflicts_with_all = ["eval", "print", "require", "import"])]
     run: Option<String>,
+
+    /// Restart the script when source files in its directory change
+    #[arg(long, conflicts_with_all = ["eval", "print", "run"])]
+    watch: bool,
+
+    /// Watch additional files or directories (repeatable)
+    #[arg(long, value_name = "PATH", requires = "watch")]
+    watch_path: Vec<String>,
 
     /// Path to the JavaScript or TypeScript module to execute
     #[arg(value_name = "FILE")]
@@ -217,6 +226,21 @@ fn main() {
 
     let matches = Cli::command().get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
+    if cli.watch {
+        let Some(file) = &cli.file else {
+            eprintln!("--watch requires a script file");
+            std::process::exit(1);
+        };
+        let result = watch::run(file, &cli.watch_path, &cli.env_file, &cli.env_file_if_exists);
+        let code = match result {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("{error}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
     if let Some(name) = &cli.run {
         let args: Vec<&str> = cli.file.iter().chain(cli.args.iter()).map(String::as_str).collect();
         let code = match scripts::run(name, &args) {
