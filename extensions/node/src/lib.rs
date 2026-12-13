@@ -10,6 +10,8 @@ mod glob;
 mod os;
 mod process;
 mod vm;
+pub mod workers;
+use workers::{worker_info, worker_spawn, worker_send, worker_wait, worker_take, worker_ref, worker_close, worker_terminate, worker_channel, worker_broadcast};
 use vm::{vm_compile_function, vm_create_context, vm_run_script, vm_validate_script};
 mod process_signals;
 pub use process_signals::ProcessSignalEvents;
@@ -72,7 +74,8 @@ fn util_system_errors<'js>(ctx: Ctx<'js>) -> values::Result<Vec<values::Value<'j
 }
 
 fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
-    process::install(ctx)
+    process::install(ctx)?;
+    workers::install(ctx)
 }
 
 /// Whether `node:util` colors inspected values by default. Color settings come from the
@@ -268,6 +271,8 @@ extension! {
         vm_validate_script,
         vm_run_script,
         vm_compile_function,
+        worker_info, worker_spawn, worker_send, worker_wait, worker_take,
+        worker_ref, worker_close, worker_terminate, worker_channel, worker_broadcast,
     ],
     modules = {
         tuki {

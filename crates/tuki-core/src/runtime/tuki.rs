@@ -1,4 +1,4 @@
-use std::{borrow::Cow, rc::Rc};
+use std::{borrow::Cow, rc::Rc, sync::{Arc, Mutex}};
 
 use super::{
     engine::Engine,
@@ -23,6 +23,21 @@ use crate::{
     values::{self, Ctx, Persistent, Promise},
 };
 
+/// A revocable cross-thread interrupt capability. It never grants access to JS values.
+#[derive(Clone)]
+pub struct InterruptHandle(Arc<Mutex<Option<usize>>>);
+
+impl InterruptHandle {
+    pub fn request(&self) {
+        let slot = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(address) = *slot {
+            // SAFETY: Tuki revokes the slot under this same lock before destroying
+            // the VM. LibJS explicitly permits request_interrupt on other threads.
+            unsafe { (&*(address as *const libjs_rust::api::Vm)).request_interrupt() };
+        }
+    }
+}
+
 pub struct Tuki {
     // Rust services drop before the engine. Drop releases every JavaScript value they or
     // the host state retain while the VM still exists.
@@ -31,6 +46,7 @@ pub struct Tuki {
     _source_maps: Rc<SourceMapState>,
     event_loop: EventLoop,
     engine: Engine,
+    interrupt: InterruptHandle,
 }
 
 impl Tuki {
@@ -72,12 +88,14 @@ impl Tuki {
         loader::install(engine.vm());
 
         // From here on, Drop releases whatever a failed initialization retained.
+        let interrupt = InterruptHandle(Arc::new(Mutex::new(Some(engine.vm() as *const _ as usize))));
         let runtime = Self {
             state,
             resolution,
             _source_maps: source_maps,
             event_loop,
             engine,
+            interrupt,
         };
 
         runtime.initialize()?;
@@ -294,6 +312,10 @@ impl Tuki {
 
     /// The exit code JavaScript set for normal completion, such as `process.exitCode`.
     /// An explicit exit request is reported as [`TukiError::Exit`] instead.
+    pub fn interrupt_handle(&self) -> InterruptHandle {
+        self.interrupt.clone()
+    }
+
     pub fn exit_code(&self) -> Option<i32> {
         self.event_loop.exit_code()
     }
@@ -301,6 +323,7 @@ impl Tuki {
 
 impl Drop for Tuki {
     fn drop(&mut self) {
+        *self.interrupt.0.lock().unwrap_or_else(|error| error.into_inner()) = None;
         let vm = self.engine.vm();
 
         // Abort native futures first so none completes into a VM that is going away.

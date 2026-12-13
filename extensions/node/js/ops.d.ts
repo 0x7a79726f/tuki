@@ -1,5 +1,15 @@
 declare module 'tuki:node/ops' {
     /** Whether `node:util` colors inspected values by default. */
+    export function workerInfo(): { id: number; name: string; parent?: number; data: any };
+    export function workerChannel(): [number, number];
+    export function workerBroadcast(name: string): number;
+    export function workerSend(id: number, value: unknown): void;
+    export function workerWait(id: number): Promise<boolean>;
+    export function workerTake(id: number): { kind: string; value?: any } | undefined;
+    export function workerRef(id: number, referenced: boolean): void;
+    export function workerClose(id: number): void;
+    export function workerTerminate(id: number): void;
+    export function workerSpawn(entry: string, eval: boolean, name: string, data: unknown, argv: string[]): [number, number];
     export function consoleColorsEnabled(): boolean;
     export function utilTypeBrand(value: unknown, kind: string): boolean;
     export function utilSystemErrors(): any[];

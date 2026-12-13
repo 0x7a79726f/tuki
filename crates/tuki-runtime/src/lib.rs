@@ -9,6 +9,8 @@ pub use tuki_node::{ProcessConfig, ProcessSignalEvents, parse_env};
 /// Use the core builder to select a different set for an individual instance.
 pub fn builder() -> RuntimeBuilder {
     let builder = Tuki::builder().package_resolution(true);
+    #[cfg(feature = "node")]
+    let builder = builder.state(tuki_node::workers::WorkerFactory(build_worker));
 
     #[cfg(feature = "webidl")]
     let builder = builder.extension(tuki_webidl::init());
@@ -89,4 +91,12 @@ pub fn builder() -> RuntimeBuilder {
     let builder = builder.extension(tuki_node::url::init());
 
     builder
+}
+
+#[cfg(feature = "node")]
+fn build_worker(
+    config: ProcessConfig,
+    context: tuki_node::workers::WorkerContext,
+) -> Result<Tuki, error::TukiError> {
+    builder().state(config).state(context).build()
 }

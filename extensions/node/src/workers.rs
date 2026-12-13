@@ -1,0 +1,332 @@
+//! Native worker ownership and message queues. Only owned serialization records
+//! cross OS threads; VM-local handles stay on the owner thread.
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{Arc, Mutex, OnceLock, Weak, atomic::{AtomicBool, AtomicU32, Ordering}},
+    thread::JoinHandle,
+};
+use tokio::sync::Notify;
+use tuki_core::{
+    Tuki, error::TukiError, op, ops, state,
+    runtime::tuki::InterruptHandle,
+    structured_data::{serialize_message, deserialize_message},
+    values::{Ctx, Error, Object, Promise, Result, Value},
+};
+use crate::ProcessConfig;
+
+type Bytes = Vec<u8>;
+type Shared = Arc<Mailbox>;
+enum Packet { Message(Bytes), Online, Error(String), Exit(i32) }
+
+#[derive(Default)]
+struct Mailbox {
+    queue: Mutex<VecDeque<Packet>>,
+    closed: AtomicBool,
+    notify: Notify,
+}
+impl Mailbox {
+    fn push(&self, packet: Packet) {
+        let mut queue = self.queue.lock().unwrap();
+        if !self.closed.load(Ordering::Acquire) {
+            queue.push_back(packet);
+            self.notify.notify_one();
+        }
+    }
+    fn close(&self) {
+        let _queue = self.queue.lock().unwrap();
+        self.closed.store(true, Ordering::Release);
+        self.notify.notify_one();
+    }
+    async fn ready(&self) -> bool {
+        loop {
+            let notified = self.notify.notified();
+            if !self.queue.lock().unwrap().is_empty() { return true; }
+            if self.closed.load(Ordering::Acquire) { return false; }
+            notified.await;
+        }
+    }
+}
+
+#[derive(Default)]
+struct Control {
+    cancelled: AtomicBool,
+    wake: Notify,
+    interrupt: Mutex<Option<InterruptHandle>>,
+}
+impl Control {
+    fn stop(&self) {
+        self.cancelled.store(true, Ordering::Release);
+        if let Some(handle) = self.interrupt.lock().unwrap().as_ref() { handle.request(); }
+        self.wake.notify_one();
+    }
+    fn attach(&self, handle: InterruptHandle) {
+        let mut slot = self.interrupt.lock().unwrap();
+        if self.cancelled.load(Ordering::Acquire) { handle.request(); }
+        *slot = Some(handle);
+    }
+}
+
+struct Port {
+    inbox: Shared,
+    peer: Option<Shared>,
+    broadcast: Option<String>,
+    referenced: bool,
+    pending: Option<u32>,
+    close_peer: bool,
+}
+impl Port {
+    fn new(inbox: Shared, peer: Option<Shared>, close_peer: bool) -> Self {
+        Self { inbox, peer, broadcast: None, referenced: true, pending: None, close_peer }
+    }
+}
+impl Drop for Port {
+    fn drop(&mut self) {
+        self.inbox.close();
+        if self.close_peer {
+            if let Some(peer) = &self.peer { peer.close(); }
+        }
+    }
+}
+struct Child { control: Arc<Control>, join: JoinHandle<()> }
+
+/// Factory supplied by an embedding application, rather than depending on tuki-runtime.
+#[derive(Clone, Copy)]
+pub struct WorkerFactory(pub fn(ProcessConfig, WorkerContext) -> std::result::Result<Tuki, TukiError>);
+
+pub struct WorkerContext {
+    id: u32,
+    name: String,
+    data: Bytes,
+    inbox: Shared,
+    peer: Shared,
+}
+#[derive(Default)]
+struct Workers {
+    id: u32,
+    name: String,
+    data: Option<Bytes>,
+    parent: Option<u32>,
+    next: u32,
+    ports: HashMap<u32, Port>,
+    children: HashMap<u32, Child>,
+}
+impl Workers {
+    fn add(&mut self, port: Port) -> Result<u32> {
+        self.next = self.next.checked_add(1).ok_or_else(|| Error::message("Too many message ports"))?;
+        self.ports.insert(self.next, port);
+        Ok(self.next)
+    }
+}
+impl Drop for Workers {
+    fn drop(&mut self) {
+        for child in self.children.values() { child.control.stop(); }
+        self.ports.clear();
+        for (_, child) in self.children.drain() { let _ = child.join.join(); }
+    }
+}
+static NEXT_THREAD: AtomicU32 = AtomicU32::new(1);
+type Broadcasts = HashMap<String, Vec<Weak<Mailbox>>>;
+fn broadcasts() -> &'static Mutex<Broadcasts> {
+    static REGISTRY: OnceLock<Mutex<Broadcasts>> = OnceLock::new();
+    REGISTRY.get_or_init(Default::default)
+}
+fn missing() -> Error { Error::message("Message port is closed") }
+
+pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
+    state::with_state(ctx, |state| {
+        let mut workers = Workers::default();
+        if let Some(context) = state.remove::<WorkerContext>()? {
+            workers.id = context.id;
+            workers.name = context.name;
+            workers.data = Some(context.data);
+            let mut parent = Port::new(context.inbox, Some(context.peer), false);
+            parent.referenced = false;
+            workers.parent = Some(workers.add(parent)?);
+        }
+        state.insert(workers)?;
+        Ok(())
+    })
+}
+#[op]
+pub fn worker_info<'js>(ctx: Ctx<'js>) -> Result<Object<'js>> {
+    let (id, name, parent, data) = state::with_state(ctx, |state| {
+        let workers = state.get::<Workers>()?;
+        Ok((workers.id, workers.name.clone(), workers.parent, workers.data.clone()))
+    })?;
+    let out = Object::new(ctx)?;
+    out.set("id", id)?;
+    out.set("name", name)?;
+    out.set("parent", parent)?;
+    let data = match data {
+        Some(bytes) => deserialize_message(ctx, &bytes)?,
+        None => ctx.null(),
+    };
+    out.set("data", data)?;
+    Ok(out)
+}
+#[op]
+pub fn worker_channel(ctx: Ctx<'_>) -> Result<Vec<u32>> {
+    let a = Arc::new(Mailbox::default());
+    let b = Arc::new(Mailbox::default());
+    state::with_state(ctx, |state| {
+        let mut workers = state.get_mut::<Workers>()?;
+        let first = workers.add(Port::new(a.clone(), Some(b.clone()), true))?;
+        let second = workers.add(Port::new(b, Some(a), true))?;
+        Ok(vec![first, second])
+    })
+}
+#[op]
+pub fn worker_broadcast(ctx: Ctx<'_>, name: String) -> Result<u32> {
+    let inbox = Arc::new(Mailbox::default());
+    let mut port = Port::new(inbox.clone(), None, false);
+    port.broadcast = Some(name.clone());
+    let id = state::with_state(ctx, |state| state.get_mut::<Workers>()?.add(port))?;
+    let mut registry = broadcasts().lock().unwrap();
+    let entries = registry.entry(name).or_default();
+    entries.retain(|entry| entry.strong_count() != 0);
+    entries.push(Arc::downgrade(&inbox));
+    Ok(id)
+}
+#[op]
+pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>) -> Result<()> {
+    let (inbox, peer, name) = state::with_state(ctx, |state| {
+        let workers = state.get::<Workers>()?;
+        let port = workers.ports.get(&id).ok_or_else(missing)?;
+        Ok((port.inbox.clone(), port.peer.clone(), port.broadcast.clone()))
+    })?;
+    let bytes = serialize_message(&value)?;
+    if let Some(peer) = peer { peer.push(Packet::Message(bytes)); }
+    else if let Some(name) = name {
+        let mut registry = broadcasts().lock().unwrap();
+        if let Some(entries) = registry.get_mut(&name) {
+            entries.retain(|entry| {
+                let Some(target) = entry.upgrade() else { return false; };
+                if !Arc::ptr_eq(&target, &inbox) { target.push(Packet::Message(bytes.clone())); }
+                !target.closed.load(Ordering::Acquire)
+            });
+        }
+    }
+    Ok(())
+}
+#[op]
+pub fn worker_wait<'js>(ctx: Ctx<'js>, id: u32) -> Result<Promise<'js>> {
+    let (inbox, referenced) = state::with_state(ctx, |state| {
+        let workers = state.get::<Workers>()?;
+        let port = workers.ports.get(&id).ok_or_else(missing)?;
+        Ok((port.inbox.clone(), port.referenced))
+    })?;
+    let (promise, task) = ops::spawn_tracked(ctx, async move {
+        Ok::<bool, String>(inbox.ready().await)
+    }, referenced)?;
+    state::with_state(ctx, |state| {
+        if let Some(port) = state.get_mut::<Workers>()?.ports.get_mut(&id) { port.pending = Some(task); }
+        Ok(())
+    })?;
+    Ok(promise)
+}
+#[op]
+pub fn worker_take<'js>(ctx: Ctx<'js>, id: u32) -> Result<Option<Object<'js>>> {
+    let packet = state::with_state(ctx, |state| {
+        let workers = state.get::<Workers>()?;
+        let port = workers.ports.get(&id).ok_or_else(missing)?;
+        let packet = port.inbox.queue.lock().unwrap().pop_front();
+        Ok(packet)
+    })?;
+    let Some(packet) = packet else { return Ok(None); };
+    let out = Object::new(ctx)?;
+    match packet {
+        Packet::Message(bytes) => {
+            out.set("kind", "message")?;
+            out.set("value", deserialize_message(ctx, &bytes)?)?;
+        }
+        Packet::Online => out.set("kind", "online")?,
+        Packet::Error(message) => { out.set("kind", "error")?; out.set("value", message)?; }
+        Packet::Exit(code) => { out.set("kind", "exit")?; out.set("value", code)?; }
+    }
+    Ok(Some(out))
+}
+#[op]
+pub fn worker_ref(ctx: Ctx<'_>, id: u32, referenced: bool) -> Result<()> {
+    let pending = state::with_state(ctx, |state| {
+        let mut workers = state.get_mut::<Workers>()?;
+        let Some(port) = workers.ports.get_mut(&id) else { return Ok(None); };
+        port.referenced = referenced;
+        Ok(port.pending)
+    })?;
+    if let Some(task) = pending { ops::set_referenced(ctx, task, referenced)?; }
+    Ok(())
+}
+#[op]
+pub fn worker_close(ctx: Ctx<'_>, id: u32) -> Result<()> {
+    let port = state::with_state(ctx, |state| Ok(state.get_mut::<Workers>()?.ports.remove(&id)))?;
+    drop(port);
+    Ok(())
+}
+#[op]
+pub fn worker_terminate(ctx: Ctx<'_>, id: u32) -> Result<()> {
+    state::with_state(ctx, |state| {
+        if let Some(child) = state.get::<Workers>()?.children.get(&id) { child.control.stop(); }
+        Ok(())
+    })
+}
+#[op]
+pub fn worker_spawn<'js>(
+    ctx: Ctx<'js>, entry: String, eval: bool, name: String, data: Value<'js>,
+    argv: Vec<String>,
+) -> Result<Vec<u32>> {
+    let bytes = serialize_message(&data)?;
+    let (factory, mut config) = state::with_state(ctx, |state| {
+        let factory = *state.get::<WorkerFactory>().map_err(|_| Error::message("Worker runtime factory is not configured"))?;
+        let config = state.get::<ProcessConfig>().map(|config| config.clone()).unwrap_or_default();
+        Ok((factory, config))
+    })?;
+    config.argv = std::iter::once(config.exec_path.clone()).chain(std::iter::once(if eval { "[worker eval]".into() } else { entry.clone() })).chain(argv).collect();
+    let thread_id = NEXT_THREAD.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .map_err(|_| Error::message("Worker thread ID exhausted"))?;
+    let parent = Arc::new(Mailbox::default());
+    let child = Arc::new(Mailbox::default());
+    let context = WorkerContext { id: thread_id, name: name.clone(), data: bytes, inbox: child.clone(), peer: parent.clone() };
+    let control = Arc::new(Control::default());
+    let stop = control.clone();
+    let events = parent.clone();
+    let join = std::thread::Builder::new().name(if name.is_empty() { format!("tuki-worker-{thread_id}") } else { name }).stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> std::result::Result<i32, TukiError> {
+                let executor = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+                executor.block_on(async {
+                    if stop.cancelled.load(Ordering::Acquire) { return Ok(1); }
+                    let mut runtime = (factory.0)(config, context)?;
+                    stop.attach(runtime.interrupt_handle());
+                    if stop.cancelled.load(Ordering::Acquire) { return Ok(1); }
+                    events.push(Packet::Online);
+                    let result = tokio::select! {
+                        biased;
+                        _ = stop.wake.notified() => return Ok(1),
+                        result = async {
+                            if eval { runtime.execute_main(&entry, None).await }
+                            else { runtime.execute_main_module(&entry).await }
+                        } => result,
+                    };
+                    if stop.cancelled.load(Ordering::Acquire) { return Ok(1); }
+                    match result {
+                        Ok(()) => Ok(runtime.exit_code().unwrap_or(0)),
+                        Err(TukiError::Exit(code)) => Ok(code),
+                        Err(error) => Err(error),
+                    }
+                })
+            }));
+            let code = match result {
+                Ok(Ok(code)) => code,
+                Ok(Err(error)) => { events.push(Packet::Error(error.to_string())); 1 }
+                Err(_) => { events.push(Packet::Error("Worker thread panicked".into())); 1 }
+            };
+            events.push(Packet::Exit(code));
+            events.close();
+        }).map_err(|error| Error::message(error.to_string()))?;
+    state::with_state(ctx, |state| {
+        let mut workers = state.get_mut::<Workers>()?;
+        let id = workers.add(Port::new(parent, Some(child), false))?;
+        workers.children.insert(id, Child { control, join });
+        Ok(vec![id, thread_id])
+    })
+}
