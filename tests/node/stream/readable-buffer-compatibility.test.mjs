@@ -57,7 +57,7 @@ test('readable state reports destruction, close and error', async () => {
     const state = stream._readableState;
     equal(state.destroyed, false);
     equal(state.closeEmitted, false);
-    const finished = new Promise(resolve => stream.on('close', resolve));
+    const finished = new Promise((resolve) => stream.on('close', resolve));
     stream.on('error', () => {});
     stream.destroy(error);
     equal(state.destroyed, true);
