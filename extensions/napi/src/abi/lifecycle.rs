@@ -102,6 +102,7 @@ fn shutdown(ctx: Ctx<'_>) -> Result<()> {
     let mut first_error = None;
     for env in environments(ctx)?.into_iter().rev() {
         env.closing.set(true);
+        shutdown_async_work(&env);
         loop {
             let hook = env.lifecycle.cleanup.borrow_mut().pop();
             let Some((callback, data)) = hook else { break; };
