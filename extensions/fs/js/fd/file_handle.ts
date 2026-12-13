@@ -1,5 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { EventEmitter } from 'node:events';
+import { ReadStream, WriteStream } from 'tuki:fs/file_streams';
 import * as fd from 'tuki:fs/fd_api';
 import * as path from 'tuki:fs/path_api';
 import { bufferFrom } from 'tuki:node/buffer';
@@ -66,6 +67,9 @@ export class FileHandle extends Emitter {
         return { bytesWritten, buffers };
     }
 
+    createReadStream(options?: any) { return new ReadStream(undefined, { ...options, fd: this }); }
+    createWriteStream(options?: any) { return new WriteStream(undefined, { ...options, fd: this }); }
+
     readFile(options?: any) { return this.#run(id => path.readFileAsync(id, options)); }
     writeFile(data: any, options?: any) { return this.#run(id => path.writeFileAsync(id, data, options)); }
     appendFile(data: any, options?: any) { return this.#run(id => path.appendFileAsync(id, data, options)); }
@@ -78,8 +82,8 @@ export class FileHandle extends Emitter {
     utimes(atime: any, mtime: any) { return this.#run(id => fd.futimesAsync(id, atime, mtime)); }
 }
 
-if (primordials.SymbolAsyncDispose !== undefined) {
-    primordials.ObjectDefineProperty(FileHandle.prototype, primordials.SymbolAsyncDispose, {
+if (primordials.Symbol.asyncDispose !== undefined) {
+    primordials.ObjectDefineProperty(FileHandle.prototype, primordials.Symbol.asyncDispose, {
         value: FileHandle.prototype.close, configurable: true, writable: true,
     });
 }
