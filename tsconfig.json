@@ -64,6 +64,7 @@
       "module": ["./extensions/node/js/module.ts"],
       "tuki:node/process-core": ["./extensions/node/js/process/core.ts"],
       "tuki:node/stdio-config": ["./extensions/node/js/process/stdio_config.ts"],
+      "tuki:node-stream/ipc": ["./extensions/node/js/child_process/ipc.ts"],
       "tuki:node-stream/stdio": ["./extensions/node/js/process/stdio.ts"],
       "tuki:node-stream/bootstrap": ["./extensions/node/js/process/stdio_bootstrap.ts"],
       "node:process": ["./extensions/node/js/process/mod.ts"],

@@ -2,7 +2,7 @@ import { primordials } from 'tuki:core/primordials';
 import { EventEmitter } from 'node:events';
 import { Readable, Writable } from 'tuki:node-stream/core';
 import { constants } from 'node:os';
-import process, { env as processEnv, platform } from 'tuki:node/process-core';
+import process, { env as processEnv, platform, execPath, execArgv } from 'tuki:node/process-core';
 import { bufferFrom, fromBytes, bufferToString, bufferConcat, Buffer } from 'tuki:node/buffer';
 import {
     invalidArgType,
@@ -12,6 +12,8 @@ import {
     isErrorContext,
     uvException,
 } from 'tuki:node/errors';
+import { Channel } from 'tuki:node-stream/ipc';
+import { ipcListen, ipcClose } from 'tuki:node-stream/ops';
 import { queueNextTick } from 'tuki:node/ops';
 import {
     isAbortSignal,
@@ -93,8 +95,8 @@ function signalName(number: number | undefined): string | null {
 function stdio(value): string[] {
     if (value === undefined) return ['pipe', 'pipe', 'pipe'];
     const items = typeof value === 'string' ? [value, value, value] : value;
-    if (!ArrayIsArray(items) || items.length > 3)
-        throw invalidArgValue('stdio', value, 'only the three standard streams are supported');
+    if (!ArrayIsArray(items) || items.length > 4 || (items.length === 4 && items[3] !== 'ipc'))
+        throw invalidArgValue('stdio', value, 'only the three standard streams and optional IPC are supported');
     const result = [];
     for (let i = 0; i < 3; i++) {
         let item = items[i] ?? 'pipe';
@@ -153,6 +155,9 @@ function optionsFor(file, args, options) {
         if (cmdShell) verbatim = true;
     }
     const modes = stdio(options.stdio);
+    const ipc = ArrayIsArray(options.stdio) && options.stdio[3] === 'ipc';
+    if (ipc && options.serialization !== undefined && options.serialization !== 'json')
+        throw invalidArgValue('serialization', options.serialization, 'only json is supported');
     const timeout = uint(options.timeout ?? 0, 'timeout');
     const killSignal = signalNumber(options.killSignal);
     if (killSignal === 0)
@@ -165,6 +170,7 @@ function optionsFor(file, args, options) {
         cwd,
         env,
         modes,
+        ipc,
         timeout,
         killSignal,
         options,
@@ -224,7 +230,9 @@ export class ChildProcess extends Emitter {
     exitCode: number | null = null;
     signalCode: string | null = null;
     killed = false;
-    connected = false;
+    #ipc: Channel | undefined;
+    get connected(): boolean { return this.#ipc?.connected ?? false; }
+    get channel(): Channel | null { return this.#ipc?.connected ? this.#ipc : null; }
     stdin: Writable | null = null;
     stdout: Readable | null = null;
     stderr: Readable | null = null;
@@ -253,7 +261,13 @@ export class ChildProcess extends Emitter {
         this.spawnargs = [config.file];
         for (let i = 0; i < config.args.length; i++) this.spawnargs[i + 1] = config.args[i];
         let wait;
+        let ipcHandle;
         try {
+            if (config.ipc) {
+                const [handle, port, token] = ipcListen();
+                ipcHandle = handle;
+                ArrayPrototypePush(config.env, 'TUKI_IPC_PORT', port, 'TUKI_IPC_TOKEN', token);
+            }
             const result = childSpawn(
                 config.file,
                 config.args,
@@ -273,6 +287,7 @@ export class ChildProcess extends Emitter {
             this.pid = result[1];
             wait = result[2];
         } catch (error) {
+            if (ipcHandle !== undefined) ipcClose(ipcHandle);
             const failure = normalizeError(error);
             failure.path = config.file;
             failure.spawnargs = config.args;
@@ -295,6 +310,12 @@ export class ChildProcess extends Emitter {
                 this.#pipes--;
                 this.#finish();
             });
+        }
+        if (ipcHandle !== undefined) {
+            this.stdio[3] = null;
+            this.#pipes++;
+            this.#ipc = new Channel(ipcHandle, this, () => { this.#pipes--; this.#finish(); });
+            this.#ipc.start();
         }
         queueNextTick(() => this.emit('spawn'));
         const signal = config.options.signal;
@@ -350,10 +371,23 @@ export class ChildProcess extends Emitter {
             return false;
         }
     }
+    send(message, sendHandle?, options?, callback?): boolean {
+        if (this.#ipc !== undefined) return this.#ipc.send(message, sendHandle, options, callback);
+        const error = codedError(Error, 'ERR_IPC_CHANNEL_CLOSED', 'Channel closed');
+        const cb = typeof sendHandle === 'function' ? sendHandle : typeof options === 'function' ? options : callback;
+        queueNextTick(() => typeof cb === 'function' ? cb(error) : this.emit('error', error));
+        return false;
+    }
+    disconnect(): void {
+        if (this.#ipc !== undefined) this.#ipc.disconnect();
+        else queueNextTick(() => this.emit('error', codedError(Error, 'ERR_IPC_DISCONNECTED', 'No IPC channel')));
+    }
     ref(): void {
+        this.#ipc?.ref();
         if (this.#handle !== undefined) childRef(this.#handle, true);
     }
     unref(): void {
+        this.#ipc?.unref();
         if (this.#handle !== undefined) childRef(this.#handle, false);
     }
 }
@@ -361,6 +395,31 @@ export class ChildProcess extends Emitter {
 export function spawn(file, args?, options?) {
     return new ChildProcess().spawn(file, args, options);
 }
+export function fork(modulePath, args?, options?) {
+    if (!ArrayIsArray(args)) { options = args ?? options; args = []; }
+    options ??= {};
+    if (typeof options !== 'object') throw invalidArgType('options', 'of type object', options);
+    const file = text(modulePath, 'modulePath');
+    const executable = text(options.execPath ?? execPath, 'execPath');
+    const runtimeArgs = options.execArgv ?? execArgv;
+    if (!ArrayIsArray(runtimeArgs)) throw invalidArgType('execArgv', 'an Array', runtimeArgs);
+    const argv = [];
+    for (let i = 0; i < runtimeArgs.length; i++) {
+        const value = text(runtimeArgs[i], 'execArgv');
+        // Evaluation/printing options do not belong to a forked file entrypoint.
+        if (options.execArgv === undefined && (value === '--eval' || value === '--print')) { i++; continue; }
+        ArrayPrototypePush(argv, value);
+    }
+    ArrayPrototypePush(argv, '--', file);
+    for (let i = 0; i < args.length; i++) ArrayPrototypePush(argv, text(String(args[i]), 'args'));
+    let modes = options.stdio;
+    if (modes === undefined) modes = options.silent ? ['pipe', 'pipe', 'pipe', 'ipc'] : ['inherit', 'inherit', 'inherit', 'ipc'];
+    else if (typeof modes === 'string') modes = [modes, modes, modes, 'ipc'];
+    else if (!ArrayIsArray(modes) || modes.length !== 4 || modes[3] !== 'ipc')
+        throw invalidArgValue('stdio', modes, 'fork requires an IPC channel at index 3');
+    return spawn(executable, argv, { ...options, stdio: modes, shell: false });
+}
+
 function decode(bytes, encoding) {
     if (bytes === undefined) return null;
     const buffer = fromBytes(bytes);
@@ -371,6 +430,7 @@ function decode(bytes, encoding) {
 export function spawnSync(file, args?, options?) {
     const config = optionsFor(file, args, options);
     const o = config.options;
+    if (config.ipc) throw invalidArgValue('stdio', o.stdio, 'IPC is asynchronous only');
     const input =
         o.input === undefined
             ? new Uint8Array(0)
@@ -611,4 +671,4 @@ ObjectDefineProperty(execFile, customPromisify, {
     configurable: true,
 });
 
-export default { ChildProcess, spawn, spawnSync, exec, execSync, execFile, execFileSync };
+export default { ChildProcess, spawn, spawnSync, exec, execSync, execFile, execFileSync, fork };

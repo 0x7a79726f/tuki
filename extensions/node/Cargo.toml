@@ -8,7 +8,8 @@ publish.workspace = true
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
 libregex_rust = { workspace = true }
 libregex_compiler = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "process", "io-util"] }
+getrandom = "0.4.4"
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "process", "io-util", "net"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"

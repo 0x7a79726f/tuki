@@ -324,3 +324,5 @@ File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding F
 `node:child_process` provides initial `spawn`, `spawnSync` and `ChildProcess` implementations with streamed stdio, lifecycle events and process control. Fork/IPC and arbitrary descriptor forwarding are deferred.
 
 `exec`, `execFile`, `execSync`, and `execFileSync` provide buffered subprocess execution with output limits, encoding, callbacks, and `util.promisify` integration for asynchronous execution. IPC is not implemented.
+
+`fork()` supports basic JSON IPC between Tuki processes, including `child.send()`, `process.send()`, message/disconnect events and channel reference control. It uses an authenticated local transport, not Node's native IPC protocol; advanced serialization and handle transfer remain deferred. Standard stream forwarding accepts runtime-owned filesystem descriptors.

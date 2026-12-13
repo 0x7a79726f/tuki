@@ -71,6 +71,7 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
         config
             .env
             .iter()
+            .filter(|(name, _)| !name.eq_ignore_ascii_case("TUKI_IPC_PORT") && !name.eq_ignore_ascii_case("TUKI_IPC_TOKEN"))
             .map(|(name, value)| vec![name.as_str(), value.as_str()]),
     )?;
 

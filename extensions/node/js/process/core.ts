@@ -11,6 +11,7 @@ import {
     processUptime,
     queueNextTick,
 } from 'tuki:node/ops';
+import { EventEmitter } from 'node:events';
 import { getStdio } from 'tuki:node/stdio-config';
 import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
 import { rethrowUvException } from 'tuki:node/errors';
@@ -344,6 +345,11 @@ export function exit(code?: unknown): never {
     return processExit(currentExitCode ?? 0);
 }
 
+export let send: ((...args: any[]) => boolean) | undefined;
+export let disconnect: (() => void) | undefined;
+export let connected: boolean | undefined;
+export let channel: any;
+
 const process = {
     get stdin() {
         return getStdio(0);
@@ -354,6 +360,10 @@ const process = {
     get stderr() {
         return getStdio(2);
     },
+    get send() { return send; },
+    get disconnect() { return disconnect; },
+    get connected() { return connected; },
+    get channel() { return channel; },
     argv,
     argv0,
     execArgv,
@@ -375,6 +385,16 @@ const process = {
     nextTick,
     exit,
 };
+
+primordials.ObjectSetPrototypeOf(process, (EventEmitter as any).prototype);
+primordials.ReflectApply(EventEmitter, process, []);
+export function installProcessIpc(ipc: any): void {
+    send = (...args: any[]) => primordials.ReflectApply(ipc.send, ipc, args);
+    disconnect = () => ipc.disconnect();
+    connected = true;
+    channel = ipc;
+    process.once('disconnect', () => { connected = false; channel = null; });
+}
 
 // This module loads lazily, after user code may have changed array iteration.
 function defineReadOnly(name: string, value: unknown): void {

@@ -1048,3 +1048,30 @@ fn child_process_redirects_runtime_file_descriptor() {
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
+
+#[test]
+fn child_process_fork_json_ipc() {
+    let child = Script::new(r#"
+        if (!process.connected || typeof process.send !== 'function') throw new Error('no IPC');
+        process.on('message', message => {
+            process.send({ echo: message }, error => {
+                if (error) throw error;
+                process.disconnect();
+            });
+        });
+    "#);
+    let source = format!(r#"
+        import {{ fork }} from 'node:child_process';
+        import {{ once }} from 'node:events';
+        const child = fork({:?}, [], {{ silent: true }});
+        const message = once(child, 'message');
+        const close = once(child, 'close');
+        child.send({{ value: 42 }});
+        const [result] = await message;
+        if (result.echo.value !== 42) throw new Error('wrong IPC reply');
+        const [code] = await close;
+        if (code !== 0 || child.connected) throw new Error('IPC shutdown');
+    "#, child.0.to_string_lossy());
+    let output = Script::new(&source).run();
+    assert!(output.status.success(), "{output:?}");
+}
