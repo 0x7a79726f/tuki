@@ -68,3 +68,7 @@ Related TypeScript modules live in family directories (`buffer/`, `path/`, `url/
 ### Node streams
 
 The `node-stream` descriptor is registered when both Node and Blob are enabled (Blob depends on Web Streams). Embedders register `tuki_node::stream::init()` with `node`, `streams`, and `blob`. See `js/stream/` for event-driven Readable, Writable, Duplex, Transform, PassThrough, callback and promise pipeline/finished, Web adapters and consumers. The implementation is a compatibility subset, not Node's internal stream machinery. Legacy callable constructors, writev batching, experimental iterable operators, compose, exact lifecycle ordering and full cancellation parity are not implemented. Web finished currently observes unlocked streams only.
+
+### Upstream source notices
+
+When adapting Node.js source code, preserve the applicable upstream copyright and full license notice in the adapted file, together with its source path and version. This includes the dotenv parser and the existing Node-derived path and URL implementations. API compatibility alone does not imply that an implementation is copied from Node.js.
