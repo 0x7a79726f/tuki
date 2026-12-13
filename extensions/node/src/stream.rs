@@ -24,10 +24,13 @@ extension! {
             Private "node-stream/stdio" => ts("process/stdio.ts"),
             Private "node-stream/bootstrap" => ts("process/stdio_bootstrap.ts"),
             Private "node-stream/utilities" => ts("stream/utilities.ts"),
+            Private "node-stream/readline" => ts("readline/core.ts"),
         }
         node {
             "child_process" => ts("child_process/mod.ts"),
             "tty" => ts("tty/mod.ts"),
+            "readline" => ts("readline/mod.ts"),
+            "readline/promises" => ts("readline/promises.ts"),
             "stream" => ts("stream/mod.ts"),
             "stream/promises" => ts("stream/promises.ts"),
             "stream/consumers" => ts("stream/consumers.ts"),
