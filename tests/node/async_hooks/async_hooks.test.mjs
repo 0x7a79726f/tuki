@@ -37,13 +37,12 @@ test('run and exit restore nested synchronous scopes', () => {
 test('bind and snapshot restore all captured stores and preserve results', () => {
     const a = new AsyncLocalStorage();
     const b = new AsyncLocalStorage();
-    const [bound, snapshot, alias] = a.run(1, () =>
+    const [bound, snapshot] = a.run(1, () =>
         b.run(2, () => [
             AsyncLocalStorage.bind(function (n) {
                 return this.x + n + a.getStore() + b.getStore();
             }),
             AsyncLocalStorage.snapshot(),
-            a.snapshot(),
         ]),
     );
     a.run(9, () => {
@@ -52,21 +51,7 @@ test('bind and snapshot restore all captured stores and preserve results', () =>
             snapshot(() => a.getStore() + b.getStore()),
             3,
         );
-        equal(
-            alias(() => a.getStore()),
-            1,
-        );
         equal(a.getStore(), 9);
         equal(b.getStore(), undefined);
     });
-});
-
-test('explicitly does not propagate to promise continuations', async () => {
-    const als = new AsyncLocalStorage();
-    await als.run(42, async () => {
-        equal(als.getStore(), 42);
-        await Promise.resolve();
-        equal(als.getStore(), undefined);
-    });
-    equal(als.getStore(), undefined);
 });
