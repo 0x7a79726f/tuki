@@ -32,6 +32,7 @@ const {
     String,
     TypeError,
     ArrayIsArray,
+    ArrayPrototypeIncludes,
     JSONStringify,
     MapPrototypeDelete,
     MapPrototypeGet,
@@ -345,11 +346,11 @@ export function emitWarning(warning: string | Error, typeOrOptions?: any, code?:
         if (process.noDeprecation) return;
         if (process.throwDeprecation) { queueNextTick(() => { throw error; }); return; }
     }
-    queueNextTick(() => process.emit('warning', error));
+    queueNextTick(() => ReflectApply(emitterEmit, process, ['warning', error]));
 }
 
 function printWarning(warning: any): void {
-    if (env.NODE_NO_WARNINGS === '1') return;
+    if (env.NODE_NO_WARNINGS === '1' || ArrayPrototypeIncludes(execArgv, '--no-warnings')) return;
     if (warning.name === 'DeprecationWarning' && process.noDeprecation) return;
     const trace = process.traceWarnings || (warning.name === 'DeprecationWarning' && process.traceDeprecation);
     const prefix = '(tuki:' + pid + ') ' + (warning.code === undefined ? '' : '[' + warning.code + '] ');
@@ -420,7 +421,8 @@ let exiting = false;
 function emitExit(code: number): void {
     if (exiting) return;
     exiting = true;
-    process.emit('exit', code);
+    try { ReflectApply(emitterEmit, process, ['exit', code]); }
+    finally { stopAllSignals(); }
 }
 
 export function exit(code?: unknown): never {
@@ -466,10 +468,10 @@ const process = {
     features,
     kill,
     emitWarning,
-    noDeprecation: false,
-    throwDeprecation: false,
-    traceDeprecation: false,
-    traceWarnings: false,
+    noDeprecation: ArrayPrototypeIncludes(execArgv, '--no-deprecation'),
+    throwDeprecation: ArrayPrototypeIncludes(execArgv, '--throw-deprecation'),
+    traceDeprecation: ArrayPrototypeIncludes(execArgv, '--trace-deprecation'),
+    traceWarnings: ArrayPrototypeIncludes(execArgv, '--trace-warnings'),
     cwd,
     loadEnvFile,
     getBuiltinModule,
@@ -492,13 +494,26 @@ const emitterEmit = emitterPrototype.emit;
 // Override listener mutations only for the process instance. Using the methods
 // rather than removable newListener hooks also covers removeAllListeners().
 const activeSignals: Record<string, object> = primordials.ObjectCreate(null);
+const emitterAdd = emitterPrototype.addListener;
+const emitterPrepend = emitterPrototype.prependListener;
+const emitterRemove = emitterPrototype.removeListener;
+const emitterRemoveAll = emitterPrototype.removeAllListeners;
+const emitterListenerCount = emitterPrototype.listenerCount;
+function stopAllSignals(): void {
+    const names = ObjectKeys(activeSignals);
+    for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+        delete activeSignals[name];
+        processSignalStop(signalNames![name]);
+    }
+}
 function reconcileSignal(name: unknown): void {
     if (!config.signalEvents || typeof name !== 'string' || !StringPrototypeStartsWith(name, 'SIG')) return;
     const names = signalNames ??= osConstants().signals;
     if (!ObjectPrototypeHasOwnProperty(names, name)) return;
     const number = names[name];
     const token = activeSignals[name];
-    const count = ReflectApply(emitterPrototype.listenerCount, process, [name]);
+    const count = ReflectApply(emitterListenerCount, process, [name]);
     if (count === 0) {
         if (token !== undefined) {
             delete activeSignals[name];
@@ -532,25 +547,25 @@ function reconcileSignal(name: unknown): void {
 
 if (config.signalEvents) {
     function addSignalListener(name, listener) {
-        ReflectApply(emitterPrototype.addListener, process, [name, listener]);
+        ReflectApply(emitterAdd, process, [name, listener]);
         try { reconcileSignal(name); }
-        catch (error) { ReflectApply(emitterPrototype.removeListener, process, [name, listener]); throw error; }
+        catch (error) { ReflectApply(emitterRemove, process, [name, listener]); throw error; }
         return process;
     }
     function prependSignalListener(name, listener) {
-        ReflectApply(emitterPrototype.prependListener, process, [name, listener]);
+        ReflectApply(emitterPrepend, process, [name, listener]);
         try { reconcileSignal(name); }
-        catch (error) { ReflectApply(emitterPrototype.removeListener, process, [name, listener]); throw error; }
+        catch (error) { ReflectApply(emitterRemove, process, [name, listener]); throw error; }
         return process;
     }
     function removeSignalListener(name, listener) {
-        ReflectApply(emitterPrototype.removeListener, process, [name, listener]);
+        ReflectApply(emitterRemove, process, [name, listener]);
         reconcileSignal(name);
         return process;
     }
     function removeAllSignalListeners(name?) {
         const all = arguments.length === 0;
-        ReflectApply(emitterPrototype.removeAllListeners, process, all ? [] : [name]);
+        ReflectApply(emitterRemoveAll, process, all ? [] : [name]);
         if (all) {
             const names = ObjectKeys(activeSignals);
             for (let i = 0; i < names.length; i++) reconcileSignal(names[i]);

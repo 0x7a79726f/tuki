@@ -533,11 +533,12 @@ impl EventLoop {
         evaluation: &values::Persistent,
         entry: EntryKind,
     ) -> Result<()> {
-        let mut result = self.run_tasks(engine, evaluation, entry, false).await;
+        let exit_notified = std::cell::Cell::new(false);
+        let mut result = self.run_tasks(engine, evaluation, entry, false, &exit_notified).await;
 
         // Fatal JavaScript errors still produce a synchronous exit notification.
         // An explicit process.exit() already emitted it before interrupting the VM.
-        if result.is_err() && self.exit_requested().is_none() && !engine.vm().interrupt_requested() {
+        if result.is_err() && !exit_notified.get() && self.exit_requested().is_none() && !engine.vm().interrupt_requested() {
             if let Err(error) = engine.with(|ctx| emit_lifecycle(ctx, "exit", &[ctx.number(1.0)])) {
                 result = Err(error);
             }
@@ -557,7 +558,7 @@ impl EventLoop {
         evaluation: &values::Persistent,
     ) -> Result<()> {
         let result = self
-            .run_tasks(engine, evaluation, EntryKind::Module, true)
+            .run_tasks(engine, evaluation, EntryKind::Module, true, &std::cell::Cell::new(false))
             .await;
         match self.exit_requested() {
             Some(code) => Err(TukiError::Exit(code)),
@@ -571,6 +572,7 @@ impl EventLoop {
         evaluation: &values::Persistent,
         entry: EntryKind,
         preload: bool,
+        exit_notified: &std::cell::Cell<bool>,
     ) -> Result<()> {
         const BATCH_SIZE: usize = 256;
 
@@ -631,6 +633,7 @@ impl EventLoop {
                     // the next transition to idle, not for every microtask.
                     if self.exit_requested().is_some() { break; }
                     if self.has_pending_tasks() { continue; }
+                    exit_notified.set(true);
                     engine.with(|ctx| emit_lifecycle(ctx, "exit",
                         &[ctx.number(f64::from(self.exit_code().unwrap_or(0)))]))?;
                 }
@@ -788,7 +791,7 @@ fn spawn_timer(
 }
 
 /// Invoke an optional VM-owned lifecycle dispatcher without touching mutable globals.
-fn emit_lifecycle<'js>(ctx: Ctx<'js>, event: &str, args: &[Value<'js>]) -> Result<bool> {
+pub(crate) fn emit_lifecycle<'js>(ctx: Ctx<'js>, event: &str, args: &[Value<'js>]) -> Result<bool> {
     let host = HostState::get(ctx.vm())?;
     let Some(callback) = host.lifecycle.get() else { return Ok(false); };
     let callback = Function::from_raw(ctx, callback);

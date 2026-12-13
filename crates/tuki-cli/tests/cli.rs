@@ -1201,3 +1201,17 @@ fn process_signal_event_and_unreferenced_listener() {
     assert!(result.status.success(), "{result:?}");
     assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "done");
 }
+
+#[test]
+fn process_warning_cli_flags() {
+    let script = Script::new(r#"
+        process.on('warning', warning => console.log(warning.name));
+        process.emitWarning('test', 'Warning');
+        process.emitWarning('deprecated', 'DeprecationWarning');
+    "#);
+    let result = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .args(["--no-warnings", "--no-deprecation"]).arg(&script.0).output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(result.stderr.is_empty(), "{result:?}");
+    assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "Warning");
+}

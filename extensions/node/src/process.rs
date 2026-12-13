@@ -105,7 +105,8 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
     }
     object.set("dependencyVersions", versions)?;
     let features = Object::new(ctx)?;
-    features.set("cached_builtins", true)?;
+    // Tuki caches evaluated builtin modules, not Node-style compiled builtin code.
+    features.set("cached_builtins", false)?;
     features.set("debug", version::debug_build())?;
     features.set("inspector", false)?;
     features.set("ipv6", has_fetch || has_http || tuki_core::ops::has_extension(ctx, "node-stream")?)?;

@@ -24,6 +24,26 @@ struct Cli {
     #[arg(long)]
     jitless: bool,
 
+    /// Suppress default warning output (warning events still fire)
+    #[arg(long)]
+    no_warnings: bool,
+
+    /// Print warning stack traces
+    #[arg(long)]
+    trace_warnings: bool,
+
+    /// Suppress deprecation warnings
+    #[arg(long)]
+    no_deprecation: bool,
+
+    /// Turn deprecation warnings into exceptions
+    #[arg(long)]
+    throw_deprecation: bool,
+
+    /// Print deprecation warning stack traces
+    #[arg(long)]
+    trace_deprecation: bool,
+
     /// Load environment variables from a dotenv file (repeatable)
     #[arg(long, value_name = "FILE")]
     env_file: Vec<String>,
@@ -161,6 +181,13 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
     let mut flags = Vec::new();
     if cli.jitless {
         flags.push("--jitless".into());
+    }
+    for (enabled, flag) in [
+        (cli.no_warnings, "--no-warnings"), (cli.trace_warnings, "--trace-warnings"),
+        (cli.no_deprecation, "--no-deprecation"), (cli.throw_deprecation, "--throw-deprecation"),
+        (cli.trace_deprecation, "--trace-deprecation"),
+    ] {
+        if enabled { flags.push(flag.into()); }
     }
     for (_, path, optional) in env_files(cli, matches) {
         flags.push(format!(

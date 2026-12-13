@@ -286,7 +286,7 @@ first. ESM entrypoints drain promise jobs first. Compare ordering changes with N
 loop stops before more ticks, jobs, or host callbacks run. LibJS interrupts are permanent,
 so later executions return `TukiError::Terminated`. Embedders receive
 `TukiError::Exit`. Only the CLI calls `std::process::exit`. `process.version` and
-`process.versions` report Tuki, its build commit as `tukiCommitHash`, and the LibJS revision. Never
+`process.versions` report Tuki, its build commit as `tukiCommitHash`, and the LibJS revision, plus build-derived dependency versions. Never
 claim Node or V8 versions or V8 heap statistics. See `apps/website/content/docs/node-compat.mdx`.
 
 ## Build metadata and diagnostics
