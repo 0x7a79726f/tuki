@@ -51,6 +51,38 @@ class CallSite {
         return frameOf(this).native;
     }
 
+    // LibJS saves function names and source ranges, not eval origins or
+    // receiver objects. Return the same unavailable-metadata values as
+    // ordinary strict-mode V8 frames instead of inventing stack information.
+    isEval(): boolean {
+        frameOf(this);
+        return false;
+    }
+
+    getEvalOrigin(): string | undefined {
+        frameOf(this);
+        return undefined;
+    }
+
+    getThis(): unknown {
+        frameOf(this);
+        return undefined;
+    }
+
+    getTypeName(): string | null {
+        frameOf(this);
+        return null;
+    }
+
+    getMethodName(): string | null {
+        frameOf(this);
+        return null;
+    }
+
+    getScriptNameOrSourceURL(): string | null {
+        return frameOf(this).file;
+    }
+
     toString(): string {
         return describe(frameOf(this));
     }
