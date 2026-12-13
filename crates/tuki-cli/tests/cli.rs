@@ -766,3 +766,20 @@ fn inline_eval_and_print() {
         assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
     }
 }
+
+#[test]
+fn preloads_require_before_import_without_draining_host_work() {
+    let script = Script::new("console.log(globalThis.order.join(',')); globalThis.ready = true;");
+    let directory = script.0.parent().unwrap();
+    let required = directory.join("preload.cjs");
+    let imported = directory.join("preload.mjs");
+    fs::write(&required, "globalThis.order = ['require']; setTimeout(() => console.log(globalThis.ready), 20);").unwrap();
+    fs::write(&imported, "await Promise.resolve(); globalThis.order.push('import');").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--import").arg(imported)
+        .arg("--require").arg(required)
+        .arg(&script.0)
+        .output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "require,import\ntrue\n");
+}

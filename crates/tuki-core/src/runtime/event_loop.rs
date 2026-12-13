@@ -513,9 +513,22 @@ impl EventLoop {
         evaluation: &values::Persistent,
         entry: EntryKind,
     ) -> Result<()> {
-        let result = self.run_tasks(engine, evaluation, entry).await;
+        let result = self.run_tasks(engine, evaluation, entry, false).await;
 
         // An exit request replaces whichever error unwound the execution.
+        match self.exit_requested() {
+            Some(code) => Err(TukiError::Exit(code)),
+            None => result,
+        }
+    }
+
+    /// Settle a preload without draining or cancelling work needed by the entrypoint.
+    pub(crate) async fn run_preload(
+        &mut self,
+        engine: &Engine,
+        evaluation: &values::Persistent,
+    ) -> Result<()> {
+        let result = self.run_tasks(engine, evaluation, EntryKind::Module, true).await;
         match self.exit_requested() {
             Some(code) => Err(TukiError::Exit(code)),
             None => result,
@@ -527,24 +540,26 @@ impl EventLoop {
         engine: &Engine,
         evaluation: &values::Persistent,
         entry: EntryKind,
+        preload: bool,
     ) -> Result<()> {
         const BATCH_SIZE: usize = 256;
 
-        let _guard = RunGuard {
+        let mut guard = RunGuard {
             state: self.state.clone(),
             vm: engine.vm(),
+            armed: true,
         };
-        let mut main_completed = false;
+        let main_completed = std::cell::Cell::new(false);
         let state = self.state.clone();
-        let mut checkpoint = |ctx: Ctx<'_>| -> Result<()> {
+        let checkpoint = |ctx: Ctx<'_>| -> Result<()> {
             Self::checkpoint(&state, ctx)?;
 
-            if !main_completed {
+            if !main_completed.get() {
                 let promise: Promise = evaluation.restore(ctx)?;
 
                 match promise.status() {
                     PromiseStatus::Pending => {}
-                    PromiseStatus::Fulfilled => main_completed = true,
+                    PromiseStatus::Fulfilled => main_completed.set(true),
                     PromiseStatus::Rejected => {
                         promise.mark_handled();
 
@@ -565,7 +580,7 @@ impl EventLoop {
         })?;
 
         loop {
-            if !self.has_pending_tasks() || self.exit_requested().is_some() {
+            if (preload && main_completed.get()) || !self.has_pending_tasks() || self.exit_requested().is_some() {
                 break;
             }
 
@@ -593,6 +608,7 @@ impl EventLoop {
                     processed += 1;
 
                     if processed == BATCH_SIZE
+                        || (preload && main_completed.get())
                         || !self.has_pending_tasks()
                         || self.exit_requested().is_some()
                     {
@@ -614,7 +630,10 @@ impl EventLoop {
             }
         }
 
-        if main_completed || self.exit_requested().is_some() {
+        if main_completed.get() || self.exit_requested().is_some() {
+            if preload && self.exit_requested().is_none() {
+                guard.armed = false;
+            }
             Ok(())
         } else {
             Err(TukiError::UnsettledTopLevelAwait)
@@ -721,11 +740,14 @@ pub(crate) fn exception(ctx: Ctx<'_>, error: Error) -> TukiError {
 struct RunGuard<'a> {
     state: Rc<LoopState>,
     vm: &'a Vm,
+    armed: bool,
 }
 
 impl Drop for RunGuard<'_> {
     fn drop(&mut self) {
-        cancel_all(&self.state, self.vm);
+        if self.armed {
+            cancel_all(&self.state, self.vm);
+        }
     }
 }
 

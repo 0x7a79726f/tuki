@@ -38,6 +38,14 @@ struct Cli {
     #[arg(short = 'p', long, value_name = "CODE", allow_hyphen_values = true)]
     print: Option<String>,
 
+    /// Preload a module with CommonJS require (repeatable)
+    #[arg(short = 'r', long, value_name = "MODULE")]
+    require: Vec<String>,
+
+    /// Preload an ES module (repeatable)
+    #[arg(long, value_name = "MODULE")]
+    import: Vec<String>,
+
     /// Path to the JavaScript or TypeScript module to execute
     #[arg(value_name = "FILE")]
     file: Option<String>,
@@ -149,6 +157,27 @@ async fn run(cli: &Cli, file_env: &[(String, String)]) -> i32 {
             return 1;
         }
     };
+
+    if !cli.require.is_empty() || !cli.import.is_empty() {
+        let mut source = String::from(
+            "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\n",
+        );
+        for module in &cli.require {
+            source.push_str(&format!("require({});\n", serde_json::to_string(module).unwrap()));
+        }
+        for module in &cli.import {
+            source.push_str(&format!("await import({});\n", serde_json::to_string(module).unwrap()));
+        }
+        if let Err(err) = tuki.preload(&source, "__tuki_preload__.mjs").await {
+            return match err {
+                TukiError::Exit(code) => code,
+                err => {
+                    eprintln!("{err}");
+                    1
+                }
+            };
+        }
+    }
 
     let result = if let Some(code) = &cli.eval {
         tuki.execute_main(code, Some("__tuki_eval__.mjs")).await
