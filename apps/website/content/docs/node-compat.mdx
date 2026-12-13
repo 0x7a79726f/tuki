@@ -303,6 +303,16 @@ does not close its descriptor. Concurrent runtimes must coordinate stdin access.
 Windows console encoding and cancellation behavior are initial implementations;
 terminal mode is handled by `node:tty`.
 
+## `node:readline`
+
+The Node Streams descriptor provides `readline` and `readline/promises`, including
+UTF-8 and CRLF line splitting, callback and promise questions, AbortSignal cancellation,
+async iteration, prompts, basic terminal editing and history, keypress events, ANSI
+cursor helpers and the promise `Readline` action queue. The interface uses existing
+Node streams and TTY raw mode. Wrapped and wide-character redraw, escape-key timing,
+advanced shortcuts, completion behavior, iterator backpressure and legacy callable
+constructors remain incomplete.
+
 ## `node:tty`
 
 `isatty(fd)`, `ReadStream` and `WriteStream` share process stdio's native backend.
