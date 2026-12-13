@@ -8,6 +8,7 @@
 //! revokes all roots, including handles deliberately leaked with `std::mem::forget`.
 
 mod convert;
+pub mod engine;
 mod error;
 mod function;
 mod native_object;

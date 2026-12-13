@@ -11,6 +11,12 @@ importers:
       '@elysia/server-timing':
         specifier: ^1.4.1
         version: 1.4.1(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0)(openapi-types@12.1.3))
+      '@napi-rs/canvas':
+        specifier: ^1.2.1
+        version: 1.2.1
+      '@webviewjs/webview':
+        specifier: ^0.6.0
+        version: 0.6.0
       crypto-js:
         specifier: 4.2.0
         version: 4.2.0
@@ -104,6 +110,81 @@ packages:
   '@ioredis/commands@2.4.0':
     resolution: {integrity: sha512-fyu7ZM5RvtsYZ3pz4DFlPqSGB3aoVD9ir0vL6/TLtRo8EMuC7f0Z+qGBskDkUL/gJs5fzelxityZAfNNUCrVrQ==}
 
+  '@napi-rs/canvas-android-arm64@1.2.1':
+    resolution: {integrity: sha512-CtM+0Xieqc8jMyIm6sPLbnvDut4/BmSAP+HQnbbwPcw3ZG+bY1NhwndtpOzAPcNbIPyWuiShSF99/Ja7vYeXbw==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [android]
+
+  '@napi-rs/canvas-darwin-arm64@1.2.1':
+    resolution: {integrity: sha512-DazlaWwTa1xIdROpA8e95ttU4yNedl6brXbqBm+upoQ/1WIpmDu4zwanYp6ftGIbrjMld/OjJK15kFrDPWLoEQ==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@napi-rs/canvas-darwin-x64@1.2.1':
+    resolution: {integrity: sha512-XU9zFjeRusfeP49/Dk4CNqvMzxOiBtrl6Qoyndp2Wxk0LhJxgiUhhSMGLIripipZZKfKJOo1h/k8FswMVk0PuA==}
+    engines: {node: '>= 10'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@napi-rs/canvas-linux-arm-gnueabihf@1.2.1':
+    resolution: {integrity: sha512-24R1MI8ZcWSrqU5rD+hRelWsoExMc4Bo8vRbIIge4f5X97P4pvrPMIMV0e5szSyU9y5aF8gA+CCXwWWRwFthYg==}
+    engines: {node: '>= 10'}
+    cpu: [arm]
+    os: [linux]
+
+  '@napi-rs/canvas-linux-arm64-gnu@1.2.1':
+    resolution: {integrity: sha512-2pxxAlQ3wTYxqZnuqXhQbE4sTvLC1/dYkuPpudggCgvQXRb6KYm6K01UAL2kWqpkTqFmy6kHfIjLJ/86vQhOnQ==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@napi-rs/canvas-linux-arm64-musl@1.2.1':
+    resolution: {integrity: sha512-+Ksk8ilbmbA4oMu+BfOL/WZMeDY0Z40TblthqS8Ssr6K7MFXh9707O1H3uJcVx3H7plXWsDuycGai20FBRO0sg==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@napi-rs/canvas-linux-riscv64-gnu@1.2.1':
+    resolution: {integrity: sha512-B7Y0cljUn/kTmDiSJ7q94axEvQMJLoJZX8FDf8+JdvAkQiUR2tHnDomGIxtHsvXGmzf3UE736YdtvNLEfCDjdg==}
+    engines: {node: '>= 10'}
+    cpu: [riscv64]
+    os: [linux]
+    libc: [glibc]
+
+  '@napi-rs/canvas-linux-x64-gnu@1.2.1':
+    resolution: {integrity: sha512-1/7y8Yx589PcQE8Xuvc0ZLRwEsjA1FonfV+ZWUS4s+pwI6Aa5i+VHUhAv+pR1692A+mIjuaH5FpH89+CFK0Nng==}
+    engines: {node: '>= 10'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@napi-rs/canvas-linux-x64-musl@1.2.1':
+    resolution: {integrity: sha512-fiO90vFdt9Kq3v+sPHSczzbpRi2CTMx6NQdfD31zfJFeouXVR8EeiGyHpXuV5wwE6ui7IQLmVTHq7Uz3V0xq/w==}
+    engines: {node: '>= 10'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@napi-rs/canvas-win32-arm64-msvc@1.2.1':
+    resolution: {integrity: sha512-COZrzxhGGpWwP+3xMtppDz3J7ycLKsIZfClKxAmJRZFR5sVmiujy+ShnMyzmQtzTzpFInxkzQ35maAxYjR88kA==}
+    engines: {node: '>= 10'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@napi-rs/canvas-win32-x64-msvc@1.2.1':
+    resolution: {integrity: sha512-oPzPLrFlox/NAcqVVT8mHaXF0FsQ2XXX3nWy/l5yV/NksxBf9V/nnCes+O5fz+xzzwDNVjL5EOk7+siz5HmfCA==}
+    engines: {node: '>= 10'}
+    cpu: [x64]
+    os: [win32]
+
+  '@napi-rs/canvas@1.2.1':
+    resolution: {integrity: sha512-dTFJYKi4eE9Yr9FlLi7hN/Q+15VVmpnA1HrKkTzGQuWiVw5MWBL2reLXAaXUMENmzKxtlqYCtCp1NIeQqx+uEA==}
+    engines: {node: '>= 10'}
+
   '@sapphire/async-queue@1.5.5':
     resolution: {integrity: sha512-cvGzxbba6sav2zZkH8GPf2oGk9yYoD5qrNWdu9fRehifgnFZJMV+nuy2nON2roRO4yQQ+v7MK/Pktl/HgfsUXg==}
     engines: {node: '>=v14.0.0', npm: '>=7.0.0'}
@@ -135,6 +216,86 @@ packages:
   '@vladfrangu/async_event_emitter@2.4.7':
     resolution: {integrity: sha512-Xfe6rpCTxSxfbswi/W/Pz7zp1WWSNn4A0eW4mLkQUewCrXXtMj31lCg+iQyTkh/CkusZSq9eDflu7tjEDXUY6g==}
     engines: {node: '>=v14.0.0', npm: '>=7.0.0'}
+
+  '@webviewjs/webview-android-arm-eabi@0.6.0':
+    resolution: {integrity: sha512-woP0b8Ol4u2lxgPrmihvDbOfVEJtL2wW92zSOcOAWnwiQg+FYhsnfeIIkrgMnfpMYh+eOsrf/0XXtuVThzkfog==}
+    engines: {node: '>= 24'}
+    cpu: [arm]
+    os: [android]
+
+  '@webviewjs/webview-android-arm64@0.6.0':
+    resolution: {integrity: sha512-s1h75PLT1v0LeOdOVqLBVMFgpxhxGd+7dMHjk1EtrK0yWINFONDGAz/aS3p3nST1caG2Wh40Osn219bjELWCaw==}
+    engines: {node: '>= 24'}
+    cpu: [arm64]
+    os: [android]
+
+  '@webviewjs/webview-darwin-arm64@0.6.0':
+    resolution: {integrity: sha512-rIzW/ie38uLGPCVbdY6I7VDE8dr00EB6lqEcGRHeSc1mOl92tABGJTkcSyqNb+yW3OuvBwvH/eWRJwjDrg4zFw==}
+    engines: {node: '>= 24'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@webviewjs/webview-darwin-x64@0.6.0':
+    resolution: {integrity: sha512-4Bh3aKQfik7AZhK8TKGNkMQTpCUvVTKVqWGKkq9vQyl6HQP0q5+iW+LJT1Wlehpad9MNvaW/9VfXwyWDlq9HvQ==}
+    engines: {node: '>= 24'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@webviewjs/webview-freebsd-x64@0.6.0':
+    resolution: {integrity: sha512-ehTXfKsVSV7FjsM8I3kLqYfIiZ8AOvzJh1ozmDo8TWUPPe1qivUAgTAQXoQxG1oCs4rYwBIUAJ+YbsL8/KqRGQ==}
+    engines: {node: '>= 24'}
+    cpu: [x64]
+    os: [freebsd]
+
+  '@webviewjs/webview-linux-arm-gnueabihf@0.6.0':
+    resolution: {integrity: sha512-M1TgXTTRzqcsFf6G/c1lrJ1ZalFSOAjUegHpVZNqaoWSx3daLEdjwsn8ULHtjJbIbr2dGWH2mrQsA689ViyVEQ==}
+    engines: {node: '>= 24'}
+    cpu: [arm]
+    os: [linux]
+
+  '@webviewjs/webview-linux-arm64-gnu@0.6.0':
+    resolution: {integrity: sha512-iFNqgjyexw32/ayc8vrE98BrBi2Iml+dpkvcPXcGlWVhCOr+p007BlWH9eyiNzPtwFxGPBh3u0LCmKxUStHBtw==}
+    engines: {node: '>= 24'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@webviewjs/webview-linux-ia32-gnu@0.6.0':
+    resolution: {integrity: sha512-U0LFmUrSBj5LUpeYKZ/UxILEHlVH9Fwvs9TYw9GfLL1fDlp9towO99JwqmNcePDew+JyQRzrB7WISYA2kw0A0Q==}
+    engines: {node: '>= 24'}
+    cpu: [ia32]
+    os: [linux]
+    libc: [glibc]
+
+  '@webviewjs/webview-linux-x64-gnu@0.6.0':
+    resolution: {integrity: sha512-ZDBjIpE1nJcrGQFrRos1WchqNsFsuuOOToagFGNpj0iBbLlPSiEDICUBTkHbLN/05568dutbaGvGT1bGmbn3Tg==}
+    engines: {node: '>= 24'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@webviewjs/webview-win32-arm64-msvc@0.6.0':
+    resolution: {integrity: sha512-Yw1sTMkxn/zD0VZ/FGEzSjzGHyXPJK/FtlPb4+20tMVH24uzScyu3Pkl1YmiSALS2BU9d6Fyy4SvVdgopBvyfA==}
+    engines: {node: '>= 24'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@webviewjs/webview-win32-ia32-msvc@0.6.0':
+    resolution: {integrity: sha512-eyV+pGIys62KhLM9xuqutGITSd2c/fzK0k4sA6E67jKSYuAoayqlNBgFJi0PxFe211Lvg1ue64/y666JbtZx5w==}
+    engines: {node: '>= 24'}
+    cpu: [ia32]
+    os: [win32]
+
+  '@webviewjs/webview-win32-x64-msvc@0.6.0':
+    resolution: {integrity: sha512-dXfAgWU1h3JQ3hRccYRfFal3X3k1JmYXorqojYBs9dw9hsUfIHCIdpDAeSBJce9gIFdHwliJuxrEJSHLS2WoCw==}
+    engines: {node: '>= 24'}
+    cpu: [x64]
+    os: [win32]
+
+  '@webviewjs/webview@0.6.0':
+    resolution: {integrity: sha512-W3FAOz5UP8tuvPG5N58JcqX9NB3rcAGHpS9g3+qxpzvLFlueypu+XfLhBB9hXEgzRR8D6zMVier1TDuPWs6oZg==}
+    engines: {node: '>= 24'}
+    hasBin: true
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -659,6 +820,53 @@ snapshots:
 
   '@ioredis/commands@2.4.0': {}
 
+  '@napi-rs/canvas-android-arm64@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-darwin-arm64@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-darwin-x64@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-linux-arm-gnueabihf@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-linux-arm64-gnu@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-linux-arm64-musl@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-linux-riscv64-gnu@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-linux-x64-gnu@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-linux-x64-musl@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-win32-arm64-msvc@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas-win32-x64-msvc@1.2.1':
+    optional: true
+
+  '@napi-rs/canvas@1.2.1':
+    optionalDependencies:
+      '@napi-rs/canvas-android-arm64': 1.2.1
+      '@napi-rs/canvas-darwin-arm64': 1.2.1
+      '@napi-rs/canvas-darwin-x64': 1.2.1
+      '@napi-rs/canvas-linux-arm-gnueabihf': 1.2.1
+      '@napi-rs/canvas-linux-arm64-gnu': 1.2.1
+      '@napi-rs/canvas-linux-arm64-musl': 1.2.1
+      '@napi-rs/canvas-linux-riscv64-gnu': 1.2.1
+      '@napi-rs/canvas-linux-x64-gnu': 1.2.1
+      '@napi-rs/canvas-linux-x64-musl': 1.2.1
+      '@napi-rs/canvas-win32-arm64-msvc': 1.2.1
+      '@napi-rs/canvas-win32-x64-msvc': 1.2.1
+
   '@sapphire/async-queue@1.5.5': {}
 
   '@sapphire/shapeshift@4.0.0':
@@ -689,6 +897,57 @@ snapshots:
       '@types/node': 26.6.12
 
   '@vladfrangu/async_event_emitter@2.4.7': {}
+
+  '@webviewjs/webview-android-arm-eabi@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-android-arm64@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-darwin-arm64@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-darwin-x64@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-freebsd-x64@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-linux-arm-gnueabihf@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-linux-arm64-gnu@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-linux-ia32-gnu@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-linux-x64-gnu@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-win32-arm64-msvc@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-win32-ia32-msvc@0.6.0':
+    optional: true
+
+  '@webviewjs/webview-win32-x64-msvc@0.6.0':
+    optional: true
+
+  '@webviewjs/webview@0.6.0':
+    optionalDependencies:
+      '@webviewjs/webview-android-arm-eabi': 0.6.0
+      '@webviewjs/webview-android-arm64': 0.6.0
+      '@webviewjs/webview-darwin-arm64': 0.6.0
+      '@webviewjs/webview-darwin-x64': 0.6.0
+      '@webviewjs/webview-freebsd-x64': 0.6.0
+      '@webviewjs/webview-linux-arm-gnueabihf': 0.6.0
+      '@webviewjs/webview-linux-arm64-gnu': 0.6.0
+      '@webviewjs/webview-linux-ia32-gnu': 0.6.0
+      '@webviewjs/webview-linux-x64-gnu': 0.6.0
+      '@webviewjs/webview-win32-arm64-msvc': 0.6.0
+      '@webviewjs/webview-win32-ia32-msvc': 0.6.0
+      '@webviewjs/webview-win32-x64-msvc': 0.6.0
 
   accepts@2.0.0:
     dependencies:

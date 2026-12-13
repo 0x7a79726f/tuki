@@ -38,7 +38,7 @@ pub enum TimerKind {
 }
 
 enum Task {
-    Timer(TaskId),
+    Timer(TaskId, TaskId),
     Async(TaskId, Box<dyn AsyncCompletion>),
 }
 
@@ -49,6 +49,8 @@ enum PendingKind {
 
 struct PendingTask {
     kind: PendingKind,
+    // A refreshed timer retains its public ID but invalidates queued completions.
+    timer_generation: TaskId,
     handle: Option<JoinHandle<()>>,
     /// Whether the task keeps the event loop alive.
     referenced: bool,
@@ -403,10 +405,10 @@ impl EventLoop {
         let tx = state.0.borrow().tx.clone();
         let handle = match kind {
             TimerKind::Timeout(delay) | TimerKind::Interval(delay) => {
-                Some(spawn_timer(tx, id, delay)?)
+                Some(spawn_timer(tx, id, id, delay)?)
             }
             TimerKind::Immediate => {
-                tx.send(Task::Timer(id))
+                tx.send(Task::Timer(id, id))
                     .map_err(|_| Error::message("Event loop is closed"))?;
 
                 None
@@ -419,12 +421,71 @@ impl EventLoop {
             id,
             PendingTask {
                 kind: PendingKind::Timer(kind),
+                timer_generation: id,
                 handle,
                 referenced: true,
             },
         );
 
         Ok(id)
+    }
+
+    /// Restart a timeout or interval without changing its public ID.
+    /// Existing tasks keep their captured async context. A completed timeout
+    /// is a new activation and captures the current context.
+    pub(crate) fn refresh_timer<'js>(
+        ctx: Ctx<'js>,
+        id: TaskId,
+        callback: Function<'js>,
+        kind: TimerKind,
+        referenced: bool,
+    ) -> values::Result<()> {
+        ctx.ensure_same_vm(callback.ctx())?;
+        let delay = match kind {
+            TimerKind::Timeout(delay) | TimerKind::Interval(delay) => delay,
+            TimerKind::Immediate => return Err(Error::type_error("Cannot refresh an immediate")),
+        };
+        let state = host::event_loop(ctx)?;
+        let host = HostState::get(ctx.vm())?;
+        {
+            let inner = state.0.borrow();
+            if id == 0 || id > inner.next_id
+                || inner.pending.get(&id).is_some_and(|task| {
+                    !matches!(
+                        task.kind,
+                        PendingKind::Timer(TimerKind::Timeout(_) | TimerKind::Interval(_))
+                    )
+                })
+            {
+                return Err(Error::type_error("Invalid timeout handle"));
+            }
+        }
+        // IDs are never recycled. Use a fresh sequence number to distinguish
+        // the replacement sleep from a completion already in the queue.
+        let generation = state.next_id()?;
+        let tx = state.0.borrow().tx.clone();
+        let handle = spawn_timer(tx, id, generation, delay)?;
+        let previous = state.0.borrow_mut().remove(id);
+        let was_pending = previous.is_some();
+        if let Some(previous) = previous {
+            if let Some(handle) = previous.handle {
+                handle.abort();
+            }
+        }
+        host.timers.borrow_mut(ctx.vm()).insert(id, callback.raw());
+        if !was_pending {
+            host.capture_task_context(ctx.vm(), id);
+        }
+        state.0.borrow_mut().insert(
+            id,
+            PendingTask {
+                kind: PendingKind::Timer(kind),
+                timer_generation: generation,
+                handle: Some(handle),
+                referenced,
+            },
+        );
+        Ok(())
     }
 
     /// Choose whether a pending timer keeps the event loop alive. Unknown or completed
@@ -500,10 +561,22 @@ impl EventLoop {
 
     fn dispatch(&self, ctx: Ctx<'_>, task: Task) -> Result<()> {
         let id = match &task {
-            Task::Timer(id) | Task::Async(id, _) => *id,
+            Task::Timer(id, _) | Task::Async(id, _) => *id,
         };
         let host = HostState::get(ctx.vm())?;
-        let pending = self.state.0.borrow_mut().remove(id);
+        let pending = {
+            let mut inner = self.state.0.borrow_mut();
+            if let Task::Timer(_, generation) = &task
+                && inner
+                    .pending
+                    .get(&id)
+                    .is_some_and(|pending| pending.timer_generation != *generation)
+            {
+                // The old sleep may have queued its completion before refresh.
+                return Ok(());
+            }
+            inner.remove(id)
+        };
         let Some(pending) = pending else {
             // A stale completion from a cancelled task.
             return Ok(());
@@ -517,17 +590,18 @@ impl EventLoop {
         let _guard = host.enter_context(context);
 
         match (task, pending.kind) {
-            (Task::Timer(_), PendingKind::Timer(kind)) => {
+            (Task::Timer(_, generation), PendingKind::Timer(kind)) => {
                 let callback = match kind {
                     TimerKind::Interval(delay) => {
                         // Rearm on dispatch, so blocked JavaScript cannot build a backlog.
                         let tx = self.state.0.borrow().tx.clone();
-                        let handle = spawn_timer(tx, id, delay)?;
+                        let handle = spawn_timer(tx, id, generation, delay)?;
 
                         self.state.0.borrow_mut().insert(
                             id,
                             PendingTask {
                                 kind: PendingKind::Timer(kind),
+                                timer_generation: generation,
                                 handle: Some(handle),
                                 referenced: pending.referenced,
                             },
@@ -826,6 +900,7 @@ impl EventLoop {
             id,
             PendingTask {
                 kind: PendingKind::Async,
+                timer_generation: 0,
                 handle: Some(handle),
                 referenced,
             },
@@ -844,6 +919,7 @@ impl Default for EventLoop {
 fn spawn_timer(
     tx: mpsc::UnboundedSender<Task>,
     id: TaskId,
+    generation: TaskId,
     delay: Duration,
 ) -> values::Result<JoinHandle<()>> {
     let runtime = tokio::runtime::Handle::try_current()
@@ -853,7 +929,7 @@ fn spawn_timer(
     Ok(runtime.spawn(async move {
         sleep_until(deadline).await;
 
-        let _ = tx.send(Task::Timer(id));
+        let _ = tx.send(Task::Timer(id, generation));
     }))
 }
 
@@ -1381,6 +1457,51 @@ mod tests {
         engine.with(|ctx| {
             EventLoop::cancel_timer(ctx, id, false).unwrap();
             event_loop.dispatch(ctx, completion).unwrap();
+        });
+        assert!(!event_loop.has_pending_tasks());
+    }
+
+    #[tokio::test]
+    async fn refresh_discards_an_already_queued_completion() {
+        let (engine, mut event_loop) = setup();
+        let id = engine.with(|ctx| {
+            schedule_callback(ctx, "stale", TimerKind::Timeout(Duration::from_millis(1)))
+        });
+        let old = tokio::time::timeout(Duration::from_secs(5), event_loop.rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+
+        engine.with(|ctx| {
+            let replacement = Function::new(ctx, "replacement", 0, |arguments| {
+                let ctx = arguments.ctx();
+                ctx.global()?.set("refreshed", true)?;
+                Ok(ctx.undefined())
+            })
+            .unwrap();
+            EventLoop::refresh_timer(
+                ctx,
+                id,
+                replacement,
+                TimerKind::Timeout(Duration::from_millis(1)),
+                false,
+            )
+            .unwrap();
+            event_loop.dispatch(ctx, old).unwrap();
+            assert!(event_loop.state.0.borrow().pending.contains_key(&id));
+            assert_eq!(event_loop.state.0.borrow().unreferenced, 1);
+            assert_eq!(ctx.global().unwrap().get::<Option<bool>>("stale").unwrap(), None);
+            assert_eq!(ctx.global().unwrap().get::<Option<bool>>("refreshed").unwrap(), None);
+        });
+
+        let new = tokio::time::timeout(Duration::from_secs(5), event_loop.rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        engine.with(|ctx| {
+            event_loop.dispatch(ctx, new).unwrap();
+            let refreshed: Option<bool> = ctx.global().unwrap().get("refreshed").unwrap();
+            assert_eq!(refreshed, Some(true));
         });
         assert!(!event_loop.has_pending_tasks());
     }

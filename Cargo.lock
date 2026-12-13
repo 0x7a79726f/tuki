@@ -1526,6 +1526,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "libwasm_engine"
+version = "0.1.0"
+source = "git+https://github.com/LadybirdBrowser/ladybird?rev=6a723286c2e4fe07ae6b2029812530e47e8799e7#6a723286c2e4fe07ae6b2029812530e47e8799e7"
+dependencies = [
+ "ak",
+ "cc",
+ "flapc",
+ "getrandom 0.4.4",
+ "ladybird_build_support",
+ "libc",
+ "libgc_api",
+ "libwasm_jit",
+ "libwasm_module",
+ "rustc-demangle",
+]
+
+[[package]]
+name = "libwasm_jit"
+version = "0.1.0"
+source = "git+https://github.com/LadybirdBrowser/ladybird?rev=6a723286c2e4fe07ae6b2029812530e47e8799e7#6a723286c2e4fe07ae6b2029812530e47e8799e7"
+dependencies = [
+ "ak",
+ "fARM64",
+ "iced-x86",
+ "libjs_runtime_macros",
+ "libwasm_module",
+]
+
+[[package]]
+name = "libwasm_module"
+version = "0.1.0"
+source = "git+https://github.com/LadybirdBrowser/ladybird?rev=6a723286c2e4fe07ae6b2029812530e47e8799e7#6a723286c2e4fe07ae6b2029812530e47e8799e7"
+
+[[package]]
 name = "link_args"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3255,6 +3289,7 @@ dependencies = [
  "tuki-tls",
  "tuki-udp",
  "tuki-url",
+ "tuki-wasm",
  "tuki-webidl",
 ]
 
@@ -3362,6 +3397,17 @@ dependencies = [
  "libunicode_rust",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "tuki-wasm"
+version = "0.1.0"
+dependencies = [
+ "libjs_rust",
+ "libwasm_engine",
+ "tokio",
+ "tuki-core",
+ "tuki-transpiler",
 ]
 
 [[package]]

@@ -13,6 +13,7 @@ libjs-sys = { version = "0.1.0", default-features = false }
 tokio = { version = "1.54.1" }
 ak = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 libjs_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
+libwasm_engine = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 libgc_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 libtextcodec_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
 libunicode_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }

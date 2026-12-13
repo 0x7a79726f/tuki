@@ -1,5 +1,6 @@
 import {
     scheduleTimer,
+    refreshTimer,
     scheduleImmediate,
     cancelTimer,
     setTimerReferenced,
@@ -16,6 +17,10 @@ const {
     NumberIsInteger,
     MathTrunc,
     SymbolToPrimitive,
+    Map,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    MapPrototypeDelete,
 } = primordials;
 const global = globalThis;
 
@@ -50,12 +55,48 @@ function wrapCallback(callback, args) {
 
 // Timeout remembers its reference preference even after cancellation, matching Node.
 // Immediate's reference status instead describes the pending native task.
+// Only active timers are indexed. Completed handles retain their callback
+// through the JS object, not a permanent native root.
+const activeTimeouts = new Map<number, Timeout>();
+
 class Timeout {
     #id: number;
     #referenced = true;
+    #callback: (() => void) | undefined;
+    #run: () => void;
+    #delay: number;
+    #repeat: boolean;
 
-    constructor(id: number) {
-        this.#id = id;
+    constructor(callback: () => void, delay: number, repeat: boolean) {
+        this.#callback = callback;
+        this.#delay = delay;
+        this.#repeat = repeat;
+        this.#run = () => {
+            if (!this.#repeat) MapPrototypeDelete(activeTimeouts, this.#id);
+            const callback = this.#callback;
+            if (callback !== undefined) ReflectApply(callback, global, []);
+        };
+        this.#id = scheduleTimer(this.#run, delay, repeat);
+        MapPrototypeSet(activeTimeouts, this.#id, this);
+    }
+
+    refresh(): this {
+        if (this.#callback !== undefined) {
+            refreshTimer(this.#id, this.#run, this.#delay, this.#repeat, this.#referenced);
+            MapPrototypeSet(activeTimeouts, this.#id, this);
+        }
+        return this;
+    }
+
+    static cancel(value: unknown): void {
+        const handle = typeof value === 'object' && value !== null && #id in value
+            ? value as Timeout
+            : MapPrototypeGet(activeTimeouts, Number(value));
+        if (handle !== undefined) {
+            cancelTimer(handle.#id, false);
+            MapPrototypeDelete(activeTimeouts, handle.#id);
+            handle.#callback = undefined;
+        }
     }
 
     ref(): this {
@@ -119,11 +160,11 @@ function clearTimer(id, immediate) {
 }
 
 export function setTimeout(callback, delay = 1, ...args): Timeout {
-    return new Timeout(scheduleTimer(wrapCallback(callback, args), normalizeDelay(delay), false));
+    return new Timeout(wrapCallback(callback, args), normalizeDelay(delay), false);
 }
 
 export function setInterval(callback, delay = 1, ...args): Timeout {
-    return new Timeout(scheduleTimer(wrapCallback(callback, args), normalizeDelay(delay), true));
+    return new Timeout(wrapCallback(callback, args), normalizeDelay(delay), true);
 }
 
 export function setImmediate(callback, ...args): Immediate {
@@ -131,11 +172,11 @@ export function setImmediate(callback, ...args): Immediate {
 }
 
 export function clearTimeout(id) {
-    clearTimer(id, false);
+    Timeout.cancel(id);
 }
 
 export function clearInterval(id) {
-    clearTimer(id, false);
+    Timeout.cancel(id);
 }
 
 export function clearImmediate(id) {
