@@ -1,7 +1,7 @@
 # tuki-fetch
 
 The object and body interfaces from the [Fetch Standard](https://fetch.spec.whatwg.org/)
-and `FormData` from the XMLHttpRequest Standard. Network fetching is not implemented yet.
+and `FormData` from the XMLHttpRequest Standard. Includes the standalone HTTP(S) client.
 
 ## API
 
@@ -22,11 +22,39 @@ console.log(await request.json());
 console.log(await Response.json({ ok: true }).text());
 ```
 
-There is no global `fetch()`, HTTP client, or HTTP server yet. Request URLs and
-redirect targets must be absolute because Tuki has no document base URL. The
+Global `fetch()` sends HTTP(S) requests and resolves when response headers arrive.
+Request URLs must be absolute because Tuki has no document base URL. HTTP redirects
+can use relative Location values. No HTTP server is included. The
 request and response header guards do not filter forbidden header names, following
 other standalone JavaScript runtimes; the immutable and no-CORS guards still apply.
 FormData does not accept DOM forms.
+
+## HTTP transport
+
+```js
+const response = await fetch('https://example.com', {
+    signal: AbortSignal.timeout(5000),
+});
+if (!response.ok) throw new Error('HTTP ' + response.status);
+console.log(await response.text());
+```
+
+A lazily initialized reqwest client per runtime pools connections, uses Rustls
+certificate verification, and decodes gzip, deflate, Brotli and Zstandard
+responses. The response body is a native byte source over the HTTP body; the
+existing Web Streams implementation controls demand, BYOB reads and cancellation.
+Response headers are immutable; URL, status, redirect history and duplicate
+Set-Cookie fields are retained. The transport handles relative redirects, the
+three redirect modes, method rewriting, cross-origin credential stripping and
+a 20-redirect limit. AbortSignal cancels the exchange and errors the body with
+the original abort reason.
+
+Initial implementation limits: uploads are buffered before transmission, including
+ReadableStream bodies. No browser CORS enforcement, ambient cookie jar, cache,
+proxy support, data/blob/file URLs, HTTP server, or integrity verification.
+Nonempty integrity metadata is rejected. Reqwest may remove Content-Encoding
+and Content-Length when decoding; statusText uses the canonical reason phrase.
+Transport errors reject fetch with TypeError; HTTP error status codes do not.
 
 ## Integration
 

@@ -700,6 +700,7 @@ function readableStreamCancel(stream: any, reason: unknown): Promise<undefined> 
 // https://streams.spec.whatwg.org/#readable-stream-close
 function readableStreamClose(stream: any): void {
     stream.state = CLOSED;
+    finishNativeReadableStream(stream);
 
     const reader = stream.reader;
 
@@ -724,6 +725,7 @@ function readableStreamClose(stream: any): void {
 function readableStreamError(stream: any, error: unknown): void {
     stream.state = ERRORED;
     stream.storedError = error;
+    finishNativeReadableStream(stream);
 
     const reader = stream.reader;
 
@@ -5170,11 +5172,25 @@ function nativeReadableCancel(controller: any): Promise<undefined> {
 
 // Create a readable byte stream over a native source handle. It never reads ahead: the
 // source is only read while a reader waits for bytes.
-function createNativeReadableStream(handle: unknown): ReadableStream {
+function finishNativeReadableStream(stream: any): void {
+    const finish = stream.nativeFinish;
+    stream.nativeFinish = undefined;
+    if (finish !== undefined) finish();
+}
+
+function abortNativeReadableStream(object: ReadableStream, reason: unknown): void {
+    const stream = readableStreamRecord(object);
+    if (stream.native === undefined || stream.state !== READABLE) return;
+    nativeSourceCancel(stream.native);
+    byteControllerError(stream.controller, reason);
+}
+
+function createNativeReadableStream(handle: unknown, onFinish?: () => void): ReadableStream {
     const stream = createStreamRecord();
     const controller = createByteControllerRecord();
 
     stream.native = handle;
+    stream.nativeFinish = onFinish;
     controller.pullAlgorithm = nativeReadablePull;
     controller.cancelAlgorithm = nativeReadableCancel;
     createObject(ReadableStream, stream);
@@ -5466,6 +5482,7 @@ export const internal = ObjectFreeze({
     createReadableStreamFromIterable: (iterable: unknown) =>
         readableStreamFromIterable(iterable).object,
     createNativeReadableStream,
+    abortNativeReadableStream,
     createNativeWritableStream,
     createBytesReadableStream,
     createTransformStream,

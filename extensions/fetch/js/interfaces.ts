@@ -1326,6 +1326,23 @@ function loadBodyAlgorithms(): Body {
     return body();
 }
 
+/** Access the validated request without invoking user-replaceable prototype methods. */
+export function requestForFetch(request: Request): RequestState {
+    return requestState(request);
+}
+
+/** Construct an HTTP response without applying public ResponseInit restrictions. */
+export function createNetworkResponse(
+    status: number, statusText: string, urlList: string[],
+    names: string[], values: string[], stream: ReadableStream | null,
+): Response {
+    return createResponse({
+        type: 'basic', status, statusText, urlList,
+        headers: createHeaders('immutable', names, values),
+        body: stream === null ? null : { stream, source: null, owned: false, disturbed: false },
+    });
+}
+
 function createResponse(state: ResponseState): Response {
     pendingResponse = state;
 

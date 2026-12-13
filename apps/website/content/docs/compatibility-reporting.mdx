@@ -129,7 +129,8 @@ harness adapter and currently remain blocked.
 Comprehensive WPT execution never installs the curated adapter's fixture `fetch` replacement
 or placeholder constructors. Fetch interface assertions exercise the installed native runtime
 interfaces; assertions requiring the global `fetch()` function exercise network fetching,
-which is currently absent. A completed official harness status and valid result protocol are
+which now uses the HTTP(S) transport. Tests that rely on browser origins, non-HTTP schemes,
+or unsupported browser policies may still fail. A completed official harness status and valid result protocol are
 required before a file can pass. Harness errors are blocked; process timeouts and crashes
 remain distinct. A missing global is labeled unsupported only when the diagnostic identifies
 a recognized Web API. Other assertion failures remain failures.

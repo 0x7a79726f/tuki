@@ -28,8 +28,13 @@ function internal(): Internal {
 export { ReadableStream, WritableStream, TransformStream, isReadableStream, isWritableStream };
 
 /** Create a readable byte stream over a native source handle. */
-export function createNativeReadableStream(handle: unknown): ReadableStream {
-    return internal().createNativeReadableStream(handle);
+export function createNativeReadableStream(handle: unknown, onFinish?: () => void): ReadableStream {
+    return internal().createNativeReadableStream(handle, onFinish);
+}
+
+/** Abort a native stream even when its reader is locked, preserving the JS reason. */
+export function abortNativeReadableStream(stream: ReadableStream, reason: unknown): void {
+    internal().abortNativeReadableStream(stream, reason);
 }
 
 /** Create a writable stream over a native sink handle. */

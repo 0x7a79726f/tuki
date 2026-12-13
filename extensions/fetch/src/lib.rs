@@ -1,10 +1,12 @@
-//! `Headers`, `Request`, `Response`, and `FormData` from the Fetch Standard, without
-//! network access.
+//! Fetch Standard interfaces and standalone HTTP(S) client.
 //!
 //! The interfaces are JavaScript. Rust parses `multipart/form-data` bodies so that file
 //! entries share the body bytes instead of copying them.
 
 mod multipart;
+mod http;
+
+use http::{fetch_abort, fetch_abort_handle, fetch_send};
 
 use tuki_blob::{BlobData, BlobHandle, create_handle};
 use tuki_core::{
@@ -88,7 +90,8 @@ fn multipart_parse<'js>(
 extension! {
     name = "fetch",
     dependencies = ["webidl", "events", "encoding", "url", "streams", "blob"],
-    ops = [multipart_boundary, multipart_parse],
+    state = http::initialize,
+    ops = [multipart_boundary, multipart_parse, fetch_abort_handle, fetch_abort, fetch_send],
     modules = {
         tuki {
             Private "fetch/headers" => ts("headers.ts"),
@@ -96,6 +99,7 @@ extension! {
             Private "fetch/body" => ts("body.ts"),
             Private "fetch/interfaces" => ts("interfaces.ts"),
             Private "fetch/bootstrap" => ts("bootstrap.ts"),
+            Private "fetch/http" => ts("http.ts"),
         }
     },
     bootstrap = ["tuki:fetch/bootstrap"],

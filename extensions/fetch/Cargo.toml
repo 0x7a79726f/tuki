@@ -9,6 +9,9 @@ tuki-core = { path = "../../crates/tuki-core", default-features = false }
 tuki-blob = { path = "../blob" }
 tuki-streams = { path = "../streams" }
 getrandom = "0.4.4"
+futures-core = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "stream", "gzip", "brotli", "deflate", "zstd"] }
+tokio = { workspace = true, features = ["sync", "macros"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
