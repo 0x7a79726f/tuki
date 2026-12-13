@@ -12,6 +12,28 @@ const SetIteratorPrototype = Object.getPrototypeOf(new Set().values());
 
 const TypedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
 
+const AsyncIteratorPrototype = Object.getPrototypeOf(
+    Object.getPrototypeOf(async function* () {}).prototype,
+);
+
+// Constructors by the name that `TypedArrayTag` returns, for algorithms that create a view
+// of the same type as another without reading its mutable `constructor` property.
+const TypedArrayConstructors = Object.freeze({
+    __proto__: null,
+    Int8Array,
+    Uint8Array,
+    Uint8ClampedArray,
+    Int16Array,
+    Uint16Array,
+    Int32Array,
+    Uint32Array,
+    ...(globalThis.Float16Array ? { Float16Array: globalThis.Float16Array } : {}),
+    Float32Array,
+    Float64Array,
+    BigInt64Array,
+    BigUint64Array,
+});
+
 const DataViewMethods = Object.create(null);
 
 for (const name of Object.getOwnPropertyNames(DataView.prototype)) {
@@ -42,6 +64,7 @@ const primordials = Object.freeze({
     RegExp,
     Uint8Array,
     Int8Array,
+    ArrayBuffer,
     URIError,
     DataView,
     BigInt,
@@ -50,10 +73,14 @@ const primordials = Object.freeze({
     DOMException,
     QuotaExceededError,
     Uint8ArrayPrototype: Uint8Array.prototype,
+    AsyncIteratorPrototype,
+    TypedArrayConstructors,
     ArrayBufferIsView: ArrayBuffer.isView,
     ArrayBufferByteLength: uncurryGetter(ArrayBuffer.prototype, 'byteLength'),
     ArrayBufferDetached: uncurryGetter(ArrayBuffer.prototype, 'detached'),
     ArrayBufferResizable: uncurryGetter(ArrayBuffer.prototype, 'resizable'),
+    ArrayBufferPrototypeSlice: uncurryThis(ArrayBuffer.prototype.slice),
+    ArrayBufferPrototypeTransfer: uncurryThis(ArrayBuffer.prototype.transfer),
     SharedArrayBufferByteLength: globalThis.SharedArrayBuffer
         ? uncurryGetter(SharedArrayBuffer.prototype, 'byteLength')
         : undefined,
@@ -66,6 +93,7 @@ const primordials = Object.freeze({
     TypedArrayLength: uncurryGetter(TypedArrayPrototype, 'length'),
     TypedArrayTag: uncurryGetter(TypedArrayPrototype, Symbol.toStringTag),
     TypedArraySet: uncurryThis(TypedArrayPrototype.set),
+    TypedArraySubarray: uncurryThis(TypedArrayPrototype.subarray),
     DataViewBuffer: uncurryGetter(DataView.prototype, 'buffer'),
     DataViewByteOffset: uncurryGetter(DataView.prototype, 'byteOffset'),
     DataViewByteLength: uncurryGetter(DataView.prototype, 'byteLength'),
@@ -75,6 +103,7 @@ const primordials = Object.freeze({
     StringPrototypeToUpperCase: uncurryThis(String.prototype.toUpperCase),
     StringPrototypeToWellFormed: uncurryThis(String.prototype.toWellFormed),
     SymbolIterator: Symbol.iterator,
+    SymbolAsyncIterator: Symbol.asyncIterator,
     SymbolToPrimitive: Symbol.toPrimitive,
     SymbolToStringTag: Symbol.toStringTag,
     SymbolSpecies: Symbol.species,
@@ -94,6 +123,7 @@ const primordials = Object.freeze({
     ArrayPrototypeSplice: uncurryThis(Array.prototype.splice),
     ArrayPrototypeUnshift: uncurryThis(Array.prototype.unshift),
     ArrayPrototypeShift: uncurryThis(Array.prototype.shift),
+    ArrayPrototypeSort: uncurryThis(Array.prototype.sort),
 
     // Object
     ObjectIs: Object.is,
@@ -126,6 +156,7 @@ const primordials = Object.freeze({
     StringPrototypeLastIndexOf: uncurryThis(String.prototype.lastIndexOf),
     StringPrototypeCharCodeAt: uncurryThis(String.prototype.charCodeAt),
     StringPrototypeIndexOf: uncurryThis(String.prototype.indexOf),
+    StringPrototypeCodePointAt: uncurryThis(String.prototype.codePointAt),
 
     // Function
     FunctionPrototypeBind: uncurryThis(Function.prototype.bind),
@@ -196,6 +227,7 @@ const primordials = Object.freeze({
     MathFloor: Math.floor,
     MathFround: Math.fround,
     MathMin: Math.min,
+    MathRandom: Math.random,
     MathMax: Math.max,
     MathRound: Math.round,
     MathTrunc: Math.trunc,

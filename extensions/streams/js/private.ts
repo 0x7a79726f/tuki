@@ -1,0 +1,101 @@
+// Stream algorithms for trusted extensions, such as Blob, Fetch, and future HTTP bodies.
+//
+// Only extensions that the streams extension grants can import this module. Functions load
+// the algorithms on first use, so importing it costs nothing at bootstrap.
+import { lazyModule } from 'tuki:core/lazy';
+import {
+    ReadableStream,
+    TransformStream,
+    WritableStream,
+    isReadableStream,
+    isWritableStream,
+    transformStreamRecord,
+} from 'tuki:streams/interfaces';
+
+type Internal = (typeof import('tuki:streams/algorithms'))['internal'];
+
+const loadAlgorithms =
+    lazyModule<typeof import('tuki:streams/algorithms')>('tuki:streams/algorithms');
+let internalCache: Internal | undefined;
+
+function internal(): Internal {
+    internalCache ??= loadAlgorithms().internal;
+
+    return internalCache;
+}
+
+export { ReadableStream, WritableStream, TransformStream, isReadableStream, isWritableStream };
+
+/** Create a readable byte stream that yields `bytes` once, without copying them. */
+export function createBytesReadableStream(bytes: Uint8Array): ReadableStream {
+    return internal().createBytesReadableStream(bytes);
+}
+
+/** ReadableStream.from() without argument conversion. */
+export function createReadableStreamFromIterable(iterable: unknown): ReadableStream {
+    return internal().createReadableStreamFromIterable(iterable);
+}
+
+/**
+ * Create a TransformStream with internal algorithms. `transform` receives each chunk and the
+ * controller record, which `enqueue()` and `error()` accept.
+ */
+export function createTransformStream(
+    transform: (chunk: unknown, controller: object) => unknown,
+    flush?: (controller: object) => unknown,
+    cancel?: (reason: unknown) => unknown,
+): TransformStream {
+    return internal().createTransformStream(transform, flush, cancel).object;
+}
+
+export function enqueue(controller: object, chunk: unknown): void {
+    internal().transformControllerEnqueue(controller, chunk);
+}
+
+export function error(controller: object, reason: unknown): void {
+    internal().transformControllerError(controller, reason);
+}
+
+export function isReadableStreamDisturbed(stream: ReadableStream): boolean {
+    return internal().isReadableStreamDisturbed(stream);
+}
+
+export function isReadableStreamLocked(stream: ReadableStream): boolean {
+    return internal().isReadableStreamLocked(stream);
+}
+
+export function isReadableStreamErrored(stream: ReadableStream): boolean {
+    return internal().isReadableStreamErrored(stream);
+}
+
+export function isReadableStreamClosed(stream: ReadableStream): boolean {
+    return internal().isReadableStreamClosed(stream);
+}
+
+export function readableStreamStoredError(stream: ReadableStream): unknown {
+    return internal().readableStreamStoredError(stream);
+}
+
+export function cancelReadableStream(stream: ReadableStream, reason: unknown): Promise<undefined> {
+    return internal().cancelReadableStream(stream, reason);
+}
+
+/** Tee a stream for another specification, cloning the chunks of the second branch. */
+export function teeReadableStream(stream: ReadableStream): [ReadableStream, ReadableStream] {
+    return internal().teeReadableStream(stream);
+}
+
+/** Read every chunk of an unlocked stream of Uint8Array chunks into one Uint8Array. */
+export function readAllBytes(stream: ReadableStream): Promise<Uint8Array> {
+    return internal().readAllBytes(stream);
+}
+
+/** The readable side of a TransformStream, without calling its prototype getter. */
+export function transformReadable(stream: TransformStream): ReadableStream {
+    return transformStreamRecord(stream).readable.object;
+}
+
+/** The writable side of a TransformStream, without calling its prototype getter. */
+export function transformWritable(stream: TransformStream): WritableStream {
+    return transformStreamRecord(stream).writable.object;
+}

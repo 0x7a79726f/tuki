@@ -2611,11 +2611,20 @@ dependencies = [
  "tuki-events",
  "tuki-fs",
  "tuki-node",
+ "tuki-streams",
  "tuki-structured-clone",
  "tuki-test-extension",
  "tuki-timers",
  "tuki-url",
  "tuki-webidl",
+]
+
+[[package]]
+name = "tuki-streams"
+version = "0.1.0"
+dependencies = [
+ "tuki-core",
+ "tuki-transpiler",
 ]
 
 [[package]]
