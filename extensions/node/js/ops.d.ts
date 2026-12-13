@@ -28,6 +28,7 @@ declare module 'tuki:node/ops' {
     export function processUptime(): number;
     export function processKill(pid: number, signal: number): boolean;
     export function processPrintWarning(message: string): void;
+    export function processRegisterLifecycle(handler: (event: string, value?: unknown, extra?: unknown) => boolean): void;
     export function processMemoryUsage(): [number, number, number, number];
     export function processRss(): number;
     export function processExit(code: number): never;

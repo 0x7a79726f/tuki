@@ -110,8 +110,7 @@ arguments after the script. `argv0` is the original first argument, and `execArg
 
 ### Versions
 
-`process.version` is `v` followed by the Tuki version. `process.versions` contains `tuki`,
-`tukiCommitHash`, and `libjs`, and `process.release.name` is `tuki`. `libjs` is the
+`process.version` is `v` followed by the Tuki version. `process.versions` includes Tuki, LibJS and resolved dependency versions; `process.release.name` is `tuki`. `libjs` is the
 40-character Ladybird commit that Tuki's LibJS was built from. `tukiCommitHash` is
 the full Git commit hash resolved when Tuki was built. It is absent when the build had no
 repository metadata. See [builds and diagnostics](/docs/builds). There is no `versions.node` or
@@ -163,8 +162,7 @@ execution fails, is cancelled, or the runtime is dropped. A runtime that never c
 
 Differences from Node:
 
-- There is no runtime integration for `process.on('uncaughtException')` or general process lifecycle events, so a throwing
-  tick cannot be recovered.
+- Uncaught exceptions and unhandled rejections dispatch process events when listeners exist; otherwise they remain fatal.
 - Unhandled rejections are checked after each checkpoint instead of inside Node's tick loop.
   Programs that attach a handler within the same checkpoint behave the same way.
 - Async context propagation, `AsyncLocalStorage`, and `async_hooks` are not implemented.
@@ -326,3 +324,9 @@ File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding F
 `exec`, `execFile`, `execSync`, and `execFileSync` provide buffered subprocess execution with output limits, encoding, callbacks, and `util.promisify` integration for asynchronous execution. Basic JSON IPC is provided by fork and an optional fourth stdio entry.
 
 `fork()` supports basic JSON IPC between Tuki processes, including `child.send()`, `process.send()`, message/disconnect events and channel reference control. It uses an authenticated local transport, not Node's native IPC protocol; advanced serialization and handle transfer remain deferred. Standard stream forwarding accepts runtime-owned filesystem descriptors.
+
+## Process features, warnings and events
+
+`process.kill(pid, signal)` sends OS signals (signal 0 probes the PID). `process.exit()` remains VM-local. Build metadata exposes Ada, ICU4X (`icu4x` and `icu`, not ICU4C), OXC, Tokio and other linked dependency versions. `process.features` reports capabilities without claiming V8, libuv or inspector support. `emitWarning()` supports string/Error warnings, type, code, detail, asynchronous `warning` events and default stderr output.
+
+The runtime dispatches `beforeExit`, `exit`, `unhandledRejection`, `rejectionHandled`, `uncaughtException` and `uncaughtExceptionMonitor`, in addition to IPC message/disconnect and warnings. BeforeExit can enqueue more work; exit is synchronous. Native OS signal event subscriptions, worker events and full Node fatal-error policy are not implemented.

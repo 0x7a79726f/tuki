@@ -89,6 +89,9 @@ pub(crate) struct HostState {
     pub jobs: GcRefCell<VecDeque<Job>>,
     pub ticks: GcRefCell<VecDeque<Tick>>,
     pub rejections: GcRefCell<Vec<Gc<Promise>>>,
+    pub handled_rejections: GcRefCell<Vec<Gc<Promise>>>,
+    /// Optional host lifecycle dispatcher, registered by the embedding extension.
+    pub lifecycle: Cell<Option<Gc<Object>>>,
     pub timers: GcRefCell<HashMap<TaskId, Gc<Object>>>,
     pub promises: GcRefCell<HashMap<TaskId, Gc<Promise>>>,
     /// Module records by canonical identity. LibJS requires the same record for every
@@ -116,6 +119,8 @@ unsafe impl Trace for HostState {
         self.jobs.trace(visitor);
         self.ticks.trace(visitor);
         self.rejections.trace(visitor);
+        self.handled_rejections.trace(visitor);
+        self.lifecycle.trace(visitor);
         self.timers.trace(visitor);
         self.promises.trace(visitor);
         self.modules.trace(visitor);
@@ -138,6 +143,8 @@ impl HostState {
             jobs: GcRefCell::default(),
             ticks: GcRefCell::default(),
             rejections: GcRefCell::default(),
+            handled_rejections: GcRefCell::default(),
+            lifecycle: Cell::new(None),
             timers: GcRefCell::default(),
             promises: GcRefCell::default(),
             modules: GcRefCell::default(),
@@ -192,6 +199,7 @@ impl HostState {
         self.jobs.borrow_mut(vm).clear();
         self.ticks.borrow_mut(vm).clear();
         self.rejections.borrow_mut(vm).clear();
+        self.handled_rejections.borrow_mut(vm).clear();
         self.timers.borrow_mut(vm).clear();
         self.promises.borrow_mut(vm).clear();
     }
@@ -204,6 +212,7 @@ impl HostState {
         self.commonjs_loader.set(None);
         self.json.borrow_mut(vm).clear();
         self.dom_exception.set(None);
+        self.lifecycle.set(None);
     }
 }
 
@@ -249,6 +258,14 @@ fn track_rejection(vm: &Vm, promise: Gc<Promise>, operation: RejectionOperation)
 
     match operation {
         RejectionOperation::Reject => rejections.push(promise),
-        RejectionOperation::Handle => rejections.retain(|pending| *pending != promise),
+        RejectionOperation::Handle => {
+            let pending = rejections.len();
+            rejections.retain(|candidate| *candidate != promise);
+            // JS keeps a weak map of the rejections that were actually reported.
+            // Do not retain a rejected promise forever waiting for a handler.
+            if pending == rejections.len() && host.lifecycle.get().is_some() {
+                host.handled_rejections.borrow_mut(vm).push(promise);
+            }
+        }
     }
 }

@@ -19,3 +19,15 @@ pub fn request_exit(ctx: Ctx<'_>, code: i32) -> Error {
 pub fn set_exit_code(ctx: Ctx<'_>, code: Option<i32>) -> Result<()> {
     EventLoop::set_exit_code(ctx, code)
 }
+
+/// Register a single VM-owned lifecycle callback. Core remains independent of
+/// Node's event names at the extension API boundary; no host process is exited.
+pub fn register_lifecycle_handler(ctx: Ctx<'_>, callback: crate::values::Function<'_>) -> Result<()> {
+    ctx.ensure_same_vm(callback.ctx())?;
+    let host = crate::runtime::host::HostState::get(ctx.vm())?;
+    if host.lifecycle.get().is_some() {
+        return Err(Error::message("Lifecycle handler already registered"));
+    }
+    host.lifecycle.set(Some(callback.raw()));
+    Ok(())
+}

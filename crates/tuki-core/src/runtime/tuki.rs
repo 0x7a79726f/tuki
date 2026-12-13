@@ -148,24 +148,18 @@ impl Tuki {
         } else {
             EntryKind::Module
         };
-        let evaluation = self.engine.with(|ctx| {
-            let result = (|| -> values::Result<Persistent> {
-                if format == ModuleFormat::CommonJs {
-                    commonjs::run_main(ctx, &identity)?;
-
-                    let promise = Promise::new(ctx)?;
-
-                    promise.resolve(ctx.undefined())?;
-
-                    return Ok(Persistent::save(promise.as_value()));
+        let evaluation = self.engine.with(|ctx| -> Result<Persistent> {
+            if format == ModuleFormat::CommonJs {
+                if let Err(error) = commonjs::run_main(ctx, &identity) {
+                    event_loop::handle_exception(ctx, error, "uncaughtException")?;
                 }
-
-                let promise = evaluation::import_module(ctx, "tuki:main", &identity)?;
-
-                Ok(Persistent::save(promise.as_value()))
-            })();
-
-            result.map_err(|error| event_loop::exception(ctx, error))
+                let promise = Promise::new(ctx)?;
+                promise.resolve(ctx.undefined())?;
+                return Ok(Persistent::save(promise.as_value()));
+            }
+            let promise = evaluation::import_module(ctx, "tuki:main", &identity)
+                .map_err(|error| event_loop::exception(ctx, error))?;
+            Ok(Persistent::save(promise.as_value()))
         });
 
         self.run_evaluation(evaluation, entry).await

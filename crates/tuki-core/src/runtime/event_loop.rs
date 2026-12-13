@@ -245,7 +245,7 @@ impl EventLoop {
                 }
             };
 
-            result.map_err(|error| exception(ctx, error))?;
+            if let Err(error) = result { handle_exception(ctx, error, "uncaughtException")?; }
         }
     }
 
@@ -272,7 +272,7 @@ impl EventLoop {
             };
 
             if let Err(thrown) = result {
-                return Err(exception(ctx, Error::from_throw(ctx, thrown)));
+                handle_exception(ctx, Error::from_throw(ctx, thrown), "uncaughtException")?;
             }
         }
 
@@ -304,20 +304,30 @@ impl EventLoop {
 
     fn check_rejections(ctx: Ctx<'_>) -> Result<()> {
         let host = HostState::get(ctx.vm())?;
-        let rejected = {
-            let mut rejections = host.rejections.borrow_mut(ctx.vm());
-            let first = rejections.first().copied();
-
-            rejections.clear();
-            first
-        };
-
-        if let Some(promise) = rejected {
-            let reason = Value::from_raw(ctx, promise.result());
-
-            return Err(TukiError::UnhandledPromiseRejection(describe(ctx, reason)));
+        // Take only one at a time: a rejection listener can handle other pending
+        // rejections before they have been reported.
+        loop {
+            let promise = {
+                let mut pending = host.rejections.borrow_mut(ctx.vm());
+                if pending.is_empty() { None }
+                else { Some(Promise::from_raw(ctx, pending.remove(0))) }
+            };
+            let Some(promise) = promise else { break; };
+            let reason = promise.result();
+            if !emit_lifecycle(ctx, "unhandledRejection", &[reason.clone(), promise.as_value()])? {
+                if !emit_lifecycle(ctx, "uncaughtException", &[reason.clone(), ctx.string("unhandledRejection")])? {
+                    return Err(TukiError::UnhandledPromiseRejection(describe(ctx, reason)));
+                }
+            }
         }
 
+        let handled = {
+            let mut pending = host.handled_rejections.borrow_mut(ctx.vm());
+            pending.drain(..).map(|promise| Promise::from_raw(ctx, promise)).collect::<Vec<_>>()
+        };
+        for promise in handled {
+            emit_lifecycle(ctx, "rejectionHandled", &[promise.as_value()])?;
+        }
         Ok(())
     }
 
@@ -495,9 +505,9 @@ impl EventLoop {
                 let callback = Function::from_raw(ctx, callback);
                 let this = ctx.global()?.as_value();
 
-                callback
-                    .call(this, &[])
-                    .map_err(|error| exception(ctx, error))?;
+                if let Err(error) = callback.call(this, &[]) {
+                    handle_exception(ctx, error, "uncaughtException")?;
+                }
             }
             (Task::Async(_, completion), PendingKind::Async) => {
                 let promise = host.promises.borrow_mut(ctx.vm()).remove(&id);
@@ -523,7 +533,15 @@ impl EventLoop {
         evaluation: &values::Persistent,
         entry: EntryKind,
     ) -> Result<()> {
-        let result = self.run_tasks(engine, evaluation, entry, false).await;
+        let mut result = self.run_tasks(engine, evaluation, entry, false).await;
+
+        // Fatal JavaScript errors still produce a synchronous exit notification.
+        // An explicit process.exit() already emitted it before interrupting the VM.
+        if result.is_err() && self.exit_requested().is_none() && !engine.vm().interrupt_requested() {
+            if let Err(error) = engine.with(|ctx| emit_lifecycle(ctx, "exit", &[ctx.number(1.0)])) {
+                result = Err(error);
+            }
+        }
 
         // An exit request replaces whichever error unwound the execution.
         match self.exit_requested() {
@@ -564,23 +582,30 @@ impl EventLoop {
         let main_completed = std::cell::Cell::new(false);
         let state = self.state.clone();
         let checkpoint = |ctx: Ctx<'_>| -> Result<()> {
-            Self::checkpoint(&state, ctx)?;
-
-            if !main_completed.get() {
-                let promise: Promise = evaluation.restore(ctx)?;
-
-                match promise.status() {
-                    PromiseStatus::Pending => {}
-                    PromiseStatus::Fulfilled => main_completed.set(true),
-                    PromiseStatus::Rejected => {
-                        promise.mark_handled();
-
-                        return Err(exception(ctx, Error::throw(promise.result())));
+            let host = HostState::get(ctx.vm())?;
+            loop {
+                Self::checkpoint(&state, ctx)?;
+                if state.exit_requested().is_some() { return Ok(()); }
+                if !main_completed.get() {
+                    let promise: Promise = evaluation.restore(ctx)?;
+                    match promise.status() {
+                        PromiseStatus::Pending => {}
+                        PromiseStatus::Fulfilled => main_completed.set(true),
+                        PromiseStatus::Rejected => {
+                            promise.mark_handled();
+                            handle_exception(ctx, Error::throw(promise.result()), "uncaughtException")?;
+                            main_completed.set(true);
+                        }
                     }
                 }
+                Self::check_rejections(ctx)?;
+                // Listeners can schedule ticks, jobs and further rejections.
+                if state.exit_requested().is_some() ||
+                    (host.ticks.borrow().is_empty() && host.jobs.borrow().is_empty()
+                    && host.rejections.borrow().is_empty() && host.handled_rejections.borrow().is_empty()) {
+                    return Ok(());
+                }
             }
-
-            Self::check_rejections(ctx)
         };
 
         engine.with(|ctx| {
@@ -592,10 +617,23 @@ impl EventLoop {
         })?;
 
         loop {
-            if (preload && main_completed.get())
-                || !self.has_pending_tasks()
-                || self.exit_requested().is_some()
-            {
+            if (preload && main_completed.get()) || self.exit_requested().is_some() {
+                break;
+            }
+            if !self.has_pending_tasks() {
+                if !preload && main_completed.get() {
+                    engine.with(|ctx| -> Result<()> {
+                        let code = self.exit_code().unwrap_or(0);
+                        emit_lifecycle(ctx, "beforeExit", &[ctx.number(f64::from(code))])?;
+                        checkpoint(ctx)
+                    })?;
+                    // beforeExit may schedule referenced work. Emit it again on
+                    // the next transition to idle, not for every microtask.
+                    if self.exit_requested().is_some() { break; }
+                    if self.has_pending_tasks() { continue; }
+                    engine.with(|ctx| emit_lifecycle(ctx, "exit",
+                        &[ctx.number(f64::from(self.exit_code().unwrap_or(0)))]))?;
+                }
                 break;
             }
 
@@ -747,6 +785,30 @@ fn spawn_timer(
 
         let _ = tx.send(Task::Timer(id));
     }))
+}
+
+/// Invoke an optional VM-owned lifecycle dispatcher without touching mutable globals.
+fn emit_lifecycle<'js>(ctx: Ctx<'js>, event: &str, args: &[Value<'js>]) -> Result<bool> {
+    let host = HostState::get(ctx.vm())?;
+    let Some(callback) = host.lifecycle.get() else { return Ok(false); };
+    let callback = Function::from_raw(ctx, callback);
+    let mut values = Vec::with_capacity(args.len() + 1);
+    values.push(ctx.string(event));
+    values.extend(args.iter().cloned());
+    callback.call(ctx.undefined(), &values)
+        .map(|value| value.as_bool().unwrap_or(false))
+        .map_err(|error| exception(ctx, error))
+}
+
+/// Only use this at JS execution boundaries, not for arbitrary native failures.
+pub(crate) fn handle_exception(ctx: Ctx<'_>, error: Error, origin: &str) -> Result<()> {
+    if error.is_interrupt(ctx) { return Err(TukiError::Terminated); }
+    let value = error.into_value(ctx);
+    if emit_lifecycle(ctx, "uncaughtException", &[value.clone(), ctx.string(origin)])? {
+        Ok(())
+    } else {
+        Err(TukiError::Exception(describe(ctx, value)))
+    }
 }
 
 /// Describe an uncaught exception for embedders, using its stack when it has one.

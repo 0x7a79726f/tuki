@@ -11,6 +11,7 @@ import {
     processUptime,
     processKill,
     processPrintWarning,
+    processRegisterLifecycle,
     osConstants,
     queueNextTick,
 } from 'tuki:node/ops';
@@ -411,11 +412,20 @@ export function nextTick(callback: Function, ...args: unknown[]): void {
     queueNextTick(callback, args.length > 0 ? args : undefined);
 }
 
+let exiting = false;
+
+function emitExit(code: number): void {
+    if (exiting) return;
+    exiting = true;
+    process.emit('exit', code);
+}
+
 export function exit(code?: unknown): never {
     if (code !== undefined) {
         setExitCode(code);
     }
 
+    emitExit(currentExitCode ?? 0);
     return processExit(currentExitCode ?? 0);
 }
 
@@ -470,6 +480,38 @@ const process = {
 primordials.ObjectSetPrototypeOf(process, (EventEmitter as any).prototype);
 primordials.ReflectApply(EventEmitter, process, []);
 process.on('warning', printWarning);
+
+// Track only reported rejections, without retaining promises that never gain a handler.
+const reported = new primordials.WeakMap();
+const emitterEmit = (EventEmitter as any).prototype.emit;
+function dispatchLifecycle(event: string, value: any, extra: any): boolean {
+    if (event === 'beforeExit') {
+        // Embedded runtimes can execute more than one entrypoint.
+        exiting = false;
+        return ReflectApply(emitterEmit, process, ['beforeExit', value]);
+    }
+    if (event === 'exit') {
+        try { emitExit(value); } finally { exiting = false; }
+        return true;
+    }
+    if (event === 'unhandledRejection') {
+        primordials.WeakMapPrototypeSet(reported, extra, true);
+        return ReflectApply(emitterEmit, process, ['unhandledRejection', value, extra]);
+    }
+    if (event === 'rejectionHandled') {
+        if (!primordials.WeakMapPrototypeDelete(reported, value)) return false;
+        return ReflectApply(emitterEmit, process, ['rejectionHandled', value]);
+    }
+    if (event === 'uncaughtException') {
+        if (extra === 'unhandledRejection' && !(primordials.ErrorIsError
+            ? primordials.ErrorIsError(value) : FunctionPrototypeSymbolHasInstance(Error, value))) {
+            value = codedError(Error, 'ERR_UNHANDLED_REJECTION', 'Unhandled promise rejection: ' + String(value));
+        }
+        ReflectApply(emitterEmit, process, ['uncaughtExceptionMonitor', value, extra]);
+        return ReflectApply(emitterEmit, process, ['uncaughtException', value, extra]);
+    }
+    return false;
+}
 export function installProcessIpc(ipc: any): void {
     send = (...args: any[]) => primordials.ReflectApply(ipc.send, ipc, args);
     disconnect = () => { ipc.disconnect(); connected = ipc.connected; };
@@ -514,5 +556,7 @@ ObjectDefineProperty(process, SymbolToStringTag, {
     enumerable: false,
     configurable: true,
 });
+
+processRegisterLifecycle(dispatchLifecycle);
 
 export default process;

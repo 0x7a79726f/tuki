@@ -1125,3 +1125,56 @@ fn process_metadata_kill_and_warning() {
     assert!(result.status.success(), "{result:?}");
     assert!(String::from_utf8_lossy(&result.stderr).contains("[TUKI_TEST] CustomWarning: example"));
 }
+
+#[test]
+fn process_lifecycle_before_exit_and_explicit_exit() {
+    let normal = Script::new(r#"
+        let count = 0;
+        process.on('beforeExit', code => {
+            console.log('before:' + code);
+            if (++count === 1) setTimeout(() => console.log('timer'), 10);
+        });
+        process.on('exit', code => {
+            console.log('exit:' + code);
+            setTimeout(() => console.log('unreachable'), 1);
+        });
+        process.exitCode = 7;
+    "#);
+    let result = normal.run();
+    assert_eq!(result.status.code(), Some(7), "{result:?}");
+    assert_eq!(String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"), "before:7\ntimer\nbefore:7\nexit:7\n");
+
+    let explicit = Script::new(r#"
+        process.on('beforeExit', () => console.log('unreachable'));
+        process.on('exit', code => console.log('exit:' + code));
+        process.exit(3);
+    "#);
+    let result = explicit.run();
+    assert_eq!(result.status.code(), Some(3), "{result:?}");
+    assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "exit:3");
+}
+
+#[test]
+fn process_rejection_and_uncaught_events() {
+    let script = Script::new(r#"
+        const reason = new Error('rejected');
+        let pending;
+        process.on('unhandledRejection', (error, promise) => {
+            if (error !== reason || promise !== pending) throw new Error('rejection identity');
+            console.log('unhandled');
+            setTimeout(() => pending.catch(() => {}), 1);
+        });
+        process.on('rejectionHandled', promise => {
+            if (promise !== pending) throw new Error('handled identity');
+            console.log('handled');
+            process.nextTick(() => { throw new Error('tick failure'); });
+        });
+        process.on('uncaughtExceptionMonitor', (error, origin) => console.log('monitor:' + error.message + ':' + origin));
+        process.on('uncaughtException', (error, origin) => console.log('caught:' + error.message + ':' + origin));
+        pending = Promise.reject(reason);
+    "#);
+    let result = script.run();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n"),
+        "unhandled\nhandled\nmonitor:tick failure:uncaughtException\ncaught:tick failure:uncaughtException\n");
+}

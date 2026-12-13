@@ -24,7 +24,7 @@ pub use process::ProcessConfig;
 use process::{
     navigator_identity, process_config, process_cwd, process_exit, process_hrtime,
     process_memory_usage, process_rss, process_set_exit_code, process_uptime, queue_next_tick,
-    process_kill, process_print_warning,
+    process_kill, process_print_warning, process_register_lifecycle,
 };
 
 #[op]
@@ -207,6 +207,7 @@ extension! {
         process_uptime,
         process_kill,
         process_print_warning,
+        process_register_lifecycle,
         queue_next_tick,
         os_available_parallelism,
         os_constants,

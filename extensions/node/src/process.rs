@@ -383,3 +383,8 @@ pub fn process_print_warning(message: String) {
     let _ = stderr.write_all(b"\n");
     let _ = stderr.flush();
 }
+
+#[tuki_core::op]
+pub fn process_register_lifecycle(ctx: Ctx<'_>, callback: Function<'_>) -> Result<()> {
+    termination::register_lifecycle_handler(ctx, callback)
+}
