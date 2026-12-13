@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { inventory, hash } from './inventory.mjs';
-import { sourceDirectory, command } from './sources.mjs';
+import { sourceDirectory, sourcePin, command } from './sources.mjs';
 import { executeUpstream, executionBarrier, controlledEnvironment } from './execute.mjs';
 import { finishReport, writeJson } from './report.mjs';
 import { execute } from '../runner/execute.mjs';
@@ -99,6 +99,7 @@ async function metadata(runtime, options) {
         return {
             tuki: { commit, version: value.version },
             libjsRevision,
+            references: { node: await sourcePin('node'), wpt: await sourcePin('wpt') },
             platform: process.platform,
             architecture: process.arch,
             build: {
