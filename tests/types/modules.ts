@@ -2,6 +2,7 @@ import { primordials } from 'tuki:core/primordials';
 import { enqueueMicrotask } from 'tuki:core/ops';
 import { createTextDecoder, nodeEncode, textDecode } from 'tuki:encoding/ops';
 import { readFileAsync } from 'tuki:fs/ops';
+import { consoleColorsEnabled } from 'tuki:node/ops';
 import { scheduleTimer } from 'tuki:timers/ops';
 import { double, later } from 'tuki:probe/ops';
 
@@ -35,12 +36,13 @@ export function nativeOperationTypes() {
     const timer: number = scheduleTimer(() => {}, 1, false);
     const syncResult: number = double(2);
     const asyncResult: Promise<number> = later(2);
-    const noColor: boolean = Tuki.noColor;
+
+    const colors: boolean = consoleColorsEnabled();
 
     enqueueMicrotask(() => {});
     primordials.ArrayIsArray(bytes);
 
-    return { decoded, file, timer, syncResult, asyncResult, noColor };
+    return { decoded, file, timer, syncResult, asyncResult, colors };
 }
 
 export function rejectInvalidNativeArguments() {

@@ -54,7 +54,8 @@ Web Crypto, Encoding, events, URLs, and `structuredClone()` convert arguments wi
 [Web IDL extension](/docs/webidl).
 Node APIs keep their own validation. Console uses the existing Node inspection implementation. Filesystem wrappers use
 Buffer and encoding helpers. Those dependencies are explicit rather than duplicated.
-Node's initializer preserves the `Tuki.noColor` global and environment behavior.
+Node decides whether `node:util` colors output from the runtime's own process environment.
+There is no `Tuki` global.
 Timer operations delegate to core scheduling without changing dispatch or checkpoints.
 
 `tuki-node` also exports `tuki_node::crypto::init()`, the `node-crypto` extension. It

@@ -1,5 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { invalidArgType, quoteString } from 'tuki:node/errors';
+import { consoleColorsEnabled } from 'tuki:node/ops';
 
 const {
     String: StringCtor,
@@ -47,7 +48,7 @@ const {
     SymbolToPrimitive,
 } = primordials;
 
-const defaultColors = !Tuki.noColor;
+const defaultColors = consoleColorsEnabled();
 
 const identifierPattern = /^[a-zA-Z_$][\w$]*$/;
 const ansiPattern = /\x1b\[[0-9;]*m/g;

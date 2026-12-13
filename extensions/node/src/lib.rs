@@ -1,7 +1,7 @@
 use std::io::{self, IsTerminal};
 
-use tuki_core::values::{self, Ctx, Object};
-use tuki_core::{extension, state};
+use tuki_core::values::{self, Ctx};
+use tuki_core::{extension, op, state};
 
 pub mod crypto;
 mod glob;
@@ -23,21 +23,19 @@ use process::{
 };
 
 fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
-    process::install(ctx)?;
+    process::install(ctx)
+}
 
-    let tuki_global = Object::new(ctx)?;
-    // Color settings come from the runtime's process environment, not the host's.
-    let no_color = state::with_state(ctx, |state| {
+/// Whether `node:util` colors inspected values by default. Color settings come from the
+/// runtime's process environment, not the host's.
+#[op]
+fn console_colors_enabled(ctx: Ctx<'_>) -> values::Result<bool> {
+    state::with_state(ctx, |state| {
         let config = state.get::<ProcessConfig>().ok();
         let variable = |name: &str| config.as_ref().and_then(|config| config.variable(name));
 
-        Ok(!console_colors(variable, io::stdout().is_terminal()))
-    })?;
-
-    tuki_global.set("noColor", no_color)?;
-    ctx.global()?.set("Tuki", tuki_global)?;
-
-    Ok(())
+        Ok(console_colors(variable, io::stdout().is_terminal()))
+    })
 }
 
 /// Whether `console` output is colored, following Node's `getColorDepth() > 2` check
@@ -175,6 +173,7 @@ extension! {
     dependencies = ["encoding"],
     grants = ["fs", "node-crypto", "console", "node-url"],
     ops = [
+        console_colors_enabled,
         process_config,
         process_cwd,
         process_exit,
