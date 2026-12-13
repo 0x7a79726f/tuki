@@ -1,0 +1,4166 @@
+{
+  "machine": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "versions": {
+    "tuki": "tuki 0.1.0",
+    "node": "v24.22.1",
+    "bun": "1.4.5",
+    "deno": "deno 2.9.9 (stable, release, aarch64-apple-darwin)\nv8 15.8.62.23-rusty\ntypescript 6.0.3"
+  },
+  "rounds": 7,
+  "binaries": {
+    "tuki": {
+      "bytes": 63795616,
+      "sha256": "e4e48084a22cb4290f7c0d3fce1a2be71e51edb7143dea16dfe4bec6c383e166"
+    },
+    "node": {
+      "bytes": 122545856,
+      "sha256": "6f32069480ec14d52b6d7b1f3c7124cfbbc46203abf5ddf5c65b127435f3f329"
+    },
+    "bun": {
+      "bytes": 88661024,
+      "sha256": "e2984124f1514e1e6bbda20adedbf07a02c443c6a5828853a15c7c7abf78e19f"
+    },
+    "deno": {
+      "bytes": 84147312,
+      "sha256": "ae2721a7c8ab143131475fe3c28f36ac8b8a0fc0570821cb441e39e2f9e7f98d"
+    },
+    "tuki-before": {
+      "bytes": 61153792,
+      "sha256": "327d8de9e81a4f89d54f2d040e37175975a0c5456af347d865341788dc7628dd"
+    }
+  },
+  "samples": [
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "processNs": 506127834,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 13994167,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 17743625,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 11773042,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 32592584,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 25975584,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 5967875,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 12067250,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 34928917,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 13451583,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 12453250,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 13208750,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 11555750,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 32627417,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 50942792,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 129843200,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 134873088,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 142557184,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 150863872,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 151781376,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 154370048,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "processNs": 197521292,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 3268209,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 5127667,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1580209,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 10087500,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 2606250,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 394333,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 3874375,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 7468292,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1626916,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7820583,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 9145458,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2066792,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 6362250,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 35629209,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 121585664,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 121667584,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 122568704,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 122634240,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 122683392,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 122683392,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "processNs": 92689375,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 1444209,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 1219500,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1312292,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 5719334,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 3178500,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 650959,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 2464500,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 5232625,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1860375,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8402916,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 6732166,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2030084,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 4413250,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 9140375,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 63242936,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 63865528,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 65749688,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 66454200,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 68158136,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 70009528,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "deno",
+      "round": 0,
+      "processNs": 426700833,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 4548667,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 6789083,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1417708,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 17030791,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 4068875,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 918541,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 6409708,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 16596750,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 3843041,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7924125,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 8158542,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 182767375,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 3661125,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 3644667,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 45826048,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 45907968,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 50528256,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 50593792,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 50626560,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 50659328,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "processNs": 195082958,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 3285542,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 5110417,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1443541,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 10263041,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 2538250,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 411459,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 3841459,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 8029625,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1605042,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8118500,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 9119875,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2198667,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 6067292,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 34507042,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 120799232,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 120832000,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 121798656,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 121815040,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 121847808,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 121847808,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "processNs": 93935041,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 1516334,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 1191792,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1290459,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 5728666,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 3101750,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 714708,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 2441500,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 5176750,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1890375,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8587041,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 6979500,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2136292,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 4552167,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 9669792,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 59900648,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 61031144,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 62817000,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 63521512,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 65225448,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 70353640,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "deno",
+      "round": 1,
+      "processNs": 435403416,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 4471375,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 6671208,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1388750,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 17276042,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 4593708,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 646084,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 6388125,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 17418708,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 3886000,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8079000,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 8037291,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 187323959,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 3375042,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 3680000,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 45891584,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 46006272,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 50675712,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 50741248,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 50774016,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 50823168,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "processNs": 512094041,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 15010500,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 17926708,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 11890583,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 32810958,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 28871542,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 5974292,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 11804750,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 35468625,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 13938750,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 12540167,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 13409750,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 11814875,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 33346625,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 52842125,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 129384448,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 134299648,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 141099008,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 149913600,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 150798336,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 153403392,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "processNs": 149411916,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 1437292,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 1216166,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1273083,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 5819333,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 3262166,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 644291,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 2564709,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 5314833,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1854750,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8595250,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 18703291,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 5069375,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 7174167,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 18502750,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 60670696,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 60162792,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 61932264,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 62587624,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 64094952,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 68977384,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "deno",
+      "round": 2,
+      "processNs": 506564541,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 4646583,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 15246500,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 2746625,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 19855417,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 7878500,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 908459,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 6461625,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 23924167,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 7195166,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8149041,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 8220417,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 209255250,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 3640042,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 3953375,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 46383104,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 47087616,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 51544064,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 51675136,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 51691520,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 51707904,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "processNs": 497931166,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 14239916,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 17528417,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 11679166,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 32366792,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 26045292,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 5869333,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 11421917,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 34788625,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 13468083,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 12791292,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 13444458,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 11683334,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 32541041,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 49760500,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 130351104,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 134791168,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 142163968,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 150470656,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 151371776,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 153993216,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "processNs": 194275833,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 3433917,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 4957125,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1435500,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 9966334,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 2441709,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 352750,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 3799000,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 7359208,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1529875,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7708541,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 8869375,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2049250,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 5609916,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 34078875,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 121044992,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 121143296,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 122224640,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 122290176,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 122355712,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 122355712,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "deno",
+      "round": 3,
+      "processNs": 431697000,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 5387917,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 6719042,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1831250,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 18144875,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 4550166,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 669417,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 6496083,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 16645000,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 3969333,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7964333,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 7847125,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 184113458,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 3512084,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 3711542,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 46481408,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 46546944,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 51200000,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 51265536,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 51298304,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 51331072,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "processNs": 505561958,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 14477500,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 17665000,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 11686042,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 32479708,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 26314417,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 5857541,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 11386375,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 35664250,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 13460042,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 12237292,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 13248750,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 11869167,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 32034083,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 51385167,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 129368064,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 134299648,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 141885440,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 150732800,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 151650304,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 154255360,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "processNs": 196398542,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 3368250,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 5312083,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1494250,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 10476375,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 2534042,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 389708,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 3826375,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 7576709,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1520625,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7837375,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 9021833,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2263042,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 6213542,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 34410083,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 120815616,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 120848384,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 121896960,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 121946112,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 122028032,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 122028032,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "processNs": 91044500,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 1415625,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 1207458,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1281541,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 5720167,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 3213125,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 680375,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 2381875,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 5132917,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1901042,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8078459,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 6854375,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 1974333,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 4270667,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 9008584,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 62407328,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 62980768,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 64832160,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 65536672,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 67240608,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 70271648,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "processNs": 504866208,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 13973333,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 17821583,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 12107042,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 32539917,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 26523958,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 6062583,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 11533750,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 34767125,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 13948750,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 12713667,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 13338166,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 11805042,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 33501000,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 50480417,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 128991232,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 134414336,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 142393344,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 150716416,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 151339008,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 153419776,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "processNs": 209703792,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 3296166,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 7074875,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 3683833,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 18732125,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 2712292,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 447875,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 4049417,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 7582292,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1617959,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7970125,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 8851334,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2162375,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 5910541,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 34918667,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 120946688,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 120995840,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 121798656,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 121864192,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 121896960,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 121896960,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "processNs": 93793334,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 1419667,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 1184041,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1291666,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 5924041,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 3198666,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 678083,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 2485417,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 5316083,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1933084,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8356166,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 6918166,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2039667,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 4368583,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 9370583,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 59785912,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 60474040,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 62259896,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 63029944,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 64684728,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 69796536,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "deno",
+      "round": 4,
+      "processNs": 437883625,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 4966833,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 6816292,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1449250,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 17721083,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 4004375,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 890500,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 6398458,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 16670583,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 3865792,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7850500,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 7687500,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 187153084,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 3564958,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 3743500,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 45858816,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 45957120,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 50659328,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 50708480,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 50741248,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 50790400,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "processNs": 198426875,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 3622917,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 5288667,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1547583,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 10742625,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 2794834,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 1014625,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 3968833,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 7379125,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1650083,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8286666,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 9017708,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2149709,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 5738792,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 34707959,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 120995840,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 120995840,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 121946112,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 122011648,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 122011648,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 122011648,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "processNs": 91050583,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 1402750,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 1151750,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1256708,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 5715833,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 3179500,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 636042,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 2394708,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 5277500,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1918833,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8080583,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 7019959,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 1936042,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 4372708,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 8829792,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 58688232,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 59589352,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 61424360,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 62194408,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 63898344,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 69026536,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "deno",
+      "round": 5,
+      "processNs": 427486917,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 4450084,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 6663250,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1395416,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 16846708,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 3912584,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 1050167,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 6431000,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 16363875,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 3953459,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7806584,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 7885916,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 183055542,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 3801166,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 3555041,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 46284800,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 46612480,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 51232768,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 51281920,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 51314688,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 51347456,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "processNs": 499306375,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 14424541,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 18020334,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 11683917,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 32310666,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 26216500,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 5883125,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 11702333,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 34376250,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 13293792,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 12485458,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 13132250,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 11513666,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 32233250,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 49986250,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 129253376,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 134332416,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 142065664,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 150372352,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 150994944,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 153124864,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "processNs": 93149000,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 1402125,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 1263750,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1313333,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 5659958,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 3401000,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 653708,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 2507833,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 5261250,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 2092875,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8176125,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 7172375,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 1959792,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 4644667,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 9323917,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 59114192,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 59998928,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 61735632,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 62505680,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 64209616,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 69337808,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "deno",
+      "round": 6,
+      "processNs": 443645709,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 4474417,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 6632750,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1467708,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 17026000,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 4070667,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 1091500,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 8194833,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 16648583,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 3840333,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 7915750,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 7599167,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 188664708,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 3540084,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 3551458,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 46317568,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 46415872,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 51085312,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 51134464,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 51167232,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 51200000,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "processNs": 531333250,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 16073209,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 19592458,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 11877042,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 34353834,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 26828583,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 6017208,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 12390625,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 36501459,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 14492541,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 13088125,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 14656958,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 13060750,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 34192958,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 51675958,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 128696320,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 134152192,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 141836288,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 150601728,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 151552000,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 154402816,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "processNs": 204762833,
+      "timings": [
+        {
+          "name": "construct",
+          "iterations": 10000,
+          "nanoseconds": 3395709,
+          "checksum": 567500
+        },
+        {
+          "name": "construct-base",
+          "iterations": 10000,
+          "nanoseconds": 5098917,
+          "checksum": 108890
+        },
+        {
+          "name": "get-component",
+          "iterations": 100000,
+          "nanoseconds": 1545459,
+          "checksum": 1200000
+        },
+        {
+          "name": "set-component",
+          "iterations": 30000,
+          "nanoseconds": 10340042,
+          "checksum": 588890
+        },
+        {
+          "name": "get-all",
+          "iterations": 20000,
+          "nanoseconds": 2584166,
+          "checksum": 4020000
+        },
+        {
+          "name": "serialize",
+          "iterations": 100000,
+          "nanoseconds": 409834,
+          "checksum": 8200000
+        },
+        {
+          "name": "params-parse",
+          "iterations": 10000,
+          "nanoseconds": 3782209,
+          "checksum": 50000
+        },
+        {
+          "name": "params-mutate",
+          "iterations": 10000,
+          "nanoseconds": 7385791,
+          "checksum": 488890
+        },
+        {
+          "name": "params-iterate",
+          "iterations": 20000,
+          "nanoseconds": 1544791,
+          "checksum": 220000
+        },
+        {
+          "name": "idna-ascii",
+          "iterations": 20000,
+          "nanoseconds": 8089542,
+          "checksum": 540000
+        },
+        {
+          "name": "idna-unicode",
+          "iterations": 20000,
+          "nanoseconds": 9959708,
+          "checksum": 280000
+        },
+        {
+          "name": "pattern-compile",
+          "iterations": 1000,
+          "nanoseconds": 2224917,
+          "checksum": 15000
+        },
+        {
+          "name": "pattern-test",
+          "iterations": 20000,
+          "nanoseconds": 6391833,
+          "checksum": 20000
+        },
+        {
+          "name": "pattern-exec",
+          "iterations": 10000,
+          "nanoseconds": 36893209,
+          "checksum": 30000
+        }
+      ],
+      "memory": [
+        {
+          "round": 0,
+          "rss": 121307136,
+          "checksum": 753890
+        },
+        {
+          "round": 1,
+          "rss": 121356288,
+          "checksum": 753890
+        },
+        {
+          "round": 2,
+          "rss": 122126336,
+          "checksum": 753890
+        },
+        {
+          "round": 3,
+          "rss": 122191872,
+          "checksum": 753890
+        },
+        {
+          "round": 4,
+          "rss": 122241024,
+          "checksum": 753890
+        },
+        {
+          "round": 5,
+          "rss": 122241024,
+          "checksum": 753890
+        }
+      ],
+      "sink": 20952930,
+      "urlPattern": true
+    }
+  ],
+  "startup": [
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "repetition": 0,
+      "nanoseconds": 9178208
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "repetition": 1,
+      "nanoseconds": 8535083
+    },
+    {
+      "runtime": "tuki",
+      "round": 0,
+      "repetition": 2,
+      "nanoseconds": 8519583
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "repetition": 0,
+      "nanoseconds": 20592250
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "repetition": 1,
+      "nanoseconds": 22230875
+    },
+    {
+      "runtime": "node",
+      "round": 0,
+      "repetition": 2,
+      "nanoseconds": 20659209
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "repetition": 0,
+      "nanoseconds": 7709375
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "repetition": 1,
+      "nanoseconds": 6545042
+    },
+    {
+      "runtime": "bun",
+      "round": 0,
+      "repetition": 2,
+      "nanoseconds": 6431042
+    },
+    {
+      "runtime": "deno",
+      "round": 0,
+      "repetition": 0,
+      "nanoseconds": 8559959
+    },
+    {
+      "runtime": "deno",
+      "round": 0,
+      "repetition": 1,
+      "nanoseconds": 7871458
+    },
+    {
+      "runtime": "deno",
+      "round": 0,
+      "repetition": 2,
+      "nanoseconds": 8096834
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 0,
+      "repetition": 0,
+      "nanoseconds": 12054375
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 0,
+      "repetition": 1,
+      "nanoseconds": 9534208
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 0,
+      "repetition": 2,
+      "nanoseconds": 8162667
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "repetition": 0,
+      "nanoseconds": 9357250
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "repetition": 1,
+      "nanoseconds": 8349709
+    },
+    {
+      "runtime": "tuki",
+      "round": 1,
+      "repetition": 2,
+      "nanoseconds": 8774875
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "repetition": 0,
+      "nanoseconds": 22022542
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "repetition": 1,
+      "nanoseconds": 20655667
+    },
+    {
+      "runtime": "node",
+      "round": 1,
+      "repetition": 2,
+      "nanoseconds": 22428083
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "repetition": 0,
+      "nanoseconds": 6848708
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "repetition": 1,
+      "nanoseconds": 6105791
+    },
+    {
+      "runtime": "bun",
+      "round": 1,
+      "repetition": 2,
+      "nanoseconds": 6093042
+    },
+    {
+      "runtime": "deno",
+      "round": 1,
+      "repetition": 0,
+      "nanoseconds": 11318583
+    },
+    {
+      "runtime": "deno",
+      "round": 1,
+      "repetition": 1,
+      "nanoseconds": 7905542
+    },
+    {
+      "runtime": "deno",
+      "round": 1,
+      "repetition": 2,
+      "nanoseconds": 7630416
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 1,
+      "repetition": 0,
+      "nanoseconds": 8264334
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 1,
+      "repetition": 1,
+      "nanoseconds": 8002792
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 1,
+      "repetition": 2,
+      "nanoseconds": 7365750
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "repetition": 0,
+      "nanoseconds": 9446959
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "repetition": 1,
+      "nanoseconds": 8913250
+    },
+    {
+      "runtime": "tuki",
+      "round": 2,
+      "repetition": 2,
+      "nanoseconds": 8739917
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "repetition": 0,
+      "nanoseconds": 21079416
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "repetition": 1,
+      "nanoseconds": 21394417
+    },
+    {
+      "runtime": "node",
+      "round": 2,
+      "repetition": 2,
+      "nanoseconds": 25986708
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "repetition": 0,
+      "nanoseconds": 8948833
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "repetition": 1,
+      "nanoseconds": 10306250
+    },
+    {
+      "runtime": "bun",
+      "round": 2,
+      "repetition": 2,
+      "nanoseconds": 6939458
+    },
+    {
+      "runtime": "deno",
+      "round": 2,
+      "repetition": 0,
+      "nanoseconds": 8860041
+    },
+    {
+      "runtime": "deno",
+      "round": 2,
+      "repetition": 1,
+      "nanoseconds": 9194125
+    },
+    {
+      "runtime": "deno",
+      "round": 2,
+      "repetition": 2,
+      "nanoseconds": 8888583
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 2,
+      "repetition": 0,
+      "nanoseconds": 8155584
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 2,
+      "repetition": 1,
+      "nanoseconds": 8396125
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 2,
+      "repetition": 2,
+      "nanoseconds": 8111833
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "repetition": 0,
+      "nanoseconds": 9061708
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "repetition": 1,
+      "nanoseconds": 7944250
+    },
+    {
+      "runtime": "tuki",
+      "round": 3,
+      "repetition": 2,
+      "nanoseconds": 8267292
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "repetition": 0,
+      "nanoseconds": 20910167
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "repetition": 1,
+      "nanoseconds": 20376833
+    },
+    {
+      "runtime": "node",
+      "round": 3,
+      "repetition": 2,
+      "nanoseconds": 20107709
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "repetition": 0,
+      "nanoseconds": 7052333
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "repetition": 1,
+      "nanoseconds": 5728916
+    },
+    {
+      "runtime": "bun",
+      "round": 3,
+      "repetition": 2,
+      "nanoseconds": 5975625
+    },
+    {
+      "runtime": "deno",
+      "round": 3,
+      "repetition": 0,
+      "nanoseconds": 9287167
+    },
+    {
+      "runtime": "deno",
+      "round": 3,
+      "repetition": 1,
+      "nanoseconds": 7974416
+    },
+    {
+      "runtime": "deno",
+      "round": 3,
+      "repetition": 2,
+      "nanoseconds": 7794042
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 3,
+      "repetition": 0,
+      "nanoseconds": 8083292
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 3,
+      "repetition": 1,
+      "nanoseconds": 7518750
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 3,
+      "repetition": 2,
+      "nanoseconds": 7708541
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "repetition": 0,
+      "nanoseconds": 9633583
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "repetition": 1,
+      "nanoseconds": 8811458
+    },
+    {
+      "runtime": "tuki",
+      "round": 4,
+      "repetition": 2,
+      "nanoseconds": 9006875
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "repetition": 0,
+      "nanoseconds": 23001292
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "repetition": 1,
+      "nanoseconds": 20542208
+    },
+    {
+      "runtime": "node",
+      "round": 4,
+      "repetition": 2,
+      "nanoseconds": 22250083
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "repetition": 0,
+      "nanoseconds": 7617041
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "repetition": 1,
+      "nanoseconds": 6966000
+    },
+    {
+      "runtime": "bun",
+      "round": 4,
+      "repetition": 2,
+      "nanoseconds": 6596917
+    },
+    {
+      "runtime": "deno",
+      "round": 4,
+      "repetition": 0,
+      "nanoseconds": 8426500
+    },
+    {
+      "runtime": "deno",
+      "round": 4,
+      "repetition": 1,
+      "nanoseconds": 8662917
+    },
+    {
+      "runtime": "deno",
+      "round": 4,
+      "repetition": 2,
+      "nanoseconds": 8367541
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 4,
+      "repetition": 0,
+      "nanoseconds": 8423167
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 4,
+      "repetition": 1,
+      "nanoseconds": 8495542
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 4,
+      "repetition": 2,
+      "nanoseconds": 8131334
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "repetition": 0,
+      "nanoseconds": 8938292
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "repetition": 1,
+      "nanoseconds": 8131917
+    },
+    {
+      "runtime": "tuki",
+      "round": 5,
+      "repetition": 2,
+      "nanoseconds": 7850625
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "repetition": 0,
+      "nanoseconds": 19396250
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "repetition": 1,
+      "nanoseconds": 20127250
+    },
+    {
+      "runtime": "node",
+      "round": 5,
+      "repetition": 2,
+      "nanoseconds": 20300250
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "repetition": 0,
+      "nanoseconds": 7450958
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "repetition": 1,
+      "nanoseconds": 6504875
+    },
+    {
+      "runtime": "bun",
+      "round": 5,
+      "repetition": 2,
+      "nanoseconds": 6402625
+    },
+    {
+      "runtime": "deno",
+      "round": 5,
+      "repetition": 0,
+      "nanoseconds": 8436209
+    },
+    {
+      "runtime": "deno",
+      "round": 5,
+      "repetition": 1,
+      "nanoseconds": 8543458
+    },
+    {
+      "runtime": "deno",
+      "round": 5,
+      "repetition": 2,
+      "nanoseconds": 8403666
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 5,
+      "repetition": 0,
+      "nanoseconds": 8455209
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 5,
+      "repetition": 1,
+      "nanoseconds": 7898958
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 5,
+      "repetition": 2,
+      "nanoseconds": 7598875
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "repetition": 0,
+      "nanoseconds": 8687916
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "repetition": 1,
+      "nanoseconds": 8439791
+    },
+    {
+      "runtime": "tuki",
+      "round": 6,
+      "repetition": 2,
+      "nanoseconds": 9193166
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "repetition": 0,
+      "nanoseconds": 21493458
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "repetition": 1,
+      "nanoseconds": 25009125
+    },
+    {
+      "runtime": "node",
+      "round": 6,
+      "repetition": 2,
+      "nanoseconds": 27818416
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "repetition": 0,
+      "nanoseconds": 8628291
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "repetition": 1,
+      "nanoseconds": 7847750
+    },
+    {
+      "runtime": "bun",
+      "round": 6,
+      "repetition": 2,
+      "nanoseconds": 10872667
+    },
+    {
+      "runtime": "deno",
+      "round": 6,
+      "repetition": 0,
+      "nanoseconds": 9187208
+    },
+    {
+      "runtime": "deno",
+      "round": 6,
+      "repetition": 1,
+      "nanoseconds": 8800875
+    },
+    {
+      "runtime": "deno",
+      "round": 6,
+      "repetition": 2,
+      "nanoseconds": 9248917
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 6,
+      "repetition": 0,
+      "nanoseconds": 9620833
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 6,
+      "repetition": 1,
+      "nanoseconds": 9039417
+    },
+    {
+      "runtime": "tuki-before",
+      "round": 6,
+      "repetition": 2,
+      "nanoseconds": 9220500
+    }
+  ]
+}
