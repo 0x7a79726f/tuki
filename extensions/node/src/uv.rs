@@ -485,3 +485,177 @@ mod tests {
         assert_eq!(error.errno, -libc::EINVAL);
     }
 }
+
+/// The same platform error names used by the native adapters.
+pub fn error_table() -> Vec<UvError> {
+    let mut entries = Vec::new();
+    let mut add = |errno, code: &'static str| entries.push(UvError { errno, code, message: message(code) });
+    #[cfg(unix)]
+    {
+        add(-libc::E2BIG, "E2BIG");
+        add(-libc::EACCES, "EACCES");
+        add(-libc::EADDRINUSE, "EADDRINUSE");
+        add(-libc::EADDRNOTAVAIL, "EADDRNOTAVAIL");
+        add(-libc::EAFNOSUPPORT, "EAFNOSUPPORT");
+        add(-libc::EAGAIN, "EAGAIN");
+        add(-libc::EALREADY, "EALREADY");
+        add(-libc::EBADF, "EBADF");
+        add(-libc::EBUSY, "EBUSY");
+        add(-libc::ECANCELED, "ECANCELED");
+        add(-libc::ECONNABORTED, "ECONNABORTED");
+        add(-libc::ECONNREFUSED, "ECONNREFUSED");
+        add(-libc::ECONNRESET, "ECONNRESET");
+        add(-libc::EDESTADDRREQ, "EDESTADDRREQ");
+        add(-libc::EEXIST, "EEXIST");
+        add(-libc::EFAULT, "EFAULT");
+        add(-libc::EFBIG, "EFBIG");
+        add(-libc::EHOSTUNREACH, "EHOSTUNREACH");
+        add(-libc::EINTR, "EINTR");
+        add(-libc::EINVAL, "EINVAL");
+        add(-libc::EIO, "EIO");
+        add(-libc::EISCONN, "EISCONN");
+        add(-libc::EISDIR, "EISDIR");
+        add(-libc::ELOOP, "ELOOP");
+        add(-libc::EMFILE, "EMFILE");
+        add(-libc::EMSGSIZE, "EMSGSIZE");
+        add(-libc::ENAMETOOLONG, "ENAMETOOLONG");
+        add(-libc::ENETDOWN, "ENETDOWN");
+        add(-libc::ENETUNREACH, "ENETUNREACH");
+        add(-libc::ENFILE, "ENFILE");
+        add(-libc::ENOBUFS, "ENOBUFS");
+        add(-libc::ENODEV, "ENODEV");
+        add(-libc::ENOENT, "ENOENT");
+        add(-libc::ENOMEM, "ENOMEM");
+        #[cfg(target_os = "linux")]
+        add(-libc::ENONET, "ENONET");
+        add(-libc::ENOPROTOOPT, "ENOPROTOOPT");
+        add(-libc::ENOSPC, "ENOSPC");
+        add(-libc::ENOSYS, "ENOSYS");
+        add(-libc::ENOTCONN, "ENOTCONN");
+        add(-libc::ENOTDIR, "ENOTDIR");
+        add(-libc::ENOTEMPTY, "ENOTEMPTY");
+        add(-libc::ENOTSOCK, "ENOTSOCK");
+        add(-libc::ENOTSUP, "ENOTSUP");
+        add(-libc::EOVERFLOW, "EOVERFLOW");
+        add(-libc::EPERM, "EPERM");
+        add(-libc::EPIPE, "EPIPE");
+        add(-libc::EPROTO, "EPROTO");
+        add(-libc::EPROTONOSUPPORT, "EPROTONOSUPPORT");
+        add(-libc::EPROTOTYPE, "EPROTOTYPE");
+        add(-libc::ERANGE, "ERANGE");
+        add(-libc::EROFS, "EROFS");
+        add(-libc::ESHUTDOWN, "ESHUTDOWN");
+        add(-libc::ESPIPE, "ESPIPE");
+        add(-libc::ESRCH, "ESRCH");
+        add(-libc::ETIMEDOUT, "ETIMEDOUT");
+        add(-libc::ETXTBSY, "ETXTBSY");
+        add(-libc::EXDEV, "EXDEV");
+        add(-libc::ENXIO, "ENXIO");
+        add(-libc::EMLINK, "EMLINK");
+        add(-libc::EHOSTDOWN, "EHOSTDOWN");
+        #[cfg(target_os = "linux")]
+        add(-libc::EREMOTEIO, "EREMOTEIO");
+        add(-libc::ENOTTY, "ENOTTY");
+        #[cfg(target_os = "macos")]
+        add(-libc::EFTYPE, "EFTYPE");
+        add(-libc::EILSEQ, "EILSEQ");
+        add(-libc::ESOCKTNOSUPPORT, "ESOCKTNOSUPPORT");
+        #[cfg(not(target_os = "freebsd"))]
+        add(-libc::ENODATA, "ENODATA");
+        #[cfg(target_os = "linux")]
+        add(-libc::EUNATCH, "EUNATCH");
+        add(-libc::ENOEXEC, "ENOEXEC");
+        add(-4095,"EOF");
+    }
+    #[cfg(windows)]
+    {
+        add(-4093, "E2BIG");
+        add(-4092, "EACCES");
+        add(-4091, "EADDRINUSE");
+        add(-4090, "EADDRNOTAVAIL");
+        add(-4089, "EAFNOSUPPORT");
+        add(-4088, "EAGAIN");
+        add(-4084, "EALREADY");
+        add(-4083, "EBADF");
+        add(-4082, "EBUSY");
+        add(-4081, "ECANCELED");
+        add(-4080, "ECHARSET");
+        add(-4079, "ECONNABORTED");
+        add(-4078, "ECONNREFUSED");
+        add(-4077, "ECONNRESET");
+        add(-4076, "EDESTADDRREQ");
+        add(-4075, "EEXIST");
+        add(-4074, "EFAULT");
+        add(-4073, "EHOSTUNREACH");
+        add(-4072, "EINTR");
+        add(-4071, "EINVAL");
+        add(-4070, "EIO");
+        add(-4069, "EISCONN");
+        add(-4068, "EISDIR");
+        add(-4067, "ELOOP");
+        add(-4066, "EMFILE");
+        add(-4065, "EMSGSIZE");
+        add(-4064, "ENAMETOOLONG");
+        add(-4063, "ENETDOWN");
+        add(-4062, "ENETUNREACH");
+        add(-4061, "ENFILE");
+        add(-4060, "ENOBUFS");
+        add(-4059, "ENODEV");
+        add(-4058, "ENOENT");
+        add(-4057, "ENOMEM");
+        add(-4056, "ENONET");
+        add(-4055, "ENOSPC");
+        add(-4054, "ENOSYS");
+        add(-4053, "ENOTCONN");
+        add(-4052, "ENOTDIR");
+        add(-4051, "ENOTEMPTY");
+        add(-4050, "ENOTSOCK");
+        add(-4049, "ENOTSUP");
+        add(-4048, "EPERM");
+        add(-4047, "EPIPE");
+        add(-4046, "EPROTO");
+        add(-4045, "EPROTONOSUPPORT");
+        add(-4044, "EPROTOTYPE");
+        add(-4043, "EROFS");
+        add(-4042, "ESHUTDOWN");
+        add(-4041, "ESPIPE");
+        add(-4040, "ESRCH");
+        add(-4039, "ETIMEDOUT");
+        add(-4038, "ETXTBSY");
+        add(-4037, "EXDEV");
+        add(-4036, "EFBIG");
+        add(-4035, "ENOPROTOOPT");
+        add(-4034, "ERANGE");
+        add(-4033, "ENXIO");
+        add(-4032, "EMLINK");
+        add(-4031, "EHOSTDOWN");
+        add(-4030, "EREMOTEIO");
+        add(-4029, "ENOTTY");
+        add(-4028, "EFTYPE");
+        add(-4027, "EILSEQ");
+        add(-4026, "EOVERFLOW");
+        add(-4025, "ESOCKTNOSUPPORT");
+        add(-4024, "ENODATA");
+        add(-4023, "EUNATCH");
+        add(-4022, "ENOEXEC");
+        add(-4095, "EOF");
+    }
+    add(-4094,"UNKNOWN");
+    for (number, name, description) in [
+        (-3000,"EAI_ADDRFAMILY","address family not supported"),
+        (-3001,"EAI_AGAIN","temporary failure"),
+        (-3002,"EAI_BADFLAGS","bad ai_flags value"),
+        (-3003,"EAI_CANCELED","request canceled"),
+        (-3004,"EAI_FAIL","permanent failure"),
+        (-3005,"EAI_FAMILY","ai_family not supported"),
+        (-3006,"EAI_MEMORY","out of memory"),
+        (-3007,"EAI_NODATA","no address"),
+        (-3008,"EAI_NONAME","unknown node or service"),
+        (-3009,"EAI_OVERFLOW","argument buffer overflow"),
+        (-3010,"EAI_SERVICE","service not available for socket type"),
+        (-3011,"EAI_SOCKTYPE","socket type not supported"),
+        (-3013,"EAI_BADHINTS","invalid value for hints"),
+        (-3014,"EAI_PROTOCOL","resolved protocol is unknown"),
+    ] { entries.push(UvError { errno:number, code:name, message:description }); }
+    entries
+}
