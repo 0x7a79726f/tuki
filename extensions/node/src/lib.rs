@@ -10,7 +10,7 @@ mod glob;
 mod os;
 mod process;
 mod vm;
-use vm::{vm_create_context, vm_validate_script, vm_run_script, vm_compile_function};
+use vm::{vm_compile_function, vm_create_context, vm_run_script, vm_validate_script};
 mod process_signals;
 pub use process_signals::ProcessSignalEvents;
 use process_signals::{process_signal_start, process_signal_stop, process_signal_wait};

@@ -3,11 +3,26 @@ import { vmCreateContext, vmValidateScript, vmRunScript, vmCompileFunction } fro
 import { codedError, invalidArgType, outOfRange } from 'tuki:node/errors';
 
 const {
-    WeakMap, WeakMapPrototypeGet, WeakMapPrototypeSet, WeakMapPrototypeHas,
-    ObjectGetOwnPropertyDescriptor, ObjectDefineProperty, ObjectCreate, ObjectFreeze,
-    ObjectIsExtensible, ObjectIs, ReflectOwnKeys, ReflectDeleteProperty,
-    Map, MapPrototypeGet, MapPrototypeSet,
-    ArrayIsArray, NumberIsInteger, String, Symbol, Error,
+    WeakMap,
+    WeakMapPrototypeGet,
+    WeakMapPrototypeSet,
+    WeakMapPrototypeHas,
+    ObjectGetOwnPropertyDescriptor,
+    ObjectDefineProperty,
+    ObjectCreate,
+    ObjectFreeze,
+    ObjectIsExtensible,
+    ObjectIs,
+    ReflectOwnKeys,
+    ReflectDeleteProperty,
+    Map,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    ArrayIsArray,
+    NumberIsInteger,
+    String,
+    Symbol,
+    Error,
 } = primordials;
 
 const DONT_CONTEXTIFY = Symbol('vm_context_no_contextify');
@@ -29,7 +44,8 @@ function unsupported(option: string): never {
     throw codedError(Error, 'ERR_NOT_IMPLEMENTED', 'node:vm does not support ' + option + ' yet');
 }
 function object(value: unknown, name: string): object {
-    if (typeof value !== 'object' || value === null) throw invalidArgType(name, 'of type object', value);
+    if (typeof value !== 'object' || value === null)
+        throw invalidArgType(name, 'of type object', value);
     return value;
 }
 function options(value: any, filename = false): any {
@@ -42,7 +58,8 @@ function string(value: unknown, name: string): string {
     return value;
 }
 function flag(value: any, name: string): void {
-    if (value !== undefined && typeof value !== 'boolean') throw invalidArgType(name, 'of type boolean', value);
+    if (value !== undefined && typeof value !== 'boolean')
+        throw invalidArgType(name, 'of type boolean', value);
 }
 function offset(value: unknown, name: string): number {
     if (value === undefined) return 0;
@@ -65,7 +82,8 @@ function compileOptions(value: any, filename: string) {
 function runOptions(value: any): void {
     const o = options(value, true);
     if (o.timeout !== undefined) {
-        if (typeof o.timeout !== 'number') throw invalidArgType('options.timeout', 'of type number', o.timeout);
+        if (typeof o.timeout !== 'number')
+            throw invalidArgType('options.timeout', 'of type number', o.timeout);
         if (!NumberIsInteger(o.timeout) || o.timeout < 1 || o.timeout > 0xffffffff)
             throw outOfRange('options.timeout', '>= 1 and <= 4294967295', o.timeout);
         unsupported('timeout (LibJS interruption is permanent)');
@@ -84,7 +102,8 @@ function contextOptions(value: any): void {
         const generation: any = object(o.codeGeneration, 'options.codeGeneration');
         flag(generation.strings, 'options.codeGeneration.strings');
         flag(generation.wasm, 'options.codeGeneration.wasm');
-        if (generation.strings === false || generation.wasm === false) unsupported('codeGeneration restrictions');
+        if (generation.strings === false || generation.wasm === false)
+            unsupported('codeGeneration restrictions');
     }
 }
 function contains(keys: PropertyKey[], key: PropertyKey): boolean {
@@ -98,10 +117,19 @@ function remember(record: RecordState, key: PropertyKey): void {
 // LibJS creates its own intrinsic-backed global. Synchronize own property
 // descriptors at execution boundaries without exposing unmodified intrinsics
 // on the supplied sandbox. Objects themselves are shared, not serialized.
-function sameDescriptor(a: PropertyDescriptor | undefined, b: PropertyDescriptor | undefined): boolean {
+function sameDescriptor(
+    a: PropertyDescriptor | undefined,
+    b: PropertyDescriptor | undefined,
+): boolean {
     if (a === undefined || b === undefined) return a === b;
-    return a.configurable === b.configurable && a.enumerable === b.enumerable &&
-        a.writable === b.writable && ObjectIs(a.value, b.value) && a.get === b.get && a.set === b.set;
+    return (
+        a.configurable === b.configurable &&
+        a.enumerable === b.enumerable &&
+        a.writable === b.writable &&
+        ObjectIs(a.value, b.value) &&
+        a.get === b.get &&
+        a.set === b.set
+    );
 }
 function importSandbox(record: RecordState): void {
     if (record.direct) return;
@@ -135,7 +163,8 @@ function exportSandbox(record: RecordState): void {
     }
 }
 function getContext(context: any): RecordState {
-    if (typeof context !== 'object' || context === null) throw invalidArgType('contextifiedObject', 'a vm.Context', context);
+    if (typeof context !== 'object' || context === null)
+        throw invalidArgType('contextifiedObject', 'a vm.Context', context);
     const record = WeakMapPrototypeGet(contexts, context);
     if (record === undefined) throw invalidArgType('contextifiedObject', 'a vm.Context', context);
     return record;
@@ -156,7 +185,16 @@ export function createContext(contextObject: any = {}, contextOptionsValue?: any
     contextOptions(contextOptionsValue);
     const [handle, global] = vmCreateContext();
     const sandbox = direct ? global : contextObject;
-    const record: RecordState = { handle, global, sandbox, direct, baseline: direct ? [] : ReflectOwnKeys(global), tracked: [], snapshots: new Map(), depth: 0 };
+    const record: RecordState = {
+        handle,
+        global,
+        sandbox,
+        direct,
+        baseline: direct ? [] : ReflectOwnKeys(global),
+        tracked: [],
+        snapshots: new Map(),
+        depth: 0,
+    };
     importSandbox(record);
     WeakMapPrototypeSet(contexts, sandbox, record);
     return sandbox;
@@ -190,8 +228,10 @@ export class Script {
         const o = options(opts);
         runOptions(o);
         const context = createContext(contextObject, {
-            name: o.contextName, origin: o.contextOrigin,
-            codeGeneration: o.contextCodeGeneration, microtaskMode: o.microtaskMode,
+            name: o.contextName,
+            origin: o.contextOrigin,
+            codeGeneration: o.contextCodeGeneration,
+            microtaskMode: o.microtaskMode,
         });
         return this.runInContext(context, o);
     }
@@ -199,7 +239,9 @@ export class Script {
         runOptions(opts);
         return vmRunScript(undefined, this.#code, this.#filename, this.#line, this.#column);
     }
-    createCachedData(): never { return unsupported('createCachedData'); }
+    createCachedData(): never {
+        return unsupported('createCachedData');
+    }
 }
 
 export function runInContext(code: unknown, context: any, opts?: any): any {
@@ -223,12 +265,29 @@ export function compileFunction(code: string, params: string[] = [], opts?: any)
     const o = options(opts);
     const config = compileOptions(o, '');
     if (o.contextExtensions !== undefined) {
-        if (!ArrayIsArray(o.contextExtensions)) throw invalidArgType('options.contextExtensions', 'an Array', o.contextExtensions);
+        if (!ArrayIsArray(o.contextExtensions))
+            throw invalidArgType('options.contextExtensions', 'an Array', o.contextExtensions);
         if (o.contextExtensions.length !== 0) unsupported('contextExtensions');
     }
     const record = o.parsingContext === undefined ? undefined : getContext(o.parsingContext);
     if (record && record.depth === 0) importSandbox(record);
-    return vmCompileFunction(record?.handle, code, parameters, config.filename, config.line, config.column);
+    return vmCompileFunction(
+        record?.handle,
+        code,
+        parameters,
+        config.filename,
+        config.line,
+        config.column,
+    );
 }
 
-export default { Script, createContext, isContext, runInContext, runInNewContext, runInThisContext, compileFunction, constants };
+export default {
+    Script,
+    createContext,
+    isContext,
+    runInContext,
+    runInNewContext,
+    runInThisContext,
+    compileFunction,
+    constants,
+};

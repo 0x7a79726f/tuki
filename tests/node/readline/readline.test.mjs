@@ -1,5 +1,11 @@
 import readline, {
-    createInterface, Interface, emitKeypressEvents, cursorTo, moveCursor, clearLine, clearScreenDown,
+    createInterface,
+    Interface,
+    emitKeypressEvents,
+    cursorTo,
+    moveCursor,
+    clearLine,
+    clearScreenDown,
 } from 'node:readline';
 import bare from 'readline';
 import promises, { Readline } from 'node:readline/promises';
@@ -109,10 +115,12 @@ test('keypress decoding across ANSI and UTF-8 chunks', async () => {
     emitKeypressEvents(input);
     emitKeypressEvents(input);
     const keys = [];
-    const done = new Promise((resolve) => input.on('keypress', (character, key) => {
-        keys.push([character, key.name, key.ctrl]);
-        if (keys.length === 3) resolve();
-    }));
+    const done = new Promise((resolve) =>
+        input.on('keypress', (character, key) => {
+            keys.push([character, key.name, key.ctrl]);
+            if (keys.length === 3) resolve();
+        }),
+    );
     input.write('\x1b[');
     input.write('A');
     input.write('\x03');

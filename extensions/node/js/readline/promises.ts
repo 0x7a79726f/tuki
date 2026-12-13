@@ -12,7 +12,9 @@ const { Promise: PromiseCtor, PromiseResolve } = primordials;
 
 export class Interface extends InterfaceCore {
     question(query: string, options?: { signal?: AbortSignal }): Promise<string> {
-        return new PromiseCtor((resolve, reject) => this.ask(query, options?.signal, resolve, reject));
+        return new PromiseCtor((resolve, reject) =>
+            this.ask(query, options?.signal, resolve, reject),
+        );
     }
 }
 
@@ -69,7 +71,7 @@ export class Readline {
         this.#pending = '';
         if (!pending) return PromiseResolve(undefined);
         return new PromiseCtor((resolve, reject) => {
-            this.#stream.write(pending, (error) => error ? reject(error) : resolve(undefined));
+            this.#stream.write(pending, (error) => (error ? reject(error) : resolve(undefined)));
         });
     }
 }

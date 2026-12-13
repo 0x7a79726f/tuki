@@ -38,7 +38,10 @@ impl Engine {
             .realm()
             .ok_or_else(|| TukiError::Engine("Realm initialization returned no realm".into()))?;
 
-        HostState::get(&vm).map_err(|error| TukiError::Engine(error.to_string()))?.main_realm.set(Some(realm));
+        HostState::get(&vm)
+            .map_err(|error| TukiError::Engine(error.to_string()))?
+            .main_realm
+            .set(Some(realm));
 
         Ok(Self {
             context: Some(context),

@@ -38,7 +38,8 @@ async fn vm_realms_and_repeated_scripts() {
         globalThis.vmMainTest = 7;
         equal(vm.runInThisContext('vmMainTest'), 7);
         delete globalThis.vmMainTest;
-    "#).await;
+    "#)
+    .await;
 }
 
 #[tokio::test]
@@ -71,5 +72,6 @@ async fn vm_direct_context_functions_and_errors() {
         try { await vm.runInThisContext('import("node:fs")'); }
         catch (error) { importedMain = error.code === 'ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING'; }
         equal(importedMain, true);
-    "#).await;
+    "#)
+    .await;
 }

@@ -5,12 +5,31 @@ import { EventEmitter, on as eventsOn } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
 
 const {
-    ArrayIsArray, ArrayPrototypeSlice, ArrayPrototypeIndexOf, ArrayPrototypeSplice,
-    ArrayPrototypeUnshift, DateNow, Error, MathMax, MathMin, MathTrunc, NumberIsFinite,
-    Promise: PromiseCtor, PromiseResolve, PromiseReject, PromisePrototypeThen,
-    RegExpPrototypeExec, StringPrototypeSlice, StringPrototypeCharCodeAt,
-    StringPrototypeCodePointAt, StringPrototypeToLowerCase, StringPrototypeStartsWith,
-    SymbolAsyncIterator, WeakMap, WeakMapPrototypeHas, WeakMapPrototypeSet,
+    ArrayIsArray,
+    ArrayPrototypeSlice,
+    ArrayPrototypeIndexOf,
+    ArrayPrototypeSplice,
+    ArrayPrototypeUnshift,
+    DateNow,
+    Error,
+    MathMax,
+    MathMin,
+    MathTrunc,
+    NumberIsFinite,
+    Promise: PromiseCtor,
+    PromiseResolve,
+    PromiseReject,
+    PromisePrototypeThen,
+    RegExpPrototypeExec,
+    StringPrototypeSlice,
+    StringPrototypeCharCodeAt,
+    StringPrototypeCodePointAt,
+    StringPrototypeToLowerCase,
+    StringPrototypeStartsWith,
+    SymbolAsyncIterator,
+    WeakMap,
+    WeakMapPrototypeHas,
+    WeakMapPrototypeSet,
 } = primordials;
 const Emitter = EventEmitter as any;
 const CSI = '\x1b[';
@@ -70,7 +89,11 @@ export function cursorTo(stream: any, x?: number, y?: number | Function, callbac
         callback = y;
         y = undefined;
     }
-    return writeOutput(stream, stream == null || x == null ? '' : cursorSequence(x, y as number), callback);
+    return writeOutput(
+        stream,
+        stream == null || x == null ? '' : cursorSequence(x, y as number),
+        callback,
+    );
 }
 
 export function moveCursor(stream: any, dx: number, dy: number, callback?: Function) {
@@ -95,7 +118,12 @@ interface Key {
 }
 
 function characterKey(character: string, meta = false): Key {
-    const key: Key = { sequence: (meta ? '\x1b' : '') + character, ctrl: false, meta, shift: false };
+    const key: Key = {
+        sequence: (meta ? '\x1b' : '') + character,
+        ctrl: false,
+        meta,
+        shift: false,
+    };
     const code = StringPrototypeCharCodeAt(character, 0);
     if (character === '\r') key.name = 'return';
     else if (character === '\n') key.name = 'enter';
@@ -114,22 +142,46 @@ function characterKey(character: string, meta = false): Key {
 
 function keyName(suffix: string): string {
     switch (suffix) {
-        case 'A': return 'up';
-        case 'B': return 'down';
-        case 'C': return 'right';
-        case 'D': return 'left';
-        case 'H': case '1~': case '7~': return 'home';
-        case 'F': case '4~': case '8~': return 'end';
-        case '2~': return 'insert';
-        case '3~': return 'delete';
-        case '5~': return 'pageup';
-        case '6~': return 'pagedown';
-        case 'Z': return 'tab';
-        case 'P': case '11~': return 'f1';
-        case 'Q': case '12~': return 'f2';
-        case 'R': case '13~': return 'f3';
-        case 'S': case '14~': return 'f4';
-        default: return 'undefined';
+        case 'A':
+            return 'up';
+        case 'B':
+            return 'down';
+        case 'C':
+            return 'right';
+        case 'D':
+            return 'left';
+        case 'H':
+        case '1~':
+        case '7~':
+            return 'home';
+        case 'F':
+        case '4~':
+        case '8~':
+            return 'end';
+        case '2~':
+            return 'insert';
+        case '3~':
+            return 'delete';
+        case '5~':
+            return 'pageup';
+        case '6~':
+            return 'pagedown';
+        case 'Z':
+            return 'tab';
+        case 'P':
+        case '11~':
+            return 'f1';
+        case 'Q':
+        case '12~':
+            return 'f2';
+        case 'R':
+        case '13~':
+            return 'f3';
+        case 'S':
+        case '14~':
+            return 'f4';
+        default:
+            return 'undefined';
     }
 }
 
@@ -156,7 +208,8 @@ class KeyParser {
                         i++;
                     }
                     if (i === data.length) {
-                        if (data.length - start <= 64) this.#pending = StringPrototypeSlice(data, start);
+                        if (data.length - start <= 64)
+                            this.#pending = StringPrototypeSlice(data, start);
                         return;
                     }
                     const body = StringPrototypeSlice(data, start + 2, ++i);
@@ -206,7 +259,9 @@ export function emitKeypressEvents(stream: any, _iface?: any): void {
             listening = false;
             return;
         }
-        parser.feed(decoder.write(chunk), (character, key) => stream.emit('keypress', character, key));
+        parser.feed(decoder.write(chunk), (character, key) =>
+            stream.emit('keypress', character, key),
+        );
     };
     const start = () => {
         if (listening) return;
@@ -261,9 +316,16 @@ export class InterfaceCore extends Emitter {
 
     constructor(input: any, output?: any, completer?: any, terminal?: boolean) {
         super();
-        const options = input && typeof input.on === 'function' ? { input, output, completer, terminal } : input;
-        if (!options?.input || typeof options.input.on !== 'function' ||
-            typeof options.input.resume !== 'function' || typeof options.input.pause !== 'function')
+        const options =
+            input && typeof input.on === 'function'
+                ? { input, output, completer, terminal }
+                : input;
+        if (
+            !options?.input ||
+            typeof options.input.on !== 'function' ||
+            typeof options.input.resume !== 'function' ||
+            typeof options.input.pause !== 'function'
+        )
             throw invalidArgType('input', 'an instance of Readable', options?.input);
         if (options.output != null && typeof options.output.write !== 'function')
             throw invalidArgType('output', 'an instance of Writable', options.output);
@@ -288,7 +350,9 @@ export class InterfaceCore extends Emitter {
         this.historySize = MathTrunc(this.historySize);
         if (options.history !== undefined && !ArrayIsArray(options.history))
             throw invalidArgType('history', 'an instance of Array', options.history);
-        this.history = this.terminal ? ArrayPrototypeSlice(options.history ?? [], 0, this.historySize) : [];
+        this.history = this.terminal
+            ? ArrayPrototypeSlice(options.history ?? [], 0, this.historySize)
+            : [];
         this.removeHistoryDuplicates = !!options.removeHistoryDuplicates;
         this.#signal = options.signal;
         if (this.#signal != null && typeof this.#signal.addEventListener !== 'function')
@@ -377,12 +441,17 @@ export class InterfaceCore extends Emitter {
     #refresh() {
         if (!this.output) return;
         const position = this.getCursorPos();
-        this.output.write('\r' + clearLineSequence(0) + this.#prompt + this.line + cursorSequence(position.cols));
+        this.output.write(
+            '\r' + clearLineSequence(0) + this.#prompt + this.line + cursorSequence(position.cols),
+        );
     }
 
     #insert(text: string) {
         const cursor = this.cursor ?? this.line.length;
-        this.line = StringPrototypeSlice(this.line, 0, cursor) + text + StringPrototypeSlice(this.line, cursor);
+        this.line =
+            StringPrototypeSlice(this.line, 0, cursor) +
+            text +
+            StringPrototypeSlice(this.line, cursor);
         this.cursor = cursor + text.length;
         this.#refresh();
     }
@@ -406,8 +475,12 @@ export class InterfaceCore extends Emitter {
             if (this.closed || !ArrayIsArray(result) || !ArrayIsArray(result[0])) return;
             const matches = result[0];
             const partial = result[1];
-            if (matches.length === 1 && typeof partial === 'string' &&
-                typeof matches[0] === 'string' && StringPrototypeStartsWith(matches[0], partial)) {
+            if (
+                matches.length === 1 &&
+                typeof partial === 'string' &&
+                typeof matches[0] === 'string' &&
+                StringPrototypeStartsWith(matches[0], partial)
+            ) {
                 this.#insert(StringPrototypeSlice(matches[0], partial.length));
             } else if (matches.length > 1 && this.output) {
                 let display = '\r\n';
@@ -418,7 +491,7 @@ export class InterfaceCore extends Emitter {
         };
         const fail = (error) => this.emit('error', error);
         if (this.#completer.length >= 2) {
-            this.#completer(prefix, (error, result) => error ? fail(error) : apply(result));
+            this.#completer(prefix, (error, result) => (error ? fail(error) : apply(result)));
         } else {
             const result = this.#completer(prefix);
             if (ArrayIsArray(result)) apply(result);
@@ -430,8 +503,11 @@ export class InterfaceCore extends Emitter {
         if (this.closed) return;
         const cursor = this.cursor ?? this.line.length;
         if (key.name === 'return' || key.name === 'enter') {
-            if (key.name === 'enter' && this.#lastCR !== undefined &&
-                DateNow() - this.#lastCR <= this.#crlfDelay) {
+            if (
+                key.name === 'enter' &&
+                this.#lastCR !== undefined &&
+                DateNow() - this.#lastCR <= this.#crlfDelay
+            ) {
                 this.#lastCR = undefined;
                 return;
             }
@@ -453,18 +529,23 @@ export class InterfaceCore extends Emitter {
         if (key.name === 'left' || (key.ctrl && key.name === 'b')) {
             this.cursor = previousCharacter(this.line, cursor);
         } else if (key.name === 'right' || (key.ctrl && key.name === 'f')) {
-            this.cursor = MathMin(this.line.length, cursor + (StringPrototypeCodePointAt(this.line, cursor) > 0xffff ? 2 : 1));
+            this.cursor = MathMin(
+                this.line.length,
+                cursor + (StringPrototypeCodePointAt(this.line, cursor) > 0xffff ? 2 : 1),
+            );
         } else if (key.name === 'home' || (key.ctrl && key.name === 'a')) {
             this.cursor = 0;
         } else if (key.name === 'end' || (key.ctrl && key.name === 'e')) {
             this.cursor = this.line.length;
         } else if (key.name === 'backspace' || (key.ctrl && key.name === 'h')) {
             const start = previousCharacter(this.line, cursor);
-            this.line = StringPrototypeSlice(this.line, 0, start) + StringPrototypeSlice(this.line, cursor);
+            this.line =
+                StringPrototypeSlice(this.line, 0, start) + StringPrototypeSlice(this.line, cursor);
             this.cursor = start;
         } else if (key.name === 'delete' || (key.ctrl && key.name === 'd')) {
             const end = cursor + (StringPrototypeCodePointAt(this.line, cursor) > 0xffff ? 2 : 1);
-            this.line = StringPrototypeSlice(this.line, 0, cursor) + StringPrototypeSlice(this.line, end);
+            this.line =
+                StringPrototypeSlice(this.line, 0, cursor) + StringPrototypeSlice(this.line, end);
         } else if (key.ctrl && key.name === 'u') {
             this.line = StringPrototypeSlice(this.line, cursor);
             this.cursor = 0;
@@ -479,7 +560,12 @@ export class InterfaceCore extends Emitter {
         } else if (key.name === 'tab' && !key.ctrl && !key.meta) {
             this.#complete();
             return;
-        } else if (character && !key.ctrl && !key.meta && StringPrototypeCharCodeAt(character, 0) >= 32) {
+        } else if (
+            character &&
+            !key.ctrl &&
+            !key.meta &&
+            StringPrototypeCharCodeAt(character, 0) >= 32
+        ) {
             this.#insert(character);
             return;
         } else {
@@ -564,8 +650,12 @@ export class InterfaceCore extends Emitter {
         else if (data != null) this.#onData(data);
     }
 
-    protected ask(query: string, signal: AbortSignal | undefined, answer: (line: string) => void,
-        cancel?: (reason: unknown) => void): void {
+    protected ask(
+        query: string,
+        signal: AbortSignal | undefined,
+        answer: (line: string) => void,
+        cancel?: (reason: unknown) => void,
+    ): void {
         if (this.closed) throw closedError();
         if (typeof query !== 'string') throw invalidArgType('query', 'of type string', query);
         if (signal != null && typeof signal.addEventListener !== 'function')
@@ -602,7 +692,8 @@ export class InterfaceCore extends Emitter {
             next() {
                 if (!iterator) return PromiseResolve({ value: undefined, done: true });
                 return PromisePrototypeThen(iterator.next(), (result: any) =>
-                    result.done ? result : { value: result.value[0], done: false });
+                    result.done ? result : { value: result.value[0], done: false },
+                );
             },
             return() {
                 iterator?.return();

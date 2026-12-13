@@ -72,9 +72,13 @@ fn load_imported_module(
     let realm = match referrer {
         ImportedModuleReferrer::Script(script) => Some(script.realm()),
         ImportedModuleReferrer::Realm(realm) => Some(realm),
-        ImportedModuleReferrer::CyclicModule(_) => HostState::get(vm).ok().and_then(|host| host.main_realm.get()),
+        ImportedModuleReferrer::CyclicModule(_) => HostState::get(vm)
+            .ok()
+            .and_then(|host| host.main_realm.get()),
     };
-    let main = HostState::get(vm).ok().and_then(|host| host.main_realm.get());
+    let main = HostState::get(vm)
+        .ok()
+        .and_then(|host| host.main_realm.get());
     if base.starts_with(crate::realms::SCRIPT_PREFIX) || (main.is_some() && realm != main) {
         let error = Error::type_error("A dynamic import callback was not specified")
             .with_code("ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING");
