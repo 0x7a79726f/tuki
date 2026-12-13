@@ -79,7 +79,7 @@ export function openSync(path, flags = 'r', mode = 0o666) {
         rethrowFsError(error);
     }
 }
-export function openAsync(path, flags = 'r', mode = 0o666) {
+export function openAsync(path, flags: string | number = 'r', mode = 0o666) {
     return PromisePrototypeThen(
         fdOpenAsync(
             getValidatedPath(path),

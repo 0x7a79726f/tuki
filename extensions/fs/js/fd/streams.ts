@@ -18,6 +18,7 @@ const {
     NumberIsSafeInteger,
     MathMin,
     PromiseResolve,
+    PromiseWithResolvers,
     PromisePrototypeThen,
     Error,
 } = primordials;
@@ -39,6 +40,8 @@ class Resource {
     autoClose: boolean;
     handle: any;
     #opening: Promise<number> | undefined;
+    #openStarted = false;
+    #beforeOpen: { promise: Promise<void>; resolve: () => void } | undefined;
     #busy: Promise<unknown> = PromiseResolve(undefined);
     #closing: Promise<void> | undefined;
 
@@ -55,13 +58,18 @@ class Resource {
     }
 
     async open(stream: any): Promise<void> {
-        if (this.fd !== null) return;
-        this.#opening = fd.openAsync(this.path, this.flags, this.mode);
-        const id = await this.#opening;
-        this.fd = id;
-        if (!stream.destroyed) {
-            stream.emit('open', id);
-            stream.emit('ready');
+        this.#openStarted = true;
+        try {
+            if (this.fd !== null) return;
+            this.#opening = fd.openAsync(this.path, this.flags, this.mode);
+            const id = await this.#opening;
+            this.fd = id;
+            if (!stream.destroyed) {
+                stream.emit('open', id);
+                stream.emit('ready');
+            }
+        } finally {
+            this.#beforeOpen?.resolve();
         }
     }
 
@@ -103,6 +111,11 @@ class Resource {
         if (!this.autoClose && !force) return PromiseResolve(undefined);
         if (this.#closing !== undefined) return this.#closing;
         this.#closing = (async () => {
+            // close() can be called before the scheduled stream constructor runs.
+            if (!this.#openStarted) {
+                this.#beforeOpen ??= PromiseWithResolvers();
+                await this.#beforeOpen.promise;
+            }
             if (this.#opening !== undefined) {
                 try {
                     this.fd = await this.#opening;
