@@ -5,10 +5,23 @@ import { defineInterface, requiredArguments } from 'tuki:webidl/interfaces';
 import { performanceNow, performanceTimeOrigin, cloneDetail } from 'tuki:performance/ops';
 
 const {
-    ArrayPrototypePush, ArrayPrototypeSlice, ArrayPrototypeFilter, ArrayPrototypeSort,
-    ArrayPrototypeIncludes, Set, SetPrototypeAdd, SetPrototypeDelete, SetPrototypeValues,
-    SetIteratorPrototypeNext, ObjectFreeze, ObjectDefineProperty,
-    ReflectApply, TypeError, DOMException, NumberIsFinite, Number: NumberCtor,
+    ArrayPrototypePush,
+    ArrayPrototypeSlice,
+    ArrayPrototypeFilter,
+    ArrayPrototypeSort,
+    ArrayPrototypeIncludes,
+    Set,
+    SetPrototypeAdd,
+    SetPrototypeDelete,
+    SetPrototypeValues,
+    SetIteratorPrototypeNext,
+    ObjectFreeze,
+    ObjectDefineProperty,
+    ReflectApply,
+    TypeError,
+    DOMException,
+    NumberIsFinite,
+    Number: NumberCtor,
     String: StringCtor,
 } = primordials;
 
@@ -45,41 +58,78 @@ export class PerformanceEntry {
         this.#duration = duration!;
     }
 
-    get name() { return this.#name; }
-    get entryType() { return this.#type; }
-    get startTime() { return this.#start; }
-    get duration() { return this.#duration; }
+    get name() {
+        return this.#name;
+    }
+    get entryType() {
+        return this.#type;
+    }
+    get startTime() {
+        return this.#start;
+    }
+    get duration() {
+        return this.#duration;
+    }
 
     toJSON() {
-        return { name: this.#name, entryType: this.#type, startTime: this.#start, duration: this.#duration };
+        return {
+            name: this.#name,
+            entryType: this.#type,
+            startTime: this.#start,
+            duration: this.#duration,
+        };
     }
 }
-defineInterface(PerformanceEntry.prototype, 'PerformanceEntry', ['name', 'entryType', 'startTime', 'duration', 'toJSON']);
+defineInterface(PerformanceEntry.prototype, 'PerformanceEntry', [
+    'name',
+    'entryType',
+    'startTime',
+    'duration',
+    'toJSON',
+]);
 
-interface MarkOptions { startTime?: number; detail?: unknown }
+interface MarkOptions {
+    startTime?: number;
+    detail?: unknown;
+}
 
 export class PerformanceMark extends PerformanceEntry {
     #detail: unknown;
     constructor(name: unknown, options?: MarkOptions) {
         requiredArguments(arguments.length, 1, 'PerformanceMark');
         const text = string(name);
-        const start = options?.startTime === undefined ? performanceNow() : timestamp(options.startTime);
+        const start =
+            options?.startTime === undefined ? performanceNow() : timestamp(options.startTime);
         super(internal, text, 'mark', start, 0);
         this.#detail = options?.detail == null ? null : cloneDetail(options.detail);
     }
-    get detail() { return this.#detail; }
-    toJSON() { return { ...super.toJSON(), detail: this.#detail }; }
+    get detail() {
+        return this.#detail;
+    }
+    toJSON() {
+        return { ...super.toJSON(), detail: this.#detail };
+    }
 }
 defineInterface(PerformanceMark.prototype, 'PerformanceMark', ['detail', 'toJSON']);
 
 export class PerformanceMeasure extends PerformanceEntry {
     #detail: unknown;
-    constructor(token: unknown, name?: string, start?: number, duration?: number, detail?: unknown) {
+    constructor(
+        token: unknown,
+        name?: string,
+        start?: number,
+        duration?: number,
+        detail?: unknown,
+    ) {
         super(token, name, 'measure', start, duration);
         this.#detail = detail == null ? null : cloneDetail(detail);
     }
-    get detail() { return this.#detail; }
-    toJSON() { return { ...super.toJSON(), detail: this.#detail }; }
+    get detail() {
+        return this.#detail;
+    }
+    toJSON() {
+        return { ...super.toJSON(), detail: this.#detail };
+    }
 }
 defineInterface(PerformanceMeasure.prototype, 'PerformanceMeasure', ['detail', 'toJSON']);
 
@@ -108,8 +158,12 @@ export class Performance extends EventTarget {
         super();
     }
 
-    now(): number { return performanceNow(); }
-    get timeOrigin(): number { return origin; }
+    now(): number {
+        return performanceNow();
+    }
+    get timeOrigin(): number {
+        return origin;
+    }
 
     mark(name: unknown, options?: MarkOptions): PerformanceMark {
         requiredArguments(arguments.length, 1, 'Performance.mark');
@@ -118,14 +172,19 @@ export class Performance extends EventTarget {
         return entry;
     }
 
-    measure(name: unknown, startOrOptions?: string | MeasureOptions, endMark?: string): PerformanceMeasure {
+    measure(
+        name: unknown,
+        startOrOptions?: string | MeasureOptions,
+        endMark?: string,
+    ): PerformanceMeasure {
         requiredArguments(arguments.length, 1, 'Performance.measure');
         const text = string(name);
         let start = 0;
         let end = performanceNow();
         let detail: unknown = null;
         if (typeof startOrOptions === 'object' && startOrOptions !== null) {
-            if (endMark !== undefined) throw new TypeError('Cannot combine measure options and an end mark');
+            if (endMark !== undefined)
+                throw new TypeError('Cannot combine measure options and an end mark');
             const options = startOrOptions;
             const hasStart = options.start !== undefined;
             const hasEnd = options.end !== undefined;
@@ -150,31 +209,53 @@ export class Performance extends EventTarget {
         return entry;
     }
 
-    getEntries(): PerformanceEntry[] { return sorted(ArrayPrototypeSlice(timeline)); }
+    getEntries(): PerformanceEntry[] {
+        return sorted(ArrayPrototypeSlice(timeline));
+    }
     getEntriesByType(type: unknown): PerformanceEntry[] {
         const text = string(type);
-        return sorted(ArrayPrototypeFilter(timeline, entry => entry.entryType === text));
+        return sorted(ArrayPrototypeFilter(timeline, (entry) => entry.entryType === text));
     }
     getEntriesByName(name: unknown, type?: unknown): PerformanceEntry[] {
         const text = string(name);
         const kind = type === undefined ? undefined : string(type);
-        return sorted(ArrayPrototypeFilter(timeline, entry =>
-            entry.name === text && (kind === undefined || entry.entryType === kind)));
+        return sorted(
+            ArrayPrototypeFilter(
+                timeline,
+                (entry) => entry.name === text && (kind === undefined || entry.entryType === kind),
+            ),
+        );
     }
     clearMarks(name?: unknown): void {
         const text = name === undefined ? undefined : string(name);
-        timeline = ArrayPrototypeFilter(timeline, entry =>
-            entry.entryType !== 'mark' || (text !== undefined && entry.name !== text));
+        timeline = ArrayPrototypeFilter(
+            timeline,
+            (entry) => entry.entryType !== 'mark' || (text !== undefined && entry.name !== text),
+        );
     }
     clearMeasures(name?: unknown): void {
         const text = name === undefined ? undefined : string(name);
-        timeline = ArrayPrototypeFilter(timeline, entry =>
-            entry.entryType !== 'measure' || (text !== undefined && entry.name !== text));
+        timeline = ArrayPrototypeFilter(
+            timeline,
+            (entry) => entry.entryType !== 'measure' || (text !== undefined && entry.name !== text),
+        );
     }
-    toJSON() { return { timeOrigin: origin }; }
+    toJSON() {
+        return { timeOrigin: origin };
+    }
 }
-defineInterface(Performance.prototype, 'Performance', ['now', 'timeOrigin', 'mark', 'measure',
-    'getEntries', 'getEntriesByType', 'getEntriesByName', 'clearMarks', 'clearMeasures', 'toJSON']);
+defineInterface(Performance.prototype, 'Performance', [
+    'now',
+    'timeOrigin',
+    'mark',
+    'measure',
+    'getEntries',
+    'getEntriesByType',
+    'getEntriesByName',
+    'clearMarks',
+    'clearMeasures',
+    'toJSON',
+]);
 
 export const performance = new Performance(internal);
 
@@ -184,20 +265,27 @@ export class PerformanceObserverEntryList {
         if (token !== internal) throw new TypeError('Illegal constructor');
         this.#entries = sorted(entries!);
     }
-    getEntries() { return ArrayPrototypeSlice(this.#entries); }
+    getEntries() {
+        return ArrayPrototypeSlice(this.#entries);
+    }
     getEntriesByType(type: unknown) {
         const text = string(type);
-        return ArrayPrototypeFilter(this.#entries, entry => entry.entryType === text);
+        return ArrayPrototypeFilter(this.#entries, (entry) => entry.entryType === text);
     }
     getEntriesByName(name: unknown, type?: unknown) {
         const text = string(name);
         const kind = type === undefined ? undefined : string(type);
-        return ArrayPrototypeFilter(this.#entries, entry => entry.name === text &&
-            (kind === undefined || entry.entryType === kind));
+        return ArrayPrototypeFilter(
+            this.#entries,
+            (entry) => entry.name === text && (kind === undefined || entry.entryType === kind),
+        );
     }
 }
-defineInterface(PerformanceObserverEntryList.prototype, 'PerformanceObserverEntryList',
-    ['getEntries', 'getEntriesByType', 'getEntriesByName']);
+defineInterface(PerformanceObserverEntryList.prototype, 'PerformanceObserverEntryList', [
+    'getEntries',
+    'getEntriesByType',
+    'getEntriesByName',
+]);
 
 const observers = new Set<PerformanceObserver>();
 let enqueue: (observer: PerformanceObserver, entry: PerformanceEntry) => void;
@@ -222,10 +310,13 @@ export class PerformanceObserver {
     #mode: 'single' | 'multiple' | undefined;
 
     constructor(callback: Function) {
-        if (typeof callback !== 'function') throw new TypeError('PerformanceObserver callback must be a function');
+        if (typeof callback !== 'function')
+            throw new TypeError('PerformanceObserver callback must be a function');
         this.#callback = callback;
     }
-    static get supportedEntryTypes() { return supported; }
+    static get supportedEntryTypes() {
+        return supported;
+    }
 
     static {
         enqueue = (observer, entry) => {
@@ -241,16 +332,21 @@ export class PerformanceObserver {
         queueMicrotask(() => {
             this.#scheduled = false;
             const records = this.takeRecords();
-            if (records.length) ReflectApply(this.#callback, this, [
-                new PerformanceObserverEntryList(internal, records), this, { droppedEntriesCount: 0 },
-            ]);
+            if (records.length)
+                ReflectApply(this.#callback, this, [
+                    new PerformanceObserverEntryList(internal, records),
+                    this,
+                    { droppedEntriesCount: 0 },
+                ]);
         });
     }
 
     observe(options: { entryTypes?: string[]; type?: string; buffered?: boolean }) {
-        if (options === null || typeof options !== 'object') throw new TypeError('Invalid observer options');
+        if (options === null || typeof options !== 'object')
+            throw new TypeError('Invalid observer options');
         const single = options.type !== undefined;
-        if (single === (options.entryTypes !== undefined)) throw new TypeError('Specify type or entryTypes');
+        if (single === (options.entryTypes !== undefined))
+            throw new TypeError('Specify type or entryTypes');
         const mode = single ? 'single' : 'multiple';
         if (this.#mode !== undefined && mode !== this.#mode) {
             throw new DOMException('Cannot change observer mode', 'InvalidModificationError');
@@ -273,7 +369,10 @@ export class PerformanceObserver {
             const result: string[] = [];
             for (let i = 0; i < types.length; i++) {
                 const type = string(types[i]);
-                if (ArrayPrototypeIncludes(supported, type) && !ArrayPrototypeIncludes(result, type)) {
+                if (
+                    ArrayPrototypeIncludes(supported, type) &&
+                    !ArrayPrototypeIncludes(result, type)
+                ) {
                     ArrayPrototypePush(result, type);
                 }
             }
@@ -294,4 +393,8 @@ export class PerformanceObserver {
         return records;
     }
 }
-defineInterface(PerformanceObserver.prototype, 'PerformanceObserver', ['observe', 'disconnect', 'takeRecords']);
+defineInterface(PerformanceObserver.prototype, 'PerformanceObserver', [
+    'observe',
+    'disconnect',
+    'takeRecords',
+]);

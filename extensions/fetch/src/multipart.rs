@@ -245,16 +245,19 @@ mod tests {
         assert_eq!(parse(b"", b"b"), None);
         assert_eq!(parse(b"--b\r\n\r\nvalue\r\n--b--", b"b"), None);
         assert_eq!(
-            parse(b"--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\nvalue", b"b"),
+            parse(
+                b"--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\nvalue",
+                b"b"
+            ),
             None,
         );
         assert_eq!(
-            parse(b"--b\r\nContent-Disposition: attachment\r\n\r\nv\r\n--b--", b"b"),
+            parse(
+                b"--b\r\nContent-Disposition: attachment\r\n\r\nv\r\n--b--",
+                b"b"
+            ),
             None,
         );
-        assert_eq!(
-            parse(b"--b\r\nBad Header: x\r\n\r\nv\r\n--b--", b"b"),
-            None,
-        );
+        assert_eq!(parse(b"--b\r\nBad Header: x\r\n\r\nv\r\n--b--", b"b"), None,);
     }
 }

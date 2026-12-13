@@ -18,7 +18,9 @@ test('readable from, transform, writable pipeline with backpressure', async () =
     const source = Readable.from([Buffer.from('a'), Buffer.from('b'), Buffer.from('c')]);
     const transform = new Transform({
         highWaterMark: 1,
-        transform(chunk, encoding, callback) { callback(null, Buffer.from(chunk.toString().toUpperCase())); },
+        transform(chunk, encoding, callback) {
+            callback(null, Buffer.from(chunk.toString().toUpperCase()));
+        },
     });
     const sink = new Writable({
         highWaterMark: 1,
@@ -46,17 +48,37 @@ test('finish and pipeline failures', async () => {
     const collecting = text(output);
     await promises.pipeline(Readable.from(['hello']), output);
     equal(await collecting, 'hello');
-    await assertRejects(() => promises.pipeline(Readable.from(['x']), new Writable({
-        write(chunk, encoding, callback) { callback(new Error('marker')); },
-    })), { message: 'marker' });
+    await assertRejects(
+        () =>
+            promises.pipeline(
+                Readable.from(['x']),
+                new Writable({
+                    write(chunk, encoding, callback) {
+                        callback(new Error('marker'));
+                    },
+                }),
+            ),
+        { message: 'marker' },
+    );
 });
 
 test('Web Stream adapters', async () => {
-    const web = new ReadableStream({ start(c) { c.enqueue(new Uint8Array([65])); c.close(); } });
+    const web = new ReadableStream({
+        start(c) {
+            c.enqueue(new Uint8Array([65]));
+            c.close();
+        },
+    });
     equal(await text(Readable.fromWeb(web)), 'A');
     equal(await text(Readable.toWeb(Readable.from(['B']))), 'B');
     const seen = [];
-    const sink = Writable.fromWeb(new WritableStream({ write(chunk) { seen.push(chunk.toString()); } }));
+    const sink = Writable.fromWeb(
+        new WritableStream({
+            write(chunk) {
+                seen.push(chunk.toString());
+            },
+        }),
+    );
     await promises.pipeline(Readable.from(['C']), sink);
     equal(seen.join(''), 'C');
 });

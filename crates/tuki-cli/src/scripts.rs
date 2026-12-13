@@ -8,7 +8,10 @@ fn package_directory() -> io::Result<PathBuf> {
             return Ok(directory.to_owned());
         }
     }
-    Err(io::Error::new(io::ErrorKind::NotFound, "No package.json found"))
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        "No package.json found",
+    ))
 }
 
 #[cfg(not(windows))]
@@ -21,8 +24,10 @@ fn shell_quote(value: &str) -> io::Result<String> {
     // cmd.exe expands percent variables and treats several characters as syntax even
     // within quotes. Reject ambiguous arguments rather than injecting shell syntax.
     if value.contains(['%', '!', '"', '\r', '\n', '\0']) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput,
-            "Unsupported character in Windows package-script argument"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Unsupported character in Windows package-script argument",
+        ));
     }
     Ok(format!("\"{value}\""))
 }
@@ -31,7 +36,8 @@ pub fn run(name: &str, args: &[&str]) -> Result<i32, Box<dyn std::error::Error>>
     let directory = package_directory()?;
     let manifest = directory.join("package.json");
     let package: serde_json::Value = serde_json::from_slice(&fs::read(&manifest)?)?;
-    let script = package.get("scripts")
+    let script = package
+        .get("scripts")
         .and_then(|scripts| scripts.get(name))
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| format!("Missing package script {name:?} in {}", manifest.display()))?;
@@ -45,7 +51,8 @@ pub fn run(name: &str, args: &[&str]) -> Result<i32, Box<dyn std::error::Error>>
         source.push_str(&shell_quote(argument)?);
     }
 
-    let mut bins: Vec<PathBuf> = directory.ancestors()
+    let mut bins: Vec<PathBuf> = directory
+        .ancestors()
         .map(|path| path.join("node_modules").join(".bin"))
         .collect();
     if let Some(path) = env::var_os("PATH") {
@@ -67,7 +74,8 @@ pub fn run(name: &str, args: &[&str]) -> Result<i32, Box<dyn std::error::Error>>
         command
     };
 
-    let status = command.current_dir(directory)
+    let status = command
+        .current_dir(directory)
         .env("PATH", env::join_paths(bins)?)
         .env("NODE_RUN_SCRIPT_NAME", name)
         .env("NODE_RUN_PACKAGE_JSON_PATH", manifest)
@@ -75,7 +83,9 @@ pub fn run(name: &str, args: &[&str]) -> Result<i32, Box<dyn std::error::Error>>
     #[cfg(unix)]
     {
         use std::os::unix::process::ExitStatusExt;
-        Ok(status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or(1)))
+        Ok(status
+            .code()
+            .unwrap_or_else(|| 128 + status.signal().unwrap_or(1)))
     }
     #[cfg(not(unix))]
     Ok(status.code().unwrap_or(1))

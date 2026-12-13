@@ -1,8 +1,22 @@
-import { scheduleTimer, scheduleImmediate, cancelTimer, setTimerReferenced, timerHasRef } from 'tuki:timers/ops';
+import {
+    scheduleTimer,
+    scheduleImmediate,
+    cancelTimer,
+    setTimerReferenced,
+    timerHasRef,
+} from 'tuki:timers/ops';
 
 import { primordials } from 'tuki:core/primordials';
 
-const { ReflectApply, TypeError, Number, NumberIsFinite, NumberIsInteger, MathTrunc, SymbolToPrimitive } = primordials;
+const {
+    ReflectApply,
+    TypeError,
+    Number,
+    NumberIsFinite,
+    NumberIsInteger,
+    MathTrunc,
+    SymbolToPrimitive,
+} = primordials;
 const global = globalThis;
 
 const MAX_DELAY = 2_147_483_647;
@@ -40,7 +54,9 @@ class Timeout {
     #id: number;
     #referenced = true;
 
-    constructor(id: number) { this.#id = id; }
+    constructor(id: number) {
+        this.#id = id;
+    }
 
     ref(): this {
         if (!this.#referenced) {
@@ -58,15 +74,21 @@ class Timeout {
         return this;
     }
 
-    hasRef(): boolean { return this.#referenced; }
+    hasRef(): boolean {
+        return this.#referenced;
+    }
 
-    [SymbolToPrimitive](): number { return this.#id; }
+    [SymbolToPrimitive](): number {
+        return this.#id;
+    }
 }
 
 class Immediate {
     #id: number;
 
-    constructor(id: number) { this.#id = id; }
+    constructor(id: number) {
+        this.#id = id;
+    }
 
     ref(): this {
         setTimerReferenced(this.#id, true);
@@ -78,10 +100,14 @@ class Immediate {
         return this;
     }
 
-    hasRef(): boolean { return timerHasRef(this.#id); }
+    hasRef(): boolean {
+        return timerHasRef(this.#id);
+    }
 
     // Preserve Tuki's earlier numeric handle interoperability.
-    [SymbolToPrimitive](): number { return this.#id; }
+    [SymbolToPrimitive](): number {
+        return this.#id;
+    }
 }
 
 function clearTimer(id, immediate) {

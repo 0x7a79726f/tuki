@@ -140,11 +140,15 @@ export class FormData {
 
         // Tuki has no HTMLFormElement or HTMLElement, so no value converts to either type.
         if (form !== undefined) {
-            throw new TypeError("Failed to construct 'FormData': parameter 1 is not of type 'HTMLFormElement'.");
+            throw new TypeError(
+                "Failed to construct 'FormData': parameter 1 is not of type 'HTMLFormElement'.",
+            );
         }
 
         if (submitter !== undefined && submitter !== null) {
-            throw new TypeError("Failed to construct 'FormData': parameter 2 is not of type 'HTMLElement'.");
+            throw new TypeError(
+                "Failed to construct 'FormData': parameter 2 is not of type 'HTMLElement'.",
+            );
         }
 
         this.#entries = { names: [], values: [] };
@@ -577,8 +581,7 @@ export class Request {
         const convert = conversions();
         const { toRequestInit } = fetchConversions();
         const inputState = isRequest(input) ? (input as Request).#state : undefined;
-        const url =
-            inputState === undefined ? convert.toUSVString(input, `${context}: input`) : '';
+        const url = inputState === undefined ? convert.toUSVString(input, `${context}: input`) : '';
         const options = toRequestInit(init, `${context}: init`);
         let fallbackMode: string | null = null;
         let signal: AbortSignal | null = null;
@@ -699,7 +702,9 @@ export class Request {
             const method = state.method;
 
             if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') {
-                throw new TypeError(`${context}: The method "${method}" is not allowed in no-cors mode`);
+                throw new TypeError(
+                    `${context}: The method "${method}" is not allowed in no-cors mode`,
+                );
             }
 
             guard = 'request-no-cors';
@@ -735,7 +740,10 @@ export class Request {
         const inputBody = inputState === undefined ? null : inputState.body;
         const hasInitBody = options.body !== undefined && options.body !== null;
 
-        if ((hasInitBody || inputBody !== null) && (state.method === 'GET' || state.method === 'HEAD')) {
+        if (
+            (hasInitBody || inputBody !== null) &&
+            (state.method === 'GET' || state.method === 'HEAD')
+        ) {
             throw new TypeError(`${context}: A ${state.method} request cannot have a body`);
         }
 
@@ -1023,9 +1031,7 @@ function isNullBodyStatus(status: number): boolean {
 
 // https://fetch.spec.whatwg.org/#redirect-status
 function isRedirectStatus(status: number): boolean {
-    return (
-        status === 301 || status === 302 || status === 303 || status === 307 || status === 308
-    );
+    return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
 }
 
 // https://httpwg.org/specs/rfc9112.html#status.line: HTAB, SP, VCHAR, and obs-text.
@@ -1049,7 +1055,9 @@ function initializeResponse(
     context: string,
 ): void {
     if (init.status < 200 || init.status > 599) {
-        throw new RangeError(`${context}: The status ${init.status} is outside the range 200 to 599`);
+        throw new RangeError(
+            `${context}: The status ${init.status} is outside the range 200 to 599`,
+        );
     }
 
     if (!isReasonPhrase(init.statusText)) {
@@ -1067,7 +1075,9 @@ function initializeResponse(
 
     if (extracted !== null) {
         if (isNullBodyStatus(state.status)) {
-            throw new TypeError(`${context}: A response with status ${state.status} cannot have a body`);
+            throw new TypeError(
+                `${context}: A response with status ${state.status} cannot have a body`,
+            );
         }
 
         state.body = extracted.body;
@@ -1103,10 +1113,12 @@ export class Response {
 
         const context = "Failed to construct 'Response'";
         const bodyAlgorithms = loadBodyAlgorithms();
-        const convertedBody = body === null ? null : bodyAlgorithms.toBodyInit(body, `${context}: body`);
+        const convertedBody =
+            body === null ? null : bodyAlgorithms.toBodyInit(body, `${context}: body`);
         const options = fetchConversions().toResponseInit(init, `${context}: init`);
         const state = newResponseState('response');
-        const extracted = convertedBody === null ? null : bodyAlgorithms.extractBody(convertedBody, false);
+        const extracted =
+            convertedBody === null ? null : bodyAlgorithms.extractBody(convertedBody, false);
 
         initializeResponse(state, options, extracted, context);
         this.#state = state;
@@ -1234,10 +1246,10 @@ export class Response {
             statusText: state.statusText,
             urlList: ArrayPrototypeSlice(state.urlList),
             headers: createHeaders(
-            headers.guard,
-            ArrayPrototypeSlice(headers.names),
-            ArrayPrototypeSlice(headers.values),
-        ),
+                headers.guard,
+                ArrayPrototypeSlice(headers.names),
+                ArrayPrototypeSlice(headers.values),
+            ),
             body: state.body === null ? null : bodyAlgorithms.cloneBody(state.body),
         });
     }
@@ -1324,11 +1336,7 @@ function createResponse(state: ResponseState): Response {
     }
 }
 
-function defineIterable(
-    prototype: object,
-    iteratorPrototype: object,
-    name: string,
-): void {
+function defineIterable(prototype: object, iteratorPrototype: object, name: string): void {
     ObjectSetPrototypeOf(
         iteratorPrototype,
         ObjectGetPrototypeOf(ObjectGetPrototypeOf([][SymbolIterator]())),

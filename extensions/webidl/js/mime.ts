@@ -219,7 +219,6 @@ export function serializeMimeType(mimeType: MimeType): string {
     }
 }
 
-
 function isTokenCode(code: number): boolean {
     if (code >= 0x30 && code <= 0x39) {
         return true;
@@ -264,4 +263,3 @@ export function isToken(value: string): boolean {
 
     return true;
 }
-

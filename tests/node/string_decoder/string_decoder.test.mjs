@@ -45,5 +45,7 @@ test('base64 groups bytes and single-byte encodings decode immediately', () => {
     const bytes = new Uint8Array([0, 65, 0]);
     equal(new StringDecoder().write(new DataView(bytes.buffer, 1, 1)), 'A');
     assertThrows(() => new StringDecoder('not-an-encoding'), { code: 'ERR_UNKNOWN_ENCODING' });
-    assertThrows(() => new StringDecoder().write(new ArrayBuffer(1)), { code: 'ERR_INVALID_ARG_TYPE' });
+    assertThrows(() => new StringDecoder().write(new ArrayBuffer(1)), {
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
 });

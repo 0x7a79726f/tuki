@@ -406,8 +406,7 @@ export function bodyTextStream(body: BodyRecord | null): ReadableStream {
         throw new TypeError('The body has already been read or is locked');
     }
 
-    const stream =
-        body === null ? createBytesReadableStream(new Uint8Array(0)) : bodyStream(body);
+    const stream = body === null ? createBytesReadableStream(new Uint8Array(0)) : bodyStream(body);
     const decoder = new TextDecoder();
     const decode = createTransformStream(
         (chunk, controller) => {
@@ -608,4 +607,3 @@ function decodeMultipart(input: unknown, boundary: string): FormData {
 
     return createFormData(names, values);
 }
-

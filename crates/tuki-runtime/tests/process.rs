@@ -420,12 +420,16 @@ async fn portable_util_apis() {
 #[tokio::test]
 async fn process_builtin_module_identity_and_dotenv_isolation() {
     let fixture = Fixture::new();
-    let path = fixture.write("local.env", "TUKI_TEST_EXISTING=file\nTUKI_TEST_NEW='hello # world'\n");
+    let path = fixture.write(
+        "local.env",
+        "TUKI_TEST_EXISTING=file\nTUKI_TEST_NEW='hello # world'\n",
+    );
     let mut runtime = configured(ProcessConfig {
         env: vec![("TUKI_TEST_EXISTING".into(), "host".into())],
         ..Default::default()
     });
-    let source = format!(r#"
+    let source = format!(
+        r#"
         import path from 'node:path';
         import {{ createRequire }} from 'node:module';
         const require = createRequire(import.meta.url);
@@ -439,8 +443,14 @@ async fn process_builtin_module_identity_and_dotenv_isolation() {
         let code;
         try {{ process.loadEnvFile({} + '.missing'); }} catch (error) {{ code = error.code; }}
         equal(code, 'ENOENT');
-    "#, js_path(&path), js_path(&path));
-    fixture.run_entry(&mut runtime, "dotenv.mjs", &source).await.unwrap();
+    "#,
+        js_path(&path),
+        js_path(&path)
+    );
+    fixture
+        .run_entry(&mut runtime, "dotenv.mjs", &source)
+        .await
+        .unwrap();
     assert!(std::env::var_os("TUKI_TEST_NEW").is_none());
 }
 

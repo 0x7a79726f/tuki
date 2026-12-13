@@ -1,12 +1,26 @@
 import { primordials } from 'tuki:core/primordials';
-import { isToken, isQuotedStringToken, parseMimeType, serializeMimeType, essence } from 'tuki:webidl/mime';
+import {
+    isToken,
+    isQuotedStringToken,
+    parseMimeType,
+    serializeMimeType,
+    essence,
+} from 'tuki:webidl/mime';
 import type { MimeType } from 'tuki:webidl/mime';
 import { codedError } from 'tuki:node/errors';
 
 const {
-    Map, MapPrototypeGet, MapPrototypeSet, MapPrototypeHas, MapPrototypeDelete,
-    MapPrototypeEntries, SymbolIterator, StringPrototypeToLowerCase, String: StringCtor,
-    TypeError, ObjectDefineProperty,
+    Map,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    MapPrototypeHas,
+    MapPrototypeDelete,
+    MapPrototypeEntries,
+    SymbolIterator,
+    StringPrototypeToLowerCase,
+    String: StringCtor,
+    TypeError,
+    ObjectDefineProperty,
 } = primordials;
 
 function invalidMime(name: string): never {
@@ -91,21 +105,27 @@ export class MIMEType {
         this.#record = parsed;
     }
 
-    get type(): string { return this.#record.type; }
+    get type(): string {
+        return this.#record.type;
+    }
     set type(value: unknown) {
         const text = toString(value);
         if (!isToken(text)) invalidMime('type');
         this.#record.type = StringPrototypeToLowerCase(text);
     }
 
-    get subtype(): string { return this.#record.subtype; }
+    get subtype(): string {
+        return this.#record.subtype;
+    }
     set subtype(value: unknown) {
         const text = toString(value);
         if (!isToken(text)) invalidMime('subtype');
         this.#record.subtype = StringPrototypeToLowerCase(text);
     }
 
-    get essence(): string { return essence(this.#record); }
+    get essence(): string {
+        return essence(this.#record);
+    }
     get params(): MIMEParams {
         if (this.#params === undefined) {
             const params = new MIMEParams();
@@ -115,13 +135,21 @@ export class MIMEType {
         return this.#params;
     }
 
-    toString(): string { return serializeMimeType(this.#record); }
-    toJSON(): string { return serializeMimeType(this.#record); }
+    toString(): string {
+        return serializeMimeType(this.#record);
+    }
+    toJSON(): string {
+        return serializeMimeType(this.#record);
+    }
 }
 
 ObjectDefineProperty(MIMEParams.prototype, SymbolIterator, {
-    value: MIMEParams.prototype.entries, writable: true, configurable: true,
+    value: MIMEParams.prototype.entries,
+    writable: true,
+    configurable: true,
 });
 ObjectDefineProperty(MIMEType.prototype, 'toJSON', {
-    value: MIMEType.prototype.toString, writable: true, configurable: true,
+    value: MIMEType.prototype.toString,
+    writable: true,
+    configurable: true,
 });

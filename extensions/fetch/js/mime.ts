@@ -7,7 +7,13 @@ import type { Cursor, MimeType } from 'tuki:webidl/mime';
 export { essence, parseMimeType, serializeMimeType } from 'tuki:webidl/mime';
 export type { MimeType } from 'tuki:webidl/mime';
 
-const { MapPrototypeGet, MapPrototypeHas, MapPrototypeSet, StringPrototypeCharCodeAt, StringPrototypeSlice } = primordials;
+const {
+    MapPrototypeGet,
+    MapPrototypeHas,
+    MapPrototypeSet,
+    StringPrototypeCharCodeAt,
+    StringPrototypeSlice,
+} = primordials;
 
 // https://fetch.spec.whatwg.org/#concept-header-list-get-decode-split
 function getDecodeSplit(record: HeadersRecord, name: string): string[] | null {

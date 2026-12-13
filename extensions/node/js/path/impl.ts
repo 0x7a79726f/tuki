@@ -65,11 +65,34 @@ function isPosixPathSeparator(code) {
 }
 
 const WINDOWS_RESERVED_NAMES = [
-    'CON', 'PRN', 'AUX', 'NUL',
-    'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
-    'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
-    'COM\xb9', 'COM\xb2', 'COM\xb3',
-    'LPT\xb9', 'LPT\xb2', 'LPT\xb3',
+    'CON',
+    'PRN',
+    'AUX',
+    'NUL',
+    'COM1',
+    'COM2',
+    'COM3',
+    'COM4',
+    'COM5',
+    'COM6',
+    'COM7',
+    'COM8',
+    'COM9',
+    'LPT1',
+    'LPT2',
+    'LPT3',
+    'LPT4',
+    'LPT5',
+    'LPT6',
+    'LPT7',
+    'LPT8',
+    'LPT9',
+    'COM\xb9',
+    'COM\xb2',
+    'COM\xb3',
+    'LPT\xb9',
+    'LPT\xb2',
+    'LPT\xb3',
 ];
 
 function isWindowsReservedName(path, colonIndex) {
@@ -78,8 +101,10 @@ function isWindowsReservedName(path, colonIndex) {
 }
 
 function isWindowsDeviceRoot(code) {
-    return (code >= CHAR_UPPERCASE_A && code <= CHAR_UPPERCASE_Z) ||
-                  (code >= CHAR_LOWERCASE_A && code <= CHAR_LOWERCASE_Z);
+    return (
+        (code >= CHAR_UPPERCASE_A && code <= CHAR_UPPERCASE_Z) ||
+        (code >= CHAR_LOWERCASE_A && code <= CHAR_LOWERCASE_Z)
+    );
 }
 
 // Resolves . and .. elements in a path with directory names
@@ -90,20 +115,20 @@ function normalizeString(path, allowAboveRoot, separator, isPathSeparator) {
     let dots = 0;
     let code = 0;
     for (let i = 0; i <= path.length; ++i) {
-        if (i < path.length)
-            code = StringPrototypeCharCodeAt(path, i);
-        else if (isPathSeparator(code))
-            break;
-        else
-            code = CHAR_FORWARD_SLASH;
+        if (i < path.length) code = StringPrototypeCharCodeAt(path, i);
+        else if (isPathSeparator(code)) break;
+        else code = CHAR_FORWARD_SLASH;
 
         if (isPathSeparator(code)) {
             if (lastSlash === i - 1 || dots === 1) {
                 // NOOP
             } else if (dots === 2) {
-                if (res.length < 2 || lastSegmentLength !== 2 ||
-                        StringPrototypeCharCodeAt(res, res.length - 1) !== CHAR_DOT ||
-                        StringPrototypeCharCodeAt(res, res.length - 2) !== CHAR_DOT) {
+                if (
+                    res.length < 2 ||
+                    lastSegmentLength !== 2 ||
+                    StringPrototypeCharCodeAt(res, res.length - 1) !== CHAR_DOT ||
+                    StringPrototypeCharCodeAt(res, res.length - 2) !== CHAR_DOT
+                ) {
                     if (res.length > 2) {
                         const lastSlashIndex = res.length - lastSegmentLength - 1;
                         if (lastSlashIndex === -1) {
@@ -132,8 +157,7 @@ function normalizeString(path, allowAboveRoot, separator, isPathSeparator) {
             } else {
                 if (res.length > 0)
                     res += `${separator}${StringPrototypeSlice(path, lastSlash + 1, i)}`;
-                else
-                    res = StringPrototypeSlice(path, lastSlash + 1, i);
+                else res = StringPrototypeSlice(path, lastSlash + 1, i);
                 lastSegmentLength = i - lastSlash - 1;
             }
             lastSlash = i;
@@ -152,21 +176,20 @@ function formatExt(ext) {
 }
 
 /**
-  * @param {string} sep
-  * @param {{
-  *  dir?: string;
-  *  root?: string;
-  *  base?: string;
-  *  name?: string;
-  *  ext?: string;
-  *  }} pathObject
-  * @returns {string}
-  */
+ * @param {string} sep
+ * @param {{
+ *  dir?: string;
+ *  root?: string;
+ *  base?: string;
+ *  name?: string;
+ *  ext?: string;
+ *  }} pathObject
+ * @returns {string}
+ */
 function _format(sep, pathObject: Partial<ParsedPath>) {
     validateObject(pathObject, 'pathObject');
     const dir = pathObject.dir || pathObject.root;
-    const base = pathObject.base ||
-        `${pathObject.name || ''}${formatExt(pathObject.ext)}`;
+    const base = pathObject.base || `${pathObject.name || ''}${formatExt(pathObject.ext)}`;
     if (!dir) {
         return base;
     }
@@ -205,10 +228,10 @@ interface PathAPI {
 
 const win32: PathAPI = {
     /**
-      * path.resolve([from ...], to)
-      * @param {...string} args
-      * @returns {string}
-      */
+     * path.resolve([from ...], to)
+     * @param {...string} args
+     * @returns {string}
+     */
     resolve(...args) {
         let resolvedDevice = '';
         let resolvedTail = '';
@@ -227,8 +250,12 @@ const win32: PathAPI = {
             } else if (resolvedDevice.length === 0) {
                 path = processCwd();
                 // Fast path for current directory
-                if (args.length === 0 || ((args.length === 1 && (args[0] === '' || args[0] === '.')) &&
-                        isPathSeparator(StringPrototypeCharCodeAt(path, 0)))) {
+                if (
+                    args.length === 0 ||
+                    (args.length === 1 &&
+                        (args[0] === '' || args[0] === '.') &&
+                        isPathSeparator(StringPrototypeCharCodeAt(path, 0)))
+                ) {
                     if (!isWindows) {
                         path = StringPrototypeReplace(path, forwardSlashRegExp, '\\');
                     }
@@ -244,10 +271,12 @@ const win32: PathAPI = {
 
                 // Verify that a cwd was found and that it actually points
                 // to our drive. If not, default to the drive's root.
-                if (path === undefined ||
-                        (StringPrototypeToLowerCase(StringPrototypeSlice(path, 0, 2)) !==
+                if (
+                    path === undefined ||
+                    (StringPrototypeToLowerCase(StringPrototypeSlice(path, 0, 2)) !==
                         StringPrototypeToLowerCase(resolvedDevice) &&
-                        StringPrototypeCharCodeAt(path, 2) === CHAR_BACKWARD_SLASH)) {
+                        StringPrototypeCharCodeAt(path, 2) === CHAR_BACKWARD_SLASH)
+                ) {
                     path = `${resolvedDevice}\\`;
                 }
             }
@@ -277,8 +306,7 @@ const win32: PathAPI = {
                     let j = 2;
                     let last = j;
                     // Match 1 or more non-path separators
-                    while (j < len &&
-                                  !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                    while (j < len && !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                         j++;
                     }
                     if (j < len && j !== last) {
@@ -286,23 +314,23 @@ const win32: PathAPI = {
                         // Matched!
                         last = j;
                         // Match 1 or more path separators
-                        while (j < len &&
-                                      isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                        while (j < len && isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                             j++;
                         }
                         if (j < len && j !== last) {
                             // Matched!
                             last = j;
                             // Match 1 or more non-path separators
-                            while (j < len &&
-                                          !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                            while (
+                                j < len &&
+                                !isPathSeparator(StringPrototypeCharCodeAt(path, j))
+                            ) {
                                 j++;
                             }
                             if (j === len || j !== last) {
                                 if (firstPart !== '.' && firstPart !== '?') {
                                     // We matched a UNC root
-                                    device =
-                                        `\\\\${firstPart}\\${StringPrototypeSlice(path, last, j)}`;
+                                    device = `\\\\${firstPart}\\${StringPrototypeSlice(path, last, j)}`;
                                     rootEnd = j;
                                 } else {
                                     // We matched a device root (e.g. \\\\.\\PHYSICALDRIVE0)
@@ -315,8 +343,10 @@ const win32: PathAPI = {
                 } else {
                     rootEnd = 1;
                 }
-            } else if (isWindowsDeviceRoot(code) &&
-                                    StringPrototypeCharCodeAt(path, 1) === CHAR_COLON) {
+            } else if (
+                isWindowsDeviceRoot(code) &&
+                StringPrototypeCharCodeAt(path, 1) === CHAR_COLON
+            ) {
                 // Possible device root
                 device = StringPrototypeSlice(path, 0, 2);
                 rootEnd = 2;
@@ -330,8 +360,10 @@ const win32: PathAPI = {
 
             if (device.length > 0) {
                 if (resolvedDevice.length > 0) {
-                    if (StringPrototypeToLowerCase(device) !==
-                            StringPrototypeToLowerCase(resolvedDevice))
+                    if (
+                        StringPrototypeToLowerCase(device) !==
+                        StringPrototypeToLowerCase(resolvedDevice)
+                    )
                         // This path points to another device so it is not applicable
                         continue;
                 } else {
@@ -340,11 +372,9 @@ const win32: PathAPI = {
             }
 
             if (resolvedAbsolute) {
-                if (resolvedDevice.length > 0)
-                    break;
+                if (resolvedDevice.length > 0) break;
             } else {
-                resolvedTail =
-                    `${StringPrototypeSlice(path, rootEnd)}\\${resolvedTail}`;
+                resolvedTail = `${StringPrototypeSlice(path, rootEnd)}\\${resolvedTail}`;
                 resolvedAbsolute = isAbsolute;
                 if (isAbsolute && resolvedDevice.length > 0) {
                     break;
@@ -357,23 +387,21 @@ const win32: PathAPI = {
         // fails)
 
         // Normalize the tail path
-        resolvedTail = normalizeString(resolvedTail, !resolvedAbsolute, '\\',
-                                                                      isPathSeparator);
+        resolvedTail = normalizeString(resolvedTail, !resolvedAbsolute, '\\', isPathSeparator);
 
-        return resolvedAbsolute ?
-            `${resolvedDevice}\\${resolvedTail}` :
-            `${resolvedDevice}${resolvedTail}` || '.';
+        return resolvedAbsolute
+            ? `${resolvedDevice}\\${resolvedTail}`
+            : `${resolvedDevice}${resolvedTail}` || '.';
     },
 
     /**
-      * @param {string} path
-      * @returns {string}
-      */
+     * @param {string} path
+     * @returns {string}
+     */
     normalize(path) {
         validateString(path, 'path');
         const len = path.length;
-        if (len === 0)
-            return '.';
+        if (len === 0) return '.';
         let rootEnd = 0;
         let device;
         let isAbsolute = false;
@@ -397,8 +425,7 @@ const win32: PathAPI = {
                 let j = 2;
                 let last = j;
                 // Match 1 or more non-path separators
-                while (j < len &&
-                              !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                while (j < len && !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                     j++;
                 }
                 if (j < len && j !== last) {
@@ -406,16 +433,14 @@ const win32: PathAPI = {
                     // Matched!
                     last = j;
                     // Match 1 or more path separators
-                    while (j < len &&
-                                  isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                    while (j < len && isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                         j++;
                     }
                     if (j < len && j !== last) {
                         // Matched!
                         last = j;
                         // Match 1 or more non-path separators
-                        while (j < len &&
-                                      !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                        while (j < len && !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                             j++;
                         }
                         if (j === len || j !== last) {
@@ -425,8 +450,14 @@ const win32: PathAPI = {
                                 rootEnd = 4;
                                 const colonIndex = StringPrototypeIndexOf(path, ':');
                                 // Special case: handle \\?\COM1: or similar reserved device paths
-                                const possibleDevice = StringPrototypeSlice(path, 4, colonIndex + 1);
-                                if (isWindowsReservedName(possibleDevice, possibleDevice.length - 1)) {
+                                const possibleDevice = StringPrototypeSlice(
+                                    path,
+                                    4,
+                                    colonIndex + 1,
+                                );
+                                if (
+                                    isWindowsReservedName(possibleDevice, possibleDevice.length - 1)
+                                ) {
                                     device = `\\\\?\\${possibleDevice}`;
                                     rootEnd = 4 + possibleDevice.length;
                                 }
@@ -437,8 +468,7 @@ const win32: PathAPI = {
                                 return `\\\\${firstPart}\\${StringPrototypeSlice(path, last)}\\`;
                             } else {
                                 // We matched a UNC root with leftovers
-                                device =
-                                    `\\\\${firstPart}\\${StringPrototypeSlice(path, last, j)}`;
+                                device = `\\\\${firstPart}\\${StringPrototypeSlice(path, last, j)}`;
                                 rootEnd = j;
                             }
                         }
@@ -460,34 +490,41 @@ const win32: PathAPI = {
                 } else if (isWindowsReservedName(path, colonIndex)) {
                     device = StringPrototypeSlice(path, 0, colonIndex + 1);
                     rootEnd = colonIndex + 1;
-
                 }
             }
         }
 
-        let tail = rootEnd < len ?
-            normalizeString(StringPrototypeSlice(path, rootEnd),
-                                            !isAbsolute, '\\', isPathSeparator) :
-            '';
-        if (tail.length === 0 && !isAbsolute)
-            tail = '.';
-        if (tail.length > 0 &&
-                isPathSeparator(StringPrototypeCharCodeAt(path, len - 1)))
+        let tail =
+            rootEnd < len
+                ? normalizeString(
+                      StringPrototypeSlice(path, rootEnd),
+                      !isAbsolute,
+                      '\\',
+                      isPathSeparator,
+                  )
+                : '';
+        if (tail.length === 0 && !isAbsolute) tail = '.';
+        if (tail.length > 0 && isPathSeparator(StringPrototypeCharCodeAt(path, len - 1)))
             tail += '\\';
         if (!isAbsolute && device === undefined && StringPrototypeIncludes(path, ':')) {
             // If the original path was not absolute and if we have not been able to
             // resolve it relative to a particular device, we need to ensure that the
             // `tail` has not become something that Windows might interpret as an
             // absolute path. See CVE-2024-36139.
-            if (tail.length >= 2 &&
-                    isWindowsDeviceRoot(StringPrototypeCharCodeAt(tail, 0)) &&
-                    StringPrototypeCharCodeAt(tail, 1) === CHAR_COLON) {
+            if (
+                tail.length >= 2 &&
+                isWindowsDeviceRoot(StringPrototypeCharCodeAt(tail, 0)) &&
+                StringPrototypeCharCodeAt(tail, 1) === CHAR_COLON
+            ) {
                 return `.\\${tail}`;
             }
             let index = StringPrototypeIndexOf(path, ':');
 
             do {
-                if (index === len - 1 || isPathSeparator(StringPrototypeCharCodeAt(path, index + 1))) {
+                if (
+                    index === len - 1 ||
+                    isPathSeparator(StringPrototypeCharCodeAt(path, index + 1))
+                ) {
                     return `.\\${tail}`;
                 }
             } while ((index = StringPrototypeIndexOf(path, ':', index + 1)) !== -1);
@@ -503,31 +540,31 @@ const win32: PathAPI = {
     },
 
     /**
-      * @param {string} path
-      * @returns {boolean}
-      */
+     * @param {string} path
+     * @returns {boolean}
+     */
     isAbsolute(path) {
         validateString(path, 'path');
         const len = path.length;
-        if (len === 0)
-            return false;
+        if (len === 0) return false;
 
         const code = StringPrototypeCharCodeAt(path, 0);
-        return isPathSeparator(code) ||
+        return (
+            isPathSeparator(code) ||
             // Possible device root
             (len > 2 &&
-            isWindowsDeviceRoot(code) &&
-            StringPrototypeCharCodeAt(path, 1) === CHAR_COLON &&
-            isPathSeparator(StringPrototypeCharCodeAt(path, 2)));
+                isWindowsDeviceRoot(code) &&
+                StringPrototypeCharCodeAt(path, 1) === CHAR_COLON &&
+                isPathSeparator(StringPrototypeCharCodeAt(path, 2)))
+        );
     },
 
     /**
-      * @param {...string} args
-      * @returns {string}
-      */
+     * @param {...string} args
+     * @returns {string}
+     */
     join(...args) {
-        if (args.length === 0)
-            return '.';
+        if (args.length === 0) return '.';
 
         const path = [];
         for (let i = 0; i < args.length; ++i) {
@@ -538,8 +575,7 @@ const win32: PathAPI = {
             }
         }
 
-        if (path.length === 0)
-            return '.';
+        if (path.length === 0) return '.';
 
         const firstPart = path[0];
         let joined = ArrayPrototypeJoin(path, '\\');
@@ -562,12 +598,10 @@ const win32: PathAPI = {
         if (isPathSeparator(StringPrototypeCharCodeAt(firstPart, 0))) {
             ++slashCount;
             const firstLen = firstPart.length;
-            if (firstLen > 1 &&
-                    isPathSeparator(StringPrototypeCharCodeAt(firstPart, 1))) {
+            if (firstLen > 1 && isPathSeparator(StringPrototypeCharCodeAt(firstPart, 1))) {
                 ++slashCount;
                 if (firstLen > 2) {
-                    if (isPathSeparator(StringPrototypeCharCodeAt(firstPart, 2)))
-                        ++slashCount;
+                    if (isPathSeparator(StringPrototypeCharCodeAt(firstPart, 2))) ++slashCount;
                     else {
                         // We matched a UNC path in the first part
                         needsReplace = false;
@@ -577,14 +611,15 @@ const win32: PathAPI = {
         }
         if (needsReplace) {
             // Find any more consecutive slashes we need to replace
-            while (slashCount < joined.length &&
-                          isPathSeparator(StringPrototypeCharCodeAt(joined, slashCount))) {
+            while (
+                slashCount < joined.length &&
+                isPathSeparator(StringPrototypeCharCodeAt(joined, slashCount))
+            ) {
                 slashCount++;
             }
 
             // Replace the slashes if needed
-            if (slashCount >= 2)
-                joined = `\\${StringPrototypeSlice(joined, slashCount)}`;
+            if (slashCount >= 2) joined = `\\${StringPrototypeSlice(joined, slashCount)}`;
         }
 
         // Skip normalization when reserved device names are present
@@ -605,10 +640,12 @@ const win32: PathAPI = {
         if (part) ArrayPrototypePush(parts, part);
 
         // Check if any part has a Windows reserved name
-        if (ArrayPrototypeSome(parts, (p) => {
-            const colonIndex = StringPrototypeIndexOf(p, ':');
-            return colonIndex !== -1 && isWindowsReservedName(p, colonIndex);
-        })) {
+        if (
+            ArrayPrototypeSome(parts, (p) => {
+                const colonIndex = StringPrototypeIndexOf(p, ':');
+                return colonIndex !== -1 && isWindowsReservedName(p, colonIndex);
+            })
+        ) {
             // Replace forward slashes with backslashes
             let result = '';
             for (let i = 0; i < joined.length; i++) {
@@ -621,32 +658,29 @@ const win32: PathAPI = {
     },
 
     /**
-      * It will solve the relative path from `from` to `to`, for instance
-      * from = 'C:\\orandea\\test\\aaa'
-      * to = 'C:\\orandea\\impl\\bbb'
-      * The output of the function should be: '..\\..\\impl\\bbb'
-      * @param {string} from
-      * @param {string} to
-      * @returns {string}
-      */
+     * It will solve the relative path from `from` to `to`, for instance
+     * from = 'C:\\orandea\\test\\aaa'
+     * to = 'C:\\orandea\\impl\\bbb'
+     * The output of the function should be: '..\\..\\impl\\bbb'
+     * @param {string} from
+     * @param {string} to
+     * @returns {string}
+     */
     relative(from, to) {
         validateString(from, 'from');
         validateString(to, 'to');
 
-        if (from === to)
-            return '';
+        if (from === to) return '';
 
         const fromOrig = win32.resolve(from);
         const toOrig = win32.resolve(to);
 
-        if (fromOrig === toOrig)
-            return '';
+        if (fromOrig === toOrig) return '';
 
         from = StringPrototypeToLowerCase(fromOrig);
         to = StringPrototypeToLowerCase(toOrig);
 
-        if (from === to)
-            return '';
+        if (from === to) return '';
 
         if (fromOrig.length !== from.length || toOrig.length !== to.length) {
             const fromSplit = StringPrototypeSplit(fromOrig, '\\');
@@ -664,7 +698,10 @@ const win32: PathAPI = {
 
             let i;
             for (i = 0; i < length; i++) {
-                if (StringPrototypeToLowerCase(fromSplit[i]) !== StringPrototypeToLowerCase(toSplit[i])) {
+                if (
+                    StringPrototypeToLowerCase(fromSplit[i]) !==
+                    StringPrototypeToLowerCase(toSplit[i])
+                ) {
                     break;
                 }
             }
@@ -681,13 +718,18 @@ const win32: PathAPI = {
                 return '';
             }
 
-            return StringPrototypeRepeat('..\\', fromLen - i) + ArrayPrototypeJoin(ArrayPrototypeSlice(toSplit, i), '\\');
+            return (
+                StringPrototypeRepeat('..\\', fromLen - i) +
+                ArrayPrototypeJoin(ArrayPrototypeSlice(toSplit, i), '\\')
+            );
         }
 
         // Trim any leading backslashes
         let fromStart = 0;
-        while (fromStart < from.length &&
-                      StringPrototypeCharCodeAt(from, fromStart) === CHAR_BACKWARD_SLASH) {
+        while (
+            fromStart < from.length &&
+            StringPrototypeCharCodeAt(from, fromStart) === CHAR_BACKWARD_SLASH
+        ) {
             fromStart++;
         }
         // Trim trailing backslashes (applicable to UNC paths only)
@@ -702,14 +744,18 @@ const win32: PathAPI = {
 
         // Trim any leading backslashes
         let toStart = 0;
-        while (toStart < to.length &&
-                      StringPrototypeCharCodeAt(to, toStart) === CHAR_BACKWARD_SLASH) {
+        while (
+            toStart < to.length &&
+            StringPrototypeCharCodeAt(to, toStart) === CHAR_BACKWARD_SLASH
+        ) {
             toStart++;
         }
         // Trim trailing backslashes (applicable to UNC paths only)
         let toEnd = to.length;
-        while (toEnd - 1 > toStart &&
-                      StringPrototypeCharCodeAt(to, toEnd - 1) === CHAR_BACKWARD_SLASH) {
+        while (
+            toEnd - 1 > toStart &&
+            StringPrototypeCharCodeAt(to, toEnd - 1) === CHAR_BACKWARD_SLASH
+        ) {
             toEnd--;
         }
         const toLen = toEnd - toStart;
@@ -720,21 +766,17 @@ const win32: PathAPI = {
         let i = 0;
         for (; i < length; i++) {
             const fromCode = StringPrototypeCharCodeAt(from, fromStart + i);
-            if (fromCode !== StringPrototypeCharCodeAt(to, toStart + i))
-                break;
-            else if (fromCode === CHAR_BACKWARD_SLASH)
-                lastCommonSep = i;
+            if (fromCode !== StringPrototypeCharCodeAt(to, toStart + i)) break;
+            else if (fromCode === CHAR_BACKWARD_SLASH) lastCommonSep = i;
         }
 
         // We found a mismatch before the first common path separator was seen, so
         // return the original `to`.
         if (i !== length) {
-            if (lastCommonSep === -1)
-                return toOrig;
+            if (lastCommonSep === -1) return toOrig;
         } else {
             if (toLen > length) {
-                if (StringPrototypeCharCodeAt(to, toStart + i) ===
-                        CHAR_BACKWARD_SLASH) {
+                if (StringPrototypeCharCodeAt(to, toStart + i) === CHAR_BACKWARD_SLASH) {
                     // We get here if `from` is the exact base path for `to`.
                     // For example: from='C:\\foo\\bar'; to='C:\\foo\\bar\\baz'
                     return StringPrototypeSlice(toOrig, toStart + i + 1);
@@ -746,8 +788,7 @@ const win32: PathAPI = {
                 }
             }
             if (fromLen > length) {
-                if (StringPrototypeCharCodeAt(from, fromStart + i) ===
-                        CHAR_BACKWARD_SLASH) {
+                if (StringPrototypeCharCodeAt(from, fromStart + i) === CHAR_BACKWARD_SLASH) {
                     // We get here if `to` is the exact base path for `from`.
                     // For example: from='C:\\foo\\bar'; to='C:\\foo'
                     lastCommonSep = i;
@@ -757,16 +798,14 @@ const win32: PathAPI = {
                     lastCommonSep = 3;
                 }
             }
-            if (lastCommonSep === -1)
-                lastCommonSep = 0;
+            if (lastCommonSep === -1) lastCommonSep = 0;
         }
 
         let out = '';
         // Generate the relative path based on the path difference between `to` and
         // `from`
         for (i = fromStart + lastCommonSep + 1; i <= fromEnd; ++i) {
-            if (i === fromEnd ||
-                    StringPrototypeCharCodeAt(from, i) === CHAR_BACKWARD_SLASH) {
+            if (i === fromEnd || StringPrototypeCharCodeAt(from, i) === CHAR_BACKWARD_SLASH) {
                 out += out.length === 0 ? '..' : '\\..';
             }
         }
@@ -775,27 +814,23 @@ const win32: PathAPI = {
 
         // Lastly, append the rest of the destination (`to`) path that comes after
         // the common path parts
-        if (out.length > 0)
-            return `${out}${StringPrototypeSlice(toOrig, toStart, toEnd)}`;
+        if (out.length > 0) return `${out}${StringPrototypeSlice(toOrig, toStart, toEnd)}`;
 
-        if (StringPrototypeCharCodeAt(toOrig, toStart) === CHAR_BACKWARD_SLASH)
-            ++toStart;
+        if (StringPrototypeCharCodeAt(toOrig, toStart) === CHAR_BACKWARD_SLASH) ++toStart;
         return StringPrototypeSlice(toOrig, toStart, toEnd);
     },
 
     /**
-      * @param {string} path
-      * @returns {string}
-      */
+     * @param {string} path
+     * @returns {string}
+     */
     toNamespacedPath(path) {
         // Note: this will *probably* throw somewhere.
-        if (typeof path !== 'string' || path.length === 0)
-            return path;
+        if (typeof path !== 'string' || path.length === 0) return path;
 
         const resolvedPath = win32.resolve(path);
 
-        if (resolvedPath.length <= 2)
-            return path;
+        if (resolvedPath.length <= 2) return path;
 
         if (StringPrototypeCharCodeAt(resolvedPath, 0) === CHAR_BACKWARD_SLASH) {
             // Possible UNC root
@@ -819,14 +854,13 @@ const win32: PathAPI = {
     },
 
     /**
-      * @param {string} path
-      * @returns {string}
-      */
+     * @param {string} path
+     * @returns {string}
+     */
     dirname(path) {
         validateString(path, 'path');
         const len = path.length;
-        if (len === 0)
-            return '.';
+        if (len === 0) return '.';
         let rootEnd = -1;
         let offset = 0;
         const code = StringPrototypeCharCodeAt(path, 0);
@@ -848,24 +882,21 @@ const win32: PathAPI = {
                 let j = 2;
                 let last = j;
                 // Match 1 or more non-path separators
-                while (j < len &&
-                              !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                while (j < len && !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                     j++;
                 }
                 if (j < len && j !== last) {
                     // Matched!
                     last = j;
                     // Match 1 or more path separators
-                    while (j < len &&
-                                  isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                    while (j < len && isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                         j++;
                     }
                     if (j < len && j !== last) {
                         // Matched!
                         last = j;
                         // Match 1 or more non-path separators
-                        while (j < len &&
-                                      !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                        while (j < len && !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                             j++;
                         }
                         if (j === len) {
@@ -882,11 +913,9 @@ const win32: PathAPI = {
                     }
                 }
             }
-        // Possible device root
-        } else if (isWindowsDeviceRoot(code) &&
-                              StringPrototypeCharCodeAt(path, 1) === CHAR_COLON) {
-            rootEnd =
-                len > 2 && isPathSeparator(StringPrototypeCharCodeAt(path, 2)) ? 3 : 2;
+            // Possible device root
+        } else if (isWindowsDeviceRoot(code) && StringPrototypeCharCodeAt(path, 1) === CHAR_COLON) {
+            rootEnd = len > 2 && isPathSeparator(StringPrototypeCharCodeAt(path, 2)) ? 3 : 2;
             offset = rootEnd;
         }
 
@@ -905,8 +934,7 @@ const win32: PathAPI = {
         }
 
         if (end === -1) {
-            if (rootEnd === -1)
-                return '.';
+            if (rootEnd === -1) return '.';
 
             end = rootEnd;
         }
@@ -914,13 +942,12 @@ const win32: PathAPI = {
     },
 
     /**
-      * @param {string} path
-      * @param {string} [suffix]
-      * @returns {string}
-      */
+     * @param {string} path
+     * @param {string} [suffix]
+     * @returns {string}
+     */
     basename(path, suffix?) {
-        if (suffix !== undefined)
-            validateString(suffix, 'suffix');
+        if (suffix !== undefined) validateString(suffix, 'suffix');
         validateString(path, 'path');
         let start = 0;
         let end = -1;
@@ -929,15 +956,16 @@ const win32: PathAPI = {
         // Check for a drive letter prefix so as not to mistake the following
         // path separator as an extra separator at the end of the path that can be
         // disregarded
-        if (path.length >= 2 &&
-                isWindowsDeviceRoot(StringPrototypeCharCodeAt(path, 0)) &&
-                StringPrototypeCharCodeAt(path, 1) === CHAR_COLON) {
+        if (
+            path.length >= 2 &&
+            isWindowsDeviceRoot(StringPrototypeCharCodeAt(path, 0)) &&
+            StringPrototypeCharCodeAt(path, 1) === CHAR_COLON
+        ) {
             start = 2;
         }
 
         if (suffix !== undefined && suffix.length > 0 && suffix.length <= path.length) {
-            if (suffix === path)
-                return '';
+            if (suffix === path) return '';
             let extIdx = suffix.length - 1;
             let firstNonSlashEnd = -1;
             for (let i = path.length - 1; i >= start; --i) {
@@ -974,10 +1002,8 @@ const win32: PathAPI = {
                 }
             }
 
-            if (start === end)
-                end = firstNonSlashEnd;
-            else if (end === -1)
-                end = path.length;
+            if (start === end) end = firstNonSlashEnd;
+            else if (end === -1) end = path.length;
             return StringPrototypeSlice(path, start, end);
         }
         for (let i = path.length - 1; i >= start; --i) {
@@ -996,15 +1022,14 @@ const win32: PathAPI = {
             }
         }
 
-        if (end === -1)
-            return '';
+        if (end === -1) return '';
         return StringPrototypeSlice(path, start, end);
     },
 
     /**
-      * @param {string} path
-      * @returns {string}
-      */
+     * @param {string} path
+     * @returns {string}
+     */
     extname(path) {
         validateString(path, 'path');
         let start = 0;
@@ -1020,9 +1045,11 @@ const win32: PathAPI = {
         // path separator as an extra separator at the end of the path that can be
         // disregarded
 
-        if (path.length >= 2 &&
-                StringPrototypeCharCodeAt(path, 1) === CHAR_COLON &&
-                isWindowsDeviceRoot(StringPrototypeCharCodeAt(path, 0))) {
+        if (
+            path.length >= 2 &&
+            StringPrototypeCharCodeAt(path, 1) === CHAR_COLON &&
+            isWindowsDeviceRoot(StringPrototypeCharCodeAt(path, 0))
+        ) {
             start = startPart = 2;
         }
 
@@ -1045,10 +1072,8 @@ const win32: PathAPI = {
             }
             if (code === CHAR_DOT) {
                 // If this is our first dot, mark it as the start of our extension
-                if (startDot === -1)
-                    startDot = i;
-                else if (preDotState !== 1)
-                    preDotState = 1;
+                if (startDot === -1) startDot = i;
+                else if (preDotState !== 1) preDotState = 1;
             } else if (startDot !== -1) {
                 // We saw a non-dot and non-path separator before our dot, so we should
                 // have a good chance at having a non-empty extension
@@ -1056,14 +1081,14 @@ const win32: PathAPI = {
             }
         }
 
-        if (startDot === -1 ||
-                end === -1 ||
-                // We saw a non-dot character immediately before the dot
-                preDotState === 0 ||
-                // The (right-most) trimmed path component is exactly '..'
-                (preDotState === 1 &&
-                  startDot === end - 1 &&
-                  startDot === startPart + 1)) {
+        if (
+            startDot === -1 ||
+            end === -1 ||
+            // We saw a non-dot character immediately before the dot
+            preDotState === 0 ||
+            // The (right-most) trimmed path component is exactly '..'
+            (preDotState === 1 && startDot === end - 1 && startDot === startPart + 1)
+        ) {
             return '';
         }
         return StringPrototypeSlice(path, startDot, end);
@@ -1074,21 +1099,20 @@ const win32: PathAPI = {
     },
 
     /**
-      * @param {string} path
-      * @returns {{
-      *  dir: string;
-      *  root: string;
-      *  base: string;
-      *  name: string;
-      *  ext: string;
-      *  }}
-      */
+     * @param {string} path
+     * @returns {{
+     *  dir: string;
+     *  root: string;
+     *  base: string;
+     *  name: string;
+     *  ext: string;
+     *  }}
+     */
     parse(path) {
         validateString(path, 'path');
 
         const ret = { root: '', dir: '', base: '', ext: '', name: '' };
-        if (path.length === 0)
-            return ret;
+        if (path.length === 0) return ret;
 
         const len = path.length;
         let rootEnd = 0;
@@ -1114,24 +1138,21 @@ const win32: PathAPI = {
                 let j = 2;
                 let last = j;
                 // Match 1 or more non-path separators
-                while (j < len &&
-                              !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                while (j < len && !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                     j++;
                 }
                 if (j < len && j !== last) {
                     // Matched!
                     last = j;
                     // Match 1 or more path separators
-                    while (j < len &&
-                                  isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                    while (j < len && isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                         j++;
                     }
                     if (j < len && j !== last) {
                         // Matched!
                         last = j;
                         // Match 1 or more non-path separators
-                        while (j < len &&
-                                      !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
+                        while (j < len && !isPathSeparator(StringPrototypeCharCodeAt(path, j))) {
                             j++;
                         }
                         if (j === len) {
@@ -1144,8 +1165,7 @@ const win32: PathAPI = {
                     }
                 }
             }
-        } else if (isWindowsDeviceRoot(code) &&
-                              StringPrototypeCharCodeAt(path, 1) === CHAR_COLON) {
+        } else if (isWindowsDeviceRoot(code) && StringPrototypeCharCodeAt(path, 1) === CHAR_COLON) {
             // Possible device root
             if (len <= 2) {
                 // `path` contains just a drive root, exit early to avoid
@@ -1164,8 +1184,7 @@ const win32: PathAPI = {
                 rootEnd = 3;
             }
         }
-        if (rootEnd > 0)
-            ret.root = StringPrototypeSlice(path, 0, rootEnd);
+        if (rootEnd > 0) ret.root = StringPrototypeSlice(path, 0, rootEnd);
 
         let startDot = -1;
         let startPart = rootEnd;
@@ -1197,10 +1216,8 @@ const win32: PathAPI = {
             }
             if (code === CHAR_DOT) {
                 // If this is our first dot, mark it as the start of our extension
-                if (startDot === -1)
-                    startDot = i;
-                else if (preDotState !== 1)
-                    preDotState = 1;
+                if (startDot === -1) startDot = i;
+                else if (preDotState !== 1) preDotState = 1;
             } else if (startDot !== -1) {
                 // We saw a non-dot and non-path separator before our dot, so we should
                 // have a good chance at having a non-empty extension
@@ -1209,13 +1226,13 @@ const win32: PathAPI = {
         }
 
         if (end !== -1) {
-            if (startDot === -1 ||
-                    // We saw a non-dot character immediately before the dot
-                    preDotState === 0 ||
-                    // The (right-most) trimmed path component is exactly '..'
-                    (preDotState === 1 &&
-                      startDot === end - 1 &&
-                      startDot === startPart + 1)) {
+            if (
+                startDot === -1 ||
+                // We saw a non-dot character immediately before the dot
+                preDotState === 0 ||
+                // The (right-most) trimmed path component is exactly '..'
+                (preDotState === 1 && startDot === end - 1 && startDot === startPart + 1)
+            ) {
                 ret.base = ret.name = StringPrototypeSlice(path, startPart, end);
             } else {
                 ret.name = StringPrototypeSlice(path, startPart, startDot);
@@ -1229,8 +1246,7 @@ const win32: PathAPI = {
         // trailing slash (`C:\abc\def` -> `C:\abc`).
         if (startPart > 0 && startPart !== rootEnd)
             ret.dir = StringPrototypeSlice(path, 0, startPart - 1);
-        else
-            ret.dir = ret.root;
+        else ret.dir = ret.root;
 
         return ret;
     },
@@ -1262,10 +1278,10 @@ const posixCwd = (() => {
 
 const posix: PathAPI = {
     /**
-      * path.resolve([from ...], to)
-      * @param {...string} args
-      * @returns {string}
-      */
+     * path.resolve([from ...], to)
+     * @param {...string} args
+     * @returns {string}
+     */
     resolve(...args) {
         if (args.length === 0 || (args.length === 1 && (args[0] === '' || args[0] === '.'))) {
             const cwd = posixCwd();
@@ -1292,16 +1308,14 @@ const posix: PathAPI = {
         if (!resolvedAbsolute) {
             const cwd = posixCwd();
             resolvedPath = `${cwd}/${resolvedPath}`;
-            resolvedAbsolute =
-                StringPrototypeCharCodeAt(cwd, 0) === CHAR_FORWARD_SLASH;
+            resolvedAbsolute = StringPrototypeCharCodeAt(cwd, 0) === CHAR_FORWARD_SLASH;
         }
 
         // At this point the path should be resolved to a full absolute path, but
         // handle relative paths to be safe (might happen when processCwd() fails)
 
         // Normalize the path
-        resolvedPath = normalizeString(resolvedPath, !resolvedAbsolute, '/',
-                                                                      isPosixPathSeparator);
+        resolvedPath = normalizeString(resolvedPath, !resolvedAbsolute, '/', isPosixPathSeparator);
 
         if (resolvedAbsolute) {
             return `/${resolvedPath}`;
@@ -1310,14 +1324,13 @@ const posix: PathAPI = {
     },
 
     /**
-      * @param {string} path
-      * @returns {string}
-      */
+     * @param {string} path
+     * @returns {string}
+     */
     normalize(path) {
         validateString(path, 'path');
 
-        if (path.length === 0)
-            return '.';
+        if (path.length === 0) return '.';
 
         const isAbsolute = path[0] === '/';
         const trailingSeparator = path[path.length - 1] === '/';
@@ -1326,33 +1339,29 @@ const posix: PathAPI = {
         path = normalizeString(path, !isAbsolute, '/', isPosixPathSeparator);
 
         if (path.length === 0) {
-            if (isAbsolute)
-                return '/';
+            if (isAbsolute) return '/';
             return trailingSeparator ? './' : '.';
         }
-        if (trailingSeparator)
-            path += '/';
+        if (trailingSeparator) path += '/';
 
         return isAbsolute ? `/${path}` : path;
     },
 
     /**
-      * @param {string} path
-      * @returns {boolean}
-      */
+     * @param {string} path
+     * @returns {boolean}
+     */
     isAbsolute(path) {
         validateString(path, 'path');
-        return path.length > 0 &&
-                      StringPrototypeCharCodeAt(path, 0) === CHAR_FORWARD_SLASH;
+        return path.length > 0 && StringPrototypeCharCodeAt(path, 0) === CHAR_FORWARD_SLASH;
     },
 
     /**
-      * @param {...string} args
-      * @returns {string}
-      */
+     * @param {...string} args
+     * @returns {string}
+     */
     join(...args) {
-        if (args.length === 0)
-            return '.';
+        if (args.length === 0) return '.';
 
         const path = [];
         for (let i = 0; i < args.length; ++i) {
@@ -1363,30 +1372,27 @@ const posix: PathAPI = {
             }
         }
 
-        if (path.length === 0)
-            return '.';
+        if (path.length === 0) return '.';
 
         return posix.normalize(ArrayPrototypeJoin(path, '/'));
     },
 
     /**
-      * @param {string} from
-      * @param {string} to
-      * @returns {string}
-      */
+     * @param {string} from
+     * @param {string} to
+     * @returns {string}
+     */
     relative(from, to) {
         validateString(from, 'from');
         validateString(to, 'to');
 
-        if (from === to)
-            return '';
+        if (from === to) return '';
 
         // Trim leading forward slashes.
         from = posix.resolve(from);
         to = posix.resolve(to);
 
-        if (from === to)
-            return '';
+        if (from === to) return '';
 
         const fromStart = 1;
         const fromEnd = from.length;
@@ -1395,15 +1401,13 @@ const posix: PathAPI = {
         const toLen = to.length - toStart;
 
         // Compare paths to find the longest common path from root
-        const length = (fromLen < toLen ? fromLen : toLen);
+        const length = fromLen < toLen ? fromLen : toLen;
         let lastCommonSep = -1;
         let i = 0;
         for (; i < length; i++) {
             const fromCode = StringPrototypeCharCodeAt(from, fromStart + i);
-            if (fromCode !== StringPrototypeCharCodeAt(to, toStart + i))
-                break;
-            else if (fromCode === CHAR_FORWARD_SLASH)
-                lastCommonSep = i;
+            if (fromCode !== StringPrototypeCharCodeAt(to, toStart + i)) break;
+            else if (fromCode === CHAR_FORWARD_SLASH) lastCommonSep = i;
         }
         if (i === length) {
             if (toLen > length) {
@@ -1418,8 +1422,7 @@ const posix: PathAPI = {
                     return StringPrototypeSlice(to, toStart + i);
                 }
             } else if (fromLen > length) {
-                if (StringPrototypeCharCodeAt(from, fromStart + i) ===
-                        CHAR_FORWARD_SLASH) {
+                if (StringPrototypeCharCodeAt(from, fromStart + i) === CHAR_FORWARD_SLASH) {
                     // We get here if `to` is the exact base path for `from`.
                     // For example: from='/foo/bar/baz'; to='/foo/bar'
                     lastCommonSep = i;
@@ -1435,8 +1438,7 @@ const posix: PathAPI = {
         // Generate the relative path based on the path difference between `to`
         // and `from`.
         for (i = fromStart + lastCommonSep + 1; i <= fromEnd; ++i) {
-            if (i === fromEnd ||
-                    StringPrototypeCharCodeAt(from, i) === CHAR_FORWARD_SLASH) {
+            if (i === fromEnd || StringPrototypeCharCodeAt(from, i) === CHAR_FORWARD_SLASH) {
                 out += out.length === 0 ? '..' : '/..';
             }
         }
@@ -1447,22 +1449,21 @@ const posix: PathAPI = {
     },
 
     /**
-      * @param {string} path
-      * @returns {string}
-      */
+     * @param {string} path
+     * @returns {string}
+     */
     toNamespacedPath(path) {
         // Non-op on posix systems
         return path;
     },
 
     /**
-      * @param {string} path
-      * @returns {string}
-      */
+     * @param {string} path
+     * @returns {string}
+     */
     dirname(path) {
         validateString(path, 'path');
-        if (path.length === 0)
-            return '.';
+        if (path.length === 0) return '.';
         const hasRoot = StringPrototypeCharCodeAt(path, 0) === CHAR_FORWARD_SLASH;
         let end = -1;
         let matchedSlash = true;
@@ -1478,21 +1479,18 @@ const posix: PathAPI = {
             }
         }
 
-        if (end === -1)
-            return hasRoot ? '/' : '.';
-        if (hasRoot && end === 1)
-            return '//';
+        if (end === -1) return hasRoot ? '/' : '.';
+        if (hasRoot && end === 1) return '//';
         return StringPrototypeSlice(path, 0, end);
     },
 
     /**
-      * @param {string} path
-      * @param {string} [suffix]
-      * @returns {string}
-      */
+     * @param {string} path
+     * @param {string} [suffix]
+     * @returns {string}
+     */
     basename(path, suffix?) {
-        if (suffix !== undefined)
-            validateString(suffix, 'suffix');
+        if (suffix !== undefined) validateString(suffix, 'suffix');
         validateString(path, 'path');
 
         let start = 0;
@@ -1500,8 +1498,7 @@ const posix: PathAPI = {
         let matchedSlash = true;
 
         if (suffix !== undefined && suffix.length > 0 && suffix.length <= path.length) {
-            if (suffix === path)
-                return '';
+            if (suffix === path) return '';
             let extIdx = suffix.length - 1;
             let firstNonSlashEnd = -1;
             for (let i = path.length - 1; i >= 0; --i) {
@@ -1538,10 +1535,8 @@ const posix: PathAPI = {
                 }
             }
 
-            if (start === end)
-                end = firstNonSlashEnd;
-            else if (end === -1)
-                end = path.length;
+            if (start === end) end = firstNonSlashEnd;
+            else if (end === -1) end = path.length;
             return StringPrototypeSlice(path, start, end);
         }
         for (let i = path.length - 1; i >= 0; --i) {
@@ -1560,15 +1555,14 @@ const posix: PathAPI = {
             }
         }
 
-        if (end === -1)
-            return '';
+        if (end === -1) return '';
         return StringPrototypeSlice(path, start, end);
     },
 
     /**
-      * @param {string} path
-      * @returns {string}
-      */
+     * @param {string} path
+     * @returns {string}
+     */
     extname(path) {
         validateString(path, 'path');
         let startDot = -1;
@@ -1597,10 +1591,8 @@ const posix: PathAPI = {
             }
             if (char === '.') {
                 // If this is our first dot, mark it as the start of our extension
-                if (startDot === -1)
-                    startDot = i;
-                else if (preDotState !== 1)
-                    preDotState = 1;
+                if (startDot === -1) startDot = i;
+                else if (preDotState !== 1) preDotState = 1;
             } else if (startDot !== -1) {
                 // We saw a non-dot and non-path separator before our dot, so we should
                 // have a good chance at having a non-empty extension
@@ -1608,14 +1600,14 @@ const posix: PathAPI = {
             }
         }
 
-        if (startDot === -1 ||
-                end === -1 ||
-                // We saw a non-dot character immediately before the dot
-                preDotState === 0 ||
-                // The (right-most) trimmed path component is exactly '..'
-                (preDotState === 1 &&
-                  startDot === end - 1 &&
-                  startDot === startPart + 1)) {
+        if (
+            startDot === -1 ||
+            end === -1 ||
+            // We saw a non-dot character immediately before the dot
+            preDotState === 0 ||
+            // The (right-most) trimmed path component is exactly '..'
+            (preDotState === 1 && startDot === end - 1 && startDot === startPart + 1)
+        ) {
             return '';
         }
         return StringPrototypeSlice(path, startDot, end);
@@ -1626,23 +1618,21 @@ const posix: PathAPI = {
     },
 
     /**
-      * @param {string} path
-      * @returns {{
-      *   dir: string;
-      *   root: string;
-      *   base: string;
-      *   name: string;
-      *   ext: string;
-      *   }}
-      */
+     * @param {string} path
+     * @returns {{
+     *   dir: string;
+     *   root: string;
+     *   base: string;
+     *   name: string;
+     *   ext: string;
+     *   }}
+     */
     parse(path) {
         validateString(path, 'path');
 
         const ret = { root: '', dir: '', base: '', ext: '', name: '' };
-        if (path.length === 0)
-            return ret;
-        const isAbsolute =
-            StringPrototypeCharCodeAt(path, 0) === CHAR_FORWARD_SLASH;
+        if (path.length === 0) return ret;
+        const isAbsolute = StringPrototypeCharCodeAt(path, 0) === CHAR_FORWARD_SLASH;
         let start;
         if (isAbsolute) {
             ret.root = '/';
@@ -1680,10 +1670,8 @@ const posix: PathAPI = {
             }
             if (char === '.') {
                 // If this is our first dot, mark it as the start of our extension
-                if (startDot === -1)
-                    startDot = i;
-                else if (preDotState !== 1)
-                    preDotState = 1;
+                if (startDot === -1) startDot = i;
+                else if (preDotState !== 1) preDotState = 1;
             } else if (startDot !== -1) {
                 // We saw a non-dot and non-path separator before our dot, so we should
                 // have a good chance at having a non-empty extension
@@ -1693,13 +1681,13 @@ const posix: PathAPI = {
 
         if (end !== -1) {
             const start = startPart === 0 && isAbsolute ? 1 : startPart;
-            if (startDot === -1 ||
-                    // We saw a non-dot character immediately before the dot
-                    preDotState === 0 ||
-                    // The (right-most) trimmed path component is exactly '..'
-                    (preDotState === 1 &&
-                    startDot === end - 1 &&
-                    startDot === startPart + 1)) {
+            if (
+                startDot === -1 ||
+                // We saw a non-dot character immediately before the dot
+                preDotState === 0 ||
+                // The (right-most) trimmed path component is exactly '..'
+                (preDotState === 1 && startDot === end - 1 && startDot === startPart + 1)
+            ) {
                 ret.base = ret.name = StringPrototypeSlice(path, start, end);
             } else {
                 ret.name = StringPrototypeSlice(path, start, startDot);
@@ -1708,10 +1696,8 @@ const posix: PathAPI = {
             }
         }
 
-        if (startPart > 0)
-            ret.dir = StringPrototypeSlice(path, 0, startPart - 1);
-        else if (isAbsolute)
-            ret.dir = '/';
+        if (startPart > 0) ret.dir = StringPrototypeSlice(path, 0, startPart - 1);
+        else if (isAbsolute) ret.dir = '/';
 
         return ret;
     },

@@ -773,15 +773,29 @@ fn preloads_require_before_import_without_draining_host_work() {
     let directory = script.0.parent().unwrap();
     let required = directory.join("preload.cjs");
     let imported = directory.join("preload.mjs");
-    fs::write(&required, "globalThis.order = ['require']; setTimeout(() => console.log(globalThis.ready), 20);").unwrap();
-    fs::write(&imported, "await Promise.resolve(); globalThis.order.push('import');").unwrap();
+    fs::write(
+        &required,
+        "globalThis.order = ['require']; setTimeout(() => console.log(globalThis.ready), 20);",
+    )
+    .unwrap();
+    fs::write(
+        &imported,
+        "await Promise.resolve(); globalThis.order.push('import');",
+    )
+    .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
-        .arg("--import").arg(imported)
-        .arg("--require").arg(required)
+        .arg("--import")
+        .arg(imported)
+        .arg("--require")
+        .arg(required)
         .arg(&script.0)
-        .output().unwrap();
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "require,import\ntrue\n");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "require,import\ntrue\n"
+    );
 }
 
 #[test]
@@ -790,7 +804,11 @@ fn run_finds_package_scripts_in_parent_directory() {
     let directory = script.0.parent().unwrap();
     let nested = directory.join("nested");
     fs::create_dir(&nested).unwrap();
-    fs::write(directory.join("package.json"), r#"{"scripts":{"hello":"echo hello"}}"#).unwrap();
+    fs::write(
+        directory.join("package.json"),
+        r#"{"scripts":{"hello":"echo hello"}}"#,
+    )
+    .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
         .current_dir(nested)
         .args(["--run", "hello"])
@@ -802,7 +820,9 @@ fn run_finds_package_scripts_in_parent_directory() {
 
 #[test]
 fn watch_restarts_after_source_changes() {
-    let script = Script::new("import { writeFileSync } from 'node:fs'; writeFileSync(import.meta.dirname + '/marker.txt', 'first');");
+    let script = Script::new(
+        "import { writeFileSync } from 'node:fs'; writeFileSync(import.meta.dirname + '/marker.txt', 'first');",
+    );
     let marker = script.0.parent().unwrap().join("marker.txt");
     let mut child = Command::new(env!("CARGO_BIN_EXE_tuki"))
         .arg("--watch")

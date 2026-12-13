@@ -71,11 +71,7 @@ export function retypeBlob(blob: Blob, type: string): Blob {
 }
 
 /** A File over a native handle, with a type that has not been normalized yet. */
-export function createFileFromHandle(
-    handle: BlobHandle,
-    type: string,
-    name: string,
-): File {
+export function createFileFromHandle(handle: BlobHandle, type: string, name: string): File {
     return createFile(handle, blobSize(handle), normalizeType(type), name, DateNow());
 }
 

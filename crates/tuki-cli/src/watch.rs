@@ -17,15 +17,21 @@ fn scan(path: &Path, result: &mut Snapshot, all_files: bool) {
     if metadata.is_dir() {
         if let Ok(entries) = fs::read_dir(path) {
             for entry in entries.flatten() {
-                if matches!(entry.file_name().to_str(), Some(".git" | "node_modules" | "target")) {
+                if matches!(
+                    entry.file_name().to_str(),
+                    Some(".git" | "node_modules" | "target")
+                ) {
                     continue;
                 }
                 scan(&entry.path(), result, all_files);
             }
         }
     } else if metadata.is_file()
-        && (all_files || matches!(path.extension().and_then(|ext| ext.to_str()),
-            Some("js" | "mjs" | "cjs" | "ts" | "mts" | "cts" | "json")))
+        && (all_files
+            || matches!(
+                path.extension().and_then(|ext| ext.to_str()),
+                Some("js" | "mjs" | "cjs" | "ts" | "mts" | "cts" | "json")
+            ))
     {
         result.insert(path.to_owned(), (metadata.modified().ok(), metadata.len()));
     }

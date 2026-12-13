@@ -3,10 +3,26 @@ import { codedError, invalidArgType, outOfRange } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 
 const {
-    ArrayPrototypePush, ArrayPrototypeSlice, ArrayPrototypeSplice, ArrayPrototypeUnshift,
-    ArrayPrototypeShift, ObjectCreate, ObjectDefineProperty, ObjectAssign, ReflectOwnKeys,
-    ReflectApply, SymbolFor, Symbol, SymbolAsyncIterator, Promise: PromiseCtor,
-    PromiseResolve, PromiseReject, PromisePrototypeThen, NumberIsNaN, TypeError, Error,
+    ArrayPrototypePush,
+    ArrayPrototypeSlice,
+    ArrayPrototypeSplice,
+    ArrayPrototypeUnshift,
+    ArrayPrototypeShift,
+    ObjectCreate,
+    ObjectDefineProperty,
+    ObjectAssign,
+    ReflectOwnKeys,
+    ReflectApply,
+    SymbolFor,
+    Symbol,
+    SymbolAsyncIterator,
+    Promise: PromiseCtor,
+    PromiseResolve,
+    PromiseReject,
+    PromisePrototypeThen,
+    NumberIsNaN,
+    TypeError,
+    Error,
 } = primordials;
 
 export const errorMonitor = Symbol('events.errorMonitor');
@@ -16,7 +32,8 @@ let defaultMaxListeners = 10;
 let captureRejections = false;
 
 function validateListener(listener: unknown): asserts listener is Function {
-    if (typeof listener !== 'function') throw invalidArgType('listener', 'of type function', listener);
+    if (typeof listener !== 'function')
+        throw invalidArgType('listener', 'of type function', listener);
 }
 
 function validateMax(n: number) {
@@ -26,7 +43,9 @@ function validateMax(n: number) {
 
 const capture = Symbol('captureRejections');
 
-interface Listener extends Function { listener?: Function }
+interface Listener extends Function {
+    listener?: Function;
+}
 
 export function EventEmitter(this: any, options?: { captureRejections?: boolean }) {
     if (this === undefined) return new (EventEmitter as any)(options);
@@ -81,8 +100,11 @@ function onceWrapper(emitter: any, name: string | symbol, listener: Function): L
 
 function emitTo(emitter: any, name: string | symbol, handler: Listener, args: unknown[]) {
     const result = ReflectApply(handler, emitter, args);
-    if (emitter[capture] && result !== null &&
-        (typeof result === 'object' || typeof result === 'function')) {
+    if (
+        emitter[capture] &&
+        result !== null &&
+        (typeof result === 'object' || typeof result === 'function')
+    ) {
         PromisePrototypeThen(PromiseResolve(result), undefined, (error) => {
             queueNextTick(() => {
                 if (typeof emitter[captureRejectionSymbol] === 'function') {
@@ -90,7 +112,11 @@ function emitTo(emitter: any, name: string | symbol, handler: Listener, args: un
                 } else {
                     const previous = emitter[capture];
                     emitter[capture] = false;
-                    try { emitter.emit('error', error); } finally { emitter[capture] = previous; }
+                    try {
+                        emitter.emit('error', error);
+                    } finally {
+                        emitter[capture] = previous;
+                    }
                 }
             });
         });
@@ -98,9 +124,13 @@ function emitTo(emitter: any, name: string | symbol, handler: Listener, args: un
 }
 
 const prototype = EventEmitter.prototype;
-prototype.addListener = function addListener(name, listener) { return add(this, name, listener, false); };
+prototype.addListener = function addListener(name, listener) {
+    return add(this, name, listener, false);
+};
 prototype.on = prototype.addListener;
-prototype.prependListener = function prependListener(name, listener) { return add(this, name, listener, true); };
+prototype.prependListener = function prependListener(name, listener) {
+    return add(this, name, listener, true);
+};
 prototype.once = function once(name, listener) {
     validateListener(listener);
     return this.on(name, onceWrapper(this, name, listener));
@@ -116,8 +146,15 @@ prototype.emit = function emit(name, ...args) {
     if (handler === undefined) {
         if (name === 'error') {
             const value = args[0];
-            if (primordials.ErrorIsError ? primordials.ErrorIsError(value) : primordials.FunctionPrototypeSymbolHasInstance(Error, value)) throw value;
-            const error = codedError(Error, 'ERR_UNHANDLED_ERROR', 'Unhandled error.') as Error & { context: unknown };
+            if (
+                primordials.ErrorIsError
+                    ? primordials.ErrorIsError(value)
+                    : primordials.FunctionPrototypeSymbolHasInstance(Error, value)
+            )
+                throw value;
+            const error = codedError(Error, 'ERR_UNHANDLED_ERROR', 'Unhandled error.') as Error & {
+                context: unknown;
+            };
             error.context = value;
             throw error;
         }
@@ -165,7 +202,8 @@ prototype.removeAllListeners = function removeAllListeners(name?) {
         }
     } else if (arguments.length === 0) {
         const keys = ReflectOwnKeys(table);
-        for (let i = 0; i < keys.length; i++) if (keys[i] !== 'removeListener') this.removeAllListeners(keys[i]);
+        for (let i = 0; i < keys.length; i++)
+            if (keys[i] !== 'removeListener') this.removeAllListeners(keys[i]);
         this.removeAllListeners('removeListener');
     } else {
         const list = this.rawListeners(name);
@@ -175,7 +213,11 @@ prototype.removeAllListeners = function removeAllListeners(name?) {
 };
 prototype.rawListeners = function rawListeners(name) {
     const handler = events(this)[name];
-    return handler === undefined ? [] : typeof handler === 'function' ? [handler] : ArrayPrototypeSlice(handler);
+    return handler === undefined
+        ? []
+        : typeof handler === 'function'
+          ? [handler]
+          : ArrayPrototypeSlice(handler);
 };
 prototype.listeners = function listeners(name) {
     const list = this.rawListeners(name);
@@ -185,23 +227,34 @@ prototype.listeners = function listeners(name) {
 prototype.listenerCount = function listenerCount(name, listener?) {
     const handler = events(this)[name];
     if (handler === undefined) return 0;
-    if (typeof handler === 'function') return listener === undefined || original(handler) === listener ? 1 : 0;
+    if (typeof handler === 'function')
+        return listener === undefined || original(handler) === listener ? 1 : 0;
     if (listener === undefined) return handler.length;
     let count = 0;
     for (let i = 0; i < handler.length; i++) if (original(handler[i]) === listener) count++;
     return count;
 };
-prototype.eventNames = function eventNames() { return ReflectOwnKeys(events(this)); };
+prototype.eventNames = function eventNames() {
+    return ReflectOwnKeys(events(this));
+};
 prototype.setMaxListeners = function setMaxListeners(n) {
     validateMax(n);
     this._maxListeners = n;
     return this;
 };
-prototype.getMaxListeners = function getMaxListeners() { return this._maxListeners ?? defaultMaxListeners; };
+prototype.getMaxListeners = function getMaxListeners() {
+    return this._maxListeners ?? defaultMaxListeners;
+};
 
-export function listenerCount(emitter: any, name: string | symbol): number { return emitter.listenerCount(name); }
-export function getEventListeners(emitter: any, name: string | symbol): Function[] { return emitter.listeners(name); }
-export function getMaxListeners(emitter: any): number { return emitter.getMaxListeners(); }
+export function listenerCount(emitter: any, name: string | symbol): number {
+    return emitter.listenerCount(name);
+}
+export function getEventListeners(emitter: any, name: string | symbol): Function[] {
+    return emitter.listeners(name);
+}
+export function getMaxListeners(emitter: any): number {
+    return emitter.getMaxListeners();
+}
 export function setMaxListeners(n = 10, ...emitters: any[]): void {
     validateMax(n);
     if (emitters.length === 0) defaultMaxListeners = n;
@@ -209,19 +262,30 @@ export function setMaxListeners(n = 10, ...emitters: any[]): void {
 }
 
 function abortError(signal: AbortSignal) {
-    const error = codedError(Error, 'ABORT_ERR', 'The operation was aborted') as Error & { cause: unknown };
+    const error = codedError(Error, 'ABORT_ERR', 'The operation was aborted') as Error & {
+        cause: unknown;
+    };
     error.name = 'AbortError';
     error.cause = signal.reason;
     return error;
 }
 
-export function once(emitter: any, name: string | symbol, options?: { signal?: AbortSignal }): Promise<unknown[]> {
+export function once(
+    emitter: any,
+    name: string | symbol,
+    options?: { signal?: AbortSignal },
+): Promise<unknown[]> {
     return new PromiseCtor((resolve, reject) => {
         const signal = options?.signal;
-        if (signal?.aborted) { reject(abortError(signal)); return; }
-        const node = typeof emitter.on === 'function' && typeof emitter.removeListener === 'function';
+        if (signal?.aborted) {
+            reject(abortError(signal));
+            return;
+        }
+        const node =
+            typeof emitter.on === 'function' && typeof emitter.removeListener === 'function';
         if (!node && typeof emitter.addEventListener !== 'function') {
-            reject(invalidArgType('emitter', 'an EventEmitter or EventTarget', emitter)); return;
+            reject(invalidArgType('emitter', 'an EventEmitter or EventTarget', emitter));
+            return;
         }
         function cleanup() {
             if (node) {
@@ -230,9 +294,17 @@ export function once(emitter: any, name: string | symbol, options?: { signal?: A
             } else emitter.removeEventListener(name, listener);
             signal?.removeEventListener('abort', aborted);
         }
-        function listener(...args: unknown[]) { cleanup(); resolve(args); }
-        function error(reason: unknown) { cleanup(); reject(reason); }
-        function aborted() { error(abortError(signal!)); }
+        function listener(...args: unknown[]) {
+            cleanup();
+            resolve(args);
+        }
+        function error(reason: unknown) {
+            cleanup();
+            reject(reason);
+        }
+        function aborted() {
+            error(abortError(signal!));
+        }
         if (node) {
             emitter.on(name, listener);
             if (name !== 'error') emitter.on('error', error);
@@ -241,7 +313,11 @@ export function once(emitter: any, name: string | symbol, options?: { signal?: A
     });
 }
 
-export function on(emitter: any, name: string | symbol, options?: { signal?: AbortSignal; close?: (string | symbol)[] }) {
+export function on(
+    emitter: any,
+    name: string | symbol,
+    options?: { signal?: AbortSignal; close?: (string | symbol)[] },
+) {
     const values: unknown[][] = [];
     const waiting: { resolve: Function; reject: Function }[] = [];
     const signal = options?.signal;
@@ -250,8 +326,12 @@ export function on(emitter: any, name: string | symbol, options?: { signal?: Abo
     let failed = false;
     let failure: unknown;
     const node = typeof emitter.on === 'function' && typeof emitter.removeListener === 'function';
-    const addListener = (event, listener) => node ? emitter.on(event, listener) : emitter.addEventListener(event, listener);
-    const removeListener = (event, listener) => node ? emitter.removeListener(event, listener) : emitter.removeEventListener(event, listener);
+    const addListener = (event, listener) =>
+        node ? emitter.on(event, listener) : emitter.addEventListener(event, listener);
+    const removeListener = (event, listener) =>
+        node
+            ? emitter.removeListener(event, listener)
+            : emitter.removeEventListener(event, listener);
     function listener(...args: unknown[]) {
         if (waiting.length) ArrayPrototypeShift(waiting).resolve({ value: args, done: false });
         else ArrayPrototypePush(values, args);
@@ -263,7 +343,8 @@ export function on(emitter: any, name: string | symbol, options?: { signal?: Abo
         if (node && name !== 'error') removeListener('error', error);
         for (let i = 0; i < close.length; i++) removeListener(close[i], finish);
         signal?.removeEventListener('abort', aborted);
-        while (waiting.length) ArrayPrototypeShift(waiting).resolve({ value: undefined, done: true });
+        while (waiting.length)
+            ArrayPrototypeShift(waiting).resolve({ value: undefined, done: true });
     }
     function error(reason: unknown) {
         failed = true;
@@ -274,7 +355,9 @@ export function on(emitter: any, name: string | symbol, options?: { signal?: Abo
         }
         finish();
     }
-    function aborted() { error(abortError(signal!)); }
+    function aborted() {
+        error(abortError(signal!));
+    }
     if (signal?.aborted) throw abortError(signal);
     addListener(name, listener);
     if (node && name !== 'error') addListener('error', error);
@@ -282,33 +365,64 @@ export function on(emitter: any, name: string | symbol, options?: { signal?: Abo
     signal?.addEventListener('abort', aborted, { once: true });
     return {
         next() {
-            if (values.length) return PromiseResolve({ value: ArrayPrototypeShift(values), done: false });
-            if (failed) { failed = false; return PromiseReject(failure); }
+            if (values.length)
+                return PromiseResolve({ value: ArrayPrototypeShift(values), done: false });
+            if (failed) {
+                failed = false;
+                return PromiseReject(failure);
+            }
             if (ended) return PromiseResolve({ value: undefined, done: true });
-            return new PromiseCtor((resolve, reject) => ArrayPrototypePush(waiting, { resolve, reject }));
+            return new PromiseCtor((resolve, reject) =>
+                ArrayPrototypePush(waiting, { resolve, reject }),
+            );
         },
-        return() { finish(); values.length = 0; return PromiseResolve({ value: undefined, done: true }); },
-        throw(reason: unknown) { error(reason); return PromiseReject(reason); },
-        [SymbolAsyncIterator]() { return this; },
+        return() {
+            finish();
+            values.length = 0;
+            return PromiseResolve({ value: undefined, done: true });
+        },
+        throw(reason: unknown) {
+            error(reason);
+            return PromiseReject(reason);
+        },
+        [SymbolAsyncIterator]() {
+            return this;
+        },
     };
 }
 
 ObjectAssign(EventEmitter, {
-    EventEmitter, once, on, listenerCount, getEventListeners, getMaxListeners,
-    setMaxListeners, errorMonitor, captureRejectionSymbol,
+    EventEmitter,
+    once,
+    on,
+    listenerCount,
+    getEventListeners,
+    getMaxListeners,
+    setMaxListeners,
+    errorMonitor,
+    captureRejectionSymbol,
 });
 ObjectDefineProperty(EventEmitter, 'defaultMaxListeners', {
-    get() { return defaultMaxListeners; },
-    set(value) { validateMax(value); defaultMaxListeners = value; },
-    enumerable: true, configurable: true,
+    get() {
+        return defaultMaxListeners;
+    },
+    set(value) {
+        validateMax(value);
+        defaultMaxListeners = value;
+    },
+    enumerable: true,
+    configurable: true,
 });
 ObjectDefineProperty(EventEmitter, 'captureRejections', {
-    get() { return captureRejections; },
+    get() {
+        return captureRejections;
+    },
     set(value) {
         if (typeof value !== 'boolean') throw invalidArgType('value', 'of type boolean', value);
         captureRejections = value;
     },
-    enumerable: true, configurable: true,
+    enumerable: true,
+    configurable: true,
 });
 export { defaultMaxListeners, captureRejections };
 export default EventEmitter;

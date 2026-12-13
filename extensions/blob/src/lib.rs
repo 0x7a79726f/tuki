@@ -49,10 +49,7 @@ pub fn blob_data(handle: &NativeObject<'_, BlobHandle>) -> Result<BlobHandle> {
 }
 
 /// A blob handle over `data`, which `tuki:blob/private` accepts.
-pub fn create_handle<'js>(
-    ctx: Ctx<'js>,
-    data: BlobData,
-) -> Result<NativeObject<'js, BlobHandle>> {
+pub fn create_handle<'js>(ctx: Ctx<'js>, data: BlobData) -> Result<NativeObject<'js, BlobHandle>> {
     NativeObject::new(ctx, Arc::new(data))
 }
 

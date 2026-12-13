@@ -30,7 +30,7 @@ test('marks, measures, details and timeline', () => {
 });
 
 test('observer batches marks and disconnects', async () => {
-    const result = await new Promise(resolve => {
+    const result = await new Promise((resolve) => {
         const observer = new PerformanceObserver((list, self) => {
             self.disconnect();
             resolve(list.getEntriesByType('mark'));

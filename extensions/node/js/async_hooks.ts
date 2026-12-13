@@ -2,8 +2,15 @@
 import { primordials } from 'tuki:core/primordials';
 import { invalidArgType } from 'tuki:node/errors';
 
-const { ReflectApply, Map, MapPrototypeGet, MapPrototypeSet,
-    MapPrototypeEntries, MapIteratorPrototypeNext, MapPrototypeDelete } = primordials;
+const {
+    ReflectApply,
+    Map,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    MapPrototypeEntries,
+    MapIteratorPrototypeNext,
+    MapPrototypeDelete,
+} = primordials;
 
 type Callback<T, A extends unknown[]> = (...args: A) => T;
 type Context = Map<AsyncLocalStorage<unknown>, unknown>;

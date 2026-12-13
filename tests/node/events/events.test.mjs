@@ -8,7 +8,10 @@ test('identity, inheritance, listener ordering and mutation during dispatch', ()
     const emitter = new EventEmitter();
     const calls = [];
     const second = () => calls.push('second');
-    emitter.on('x', () => { calls.push('first'); emitter.off('x', second); });
+    emitter.on('x', () => {
+        calls.push('first');
+        emitter.off('x', second);
+    });
     emitter.on('x', second);
     emitter.prependOnceListener('x', () => calls.push('once'));
     equal(emitter.emit('x'), true);
@@ -23,7 +26,10 @@ test('identity, inheritance, listener ordering and mutation during dispatch', ()
 test('once exposes original listeners and removes before recursive emit', () => {
     const emitter = new EventEmitter();
     let count = 0;
-    const listener = () => { count++; emitter.emit('x'); };
+    const listener = () => {
+        count++;
+        emitter.emit('x');
+    };
     emitter.once('x', listener);
     equal(emitter.listeners('x')[0], listener);
     equal(emitter.rawListeners('x')[0].listener, listener);
@@ -35,10 +41,12 @@ test('unhandled error and error monitor', () => {
     const emitter = new EventEmitter();
     const error = new Error('marker');
     let observed;
-    emitter.on(errorMonitor, value => { observed = value; });
+    emitter.on(errorMonitor, (value) => {
+        observed = value;
+    });
     assertThrows(() => emitter.emit('error', error), Error);
     equal(observed, error);
-    emitter.on('error', value => equal(value, error));
+    emitter.on('error', (value) => equal(value, error));
     equal(emitter.emit('error', error), true);
 });
 

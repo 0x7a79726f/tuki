@@ -30,9 +30,18 @@ test('deep comparison, cycles, symbols and collections', () => {
 });
 
 test('exceptions and asynchronous rejections', async () => {
-    assert.throws(() => { throw new TypeError('marker'); }, TypeError);
-    assert.throws(() => { throw new Error('marker'); }, /marker/);
-    assert.throws(() => { throw new Error('marker'); }, { message: /marker/ });
+    assert.throws(() => {
+        throw new TypeError('marker');
+    }, TypeError);
+    assert.throws(() => {
+        throw new Error('marker');
+    }, /marker/);
+    assert.throws(
+        () => {
+            throw new Error('marker');
+        },
+        { message: /marker/ },
+    );
     await assert.rejects(Promise.reject(new Error('marker')), /marker/);
     await assert.doesNotReject(async () => 1);
     assert.match('hello', /ell/);

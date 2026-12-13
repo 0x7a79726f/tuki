@@ -33,7 +33,13 @@ struct Cli {
     env_file_if_exists: Vec<String>,
 
     /// Evaluate inline JavaScript
-    #[arg(short = 'e', long, value_name = "CODE", allow_hyphen_values = true, conflicts_with = "print")]
+    #[arg(
+        short = 'e',
+        long,
+        value_name = "CODE",
+        allow_hyphen_values = true,
+        conflicts_with = "print"
+    )]
     eval: Option<String>,
 
     /// Evaluate inline JavaScript and print its completion value
@@ -74,7 +80,11 @@ struct Cli {
 }
 
 /// Build `process` metadata from the host, as Node does for its own entrypoint.
-fn process_config(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -> ProcessConfig {
+fn process_config(
+    cli: &Cli,
+    file_env: &[(String, String)],
+    exec_argv: Vec<String>,
+) -> ProcessConfig {
     let argv0 = env::args_os()
         .next()
         .map(|value| value.to_string_lossy().into_owned())
@@ -136,7 +146,11 @@ fn env_files<'a>(cli: &'a Cli, matches: &clap::ArgMatches) -> Vec<(usize, &'a St
         ("env_file_if_exists", &cli.env_file_if_exists, true),
     ] {
         if let Some(indices) = matches.indices_of(id) {
-            files.extend(indices.zip(paths).map(|(index, path)| (index, path, optional)));
+            files.extend(
+                indices
+                    .zip(paths)
+                    .map(|(index, path)| (index, path, optional)),
+            );
         }
     }
     files.sort_by_key(|(index, _, _)| *index);
@@ -149,7 +163,14 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
         flags.push("--jitless".into());
     }
     for (_, path, optional) in env_files(cli, matches) {
-        flags.push(format!("{}={path}", if optional { "--env-file-if-exists" } else { "--env-file" }));
+        flags.push(format!(
+            "{}={path}",
+            if optional {
+                "--env-file-if-exists"
+            } else {
+                "--env-file"
+            }
+        ));
     }
     for (flag, modules) in [("--require", &cli.require), ("--import", &cli.import)] {
         for module in modules {
@@ -175,7 +196,11 @@ fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, 
             Err(err) => return Err(format!("{path}: {err}")),
         };
         for (name, value) in tuki_runtime::parse_env(&String::from_utf8_lossy(&bytes)) {
-            let key = if cfg!(windows) { name.to_ascii_uppercase() } else { name };
+            let key = if cfg!(windows) {
+                name.to_ascii_uppercase()
+            } else {
+                name
+            };
             entries.insert(key, value);
         }
     }
@@ -201,10 +226,16 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
             "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\n",
         );
         for module in &cli.require {
-            source.push_str(&format!("require({});\n", serde_json::to_string(module).unwrap()));
+            source.push_str(&format!(
+                "require({});\n",
+                serde_json::to_string(module).unwrap()
+            ));
         }
         for module in &cli.import {
-            source.push_str(&format!("await import({});\n", serde_json::to_string(module).unwrap()));
+            source.push_str(&format!(
+                "await import({});\n",
+                serde_json::to_string(module).unwrap()
+            ));
         }
         if let Err(err) = tuki.preload(&source, "__tuki_preload__.mjs").await {
             return match err {
@@ -260,7 +291,11 @@ fn main() {
         child_args.push(file.clone());
         child_args.extend(cli.args.iter().cloned());
         let result = watch::run(
-            file, &cli.watch_path, &cli.env_file, &cli.env_file_if_exists, &child_args,
+            file,
+            &cli.watch_path,
+            &cli.env_file,
+            &cli.env_file_if_exists,
+            &child_args,
         );
         let code = match result {
             Ok(()) => 0,
@@ -272,7 +307,12 @@ fn main() {
         std::process::exit(code);
     }
     if let Some(name) = &cli.run {
-        let args: Vec<&str> = cli.file.iter().chain(cli.args.iter()).map(String::as_str).collect();
+        let args: Vec<&str> = cli
+            .file
+            .iter()
+            .chain(cli.args.iter())
+            .map(String::as_str)
+            .collect();
         let code = match scripts::run(name, &args) {
             Ok(code) => code,
             Err(error) => {

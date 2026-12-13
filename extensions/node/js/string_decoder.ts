@@ -3,8 +3,18 @@ import { byteView } from 'tuki:encoding/bytes';
 import { bufferToString, fromBytes, encodingName } from 'tuki:node/buffer';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 
-const { Uint8Array, TypedArraySet, TypedArraySubarray, TypedArrayLength, ArrayBufferIsView,
-    ReflectApply, ObjectDefineProperty, String: StringCtor, TypeError, MathMin } = primordials;
+const {
+    Uint8Array,
+    TypedArraySet,
+    TypedArraySubarray,
+    TypedArrayLength,
+    ArrayBufferIsView,
+    ReflectApply,
+    ObjectDefineProperty,
+    String: StringCtor,
+    TypeError,
+    MathMin,
+} = primordials;
 
 function decode(bytes: Uint8Array, encoding: string): string {
     return ReflectApply(bufferToString, bytes, [encoding]);
@@ -32,13 +42,23 @@ export class StringDecoder {
         try {
             this.encoding = encodingName(encoding == null ? undefined : encoding);
         } catch {
-            throw codedError(TypeError, 'ERR_UNKNOWN_ENCODING', 'Unknown encoding: ' + StringCtor(encoding));
+            throw codedError(
+                TypeError,
+                'ERR_UNKNOWN_ENCODING',
+                'Unknown encoding: ' + StringCtor(encoding),
+            );
         }
     }
 
-    get lastNeed(): number { return this.#total - this.#length; }
-    get lastTotal(): number { return this.#total; }
-    get lastChar() { return fromBytes(new Uint8Array(this.#pending)); }
+    get lastNeed(): number {
+        return this.#total - this.#length;
+    }
+    get lastTotal(): number {
+        return this.#total;
+    }
+    get lastChar() {
+        return fromBytes(new Uint8Array(this.#pending));
+    }
 
     #store(bytes: Uint8Array, start: number, total: number) {
         const remaining = TypedArraySubarray(bytes, start);

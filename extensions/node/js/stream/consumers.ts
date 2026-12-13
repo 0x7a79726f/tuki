@@ -13,12 +13,18 @@ async function* chunks(stream) {
         try {
             while (true) {
                 const item = await reader.read();
-                if (item.done) { complete = true; return; }
+                if (item.done) {
+                    complete = true;
+                    return;
+                }
                 yield item.value;
             }
         } finally {
-            try { if (!complete) await reader.cancel(); }
-            finally { reader.releaseLock(); }
+            try {
+                if (!complete) await reader.cancel();
+            } finally {
+                reader.releaseLock();
+            }
         }
     } else {
         for await (const chunk of stream) yield chunk;
@@ -45,6 +51,8 @@ export async function text(stream): Promise<string> {
     }
     return result + decoder.decode();
 }
-export async function json(stream) { return JSONParse(await text(stream)); }
+export async function json(stream) {
+    return JSONParse(await text(stream));
+}
 
 export default { blob, arrayBuffer, buffer, text, json };

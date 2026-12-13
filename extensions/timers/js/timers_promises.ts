@@ -11,9 +11,11 @@ const { PromiseWithResolvers, TypeError } = primordials;
 
 function referenced(options?: { ref?: boolean }): boolean {
     if (options === undefined) return true;
-    if (options === null || typeof options !== 'object') throw new TypeError('options must be an object');
+    if (options === null || typeof options !== 'object')
+        throw new TypeError('options must be an object');
     const ref = options.ref;
-    if (ref !== undefined && typeof ref !== 'boolean') throw new TypeError('options.ref must be a boolean');
+    if (ref !== undefined && typeof ref !== 'boolean')
+        throw new TypeError('options.ref must be a boolean');
     return ref !== false;
 }
 

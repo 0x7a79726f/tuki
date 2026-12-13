@@ -620,14 +620,18 @@ export function parseEnv(content: string): Record<string, string> {
     const result = {};
     for (let i = 0; i < entries.length; i += 2) {
         ObjectDefineProperty(result, entries[i], {
-            value: entries[i + 1], writable: true, enumerable: true, configurable: true,
+            value: entries[i + 1],
+            writable: true,
+            enumerable: true,
+            configurable: true,
         });
     }
     return result;
 }
 
 export function toUSVString(value: unknown): string {
-    if (typeof value === 'symbol') throw new TypeErrorCtor('Cannot convert a Symbol value to a string');
+    if (typeof value === 'symbol')
+        throw new TypeErrorCtor('Cannot convert a Symbol value to a string');
     return StringPrototypeToWellFormed(StringCtor(value));
 }
 
@@ -688,7 +692,10 @@ export function promisify(original: Function): Function {
     return fn;
 }
 ObjectDefineProperty(promisify, 'custom', {
-    value: customPromisify, enumerable: true, writable: true, configurable: true,
+    value: customPromisify,
+    enumerable: true,
+    writable: true,
+    configurable: true,
 });
 
 export function callbackify(original: Function): Function {
@@ -708,7 +715,9 @@ export function callbackify(original: Function): Function {
             (value) => queueNextTick(() => ReflectApply(callback, receiver, [null, value])),
             (reason) => {
                 if (!reason) {
-                    const error = new ErrorCtor('Promise was rejected with falsy value') as Error & {
+                    const error = new ErrorCtor(
+                        'Promise was rejected with falsy value',
+                    ) as Error & {
                         code: string;
                         reason: unknown;
                     };
@@ -732,7 +741,8 @@ export function callbackify(original: Function): Function {
     return callbackified;
 }
 
-const vtPattern = /[\x1b\u009b][[\]()#;?]*(?:(?:(?:[a-zA-Z\d]*(?:;[-a-zA-Z\d\/#&.:=?%@~_]+)*)?\u0007)|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))/g;
+const vtPattern =
+    /[\x1b\u009b][[\]()#;?]*(?:(?:(?:[a-zA-Z\d]*(?:;[-a-zA-Z\d\/#&.:=?%@~_]+)*)?\u0007)|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))/g;
 
 export function stripVTControlCharacters(value: string): string {
     if (typeof value !== 'string') throw invalidArgType('str', 'of type string', value);
@@ -789,14 +799,24 @@ export const types = {
     isWeakMap: (value: unknown) => brand((object) => WeakMapPrototypeHas(object, types), value),
     isWeakSet: (value: unknown) => brand((object) => WeakSetPrototypeHas(object, types), value),
     isRegExp: (value: unknown) => brand(RegExpSource, value),
-    isBooleanObject: (value: unknown) => typeof value === 'object' && value !== null && brand(BooleanPrototypeValueOf, value),
-    isNumberObject: (value: unknown) => typeof value === 'object' && value !== null && brand(NumberPrototypeValueOf, value),
-    isStringObject: (value: unknown) => typeof value === 'object' && value !== null && brand(StringPrototypeValueOf, value),
-    isBigIntObject: (value: unknown) => typeof value === 'object' && value !== null && brand(BigIntPrototypeValueOf, value),
-    isSymbolObject: (value: unknown) => typeof value === 'object' && value !== null && brand(SymbolPrototypeValueOf, value),
+    isBooleanObject: (value: unknown) =>
+        typeof value === 'object' && value !== null && brand(BooleanPrototypeValueOf, value),
+    isNumberObject: (value: unknown) =>
+        typeof value === 'object' && value !== null && brand(NumberPrototypeValueOf, value),
+    isStringObject: (value: unknown) =>
+        typeof value === 'object' && value !== null && brand(StringPrototypeValueOf, value),
+    isBigIntObject: (value: unknown) =>
+        typeof value === 'object' && value !== null && brand(BigIntPrototypeValueOf, value),
+    isSymbolObject: (value: unknown) =>
+        typeof value === 'object' && value !== null && brand(SymbolPrototypeValueOf, value),
     isBoxedPrimitive(value: unknown) {
-        return types.isBooleanObject(value) || types.isNumberObject(value) ||
-            types.isStringObject(value) || types.isBigIntObject(value) || types.isSymbolObject(value);
+        return (
+            types.isBooleanObject(value) ||
+            types.isNumberObject(value) ||
+            types.isStringObject(value) ||
+            types.isBigIntObject(value) ||
+            types.isSymbolObject(value)
+        );
     },
     isNativeError: isError,
     isInt8Array: typedArray('Int8Array'),
@@ -812,7 +832,6 @@ export const types = {
     isBigInt64Array: typedArray('BigInt64Array'),
     isBigUint64Array: typedArray('BigUint64Array'),
 };
-
 
 interface ParseOption {
     type: 'string' | 'boolean';
@@ -834,9 +853,12 @@ export function parseArgs(config: ParseArgsConfig = {}) {
     if (config === null || typeof config !== 'object') {
         throw invalidArgType('config', 'of type object', config);
     }
-    const args = config.args ?? ArrayPrototypeSlice(
-        (commonjsBuiltin('node:process').default as { argv: string[] }).argv, 2,
-    );
+    const args =
+        config.args ??
+        ArrayPrototypeSlice(
+            (commonjsBuiltin('node:process').default as { argv: string[] }).argv,
+            2,
+        );
     if (!ArrayIsArray(args)) throw invalidArgType('args', 'an instance of Array', args);
     const definitions = config.options ?? ObjectCreate(null);
     if (typeof definitions !== 'object' || definitions === null || ArrayIsArray(definitions)) {
@@ -846,10 +868,15 @@ export function parseArgs(config: ParseArgsConfig = {}) {
     const allowPositionals = config.allowPositionals ?? !strict;
     const allowNegative = config.allowNegative ?? false;
     const includeTokens = config.tokens ?? false;
-    const flags = [['strict', strict], ['allowPositionals', allowPositionals],
-        ['allowNegative', allowNegative], ['tokens', includeTokens]];
+    const flags = [
+        ['strict', strict],
+        ['allowPositionals', allowPositionals],
+        ['allowNegative', allowNegative],
+        ['tokens', includeTokens],
+    ];
     for (let i = 0; i < flags.length; i++) {
-        if (typeof flags[i][1] !== 'boolean') throw invalidArgType(flags[i][0] as string, 'of type boolean', flags[i][1]);
+        if (typeof flags[i][1] !== 'boolean')
+            throw invalidArgType(flags[i][0] as string, 'of type boolean', flags[i][1]);
     }
 
     const values = ObjectCreate(null);
@@ -865,16 +892,28 @@ export function parseArgs(config: ParseArgsConfig = {}) {
             throw invalidArgType('options.' + name, 'of type object', option);
         }
         if (option.type !== 'string' && option.type !== 'boolean') {
-            throw invalidArgValue('options.' + name + '.type', option.type, 'must be string or boolean');
+            throw invalidArgValue(
+                'options.' + name + '.type',
+                option.type,
+                'must be string or boolean',
+            );
         }
         if (option.short !== undefined) {
             if (typeof option.short !== 'string' || option.short.length !== 1) {
-                throw invalidArgValue('options.' + name + '.short', option.short, 'must be one character');
+                throw invalidArgValue(
+                    'options.' + name + '.short',
+                    option.short,
+                    'must be one character',
+                );
             }
             shorts[option.short] = name;
         }
         if (option.multiple !== undefined && typeof option.multiple !== 'boolean') {
-            throw invalidArgType('options.' + name + '.multiple', 'of type boolean', option.multiple);
+            throw invalidArgType(
+                'options.' + name + '.multiple',
+                'of type boolean',
+                option.multiple,
+            );
         }
     }
 
@@ -886,14 +925,23 @@ export function parseArgs(config: ParseArgsConfig = {}) {
         throw codedError(TypeErrorCtor, code, message);
     }
 
-    function setOption(name: string, rawName: string, index: number, value: string | undefined,
-        inlineValue: boolean | undefined, negative = false) {
+    function setOption(
+        name: string,
+        rawName: string,
+        index: number,
+        value: string | undefined,
+        inlineValue: boolean | undefined,
+        negative = false,
+    ) {
         const option = definition(name);
         if (strict && option === undefined) {
             fail('ERR_PARSE_ARGS_UNKNOWN_OPTION', 'Unknown option ' + rawName);
         }
-        if (strict && ((option?.type === 'string' && value === undefined) ||
-            (option?.type === 'boolean' && value !== undefined))) {
+        if (
+            strict &&
+            ((option?.type === 'string' && value === undefined) ||
+                (option?.type === 'boolean' && value !== undefined))
+        ) {
             fail('ERR_PARSE_ARGS_INVALID_OPTION_VALUE', 'Invalid value for ' + rawName);
         }
         const result = value === undefined ? !negative : value;
@@ -903,14 +951,22 @@ export function parseArgs(config: ParseArgsConfig = {}) {
         } else {
             values[name] = result;
         }
-        if (includeTokens) ArrayPrototypePush(tokens, { kind: 'option', name,
-            rawName, index, value, inlineValue });
+        if (includeTokens)
+            ArrayPrototypePush(tokens, {
+                kind: 'option',
+                name,
+                rawName,
+                index,
+                value,
+                inlineValue,
+            });
     }
 
     let terminated = false;
     for (let i = 0; i < args.length; i++) {
         const argument = args[i];
-        if (typeof argument !== 'string') throw invalidArgType('args[' + i + ']', 'of type string', argument);
+        if (typeof argument !== 'string')
+            throw invalidArgType('args[' + i + ']', 'of type string', argument);
         if (!terminated && argument === '--') {
             terminated = true;
             if (includeTokens) ArrayPrototypePush(tokens, { kind: 'option-terminator', index: i });
@@ -921,7 +977,9 @@ export function parseArgs(config: ParseArgsConfig = {}) {
             const equal = StringPrototypeIndexOf(argument, '=', 2);
             const rawName = equal === -1 ? argument : StringPrototypeSlice(argument, 0, equal);
             let name = StringPrototypeSlice(rawName, 2);
-            const negative = allowNegative && StringPrototypeStartsWith(name, 'no-') &&
+            const negative =
+                allowNegative &&
+                StringPrototypeStartsWith(name, 'no-') &&
                 (definition(StringPrototypeSlice(name, 3))?.type === 'boolean' ||
                     (!strict && definition(StringPrototypeSlice(name, 3)) === undefined));
             if (negative) name = StringPrototypeSlice(name, 3);
@@ -954,8 +1012,15 @@ export function parseArgs(config: ParseArgsConfig = {}) {
                         value = StringPrototypeSlice(argument, j + 1);
                         inline = true;
                     } else if (i + 1 < args.length) {
-                        if (strict && args[i + 1].length > 1 && StringPrototypeStartsWith(args[i + 1], '-')) {
-                            fail('ERR_PARSE_ARGS_INVALID_OPTION_VALUE', 'Ambiguous value for ' + rawName);
+                        if (
+                            strict &&
+                            args[i + 1].length > 1 &&
+                            StringPrototypeStartsWith(args[i + 1], '-')
+                        ) {
+                            fail(
+                                'ERR_PARSE_ARGS_INVALID_OPTION_VALUE',
+                                'Ambiguous value for ' + rawName,
+                            );
                         }
                         value = args[++i];
                         inline = false;
@@ -967,9 +1032,11 @@ export function parseArgs(config: ParseArgsConfig = {}) {
             }
             continue;
         }
-        if (!allowPositionals) fail('ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL', 'Unexpected argument ' + argument);
+        if (!allowPositionals)
+            fail('ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL', 'Unexpected argument ' + argument);
         ArrayPrototypePush(positionals, argument);
-        if (includeTokens) ArrayPrototypePush(tokens, { kind: 'positional', index: i, value: argument });
+        if (includeTokens)
+            ArrayPrototypePush(tokens, { kind: 'positional', index: i, value: argument });
     }
 
     for (let i = 0; i < names.length; i++) {
@@ -984,27 +1051,66 @@ export function parseArgs(config: ParseArgsConfig = {}) {
 
 const textStyles = {
     __proto__: null,
-    reset: [0, 0], bold: [1, 22], dim: [2, 22], italic: [3, 23],
-    underline: [4, 24], blink: [5, 25], inverse: [7, 27],
-    hidden: [8, 28], strikethrough: [9, 29], doubleunderline: [21, 24],
-    black: [30, 39], red: [31, 39], green: [32, 39], yellow: [33, 39],
-    blue: [34, 39], magenta: [35, 39], cyan: [36, 39], white: [37, 39],
-    gray: [90, 39], grey: [90, 39], redBright: [91, 39], greenBright: [92, 39],
-    yellowBright: [93, 39], blueBright: [94, 39], magentaBright: [95, 39],
-    cyanBright: [96, 39], whiteBright: [97, 39], blackBright: [90, 39],
-    bgBlack: [40, 49], bgRed: [41, 49], bgGreen: [42, 49], bgYellow: [43, 49],
-    bgBlue: [44, 49], bgMagenta: [45, 49], bgCyan: [46, 49], bgWhite: [47, 49],
-    bgGray: [100, 49], bgGrey: [100, 49], bgRedBright: [101, 49], bgGreenBright: [102, 49],
-    bgYellowBright: [103, 49], bgBlueBright: [104, 49], bgMagentaBright: [105, 49],
-    bgCyanBright: [106, 49], bgWhiteBright: [107, 49], bgBlackBright: [100, 49],
+    reset: [0, 0],
+    bold: [1, 22],
+    dim: [2, 22],
+    italic: [3, 23],
+    underline: [4, 24],
+    blink: [5, 25],
+    inverse: [7, 27],
+    hidden: [8, 28],
+    strikethrough: [9, 29],
+    doubleunderline: [21, 24],
+    black: [30, 39],
+    red: [31, 39],
+    green: [32, 39],
+    yellow: [33, 39],
+    blue: [34, 39],
+    magenta: [35, 39],
+    cyan: [36, 39],
+    white: [37, 39],
+    gray: [90, 39],
+    grey: [90, 39],
+    redBright: [91, 39],
+    greenBright: [92, 39],
+    yellowBright: [93, 39],
+    blueBright: [94, 39],
+    magentaBright: [95, 39],
+    cyanBright: [96, 39],
+    whiteBright: [97, 39],
+    blackBright: [90, 39],
+    bgBlack: [40, 49],
+    bgRed: [41, 49],
+    bgGreen: [42, 49],
+    bgYellow: [43, 49],
+    bgBlue: [44, 49],
+    bgMagenta: [45, 49],
+    bgCyan: [46, 49],
+    bgWhite: [47, 49],
+    bgGray: [100, 49],
+    bgGrey: [100, 49],
+    bgRedBright: [101, 49],
+    bgGreenBright: [102, 49],
+    bgYellowBright: [103, 49],
+    bgBlueBright: [104, 49],
+    bgMagentaBright: [105, 49],
+    bgCyanBright: [106, 49],
+    bgWhiteBright: [107, 49],
+    bgBlackBright: [100, 49],
 };
 
-export function styleText(format: string | string[], text: string,
-    options: { validateStream?: boolean } = {}): string {
+export function styleText(
+    format: string | string[],
+    text: string,
+    options: { validateStream?: boolean } = {},
+): string {
     if (typeof text !== 'string') throw invalidArgType('text', 'of type string', text);
     const formats = ArrayIsArray(format) ? format : [format];
     for (let i = 0; i < formats.length; i++) {
-        if (typeof formats[i] !== 'string' || !ObjectPrototypeHasOwnProperty(textStyles, formats[i])) {
+        if (
+            typeof formats[i] !== 'string' ||
+            !ObjectPrototypeHasOwnProperty(textStyles, formats[i])
+        ) {
             throw invalidArgValue('format', formats[i], 'is not a supported style');
         }
     }
@@ -1018,14 +1124,49 @@ export function styleText(format: string | string[], text: string,
     return text;
 }
 
-export function isDeepStrictEqual(actual: unknown, expected: unknown, skipPrototype: boolean | { skipPrototype?: boolean } = false): boolean {
-    return compareDeep(actual, expected, true, skipPrototype === true || (typeof skipPrototype === 'object' && skipPrototype?.skipPrototype === true));
+export function isDeepStrictEqual(
+    actual: unknown,
+    expected: unknown,
+    skipPrototype: boolean | { skipPrototype?: boolean } = false,
+): boolean {
+    return compareDeep(
+        actual,
+        expected,
+        true,
+        skipPrototype === true ||
+            (typeof skipPrototype === 'object' && skipPrototype?.skipPrototype === true),
+    );
 }
 
-export { format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError, MIMEType, MIMEParams };
+export {
+    format,
+    formatWithOptions,
+    inspect,
+    TextDecoder,
+    TextEncoder,
+    isError,
+    MIMEType,
+    MIMEParams,
+};
 
 // Like Node, the default export holds the same functions as the named exports.
 export default {
-    format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError, MIMEType, MIMEParams,
-    isDeepStrictEqual, toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types, parseEnv, parseArgs, styleText,
+    format,
+    formatWithOptions,
+    inspect,
+    TextDecoder,
+    TextEncoder,
+    isError,
+    MIMEType,
+    MIMEParams,
+    isDeepStrictEqual,
+    toUSVString,
+    inherits,
+    promisify,
+    callbackify,
+    stripVTControlCharacters,
+    types,
+    parseEnv,
+    parseArgs,
+    styleText,
 };

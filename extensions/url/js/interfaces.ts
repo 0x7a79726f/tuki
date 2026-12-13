@@ -388,7 +388,9 @@ export class URLSearchParams {
             return (value as URLSearchParams).#state;
         };
         searchParamsHandle = (value) =>
-            isObject(value) && #state in value ? (value as URLSearchParams).#state.handle : undefined;
+            isObject(value) && #state in value
+                ? (value as URLSearchParams).#state.handle
+                : undefined;
     }
 
     get size(): number {

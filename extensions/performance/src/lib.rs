@@ -18,7 +18,10 @@ fn initialize(ctx: Ctx<'_>) -> Result<()> {
         .map(|duration| duration.as_secs_f64() * 1000.0)
         .unwrap_or_else(|error| -error.duration().as_secs_f64() * 1000.0);
     state::with_state(ctx, |state| {
-        state.insert(Clock { monotonic, epoch_ms })?;
+        state.insert(Clock {
+            monotonic,
+            epoch_ms,
+        })?;
         Ok(())
     })
 }

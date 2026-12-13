@@ -7,7 +7,12 @@ import { lazyModule } from 'tuki:core/lazy';
 import { primordials } from 'tuki:core/primordials';
 import { isToken } from 'tuki:webidl/mime';
 export { isToken } from 'tuki:webidl/mime';
-import { defineInterface, illegalInvocation, isObject, requiredArguments } from 'tuki:webidl/interfaces';
+import {
+    defineInterface,
+    illegalInvocation,
+    isObject,
+    requiredArguments,
+} from 'tuki:webidl/interfaces';
 
 type Conversions = typeof import('tuki:webidl/conversions');
 
@@ -540,9 +545,7 @@ export class Headers {
 
         const convert = conversions();
         const headerName = convert.toByteString(name, `${context}: name`);
-        const headerValue = normalizeHeaderValue(
-            convert.toByteString(value, `${context}: value`),
-        );
+        const headerValue = normalizeHeaderValue(convert.toByteString(value, `${context}: value`));
 
         validate(record, headerName, headerValue);
 
