@@ -3081,7 +3081,6 @@ dependencies = [
  "libgc_rust",
  "libjs-sys",
  "libjs_rust",
- "libloading",
  "libtextcodec_rust",
  "libunicode_rust",
  "oxc_allocator",
@@ -3195,6 +3194,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuki-napi"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "tuki-core",
+]
+
+[[package]]
 name = "tuki-node"
 version = "0.1.0"
 dependencies = [
@@ -3236,6 +3243,7 @@ dependencies = [
  "tuki-fetch",
  "tuki-fs",
  "tuki-http",
+ "tuki-napi",
  "tuki-node",
  "tuki-performance",
  "tuki-streams",
