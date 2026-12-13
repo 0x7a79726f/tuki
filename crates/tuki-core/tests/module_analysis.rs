@@ -266,19 +266,29 @@ fn extensionless_files_are_javascript_but_unknown_extensions_stay_unsupported() 
     assert_eq!(analysis.media_type, MediaType::JavaScript);
     assert_eq!(analysis.transformation, Transformation::None);
     assert_eq!(
-        analysis.with_package_type(Path::new(metadata.identity), Some(PackageType::Module)).format,
+        analysis
+            .with_package_type(Path::new(metadata.identity), Some(PackageType::Module))
+            .format,
         ModuleFormat::Esm
     );
     assert_eq!(
-        analysis.with_package_type(Path::new(metadata.identity), Some(PackageType::CommonJs)).format,
+        analysis
+            .with_package_type(Path::new(metadata.identity), Some(PackageType::CommonJs))
+            .format,
         ModuleFormat::CommonJs
     );
     assert_eq!(
-        analysis.with_package_type(Path::new(metadata.identity), None).format,
+        analysis
+            .with_package_type(Path::new(metadata.identity), None)
+            .format,
         ModuleFormat::Ambiguous
     );
 
-    for identity in ["/bin/launcher.unknown", "/bin/launcher.txt", "/bin/launcher.wasm"] {
+    for identity in [
+        "/bin/launcher.unknown",
+        "/bin/launcher.txt",
+        "/bin/launcher.wasm",
+    ] {
         let source = SourceMetadata {
             identity,
             origin: SourceOrigin::File,

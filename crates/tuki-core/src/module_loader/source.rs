@@ -107,9 +107,9 @@ pub(crate) fn analyze(
         .map_err(|error| ResolutionError::new("ERR_INVALID_FILE_URL_PATH", error.to_string()))?;
     let extension = path.extension().and_then(|value| value.to_str());
 
-    if !extension.is_some_and(|value| {
-        value.eq_ignore_ascii_case("js") || value.eq_ignore_ascii_case("ts")
-    }) && !(path.extension().is_none() && analysis.media_type == MediaType::JavaScript)
+    if !extension
+        .is_some_and(|value| value.eq_ignore_ascii_case("js") || value.eq_ignore_ascii_case("ts"))
+        && !(path.extension().is_none() && analysis.media_type == MediaType::JavaScript)
     {
         return Ok(analysis);
     }

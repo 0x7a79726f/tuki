@@ -112,7 +112,15 @@ fn execute_with_input(
 #[test]
 fn extensionless_package_launchers_execute_with_shebangs() {
     let fixture = Script::new("");
-    let package = fixture.0.parent().unwrap().join("node_modules").join(".pnpm").join("package@7.0.2").join("node_modules").join("package");
+    let package = fixture
+        .0
+        .parent()
+        .unwrap()
+        .join("node_modules")
+        .join(".pnpm")
+        .join("package@7.0.2")
+        .join("node_modules")
+        .join("package");
     let bin = package.join("bin");
     let lib = package.join("lib");
     fs::create_dir_all(&bin).unwrap();
@@ -131,7 +139,11 @@ fn extensionless_package_launchers_execute_with_shebangs() {
             "console.log(JSON.stringify(process.argv.slice(2)));",
         ),
     ] {
-        fs::write(package.join("package.json"), format!(r#"{{"type":"{package_type}"}}"#)).unwrap();
+        fs::write(
+            package.join("package.json"),
+            format!(r#"{{"type":"{package_type}"}}"#),
+        )
+        .unwrap();
         fs::write(&launcher, launcher_source).unwrap();
         fs::write(lib.join("tsc.js"), target_source).unwrap();
         let output = execute_with_arguments(env!("CARGO_BIN_EXE_tuki"), &launcher, &["--help"]);
@@ -708,21 +720,44 @@ fn cli_passes_script_arguments_and_host_environment_to_process() {
 
 #[test]
 fn cli_forwards_known_runtime_flags_after_the_entrypoint() {
-    let script = Script::new("console.log(JSON.stringify([process.argv.slice(2), process.execArgv]));");
+    let script =
+        Script::new("console.log(JSON.stringify([process.argv.slice(2), process.execArgv]));");
     // Exercise each flag as the first argument, before any other positional
     // can activate clap's trailing argument handling.
-    for flag in ["--help", "-h", "--version", "-V", "--jitless", "--watch", "--eval", "-p", "--run", "--env-file", "--import", "--require"] {
-        let output = execute_with_arguments(env!("CARGO_BIN_EXE_tuki"), &script.0, &[flag, "value", "--", "-x"]);
+    for flag in [
+        "--help",
+        "-h",
+        "--version",
+        "-V",
+        "--jitless",
+        "--watch",
+        "--eval",
+        "-p",
+        "--run",
+        "--env-file",
+        "--import",
+        "--require",
+    ] {
+        let output = execute_with_arguments(
+            env!("CARGO_BIN_EXE_tuki"),
+            &script.0,
+            &[flag, "value", "--", "-x"],
+        );
         assert!(output.status.success(), "{flag}: {output:?}");
         let actual: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(actual, serde_json::json!([[flag, "value", "--", "-x"], []]), "{flag}");
+        assert_eq!(
+            actual,
+            serde_json::json!([[flag, "value", "--", "-x"], []]),
+            "{flag}"
+        );
         assert!(output.stderr.is_empty(), "{flag}: {output:?}");
     }
 }
 
 #[test]
 fn cli_still_parses_runtime_flags_before_the_entrypoint() {
-    let script = Script::new("console.log(JSON.stringify([process.argv.slice(2), process.execArgv]));");
+    let script =
+        Script::new("console.log(JSON.stringify([process.argv.slice(2), process.execArgv]));");
     let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
         .arg("--jitless")
         .arg("--")
@@ -732,12 +767,21 @@ fn cli_still_parses_runtime_flags_before_the_entrypoint() {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     let actual: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(actual, serde_json::json!([["--help", "--version"], ["--jitless"]]));
+    assert_eq!(
+        actual,
+        serde_json::json!([["--help", "--version"], ["--jitless"]])
+    );
 
-    let help = Command::new(env!("CARGO_BIN_EXE_tuki")).arg("--help").output().unwrap();
+    let help = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--help")
+        .output()
+        .unwrap();
     assert!(help.status.success(), "{help:?}");
     assert!(String::from_utf8_lossy(&help.stdout).contains("Usage: tuki"));
-    let version = Command::new(env!("CARGO_BIN_EXE_tuki")).arg("--version").output().unwrap();
+    let version = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--version")
+        .output()
+        .unwrap();
     assert!(version.status.success(), "{version:?}");
     assert!(String::from_utf8_lossy(&version.stdout).starts_with("tuki "));
 }
