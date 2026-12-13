@@ -2,8 +2,9 @@
 
 The goal is loading existing Node-API addons, not the V8/NAN or Node C++ ABI.
 The extension exports an experimental subset of the Node-API C ABI on Unix.
-It does not advertise a supported Node-API version. Loading requires
-`TUKI_EXPERIMENTAL_NAPI=1` and installation of the `napi` extension.
+The standard runtime installs the extension automatically. Use `require()` or
+`process.dlopen()` without environment flags. Minimal embedders can select the
+extension explicitly. A complete Node-API version is not advertised yet.
 
 ## Upstream reference
 
