@@ -316,3 +316,5 @@ file descriptors; Windows supports standard console descriptors. Exact color det
 Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
 `node:fs` includes synchronous and callback descriptor operations (open, close, read, write, readv, writev, fstat, fsync, fdatasync, ftruncate, fchmod, fchown, futimes) and numeric descriptors for whole-file reads and writes. Descriptor IDs are runtime-local rather than native handles. Use process.stdin for cancellable asynchronous input on fd 0.
+
+`fs.promises.open()` returns a FileHandle with queued async descriptor operations and explicit close. Use `try/finally` to close the handle. The runtime releases remaining descriptors at teardown.

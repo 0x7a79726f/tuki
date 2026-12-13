@@ -25,3 +25,5 @@ Synchronous operations use Rust filesystem access. Asynchronous operations run t
 See [runtime extensions](../../apps/website/content/docs/extensions.mdx).
 
 Descriptor APIs use a per-runtime table (IDs >= 3, not OS descriptor numbers), serialize operations on each open file, and release resources on teardown. Standard descriptors can be borrowed for synchronous I/O and output; async fd 0 reads are deferred to the cancellable process.stdin stream. Closing host stdio is rejected. Positional operations preserve the current offset; vectored operations gather/scatter a contiguous buffer. Windows ownership changes are unsupported.
+
+`fs.promises.open()` returns a FileHandle with fd, close, read/write, readv/writev, whole-file methods, stat, sync/datasync, truncate, chmod/chown and utimes. FileHandle operations are queued per handle, and close waits for that queue. Unclosed descriptors are released at runtime teardown; GC-driven close and full Node error parity remain deferred.

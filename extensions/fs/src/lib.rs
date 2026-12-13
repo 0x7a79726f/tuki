@@ -21,6 +21,7 @@ extension! {
     modules = {
         tuki {
             Private "fs/glob" => ts("glob.ts"),
+            Private "fs/file_handle" => ts("fd/file_handle.ts"),
             Private "fs/fd_api" => ts("fd/api.ts"),
             Private "fs/helpers" => ts("helpers.ts"),
             Private "fs/path_api" => ts("path_api.ts"),
