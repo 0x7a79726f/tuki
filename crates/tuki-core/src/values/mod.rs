@@ -908,7 +908,7 @@ impl<'js> BufferView<'js> {
         let view = object.raw.downcast::<api::DataView>()?;
         let buffer = ArrayBuffer::from_raw(ctx, view.viewed_array_buffer());
         if buffer.raw.is_shared_array_buffer() { return None; }
-        let record = api::make_data_view_with_buffer_witness_record(&view, api::ArrayBufferOrder::SeqCst);
+        let record = api::make_data_view_with_buffer_witness_record(view, api::ArrayBufferOrder::SeqCst);
         let (offset, length) = if api::is_view_out_of_bounds(&record) { (0, 0) }
             else { (view.byte_offset(), api::get_view_byte_length(&record)) };
         Some(Self { buffer, offset, length, byte_length: length, kind: None })
