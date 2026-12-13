@@ -110,6 +110,20 @@ fn execute_with_input(
 }
 
 #[test]
+fn jitless_executes_script() {
+    let script = Script::new("console.log(6 * 7);");
+    let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--jitless")
+        .arg(&script.0)
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "42\n");
+    assert!(output.stderr.is_empty(), "{output:?}");
+}
+
+#[test]
 fn runs_modules_and_waits_for_unawaited_host_work() {
     let output = Script::new(
         r#"

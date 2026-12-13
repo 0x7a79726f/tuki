@@ -17,6 +17,10 @@ use tuki_runtime::{ProcessConfig, error::TukiError};
     long_about = None
 )]
 struct Cli {
+    /// Disable LibJS's optimizing JIT and execute using the interpreter
+    #[arg(long)]
+    jitless: bool,
+
     /// Path to the JavaScript or TypeScript module to execute
     #[arg(value_name = "FILE")]
     file: String,
@@ -61,7 +65,11 @@ fn process_config(cli: &Cli) -> ProcessConfig {
     ProcessConfig {
         argv,
         argv0,
-        exec_argv: Vec::new(),
+        exec_argv: if cli.jitless {
+            vec!["--jitless".into()]
+        } else {
+            Vec::new()
+        },
         exec_path,
         env,
     }
@@ -93,6 +101,12 @@ fn main() {
     panic::install();
 
     let cli = Cli::parse();
+    if cli.jitless {
+        // SAFETY: The CLI is still single-threaded, before Tokio or LibJS
+        // starts any threads. LibJS reads this option during VM creation.
+        unsafe { env::set_var("LIBJS_JIT", "off") };
+    }
+
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();

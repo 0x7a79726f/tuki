@@ -14,6 +14,12 @@ cargo build --release -p tuki-cli
 
 On Windows, use the native build commands in the engine setup guide and run `target\release\tuki.exe`.
 
+Pass `--jitless` before the entrypoint to disable LibJS's optimizing JIT at runtime.
+
+```sh
+./target/release/tuki --jitless example.ts
+```
+
 Arguments following the entrypoint become `process.argv.slice(2)`. The CLI copies host arguments and environment into `ProcessConfig`. Embedded runtimes do not do this automatically.
 
 The CLI prints runtime errors to stderr, maps explicit exit requests to process exit codes, and drops the runtime before exiting. Its panic hook reports build metadata and a backtrace without uploading anything.
