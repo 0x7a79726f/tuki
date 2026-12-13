@@ -319,7 +319,7 @@ the `typescript` feature like other TypeScript.
   first-line frames.
 - A custom `Error.prepareStackTrace` receives the CommonJS loader frames that the default
   formatter hides.
-- `module.register`, loader hooks, `require.extensions`, `Module._load`, and other private
+- `module.register`, loader hooks, `Module._load`, and other private
   Node internals are not implemented.
 - Native addons, Node-API, and remote imports are not supported.
 
@@ -528,3 +528,7 @@ CommonJS interop through `tests/differential/fixtures/commonjs-differential`.
 See [package benchmarks](/docs/benchmarks/package) and [CommonJS benchmarks](/docs/benchmarks/commonjs).
 See [module benchmarks](/docs/benchmarks/module) for measured size, startup, memory,
 and immediate scheduling results and methodology.
+
+### CommonJS extension handlers
+
+`require.extensions` and `Module._extensions` share the runtime-local extension handler registry. The default handlers delegate to Tuki's existing CommonJS loader. Custom handlers can load a file and call `module._compile(source, filename)` or assign `module.exports`; registered extensions also participate in extensionless require resolution. These hooks apply to CommonJS loading, not arbitrary ESM sources.

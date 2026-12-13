@@ -238,6 +238,20 @@ pub(crate) fn resolve(ctx: Ctx<'_>, base: &str, specifier: &str) -> Result<(Stri
     Ok((identity, filename))
 }
 
+pub(crate) fn resolve_extensions(
+    ctx: Ctx<'_>,
+    base: &str,
+    specifier: &str,
+    extensions: &[String],
+) -> Result<(String, String)> {
+    let resolution = host::resolution(ctx)?;
+    let identity = resolution.resolve_with_extensions(
+        base, specifier, ResolveMode::Require, false, Some(extensions),
+    )?;
+    let filename = filename(&identity);
+    Ok((identity, filename))
+}
+
 /// Compile or parse a resolved file for `require()`.
 pub(crate) fn load<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Object<'js>> {
     let resolution = host::resolution(ctx)?;
@@ -335,7 +349,7 @@ fn read(identity: &str) -> Result<String> {
 ///
 /// The header shares the first line, so every source line keeps its original number
 /// in stack traces and source maps.
-fn compile_wrapper<'js>(
+pub(crate) fn compile_wrapper<'js>(
     ctx: Ctx<'js>,
     identity: &str,
     mut javascript: String,

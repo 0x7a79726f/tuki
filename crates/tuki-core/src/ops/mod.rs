@@ -13,8 +13,8 @@ use async_context::{get_async_context, set_async_context};
 use dom_exception::register_dom_exception;
 use microtasks::enqueue_microtask;
 use modules::{
-    builtin_modules, commonjs_builtin, commonjs_identity, commonjs_load, commonjs_lookup_paths,
-    commonjs_require_module, commonjs_resolve, is_builtin_module,
+    builtin_modules, commonjs_builtin, commonjs_compile, commonjs_identity, commonjs_load, commonjs_lookup_paths,
+    commonjs_require_module, commonjs_resolve, commonjs_resolve_extensions, is_builtin_module,
 };
 use stack::{capture_stack_frames, map_stack_frames, stack_frames};
 
@@ -24,6 +24,8 @@ generate_ops_module!(
         set_async_context,
         enqueue_microtask,
         commonjs_resolve,
+        commonjs_resolve_extensions,
+        commonjs_compile,
         commonjs_load,
         commonjs_require_module,
         commonjs_builtin,

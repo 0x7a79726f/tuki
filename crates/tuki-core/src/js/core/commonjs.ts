@@ -1,6 +1,8 @@
 import {
     builtinModules as listBuiltinModules,
     commonjsBuiltin,
+    commonjsCompile,
+    commonjsResolveExtensions,
     commonjsIdentity,
     commonjsLoad,
     commonjsLookupPaths,
@@ -29,6 +31,7 @@ const {
     MapPrototypeSet,
     ObjectCreate,
     ObjectFreeze,
+    ObjectKeys,
     ObjectPrototypeHasOwnProperty,
     ReflectApply,
     StringPrototypeLastIndexOf,
@@ -44,6 +47,8 @@ const identities = new WeakMapConstructor();
 const parents = new WeakMapConstructor();
 const resolutions = new MapConstructor();
 const builtins = new MapConstructor();
+type ExtensionHandler = (module: Module, filename: string) => void;
+const extensions: Record<string, ExtensionHandler> = ObjectCreate(null);
 
 let mainModule = undefined;
 
@@ -186,9 +191,17 @@ function notFound(request: string, parent) {
     return error;
 }
 
+function resolveNative(base: string, request: string): [string, string] {
+    const names = ObjectKeys(Module._extensions);
+    if (names.length === 3 && names[0] === '.js' && names[1] === '.json' && names[2] === '.node') {
+        return commonjsResolve(base, request);
+    }
+    return commonjsResolveExtensions(base, request, names);
+}
+
 function resolveFrom(base: string, request: string, parent): [string, string] {
     try {
-        return commonjsResolve(base, request);
+        return resolveNative(base, request);
     } catch (error) {
         if (error?.code === 'MODULE_NOT_FOUND') {
             throw notFound(request, parent);
@@ -212,6 +225,7 @@ class Module {
     declare static isBuiltin: typeof isBuiltin;
     declare static Module: typeof Module;
     declare static _cache: Record<string, Module>;
+    declare static _extensions: Record<string, ExtensionHandler>;
 
     constructor(id = '', parent?: Module | null) {
         this.id = id;
@@ -223,6 +237,21 @@ class Module {
         this.loaded = false;
         this.children = [];
         this.paths = [];
+    }
+
+    _compile(content: string, filename: string): void {
+        validateString(content, 'content');
+        validateString(filename, 'filename');
+        const identity = identityOf(this);
+        const sourceIdentity = identity === 'tuki:main' ? commonjsIdentity(filename)[0] : identity;
+        const wrapper = commonjsCompile(sourceIdentity, content);
+        ReflectApply(wrapper, this.exports, [
+            this.exports,
+            makeRequire(this),
+            this,
+            filename,
+            dirname(filename),
+        ]);
     }
 
     get parent(): Module | null | undefined {
@@ -302,11 +331,51 @@ function requireModule(parent: Module, request: string) {
     return module.exports;
 }
 
+function findExtension(filename: string): string {
+    const slash = StringPrototypeLastIndexOf(filename, '/');
+    const backslash = StringPrototypeLastIndexOf(filename, '\\');
+    const start = (slash > backslash ? slash : backslash) + 1;
+    for (let i = start + 1; i < filename.length; i++) {
+        if (filename[i] !== '.') continue;
+        const suffix = StringPrototypeSlice(filename, i);
+        if (ObjectPrototypeHasOwnProperty(Module._extensions, suffix)) return suffix;
+    }
+    return '.js';
+}
+
 function loadModule(module: Module, identity: string, filename: string): void {
     WeakMapPrototypeSet(identities, module, identity);
     module.filename = filename;
     module.paths = commonjsLookupPaths(dirname(filename));
 
+    const handler = Module._extensions[findExtension(filename)];
+    if (typeof handler !== 'function') {
+        throw new TypeErrorConstructor('CommonJS extension handler must be a function');
+    }
+    if (handler === defaultExtension) {
+        loadDefault(module, identity, filename);
+        return;
+    }
+
+    cache[filename] = module;
+    let threw = true;
+    try {
+        ReflectApply(handler, Module._extensions, [module, filename]);
+        module.loaded = true;
+        threw = false;
+    } finally {
+        if (threw) {
+            delete cache[filename];
+            removeChild(WeakMapPrototypeGet(parents, module), module);
+        }
+    }
+}
+
+function defaultExtension(module: Module, filename: string): void {
+    loadDefault(module, identityOf(module), filename);
+}
+
+function loadDefault(module: Module, identity: string, filename: string): void {
     const descriptor = commonjsLoad(identity);
 
     if (descriptor.kind === 'esm') {
@@ -381,7 +450,7 @@ function resolveFilename(request: string, module: Module, options) {
         const base = commonjsIdentity(`${path}/`)[0];
 
         try {
-            return commonjsResolve(base, request)[1];
+            return resolveNative(base, request)[1];
         } catch (error) {
             if (error?.code !== 'MODULE_NOT_FOUND') {
                 throw error;
@@ -431,6 +500,7 @@ function makeRequire(module: Module) {
     require.resolve = resolve;
     require.main = mainModule;
     require.cache = cache;
+    require.extensions = Module._extensions;
 
     return require;
 }
@@ -534,5 +604,9 @@ Module.createRequire = createRequire;
 Module.isBuiltin = isBuiltin;
 Module.Module = Module;
 Module._cache = cache;
+extensions['.js'] = defaultExtension;
+extensions['.json'] = defaultExtension;
+extensions['.node'] = defaultExtension;
+Module._extensions = extensions;
 
 export { Module };

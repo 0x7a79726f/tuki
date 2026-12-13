@@ -74,8 +74,8 @@ struct PackageResolvers {
 }
 
 impl PackageResolvers {
-    fn new() -> Self {
-        let options = |mode| ResolveOptions {
+    fn options(mode: ResolveMode) -> ResolveOptions {
+        ResolveOptions {
             condition_names: vec![
                 "node".into(),
                 match mode {
@@ -89,12 +89,15 @@ impl PackageResolvers {
             node_path: mode == ResolveMode::Require,
             builtin_modules: true,
             ..ResolveOptions::default()
-        };
-        let import = PackageResolver::new(options(ResolveMode::Import));
-        let require = import.clone_with_options(options(ResolveMode::Require));
+        }
+    }
+
+    fn new() -> Self {
+        let import = PackageResolver::new(Self::options(ResolveMode::Import));
+        let require = import.clone_with_options(Self::options(ResolveMode::Require));
 
         let exact_options = |mode| {
-            let mut options = options(mode);
+            let mut options = Self::options(mode);
 
             options.fully_specified = true;
             options.extensions.clear();
@@ -153,6 +156,17 @@ impl ModuleResolution {
         name: &str,
         mode: ResolveMode,
         metadata: bool,
+    ) -> ResolveResult<String> {
+        self.resolve_with_extensions(base, name, mode, metadata, None)
+    }
+
+    pub(crate) fn resolve_with_extensions(
+        &self,
+        base: &str,
+        name: &str,
+        mode: ResolveMode,
+        metadata: bool,
+        extensions: Option<&[String]>,
     ) -> ResolveResult<String> {
         let error = |code, message: String| {
             ResolutionError::new(
@@ -282,9 +296,16 @@ impl ModuleResolution {
         };
         let directory = parent.parent().unwrap_or(&self.cwd);
         let resolvers = self.resolvers.get_or_init(PackageResolvers::new);
-        let resolver = match mode {
-            ResolveMode::Import => &resolvers.import,
-            ResolveMode::Require => &resolvers.require,
+        let custom;
+        let resolver = match (mode, extensions) {
+            (ResolveMode::Import, _) => &resolvers.import,
+            (ResolveMode::Require, None) => &resolvers.require,
+            (ResolveMode::Require, Some(extensions)) => {
+                let mut options = PackageResolvers::options(ResolveMode::Require);
+                options.extensions = extensions.to_vec();
+                custom = resolvers.require.clone_with_options(options);
+                &custom
+            }
         };
         let resolved = match resolver.resolve(directory, name) {
             Ok(resolved) => resolved,

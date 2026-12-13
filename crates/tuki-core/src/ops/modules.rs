@@ -3,7 +3,7 @@ use tuki_macros::op;
 use crate::{
     module_loader::commonjs,
     runtime::host,
-    values::{Ctx, Object, Result, Value},
+    values::{Ctx, Error, Function, Object, Result, Value},
 };
 
 /// Resolve a `require()` request to `[identity, filename]`.
@@ -12,6 +12,29 @@ pub fn commonjs_resolve(ctx: Ctx<'_>, base: String, specifier: String) -> Result
     let (identity, filename) = commonjs::resolve(ctx, &base, &specifier)?;
 
     Ok(vec![identity, filename])
+}
+
+#[op]
+pub fn commonjs_resolve_extensions(
+    ctx: Ctx<'_>,
+    base: String,
+    specifier: String,
+    extensions: Vec<String>,
+) -> Result<Vec<String>> {
+    let (identity, filename) = commonjs::resolve_extensions(ctx, &base, &specifier, &extensions)?;
+    Ok(vec![identity, filename])
+}
+
+#[op]
+pub fn commonjs_compile<'js>(
+    ctx: Ctx<'js>,
+    identity: String,
+    source: String,
+) -> Result<Function<'js>> {
+    if !identity.starts_with("file:") {
+        return Err(Error::type_error("CommonJS compilation requires a file identity"));
+    }
+    commonjs::compile_wrapper(ctx, &identity, source)
 }
 
 /// Prepare a resolved file for `require()` without executing it.

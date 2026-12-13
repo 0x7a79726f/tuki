@@ -4,6 +4,8 @@ declare module 'tuki:core/ops' {
     export function enqueueMicrotask(callback: () => void): void;
 
     export function commonjsResolve(base: string, specifier: string): [string, string];
+    export function commonjsResolveExtensions(base: string, specifier: string, extensions: string[]): [string, string];
+    export function commonjsCompile(identity: string, source: string): Function;
 
     export type CommonJsDescriptor =
         | { kind: 'commonjs'; wrapper: Function }
