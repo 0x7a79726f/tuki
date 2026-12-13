@@ -4,7 +4,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use libjs_rust::api::{self, CellHeader, CellRoot, Gc, Module};
+use libjs_rust::api::{self, CellHeader, CellRoot, Gc, GcWeak, Module};
 
 use super::{Ctx, Error, FromJs, Result, Value};
 
@@ -14,11 +14,16 @@ pub(crate) struct RootRegistry {
     revoked: Cell<bool>,
     slots: RefCell<HashMap<usize, Weak<RootSlot>>>,
     modules: RefCell<HashMap<usize, Weak<ModuleRoot>>>,
+    weak_values: RefCell<HashMap<usize, Weak<WeakSlot>>>,
 }
 
 impl RootRegistry {
     pub(crate) fn release(&self) {
         self.revoked.set(true);
+        let weak_values = std::mem::take(&mut *self.weak_values.borrow_mut());
+        for slot in weak_values.into_values().filter_map(|slot| slot.upgrade()) {
+            slot.restore.borrow_mut().take();
+        }
         let slots = std::mem::take(&mut *self.slots.borrow_mut());
 
         for slot in slots.into_values().filter_map(|slot| slot.upgrade()) {
@@ -141,5 +146,61 @@ impl Persistent {
 
     pub fn value<'js>(&self, ctx: Ctx<'js>) -> Result<Value<'js>> {
         Ok(Value::from_raw(ctx, self.0.value(ctx)?))
+    }
+}
+
+
+type WeakRestore = dyn for<'js> Fn(Ctx<'js>) -> Option<Value<'js>>;
+
+struct WeakSlot {
+    restore: RefCell<Option<Box<WeakRestore>>>,
+    registry: Weak<RootRegistry>,
+}
+
+impl Drop for WeakSlot {
+    fn drop(&mut self) {
+        if let Some(registry) = self.registry.upgrade() {
+            registry.weak_values.borrow_mut().remove(&(std::ptr::from_ref(self) as usize));
+        }
+    }
+}
+
+/// A GC-aware weak reference to an object or non-registered symbol.
+/// Like Persistent, its engine handle is revoked before VM destruction.
+#[derive(Clone)]
+pub struct WeakPersistent(Rc<WeakSlot>);
+
+impl WeakPersistent {
+    pub fn save(value: &Value<'_>) -> Option<Self> {
+        let ctx = value.ctx();
+        let raw = value.raw();
+        if !api::can_be_held_weakly(raw) {
+            return None;
+        }
+        let restore: Box<WeakRestore> = if raw.is_object() {
+            let weak = GcWeak::new(ctx.vm().heap(), raw.as_object());
+            Box::new(move |ctx| weak.get().map(|cell| Value::from_raw(ctx, api::Value::from_object(cell))))
+        } else if raw.is_symbol() {
+            let weak = GcWeak::new(ctx.vm().heap(), raw.as_symbol());
+            Box::new(move |ctx| weak.get().map(|cell| Value::from_raw(ctx, api::Value::from_symbol(cell))))
+        } else {
+            return None;
+        };
+        let registry = ctx.roots();
+        let slot = Rc::new(WeakSlot {
+            restore: RefCell::new(Some(restore)),
+            registry: Rc::downgrade(registry),
+        });
+        registry.weak_values.borrow_mut().insert(Rc::as_ptr(&slot) as usize, Rc::downgrade(&slot));
+        Some(Self(slot))
+    }
+
+    pub fn value<'js>(&self, ctx: Ctx<'js>) -> Result<Option<Value<'js>>> {
+        let registry = self.0.registry.upgrade()
+            .ok_or_else(|| Error::type_error("The JavaScript runtime was dropped"))?;
+        if registry.revoked.get() || !Rc::ptr_eq(&registry, ctx.roots()) {
+            return Err(Error::type_error("Invalid weak reference runtime"));
+        }
+        Ok(self.0.restore.borrow().as_ref().and_then(|restore| restore(ctx)))
     }
 }
