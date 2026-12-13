@@ -1,0 +1,13 @@
+[package]
+name = "tuki-tcp"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tuki-core = { path = "../../crates/tuki-core", default-features = false }
+tokio = { workspace = true, features = ["net", "rt", "sync", "time", "macros"] }
+socket2 = "0.6"
+
+[build-dependencies]
+tuki-transpiler = { path = "../../crates/tuki-transpiler" }

@@ -49,6 +49,9 @@ pub fn builder() -> RuntimeBuilder {
     #[cfg(feature = "fetch")]
     let builder = builder.extension(tuki_fetch::init());
 
+    #[cfg(feature = "tcp")]
+    let builder = builder.extension(tuki_tcp::init());
+
     #[cfg(feature = "http")]
     let builder = builder.extension(tuki_http::init());
 

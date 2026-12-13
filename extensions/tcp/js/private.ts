@@ -1,0 +1,81 @@
+// The transport contract is independent of public handlers and Node streams.
+// Exactly one accept, read and writable wait may be outstanding per handle.
+import { primordials } from 'tuki:core/primordials';
+import { nativeBytes } from 'tuki:encoding/bytes';
+import { encodeUtf8 } from 'tuki:encoding/mod';
+import {
+    tcpBind, tcpConnect, tcpAccept, tcpListenerClose, tcpListenerRef, tcpHold,
+    tcpSocketRef, tcpRead, tcpWrite, tcpWritable, tcpShutdown, tcpClose,
+    tcpNoDelay, tcpKeepAlive,
+} from 'tuki:tcp/ops';
+import type { Address, Connection, Listener, Outcome } from 'tuki:tcp/ops';
+
+const { Error, TypeError, RangeError, NumberIsInteger, Uint8Array,
+    TypedArrayBuffer, TypedArrayByteOffset, TypedArrayByteLength } = primordials;
+
+export type { Address, Connection, Listener };
+export type Payload = string | ArrayBuffer | ArrayBufferView;
+
+export class TransportError extends Error {
+    readonly errno: number | undefined;
+    readonly kind: string;
+    readonly syscall: string;
+    constructor(detail: [string, number | undefined, string], syscall: string) {
+        super(detail[0]);
+        this.errno = detail[1];
+        this.kind = detail[2];
+        this.syscall = syscall;
+    }
+}
+
+function unwrap<T>(result: Outcome<T>, syscall: string): T {
+    if (result[1] !== null) throw new TransportError(result[1], syscall);
+    return result[0] as T;
+}
+
+export function endpoint(hostname: string, port: number): void {
+    if (typeof hostname !== 'string' || hostname.length === 0) throw new TypeError('Invalid hostname');
+    if (!NumberIsInteger(port) || port < 0 || port > 65535) throw new RangeError('Invalid port');
+}
+
+export function bytes(data: Payload): Uint8Array {
+    return typeof data === 'string' ? encodeUtf8(data) : nativeBytes(data);
+}
+
+export function length(data: Uint8Array): number { return TypedArrayByteLength(data); }
+export function slice(data: Uint8Array, start: number, end: number): Uint8Array {
+    return new Uint8Array(TypedArrayBuffer(data), TypedArrayByteOffset(data) + start, end - start);
+}
+
+export async function bind(hostname: string, port: number): Promise<Listener> {
+    endpoint(hostname, port);
+    return unwrap(await tcpBind(hostname, port), 'listen');
+}
+export async function connect(hostname: string, port: number): Promise<Connection> {
+    endpoint(hostname, port);
+    return unwrap(await tcpConnect(hostname, port), 'connect');
+}
+export async function accept(handle: unknown): Promise<Connection | undefined> {
+    return unwrap(await tcpAccept(handle), 'accept');
+}
+export const closeListener = tcpListenerClose;
+export const refListener = tcpListenerRef;
+export const hold = tcpHold;
+export const refSocket = tcpSocketRef;
+export const closeSocket = tcpClose;
+export async function read(handle: unknown, size = 64 * 1024): Promise<Uint8Array | undefined> {
+    return unwrap(await tcpRead(handle, size), 'read');
+}
+export function write(handle: unknown, data: Uint8Array): number {
+    // Bound each native snapshot, even if the caller passes a very large buffer.
+    const count = length(data);
+    return unwrap(tcpWrite(handle, count > 64 * 1024 ? slice(data, 0, 64 * 1024) : data), 'write');
+}
+export async function writable(handle: unknown): Promise<boolean> {
+    return unwrap(await tcpWritable(handle), 'write');
+}
+export function shutdown(handle: unknown): void { unwrap(tcpShutdown(handle), 'shutdown'); }
+export function noDelay(handle: unknown, enabled: boolean): void { unwrap(tcpNoDelay(handle, enabled), 'setsockopt'); }
+export function keepAlive(handle: unknown, enabled: boolean, delayMs: number): void {
+    unwrap(tcpKeepAlive(handle, enabled, delayMs), 'setsockopt');
+}

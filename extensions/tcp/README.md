@@ -1,0 +1,49 @@
+# tuki:tcp
+
+Raw TCP sockets with shared callback handlers. The extension uses Tokio and has no
+dependency on Node compatibility modules.
+
+```js
+import { Server, Client } from 'tuki:tcp';
+
+const server = new Server({
+    hostname: '127.0.0.1',
+    port: 0,
+    socket: {
+        data(socket, bytes) {
+            // end() owns its final payload until it has been written.
+            socket.end(bytes);
+        },
+    },
+});
+await server.listen();
+
+const client = new Client({
+    hostname: '127.0.0.1',
+    port: server.port,
+    socket: {
+        open(socket) { socket.end('hello'); },
+        data(socket, bytes) { console.log(new TextDecoder().decode(bytes)); },
+        close() { void server.stop(); },
+    },
+});
+await client.connect();
+```
+
+Constructors do not perform I/O. Both listen() and connect() return promises.
+A Client may create multiple independent sockets with the same handlers.
+Data handlers receive Uint8Array chunks, not messages. write() returns the
+number of bytes accepted (possibly zero); retain and retry the remainder on
+drain. Each write accepts at most 64 KiB. end(data) copies and flushes its final
+payload before shutting down the write side; terminate() closes both sides.
+pause() retains at most one in-flight read. timeout(seconds) emits an inactivity
+notification without automatically closing the socket. The default automatically
+ends the write side on remote EOF; set allowHalfOpen to true to opt out.
+Server.stop() stops accepting and waits for existing connections; stop(true)
+terminates them. A socket and its listener have independent ref/unref state.
+
+The private tuki:tcp/private module defines the pull-based byte transport for
+future node:net integration. It is not a user-facing API. OS errors retain their
+native errno, error kind and syscall; translation to libuv error codes belongs
+in the Node adapter. This initial implementation does not include TLS, Unix
+sockets, named pipes, custom lookup, connect cancellation or Happy Eyeballs.

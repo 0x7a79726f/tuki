@@ -3191,6 +3191,7 @@ dependencies = [
  "tuki-performance",
  "tuki-streams",
  "tuki-structured-clone",
+ "tuki-tcp",
  "tuki-test-extension",
  "tuki-timers",
  "tuki-url",
@@ -3213,6 +3214,16 @@ dependencies = [
 name = "tuki-structured-clone"
 version = "0.1.0"
 dependencies = [
+ "tuki-core",
+ "tuki-transpiler",
+]
+
+[[package]]
+name = "tuki-tcp"
+version = "0.1.0"
+dependencies = [
+ "socket2",
+ "tokio",
  "tuki-core",
  "tuki-transpiler",
 ]

@@ -4,6 +4,7 @@ use tuki_core::extension;
 
 extension! {
     name = "timers",
+    grants = ["tcp"],
     ops = [schedule_timer, schedule_immediate, cancel_timer, set_timer_referenced, timer_has_ref],
     modules = {
         tuki {
