@@ -8,13 +8,13 @@ extension! {
     grants = ["fs"],
     modules = {
         tuki {
-            Private "node-url/bootstrap" => ts("url_bootstrap.ts"),
-            Private "node-url/helpers" => ts("url_helpers.ts"),
-            Private "node-url/errors" => ts("url_errors.ts"),
-            Private "node-url/legacy" => ts("url_legacy.ts"),
+            Private "node-url/bootstrap" => ts("url/bootstrap.ts"),
+            Private "node-url/helpers" => ts("url/helpers.ts"),
+            Private "node-url/errors" => ts("url/errors.ts"),
+            Private "node-url/legacy" => ts("url/legacy.ts"),
         }
         node {
-            "url" => ts("url.ts"),
+            "url" => ts("url/mod.ts"),
         }
     },
     bootstrap = ["tuki:node-url/bootstrap"],
