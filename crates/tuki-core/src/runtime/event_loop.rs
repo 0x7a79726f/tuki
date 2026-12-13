@@ -195,6 +195,7 @@ impl EventLoop {
         let host = HostState::get(ctx.vm())?;
 
         host.ticks.borrow_mut(ctx.vm()).push_back(Tick {
+            context: host.async_context.get(),
             callback: callback.raw(),
             arguments: arguments.map(|arguments| arguments.raw()),
         });
@@ -209,7 +210,7 @@ impl EventLoop {
 
         host.jobs
             .borrow_mut(ctx.vm())
-            .push_back(Job::Callback(callback.raw()));
+            .push_back(Job::Callback(callback.raw(), host.async_context.get()));
 
         Ok(())
     }
@@ -227,6 +228,7 @@ impl EventLoop {
             let Some(tick) = tick else {
                 return Ok(());
             };
+            let _guard = host.enter_context(tick.context);
             let callback = Function::from_raw(ctx, tick.callback);
             let this = ctx.undefined();
 
@@ -262,9 +264,13 @@ impl EventLoop {
                 break;
             };
 
+            let context = match &job {
+                Job::Engine(_, context) | Job::Callback(_, context) => *context,
+            };
+            let _guard = host.enter_context(context);
             let result = match job {
-                Job::Engine(job) => HeapFunction::call(job, vm).map(|_| ()),
-                Job::Callback(callback) => api::call(
+                Job::Engine(job, _) => HeapFunction::call(job, vm).map(|_| ()),
+                Job::Callback(callback, _) => api::call(
                     vm,
                     api::Value::from_object(callback),
                     api::Value::UNDEFINED,
@@ -404,6 +410,7 @@ impl EventLoop {
         };
 
         host.timers.borrow_mut(ctx.vm()).insert(id, callback.raw());
+        host.capture_task_context(ctx.vm(), id);
         state.0.borrow_mut().insert(
             id,
             PendingTask {
@@ -476,6 +483,7 @@ impl EventLoop {
             }
 
             host.timers.borrow_mut(ctx.vm()).remove(&id);
+            host.task_contexts.borrow_mut(ctx.vm()).remove(&id);
         }
 
         Ok(())
@@ -496,6 +504,13 @@ impl EventLoop {
             // A stale completion from a cancelled task.
             return Ok(());
         };
+
+        let context = if matches!(pending.kind, PendingKind::Timer(TimerKind::Interval(_))) {
+            host.task_contexts.borrow().get(&id).copied()
+        } else {
+            host.task_contexts.borrow_mut(ctx.vm()).remove(&id)
+        };
+        let _guard = host.enter_context(context);
 
         match (task, pending.kind) {
             (Task::Timer(_), PendingKind::Timer(kind)) => {
@@ -803,6 +818,7 @@ impl EventLoop {
         });
 
         host.promises.borrow_mut(ctx.vm()).insert(id, promise.raw());
+        host.capture_task_context(ctx.vm(), id);
         state.0.borrow_mut().insert(
             id,
             PendingTask {
