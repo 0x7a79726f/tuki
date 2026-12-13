@@ -15,8 +15,9 @@ commit, tracked contents, license, and Node source version. Upstream source and
 license files remain together. Do not commit these checkouts.
 
 Inventory and execution use the acquired files offline. Python 3.9 or newer and Git
-are required. WPT manifest generation uses its vendored Python libraries, without
-installing packages or downloading a pregenerated manifest. Node discovery calls
+are required. WPT manifest generation uses its vendored libraries and a checksum-pinned copy of
+PyYAML, matching the upstream requirements. Acquisition caches the Python sources
+and license without pip; inventory never downloads a pregenerated manifest. Node discovery calls
 the pinned official runner's suite configurations, including non-parallel suites.
 Native implementation test translation units are recorded separately. Fixture and
 support files contribute to the source-file total, not the test-file denominator.

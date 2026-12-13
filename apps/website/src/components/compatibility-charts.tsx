@@ -1,4 +1,4 @@
-import { outcomeLabels, type Snapshot, type Totals } from '@/lib/compatibility';
+import { formatRatio, outcomeLabels, type Snapshot, type Totals } from '@/lib/compatibility';
 
 export function OutcomeDistribution({ totals }: { totals: Totals }) {
     const entries = Object.entries(totals.counts).filter(([, count]) => count > 0);
@@ -43,8 +43,9 @@ export function OutcomeDistribution({ totals }: { totals: Totals }) {
 
 export function HistoryCharts({ history }: { history: Snapshot[] }) {
     const points = [...history].sort((a, b) => a.generatedAt.localeCompare(b.generatedAt));
-    if (points.length < 2)
-        return <p>Progress graphs appear after a second snapshot for this platform and build.</p>;
+    if (!points.length) return <p>No measured snapshots are available.</p>;
+    const position = (index: number) =>
+        points.length === 1 ? 425 : 70 + (index / (points.length - 1)) * 710;
     const maxPassed = Math.max(
         1,
         ...points.map((point) => point.totals.metrics.overallProgress.numerator),
@@ -52,6 +53,9 @@ export function HistoryCharts({ history }: { history: Snapshot[] }) {
 
     return (
         <section aria-label="Historical compatibility">
+            {points.length === 1 && (
+                <p>One measured snapshot is available. Later runs will extend this history.</p>
+            )}
             {[
                 { label: 'Passing files over time', maximum: maxPassed, percent: false },
                 { label: 'Progress across the applicable inventory', maximum: 100, percent: true },
@@ -77,22 +81,27 @@ export function HistoryCharts({ history }: { history: Snapshot[] }) {
                             stroke="currentColor"
                             strokeWidth={2}
                             points={points
-                                .map((point, index) => {
+                                .flatMap((point, index) => {
                                     const value = chart.percent
-                                        ? (point.totals.metrics.overallProgress.percent ?? 0)
+                                        ? point.totals.metrics.overallProgress.percent
                                         : point.totals.metrics.overallProgress.numerator;
-                                    return `${70 + (index / (points.length - 1)) * 710},${170 - (value / chart.maximum) * 150}`;
+                                    return value === null
+                                        ? []
+                                        : [
+                                              `${position(index)},${170 - (value / chart.maximum) * 150}`,
+                                          ];
                                 })
                                 .join(' ')}
                         />
                         {points.map((point, index) => {
                             const value = chart.percent
-                                ? (point.totals.metrics.overallProgress.percent ?? 0)
+                                ? point.totals.metrics.overallProgress.percent
                                 : point.totals.metrics.overallProgress.numerator;
+                            if (value === null) return null;
                             return (
                                 <circle
                                     key={point.snapshotId}
-                                    cx={70 + (index / (points.length - 1)) * 710}
+                                    cx={position(index)}
                                     cy={170 - (value / chart.maximum) * 150}
                                     r={point.upstreamChanged || point.denominatorChanged ? 5 : 3}
                                     fill="currentColor"
@@ -107,12 +116,18 @@ export function HistoryCharts({ history }: { history: Snapshot[] }) {
                                 </circle>
                             );
                         })}
-                        <text x={70} y={195}>
+                        <text
+                            x={points.length === 1 ? 425 : 70}
+                            y={195}
+                            textAnchor={points.length === 1 ? 'middle' : 'start'}
+                        >
                             {points[0].generatedAt.slice(0, 10)}
                         </text>
-                        <text x={790} y={195} textAnchor="end">
-                            {points.at(-1)?.generatedAt.slice(0, 10)}
-                        </text>
+                        {points.length > 1 && (
+                            <text x={790} y={195} textAnchor="end">
+                                {points.at(-1)?.generatedAt.slice(0, 10)}
+                            </text>
+                        )}
                     </svg>
                 </figure>
             ))}
@@ -130,13 +145,7 @@ export function HistoryCharts({ history }: { history: Snapshot[] }) {
                         {points.map((point) => (
                             <tr key={point.snapshotId}>
                                 <td>{point.generatedAt.slice(0, 10)}</td>
-                                <td>
-                                    {point.totals.metrics.overallProgress.numerator} /{' '}
-                                    {point.totals.applicable} (
-                                    {point.totals.metrics.overallProgress.percent?.toFixed(2) ??
-                                        'unavailable'}
-                                    %)
-                                </td>
+                                <td>{formatRatio(point.totals.metrics.overallProgress)}</td>
                                 <td>
                                     {[
                                         point.upstreamChanged && 'Upstream revision',

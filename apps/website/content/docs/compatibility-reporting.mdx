@@ -21,7 +21,10 @@ node tests/compatibility/acquire.mjs node wpt
 Acquisition verifies the remote, exact commit, tracked contents, license file, and Node's
 source version. Upstream license notices remain in the checkout. Inventory and execution
 use those files offline. Git, Python 3.9 or newer, and a Node.js host are required.
-WPT's manifest generator uses vendored Python libraries without pip or a manifest download.
+WPT's manifest generator uses vendored libraries and the upstream-required PyYAML version.
+Acquisition downloads a checksum-pinned source archive, caches its pure Python modules and
+license, and verifies cached files on reuse. It uses no pip installation. Later inventory
+runs use only those cached sources and never download a pregenerated manifest.
 
 Node inventory calls the pinned official runner's suite configurations through
 `TestRepository` and `ListTests`. It includes parallel, sequential, platform, native addon,
@@ -216,6 +219,21 @@ node tests/compatibility/manage.mjs export /path/to/compatibility-data \
 
 COMPATIBILITY_DATA_DIR=/path/to/compatibility-data pnpm --dir apps/website build
 ```
+
+For a bounded local data collection using a release executable:
+
+```sh
+cargo build -p tuki-cli --release --locked --jobs 1
+pnpm reports:generate ./target/release/tuki /path/to/node-24.22.1
+pnpm --dir apps/website build
+```
+
+This runs up to eight Node files in each of Buffer, filesystem, streams, and URL, then the
+supported WPT shell projections and pinned npm fixtures. It also collects release URL and
+startup samples. Node remains a partial measurement. The report directory is
+`artifacts/reports`, outside Cargo output. Website builds use those local exports when
+explicit data paths are absent. A single observation is plotted as one point; no past
+snapshots are inferred.
 
 The exporter writes a compact catalog, aggregate summaries, and separate detail chunks of
 up to 250 files. The website loads details on demand. It does not bundle upstream test

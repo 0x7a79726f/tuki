@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execute } from '../runner/execute.mjs';
 import { root, pinnedNode } from '../runner/runtimes.mjs';
+import { acquireWptTools } from './wpt-tools.mjs';
 
 export const cacheRoot = path.join(root, 'target/compatibility/sources');
 
@@ -92,5 +93,6 @@ export async function acquire(suite) {
     }
 
     await verifySource(pin);
+    if (suite === 'wpt') await acquireWptTools(cacheRoot, directory);
     return { ...pin, directory };
 }

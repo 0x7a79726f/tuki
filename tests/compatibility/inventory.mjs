@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { command, sourcePin, verifySource } from './sources.mjs';
+import { cacheRoot, command, sourcePin, verifySource } from './sources.mjs';
+import { verifyWptTools } from './wpt-tools.mjs';
 import { root } from '../runner/runtimes.mjs';
 
 export function hash(value) {
@@ -185,7 +186,12 @@ async function wptInventory(directory) {
     // Do not replace this with discovery based only on filename suffixes.
     await command(
         'python3',
-        [path.join(root, 'tests/compatibility/wpt-manifest.py'), directory, manifestPath],
+        [
+            path.join(root, 'tests/compatibility/wpt-manifest.py'),
+            directory,
+            manifestPath,
+            await verifyWptTools(cacheRoot),
+        ],
         { cwd: directory },
     );
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));

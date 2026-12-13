@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BenchmarkDashboard } from '@/components/benchmark-dashboard';
 
 export const metadata = { title: 'Benchmarks | Tuki' };
 
@@ -14,6 +15,7 @@ export default function BenchmarksPage() {
                 Use optimized executables directly. Keep startup time, delivered work, and peak
                 process memory separate, and retain the raw samples.
             </p>
+            <BenchmarkDashboard />
             <Link href="/docs/benchmarks">Benchmark methods, results, and reproduction</Link>
         </main>
     );

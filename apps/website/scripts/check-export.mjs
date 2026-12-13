@@ -61,7 +61,24 @@ const catalog = JSON.parse(
 );
 if (catalog.schemaVersion !== 1 || !Array.isArray(catalog.reports))
     failures.add('Invalid static compatibility catalog');
+const benchmarks = JSON.parse(
+    await fs.readFile(path.join(output, 'benchmark-data/catalog.json'), 'utf8'),
+);
+if (benchmarks.schemaVersion !== 1 || !Array.isArray(benchmarks.datasets)) {
+    failures.add('Invalid static benchmark catalog');
+} else {
+    for (const dataset of benchmarks.datasets) {
+        if (!dataset.operations?.length) failures.add(`Empty benchmark dataset: ${dataset.id}`);
+        for (const operation of dataset.operations ?? []) {
+            for (const value of operation.values) {
+                if (!Number.isFinite(value.median) || value.count < 1) {
+                    failures.add(`Invalid benchmark samples: ${dataset.id}/${operation.id}`);
+                }
+            }
+        }
+    }
+}
 if (failures.size) throw new Error([...failures].sort().join('\n'));
 console.log(
-    `Validated ${pages} static HTML pages, internal links, required routes, and the compatibility catalog`,
+    `Validated ${pages} static HTML pages, internal links, required routes, compatibility data, and benchmark samples`,
 );

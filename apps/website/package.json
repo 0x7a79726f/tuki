@@ -8,9 +8,9 @@
     "start": "serve out",
     "types:check": "next typegen && tsc --noEmit",
     "lint": "oxlint",
-    "prebuild": "node ../../tests/compatibility/prepare-website.mjs",
+    "prebuild": "node ../../tools/reports/prepare.mjs",
     "check:export": "node scripts/check-export.mjs",
-    "predev": "node ../../tests/compatibility/prepare-website.mjs"
+    "predev": "node ../../tools/reports/prepare.mjs"
   },
   "dependencies": {
     "cn": "^0.5.2",

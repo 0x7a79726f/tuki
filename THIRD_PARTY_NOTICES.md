@@ -823,3 +823,11 @@ the Node.js MIT license reproduced above. Unmodified upstream test files and the
 full Node license are in `tests/node/url/vendor`, pinned by its manifest.
 Node's WPT snapshot remains under the upstream WPT license in
 `tests/wpt/vendor/LICENSE.md`; its revision and hashes are in the WPT manifest.
+
+## WPT inventory tooling
+
+WPT's Test262 manifest parser uses PyYAML 6.0.1 under the MIT license. Compatibility source
+acquisition downloads the unmodified Python modules and license from a SHA-256-pinned source
+archive. The lock is `tests/compatibility/wpt-tools.json`; the acquired license stays beside
+the cached modules. This dependency is used by test inventory tooling and is not included in
+Tuki executables or website assets.

@@ -28,10 +28,36 @@ COMPATIBILITY_DATA_DIR=/absolute/path/to/compatibility-data pnpm --dir apps/webs
 
 The directory contains `catalog.json` and the snapshot hierarchy exported by
 `tests/compatibility/manage.mjs`. The prebuild copies it into ignored static public assets.
-Without supplied data, the site shows an empty state. Builds never run compatibility tests
+When no explicit directory is supplied, builds use `artifacts/reports/compatibility` if it exists.
+Without a supplied or locally generated report, the site shows an empty state. Builds never run compatibility tests
 or acquire upstream sources. Detailed results load by group, separately from summaries.
 
 The comprehensive workflow uploads `compatibility-site-data` independently of raw logs.
 Download that artifact or use a separately maintained data checkout. Historical data does
 not belong in the main branch. See the [measurement guide](content/docs/compatibility-reporting.mdx)
 for acquisition, sharding, merging, retention, scoring, and infrastructure limits.
+
+## Generating local chart data
+
+Build a release binary, then run the existing upstream adapters and URL benchmark serially:
+
+```sh
+cargo build -p tuki-cli --release --locked --jobs 1
+pnpm reports:generate ./target/release/tuki /absolute/path/to/node-24.22.1
+pnpm --dir apps/website build
+```
+
+Generation acquires and verifies pinned upstream sources. It runs up to eight upstream Node
+files in each of four subsystems, the supported WPT shell projections, and the pinned npm
+smoke fixtures. The full inventories remain visible. Node results are partial. One real
+snapshot appears as a point; later measurements extend the history.
+
+The URL benchmark uses seven workload rounds and 21 empty-module startup samples per
+runtime, with matching workloads and output checksums. Fresh samples and older recorded
+release datasets remain separate. Unknown historical dates and runtime commits stay unknown.
+
+`artifacts/reports` is ignored by Git and survives `cargo clean`. It contains exported
+compatibility snapshots, benchmark aggregates, and private reports and logs. Prebuild uses
+those exports automatically. `BENCHMARK_DATA_FILE` can select another exported benchmark
+catalog. Without fresh data, the benchmark page uses the recorded historical URL datasets.
+Only sanitized exports are copied into the static website.

@@ -19,6 +19,25 @@ Preserve the baseline executable before editing. Run repeated, interleaved sampl
 keep binary hashes, raw observations, tool versions, and unsupported workloads.
 Do not change thread counts, quality settings, or work performed to improve a comparison.
 
+## Chart data
+
+The [benchmark dashboard](/benchmarks) reads sanitized aggregates from recorded release
+samples. Fresh URL operations and empty-module startup measurements are generated with:
+
+```sh
+cargo build -p tuki-cli --release --locked --jobs 1
+pnpm reports:generate ./target/release/tuki /path/to/node-24.22.1
+```
+
+The generator keeps raw samples in `artifacts/reports/benchmarks` and public chart data in
+its `public` subdirectory. Each operation compares matching iteration counts and checksums.
+Medians, minimums, maximums, and sample counts use explicit units. Startup uses milliseconds
+per process and is separate from nanoseconds per URL operation.
+
+Fresh and historical datasets have separate selectors. A missing historical measurement
+date or runtime commit is displayed as unknown. Binary hashes identify recorded executables.
+No timing is inferred from a debug executable.
+
 ## Measurements
 
 The pages in this section retain their original methods and revision boundaries. Several

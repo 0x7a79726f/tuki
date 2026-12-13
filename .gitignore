@@ -16,3 +16,6 @@ tools/*-probe
 !tests/modules/packages/fixtures/package-failures-retain-node-error-codes/node_modules/target/
 # Static compatibility data is supplied from retained CI artifacts or a data checkout.
 /apps/website/public/compatibility-data/
+# Measured report snapshots and private logs are retained outside Cargo output.
+/artifacts/reports/
+/apps/website/public/benchmark-data/
