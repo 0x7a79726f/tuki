@@ -14,6 +14,7 @@ import {
 } from 'tuki:node/errors';
 import { Channel } from 'tuki:node-stream/ipc';
 import { ipcListen, ipcClose } from 'tuki:node-stream/ops';
+import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
 import { queueNextTick } from 'tuki:node/ops';
 import {
     isAbortSignal,
@@ -68,6 +69,13 @@ function text(value, name) {
     if (StringPrototypeIncludes(value, '\0'))
         throw invalidArgValue(name, value, 'must not contain null bytes');
     return value;
+}
+function pathValue(value, name) {
+    if (value !== null && typeof value === 'object' && isBuiltinModule('node:url')) {
+        const urlModule = commonjsBuiltin('node:url');
+        value = urlModule.fileURLToPath(value);
+    }
+    return text(value, name);
 }
 function uint(value, name, max = 0xffffffff) {
     if (typeof value !== 'number') throw invalidArgType(name, 'of type number', value);
@@ -130,6 +138,8 @@ function optionsFor(file, args, options) {
     const env: string[] = [];
     for (let i = 0; i < keys.length; i++) {
         const key = text(keys[i], 'env key');
+        const upper = StringPrototypeToUpperCase(key);
+        if (upper === 'TUKI_IPC_PORT' || upper === 'TUKI_IPC_TOKEN') continue;
         if (StringPrototypeIncludes(key, '='))
             throw invalidArgValue('env key', key, 'must not contain =');
         if (source[key] !== undefined) {
@@ -137,7 +147,7 @@ function optionsFor(file, args, options) {
             ArrayPrototypePush(env, text(String(source[key]), 'env value'));
         }
     }
-    const cwd = options.cwd === undefined ? undefined : text(options.cwd, 'cwd');
+    const cwd = options.cwd === undefined ? undefined : pathValue(options.cwd, 'cwd');
     const argv0 = options.argv0 === undefined ? undefined : text(options.argv0, 'argv0');
     let verbatim = !!options.windowsVerbatimArguments;
     let shellFile = file;
@@ -150,7 +160,10 @@ function optionsFor(file, args, options) {
                   ? (source.ComSpec ?? source.COMSPEC ?? 'cmd.exe')
                   : '/bin/sh';
         const line = file + (argv.length ? ' ' + ArrayPrototypeJoin(argv, ' ') : '');
-        const cmdShell = windows && primordials.StringPrototypeEndsWith(primordials.StringPrototypeToLowerCase(shellFile), 'cmd.exe');
+        const shellName = primordials.StringPrototypeToLowerCase(shellFile);
+        const cmdShell = windows && (shellName === 'cmd' || shellName === 'cmd.exe' ||
+            primordials.StringPrototypeEndsWith(shellName, '\\cmd.exe') ||
+            primordials.StringPrototypeEndsWith(shellName, '/cmd.exe'));
         shellArgs = cmdShell ? ['/d', '/s', '/c', '"' + line + '"'] : ['-c', line];
         if (cmdShell) verbatim = true;
     }
@@ -399,7 +412,7 @@ export function fork(modulePath, args?, options?) {
     if (!ArrayIsArray(args)) { options = args ?? options; args = []; }
     options ??= {};
     if (typeof options !== 'object') throw invalidArgType('options', 'of type object', options);
-    const file = text(modulePath, 'modulePath');
+    const file = pathValue(modulePath, 'modulePath');
     const executable = text(options.execPath ?? execPath, 'execPath');
     const runtimeArgs = options.execArgv ?? execArgv;
     if (!ArrayIsArray(runtimeArgs)) throw invalidArgType('execArgv', 'an Array', runtimeArgs);
@@ -569,6 +582,13 @@ export function execFile(file, args?, options?, callback?) {
         }
     }
 
+    const pipeError = (error) => {
+        failure ??= error;
+        child.kill(o.killSignal);
+    };
+    child.stdin?.on('error', pipeError);
+    child.stdout?.on('error', pipeError);
+    child.stderr?.on('error', pipeError);
     child.stdout?.on('data', (chunk) => collect(0, chunk));
     child.stderr?.on('data', (chunk) => collect(1, chunk));
     child.on('error', (error) => {
@@ -610,6 +630,7 @@ export function exec(command, options?, callback?) {
 export function execFileSync(file, args?, options?) {
     const parsed = execArguments(args, options, undefined);
     const result = spawnSync(file, parsed.args, parsed.options);
+    if (parsed.options.stdio === undefined && result.stderr !== null) process.stderr.write(result.stderr);
     if (result.error !== undefined || result.status !== 0 || result.signal !== null) {
         const error =
             result.error ??
@@ -621,9 +642,6 @@ export function execFileSync(file, args?, options?) {
         error.stdout = result.stdout;
         error.stderr = result.stderr;
         throw error;
-    }
-    if (parsed.options.stdio === undefined && result.stderr !== null) {
-        process.stderr.write(result.stderr);
     }
     return result.stdout;
 }

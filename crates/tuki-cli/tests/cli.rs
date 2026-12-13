@@ -1075,3 +1075,25 @@ fn child_process_fork_json_ipc() {
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
+
+#[cfg(unix)]
+#[test]
+fn child_process_delivers_signal_and_reports_exit() {
+    let child = Script::new("setInterval(() => {}, 1000);");
+    let source = format!(r#"
+        import {{ spawn }} from 'node:child_process';
+        import {{ once }} from 'node:events';
+        const child = spawn(process.execPath, [{:?}]);
+        const exited = once(child, 'exit');
+        const closed = once(child, 'close');
+        await once(child, 'spawn');
+        if (!child.kill(0) || child.killed) throw new Error('signal 0');
+        if (!child.kill('SIGTERM') || !child.killed) throw new Error('signal delivery');
+        const [code, signal] = await exited;
+        if (code !== null || signal !== 'SIGTERM') throw new Error('signal status');
+        await closed;
+        if (child.kill('SIGTERM')) throw new Error('reaped child accepted a signal');
+    "#, child.0.to_string_lossy());
+    let output = Script::new(&source).run();
+    assert!(output.status.success(), "{output:?}");
+}

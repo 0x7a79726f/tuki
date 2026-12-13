@@ -1,5 +1,5 @@
 import { primordials } from 'tuki:core/primordials';
-import process, { installProcessIpc } from 'tuki:node/process-core';
+import process, { installProcessIpc, closeProcessIpc } from 'tuki:node/process-core';
 import { ipcRead, ipcSend, ipcClose, ipcRef } from 'tuki:node-stream/ops';
 import { queueNextTick } from 'tuki:node/ops';
 import { codedError, invalidArgType } from 'tuki:node/errors';
@@ -12,15 +12,17 @@ export class Channel {
     #handle: unknown;
     #owner: any;
     #onClose: () => void;
+    #beforeDisconnect: () => void;
     #tail: Promise<unknown> = PromiseResolve(undefined);
     #connected = true;
     #closed = false;
     #queued = 0;
 
-    constructor(handle: unknown, owner: any, onClose: () => void) {
+    constructor(handle: unknown, owner: any, onClose: () => void, beforeDisconnect = noop) {
         this.#handle = handle;
         this.#owner = owner;
         this.#onClose = onClose;
+        this.#beforeDisconnect = beforeDisconnect;
     }
 
     get connected(): boolean { return this.#connected; }
@@ -30,9 +32,9 @@ export class Channel {
     start(): void {
         PromisePrototypeThen(this.#read(), noop, error => {
             if (this.#closed) return;
-            this.#finish();
-            // A failed or truncated connection is a channel failure, not a JS parse error.
-            if (this.#owner.listenerCount('error') > 0) this.#owner.emit('error', error);
+            // A transport failure precedes disconnect. A clean EOF is not an error.
+            try { if (this.#owner.listenerCount('error') > 0) this.#owner.emit('error', error); }
+            finally { this.#finish(); }
         });
     }
 
@@ -40,7 +42,11 @@ export class Channel {
         while (!this.#closed) {
             const message = await ipcRead(this.#handle);
             if (message === undefined) { this.#finish(); return; }
-            if (!this.#closed) this.#owner.emit('message', JSONParse(message), undefined);
+            const value = JSONParse(message);
+            if (!this.#closed) {
+                try { this.#owner.emit('message', value, undefined); }
+                catch (error) { queueNextTick(() => { throw error; }); }
+            }
         }
     }
 
@@ -51,7 +57,7 @@ export class Channel {
             throw invalidArgType('callback', 'of type function', callback);
         if (sendHandle != null) throw codedError(Error, 'ERR_INVALID_HANDLE_TYPE', 'IPC handle transfer is not supported');
         if (message === undefined || (typeof message !== 'string' && typeof message !== 'number' &&
-            typeof message !== 'boolean' && (typeof message !== 'object' || message === null)))
+            typeof message !== 'boolean' && typeof message !== 'object'))
             throw invalidArgType('message', 'a string, number, boolean or object', message);
         if (!this.#connected) {
             const error = closedError();
@@ -89,13 +95,14 @@ export class Channel {
         this.#closed = true;
         this.#connected = false;
         ipcClose(this.#handle);
-        this.#onClose();
-        this.#owner.emit('disconnect');
+        this.#beforeDisconnect();
+        try { this.#owner.emit('disconnect'); }
+        finally { this.#onClose(); }
     }
 }
 
 export function attachParent(handle: unknown): void {
-    const channel = new Channel(handle, process, noop);
+    const channel = new Channel(handle, process, noop, closeProcessIpc);
     installProcessIpc(channel);
     // Child IPC is initially unreferenced, as in Node. A message or disconnect
     // listener keeps the child alive. Explicit channel.ref()/unref() also work.
@@ -104,7 +111,7 @@ export function attachParent(handle: unknown): void {
     });
     process.on('removeListener', name => {
         if ((name === 'message' || name === 'disconnect') &&
-            process.listenerCount('message') === 0 && process.listenerCount('disconnect') <= 1) channel.unref();
+            process.listenerCount('message') === 0 && process.listenerCount('disconnect') === 0) channel.unref();
     });
     channel.unref();
     channel.start();

@@ -390,10 +390,14 @@ primordials.ObjectSetPrototypeOf(process, (EventEmitter as any).prototype);
 primordials.ReflectApply(EventEmitter, process, []);
 export function installProcessIpc(ipc: any): void {
     send = (...args: any[]) => primordials.ReflectApply(ipc.send, ipc, args);
-    disconnect = () => ipc.disconnect();
+    disconnect = () => { ipc.disconnect(); connected = ipc.connected; };
     connected = true;
     channel = ipc;
-    process.once('disconnect', () => { connected = false; channel = null; });
+}
+
+export function closeProcessIpc(): void {
+    connected = false;
+    channel = null;
 }
 
 // This module loads lazily, after user code may have changed array iteration.

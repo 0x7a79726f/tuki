@@ -147,19 +147,21 @@ fn signal(child: &mut Child, signal: i32) -> io::Result<()> {
     #[cfg(unix)]
     {
         let pid = child.id().ok_or(io::ErrorKind::NotFound)?;
-        // Only the supervisor calls kill, while it still owns an unreaped child.
+        // The supervisor and kill operation share the same process lock.
         if unsafe { libc::kill(pid as i32, signal) } != 0 {
             return Err(io::Error::last_os_error());
         }
         Ok(())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        if signal == 0 {
-            return Ok(());
-        }
+        if child.try_wait()?.is_some() { return Err(io::ErrorKind::NotFound.into()); }
+        if signal == 0 { return Ok(()); }
+        if !matches!(signal, 2 | 3 | 9 | 15) { return Err(io::ErrorKind::InvalidInput.into()); }
         child.start_kill()
     }
+    #[cfg(not(any(unix, windows)))]
+    { let _ = (child, signal); Err(io::ErrorKind::Unsupported.into()) }
 }
 struct Status {
     code: Option<i32>,
@@ -501,14 +503,19 @@ async fn capture(
         }
     }
     if failure.is_some() && status.is_none() {
-        let _ = signal(&mut child, kill_signal);
+        let delivered = signal(&mut child, kill_signal).is_ok();
         // Closing parent pipe ends prevents a child blocked on full output from
         // stalling the wait solely because capture has stopped.
         drop(stdout.take());
         drop(stderr.take());
         writer.abort();
         // Match blocking Node semantics: wait for the child even after signaling.
-        status = Some(Status::from(child.wait().await?));
+        let result = Status::from(child.wait().await?);
+        #[cfg(windows)]
+        let result = if delivered { Status { code: None, signal: Some(kill_signal), ..result } } else { result };
+        #[cfg(not(windows))]
+        let _ = delivered;
+        status = Some(result);
     }
     writer.abort();
     Ok(SyncResult {

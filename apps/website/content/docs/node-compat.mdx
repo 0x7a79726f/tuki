@@ -163,7 +163,7 @@ execution fails, is cancelled, or the runtime is dropped. A runtime that never c
 
 Differences from Node:
 
-- There are no `process.on('uncaughtException')` or other process events, so a throwing
+- There is no runtime integration for `process.on('uncaughtException')` or general process lifecycle events, so a throwing
   tick cannot be recovered.
 - Unhandled rejections are checked after each checkpoint instead of inside Node's tick loop.
   Programs that attach a handler within the same checkpoint behave the same way.
@@ -258,7 +258,7 @@ pnpm test:npm
 See [the milestone measurements](/docs/benchmarks/node-compat) for size, startup, and
 scheduling costs.
 
-Only the members listed above exist. `process.on`, `emit`, `stdout`, `stderr`, `stdin`,
+The process object exposes EventEmitter methods and standard streams when the Node Streams descriptor is installed; general process lifecycle events remain incomplete.
 `chdir`, `kill`, signals, `title`, `emitWarning`, `cpuUsage`, `resourceUsage`, and
 process event APIs are not implemented. The process object is not an `EventEmitter`.
 
@@ -321,8 +321,8 @@ Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
 File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding FileHandle methods) use the Node Streams implementation with asynchronous descriptor operations, ranges, backpressure and auto-close. The `fs` feature includes the Node Streams dependencies. Custom filesystem implementations and exact Node stream lifecycle parity are deferred.
 
-`node:child_process` provides initial `spawn`, `spawnSync` and `ChildProcess` implementations with streamed stdio, lifecycle events and process control. Fork/IPC and arbitrary descriptor forwarding are deferred.
+`node:child_process` provides initial `spawn`, `spawnSync` and `ChildProcess` implementations with streamed stdio, lifecycle events and process control. Standard streams can forward runtime-owned filesystem descriptors.
 
-`exec`, `execFile`, `execSync`, and `execFileSync` provide buffered subprocess execution with output limits, encoding, callbacks, and `util.promisify` integration for asynchronous execution. IPC is not implemented.
+`exec`, `execFile`, `execSync`, and `execFileSync` provide buffered subprocess execution with output limits, encoding, callbacks, and `util.promisify` integration for asynchronous execution. Basic JSON IPC is provided by fork and an optional fourth stdio entry.
 
 `fork()` supports basic JSON IPC between Tuki processes, including `child.send()`, `process.send()`, message/disconnect events and channel reference control. It uses an authenticated local transport, not Node's native IPC protocol; advanced serialization and handle transfer remain deferred. Standard stream forwarding accepts runtime-owned filesystem descriptors.

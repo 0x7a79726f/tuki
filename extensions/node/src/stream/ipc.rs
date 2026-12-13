@@ -145,11 +145,11 @@ pub fn ipc_read<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, IpcHandle>) -> Res
             result = async {
                 let connection = channel.connection().await?;
                 let mut reader = connection.read.lock().await;
-                let length = match reader.read_u32().await {
-                    Ok(n) => n as usize,
-                    Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
-                    Err(error) => return Err(error.to_string()),
-                };
+                let mut header = [0u8; 4];
+                let n = reader.read(&mut header[..1]).await.map_err(|e| e.to_string())?;
+                if n == 0 { return Ok(None); }
+                reader.read_exact(&mut header[1..]).await.map_err(|e| e.to_string())?;
+                let length = u32::from_be_bytes(header) as usize;
                 if length > MAX_FRAME { return Err("IPC frame exceeds limit".into()); }
                 let mut bytes = vec![0; length];
                 reader.read_exact(&mut bytes).await.map_err(|e| e.to_string())?;
