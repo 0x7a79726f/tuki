@@ -18,7 +18,7 @@ oxc_parser = "0.162.0"
 oxc_resolver = "=11.19.1"
 oxc_span = "0.162.0"
 oxc_syntax = "0.162.0"
-url = "2.5.9"
+tuki-url-native = { path = "../tuki-url-native" }
 serde_json = "1"
 oxc_sourcemap = "11.0.0"
 tuki-transpiler = { path = "../tuki-transpiler", optional = true }

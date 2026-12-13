@@ -207,7 +207,10 @@ impl ModuleResolution {
                         identity::file_url(&self.cwd.join("__entry__.js"))
                     };
 
-                    parent.and_then(|parent| parent.join(name).map_err(std::io::Error::other))
+                    parent.and_then(|parent| {
+                        tuki_url_native::Url::parse(name, Some(parent.as_str()))
+                            .map_err(|cause| std::io::Error::other(cause.to_string()))
+                    })
                 }
             }
             .map_err(|cause| error("ERR_INVALID_MODULE_SPECIFIER", cause.to_string()))?;
@@ -227,7 +230,7 @@ impl ModuleResolution {
 
         // URL schemes do not fall through to package resolution. Windows absolute paths
         // are handled as filesystem paths rather than drive-letter URL schemes.
-        if !is_path && url::Url::parse(name).is_ok() {
+        if !is_path && tuki_url_native::Url::parse(name, None).is_ok() {
             return Err(error(
                 "ERR_UNSUPPORTED_ESM_URL_SCHEME",
                 "Unsupported module URL scheme".into(),
@@ -337,10 +340,10 @@ impl ModuleResolution {
             .map_err(|cause| error("ERR_INVALID_FILE_URL_PATH", cause.to_string()))?;
 
         if let Some(query) = resolved.query() {
-            url.set_query(Some(&query[1..]));
+            url.set_search(Some(query));
         }
         if let Some(fragment) = resolved.fragment() {
-            url.set_fragment(Some(&fragment[1..]));
+            url.set_hash(Some(fragment));
         }
 
         // Oxc already resolves symlinks and caches the real path. Canonicalizing

@@ -4,6 +4,9 @@ Measured on macOS 27.0.1 ARM64 with release executables. Node is pinned to 24.22
 Bun is 1.4.5 and Deno is 2.9.9. These are local microbenchmarks, not general runtime
 performance claims. Linux and Windows were not measured.
 
+The original milestone measurements below use the Rust URLPattern backend. The
+[Ada consolidation comparison](#ada-consolidation) records the subsequent migration.
+
 The [raw results](benchmarks/url.json) contain binary hashes, versions, all samples,
 startup runs and RSS observations. The Tuki baseline is the pre-milestone release
 executable from commit `c83c389`. The implementation executable was built from the
@@ -112,9 +115,9 @@ target/release/tuki-url-evaluation
 
 [Every sample](benchmarks/url-native.csv) is retained. Ada's native parse advantage
 on these inputs does not remove the JavaScript-level gap in the first table.
-Ada's C++ URLPattern was evaluated at its provider/API and build boundaries, but no
-LibRegex bridge was built or timed. No speed or size claim is made against that
-alternative. See [the backend decision](url.md#backend-choices).
+These parser measurements preceded the Ada pattern bridge. The isolated evaluator
+intentionally retains a direct `url` dependency for this comparison; production
+workspace crates use Ada. See [the current backend decision](url.md#backend-choices).
 
 ## Memory and collection
 
@@ -145,3 +148,101 @@ Rust lifetime tests count native URL and pattern state destructors after GC and
 runtime teardown. They verify zero remaining native states after collection and
 zero after dropping a runtime with live JavaScript wrappers. RSS may remain above
 its initial value even when those resources have been destroyed.
+
+## Ada consolidation
+
+The second comparison uses the same machine, runtime versions, release settings,
+workloads and seven rotated samples. `tuki-rust-patterns` is the executable from the
+original implementation through `8c44ec4`. `tuki` is the Ada consolidation working
+tree before its commit. [Raw samples](benchmarks/url-ada.json) identify the exact
+executables by SHA-256. Pattern compilation is separate from matching; all runtimes
+produce identical workload checksums. No builds or other validation ran during the
+measurements.
+
+```sh
+python3 examples/bench/url.py \
+    --tuki target/release/tuki \
+    --baseline /path/to/rust-pattern-backend/tuki \
+    --node /path/to/node-24.22.1 \
+    --bun /path/to/bun --deno /path/to/deno \
+    --rounds 7 --output results.json
+```
+
+Median nanoseconds per operation, including the same JavaScript wrappers and native
+dispatch. Both Tuki backends use LibRegex for ECMAScript expressions. Ada can skip
+regex compilation and execution for exact, empty and wildcard-only components;
+case-insensitive literals still use the ECMAScript provider.
+
+| Operation       | Rust URLPattern | Ada URLPattern |  Node |   Bun |    Deno |
+| --------------- | --------------: | -------------: | ----: | ----: | ------: |
+| construct       |           1,429 |          1,437 |   328 |   140 |     456 |
+| construct-base  |           1,746 |          1,763 |   493 |   117 |     653 |
+| get-component   |             116 |            117 |    15 |    13 |      14 |
+| set-component   |           1,065 |          1,077 |   332 |   190 |     559 |
+| get-all         |           1,321 |          1,323 |   125 |   153 |     196 |
+| serialize       |              58 |             58 |     4 |     7 |      11 |
+| params-parse    |           1,135 |          1,131 |   378 |   241 |     646 |
+| params-mutate   |           3,415 |          3,436 |   720 |   510 |   1,657 |
+| params-iterate  |             672 |            657 |    76 |    94 |     192 |
+| idna-ascii      |             618 |            624 |   388 |   410 |     384 |
+| idna-unicode    |             663 |            665 |   445 |   340 |     388 |
+| pattern-compile |          11,600 |          5,330 | 2,121 | 1,951 | 182,469 |
+| pattern-test    |           1,631 |            902 |   287 |   219 |     174 |
+| pattern-exec    |           5,086 |          5,200 | 3,331 |   882 |     359 |
+
+Ada reduces pattern compilation by 54.0%
+and repeated `test()` by 44.7% on this workload.
+`exec()` increases by 2.2%.
+Execution materializes C++ results and copies captures into Rust before constructing
+JavaScript records. These results support this backend choice for this fixture;
+they do not establish a general performance ranking.
+
+| Backend         | Executable bytes | Startup, ms | First batch RSS, MiB | Sixth batch RSS, MiB |
+| --------------- | ---------------: | ----------: | -------------------: | -------------------: |
+| Rust URLPattern |       63,795,616 |        8.03 |                123.4 |                146.7 |
+| Ada URLPattern  |       61,982,624 |        8.21 |                115.7 |                139.8 |
+
+The unstripped executable shrinks by 1,812,992 bytes (2.84%).
+Startup is slightly slower in these samples. RSS includes native allocations and
+allocator retention; its reduction does not establish a leak or heap bound. A
+separate [Ada embedding probe](benchmarks/url-ada-collection.csv) repeats the same
+100,000 allocations with explicit GC and finishes at 76,608 KiB. Native tests count
+actual regex and wrapper destructors, including partial construction failures and
+runtime teardown.
+
+The CLI's normal dependency graph changes from 239 to 235 distinct packages.
+`urlpattern`, `regex`, `regex-automata`, `regex-syntax` and `aho-corasick` leave that
+graph; `tuki-url-native` enters it. Some regex packages remain build dependencies
+in the lockfile. The [package inventories](benchmarks/url-ada-dependencies.json)
+record this distinction. The official Ada bindings remain, with their bundled
+build disabled. One local build compiles pinned Ada sources for both APIs. The
+standalone `form_urlencoded` 1.2.2 decoder was already present transitively.
+
+`url` 2.5.9 remains under `oxc_resolver` 11.19.1, whose native file-protocol resolver
+unconditionally depends on it. Tuki's own loader, Web APIs and pattern bridge use
+Ada. Removing that remaining parser would require an upstream resolver change or
+a maintained fork. This migration deliberately retains the resolver dependency.
+
+The maintenance tradeoff is a local C ABI, Rust regex callbacks, exception/error
+translation and approximately 1.1 MiB of checksum-pinned upstream sources. Updating
+Ada requires updating the Rust binding pin, source manifest and bridge together.
+The previous Deno backend avoided that ABI but maintained a second URL parser in
+Tuki's own URL path. Neither backend requires another JavaScript engine or changes
+to Ladybird. The [native crate guide](../crates/tuki-url-native/README.md) documents
+ownership and source updates.
+
+Conformance is unchanged between the backends: both pinned URL WPT snapshots total
+10,507 tests, with 10,358 passes and 149 recorded expected failures. The complete WPT
+selection has 10,781 passes and 180 expected failures. The selected unmodified Node
+URL tests and the 298-observation differential fixture also pass. No assertions or
+expected failures changed during consolidation. Remaining URL limitations are
+listed in [URL behavior](url.md#conformance-sources).
+
+Local validation includes 222 Rust tests, workspace checking, strict Clippy,
+TypeScript checking, the 26-group harness self-test, full release runtime tests,
+Node differential tests and all 48 npm observations. Builds without TypeScript and
+core-only, URL-only, URL with Node, and filesystem feature selections also pass.
+The JavaScript-only release passes its runtime suite and both URL WPT snapshots.
+The full formatter check still reports the existing quote style in
+`.github/FUNDING.yml`; changed files and Rust formatting pass. Linux and Windows
+remain unverified locally. Hosted Actions were not run.

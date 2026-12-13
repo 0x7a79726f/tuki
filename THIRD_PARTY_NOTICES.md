@@ -787,8 +787,9 @@ contributors and use the Node.js MIT License reproduced above.
 
 ## Ada URL and its Rust bindings
 
-`ada-url` 4.0.0 statically links its bundled Ada URL implementation. Tuki selects
-its MIT licensing option. Source: https://github.com/ada-url/rust and
+`ada-url` 4.0.0 supplies the official Rust bindings. `tuki-url-native` compiles
+checksum-pinned Ada sources from that same release for URL and URLPattern support.
+Tuki selects its MIT licensing option. Source: https://github.com/ada-url/rust and
 https://github.com/ada-url/ada.
 
 ```text
@@ -810,36 +811,6 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-## rust-urlpattern
-
-`urlpattern` 0.6.0 supplies native URLPattern parsing and canonicalization. Tuki
-provides LibRegex as its ECMAScript regex implementation.
-Source: https://github.com/denoland/rust-urlpattern.
-
-```text
-MIT License
-
-Copyright (c) 2021 the Deno authors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ## Node.js URL and querystring

@@ -1,6 +1,7 @@
-# Preserve the bytes verified by the pinned WPT manifest on every platform.
+# Preserve checksum-pinned upstream bytes on every platform.
 tests/wpt/vendor/** -text
 tests/node/url/vendor/** -text
+crates/tuki-url-native/vendor/** -text
 
 *.mjs linguist-detectable=false
 *.cjs linguist-detectable=false

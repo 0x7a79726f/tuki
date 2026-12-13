@@ -21,6 +21,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--tuki', required=True)
     parser.add_argument('--before')
+    parser.add_argument('--baseline', help='Also time the previous URL backend')
     parser.add_argument('--node', required=True)
     parser.add_argument('--bun')
     parser.add_argument('--deno')
@@ -33,6 +34,8 @@ def main():
         'tuki': [str(pathlib.Path(arguments.tuki).resolve())],
         'node': [str(pathlib.Path(arguments.node).resolve())],
     }
+    if arguments.baseline:
+        runtimes['tuki-rust-patterns'] = [str(pathlib.Path(arguments.baseline).resolve())]
     if arguments.bun:
         runtimes['bun'] = [str(pathlib.Path(arguments.bun).resolve())]
     if arguments.deno:

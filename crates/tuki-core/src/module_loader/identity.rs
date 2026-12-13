@@ -4,7 +4,7 @@ use std::{
     io,
     path::{Path, PathBuf},
 };
-use url::Url;
+use tuki_url_native::Url;
 
 pub(crate) fn is_file_url(value: &str) -> bool {
     value
@@ -13,7 +13,7 @@ pub(crate) fn is_file_url(value: &str) -> bool {
 }
 
 pub fn file_url(path: &Path) -> io::Result<Url> {
-    Url::from_file_path(path).map_err(|_| invalid("Cannot represent module path as a file URL"))
+    tuki_url_native::file_url(path)
 }
 
 pub fn file_path(identity: &str) -> io::Result<PathBuf> {
@@ -23,18 +23,17 @@ pub fn file_path(identity: &str) -> io::Result<PathBuf> {
 
     let url = parse_file_url(identity)?;
 
-    url.to_file_path()
-        .map_err(|_| invalid("Invalid file URL path"))
+    tuki_url_native::file_path(&url).map_err(|_| invalid("Invalid file URL path"))
 }
 
 pub fn parse_file_url(identity: &str) -> io::Result<Url> {
-    let url = Url::parse(identity).map_err(|error| invalid(&error.to_string()))?;
+    let url = Url::parse(identity, None).map_err(|error| invalid(&error.to_string()))?;
 
-    if url.scheme() != "file" || !url.username().is_empty() || url.password().is_some() {
+    if url.protocol() != "file:" || !url.username().is_empty() || !url.password().is_empty() {
         return Err(invalid("Expected a local file URL"));
     }
 
-    let mut escaped = url.path().as_bytes().iter().copied();
+    let mut escaped = url.pathname().as_bytes().iter().copied();
 
     while let Some(byte) = escaped.next() {
         if byte == b'%'
@@ -45,38 +44,43 @@ pub fn parse_file_url(identity: &str) -> io::Result<Url> {
         }
     }
 
-    let path = url.path().to_ascii_lowercase();
+    let path = url.pathname().to_ascii_lowercase();
 
     if path.contains("%2f") || path.contains("%5c") {
         return Err(invalid("File URLs cannot contain encoded path separators"));
     }
 
-    // to_file_path applies platform-specific host and drive-letter validation.
-    url.to_file_path()
-        .map_err(|_| invalid("Invalid file URL host or path"))?;
+    // Validate the host and drive letter before accepting the module identity.
+    tuki_url_native::file_path(&url).map_err(|_| invalid("Invalid file URL host or path"))?;
 
     Ok(url)
 }
 
 pub fn canonical_url(mut url: Url, must_exist: bool) -> io::Result<String> {
     let path = file_path(url.as_str())?;
-    let canonical = match path.canonicalize() {
-        Ok(path) => path,
-        Err(error) if !must_exist && error.kind() == io::ErrorKind::NotFound => normalize(&path),
-        Err(error) => return Err(error),
-    };
-    let trailing_slash = url.path().ends_with('/');
-    let query = url.query().map(str::to_owned);
-    let fragment = url.fragment().map(str::to_owned);
+    let canonical = canonical_path(&path, must_exist)?;
+    let trailing_slash = url.pathname().ends_with('/');
+    let query = url
+        .has_search()
+        .then(|| url.search().strip_prefix('?').unwrap_or("").to_owned());
+    let fragment = url
+        .has_hash()
+        .then(|| url.hash().strip_prefix('#').unwrap_or("").to_owned());
 
     url = file_url(&canonical)?;
 
-    if trailing_slash && !url.path().ends_with('/') {
-        url.set_path(&format!("{}/", url.path()));
+    if trailing_slash && !url.pathname().ends_with('/') {
+        url.set_pathname(Some(&format!("{}/", url.pathname())))
+            .map_err(|_| invalid("Invalid file URL path"))?;
     }
 
-    url.set_query(query.as_deref());
-    url.set_fragment(fragment.as_deref());
+    url.set_search(query.as_ref().map(|value| format!("?{value}")).as_deref());
+    url.set_hash(
+        fragment
+            .as_ref()
+            .map(|value| format!("#{value}"))
+            .as_deref(),
+    );
 
     Ok(url.into())
 }
@@ -87,10 +91,23 @@ pub fn source_identity(path: &str, must_exist: bool) -> io::Result<String> {
     } else {
         let path = std::env::current_dir()?.join(path);
 
-        file_url(&path)?
+        // Keep the loader's URL path validation for host paths as well.
+        parse_file_url(file_url(&path)?.as_str())?;
+
+        // Resolve OS symlinks before Ada removes URL dot segments. A path through
+        // a symlink followed by ".." must retain filesystem traversal semantics.
+        return Ok(file_url(&canonical_path(&path, must_exist)?)?.into());
     };
 
     canonical_url(url, must_exist)
+}
+
+fn canonical_path(path: &Path, must_exist: bool) -> io::Result<PathBuf> {
+    match path.canonicalize() {
+        Ok(path) => Ok(path),
+        Err(error) if !must_exist && error.kind() == io::ErrorKind::NotFound => Ok(normalize(path)),
+        Err(error) => Err(error),
+    }
 }
 
 fn normalize(path: &Path) -> PathBuf {

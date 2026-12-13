@@ -377,14 +377,15 @@ pub(crate) fn require_identity(input: &str) -> Result<(String, String)> {
     let identity = identity::source_identity(input, false)
         .map_err(|cause| error("ERR_INVALID_ARG_VALUE", format!("{input}: {cause}")))?;
     let identity = if directory {
-        let mut url = url::Url::parse(&identity)
+        let mut url = identity::parse_file_url(&identity)
             .map_err(|cause| error("ERR_INVALID_ARG_VALUE", cause.to_string()))?;
 
-        if !url.path().ends_with('/') {
-            url.set_path(&format!("{}/", url.path()));
+        if !url.pathname().ends_with('/') {
+            url.set_pathname(Some(&format!("{}/", url.pathname())))
+                .map_err(|_| error("ERR_INVALID_ARG_VALUE", "Invalid file URL path".into()))?;
         }
 
-        url.join("noop.js")
+        tuki_url_native::Url::parse("noop.js", Some(url.as_str()))
             .map_err(|cause| error("ERR_INVALID_ARG_VALUE", cause.to_string()))?
             .into()
     } else {

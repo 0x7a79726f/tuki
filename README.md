@@ -30,7 +30,7 @@ cd tuki
 cargo build --release -p tuki-cli
 ```
 
-Cargo downloads checksum-pinned native libraries through [libjs-sys](https://github.com/tukijs/libjs-sys). No separate bootstrap, CMake, Ninja or Python is required for the default native archive build. Cargo still compiles the Rust engine and Tuki's small C++ bridge. To build native dependencies locally, set `LIBJS_FROM_SOURCE=1` or enable `libjs-from-source`. On Windows, follow the [native Windows setup](docs/libjs.md#native-windows-setup) and run `target\release\tuki.exe`.
+Cargo downloads checksum-pinned native libraries through [libjs-sys](https://github.com/tukijs/libjs-sys). No separate bootstrap, CMake, Ninja or Python is required for the default native archive build. Cargo still compiles the Rust engine, Tuki's LibCore bridge and Ada URL. To build native dependencies locally, set `LIBJS_FROM_SOURCE=1` or enable `libjs-from-source`. On Windows, follow the [native Windows setup](docs/libjs.md#native-windows-setup) and run `target\release\tuki.exe`.
 
 Create an `example.ts` file:
 

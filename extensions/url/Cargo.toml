@@ -6,11 +6,8 @@ publish.workspace = true
 
 [dependencies]
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
-ada-url = "=4.0.0"
-urlpattern = "=0.6.0"
-url = "2.5.8"
-libregex_rust = { workspace = true }
-libregex_compiler = { workspace = true }
+tuki-url-native = { path = "../../crates/tuki-url-native", features = ["patterns"] }
+form_urlencoded = "1.2.2"
 
 [build-dependencies]
 tuki-transpiler = { path = "../../crates/tuki-transpiler" }

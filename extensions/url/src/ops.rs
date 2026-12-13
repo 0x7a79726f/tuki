@@ -1,6 +1,6 @@
-use ada_url::{Url, UrlSearchParams};
 use tuki_core::op;
 use tuki_core::values::{Array, Ctx, Error, NativeObject, Object, Result, Uint8Array};
+use tuki_url_native::{Url, UrlSearchParams};
 
 /// The same native handle is retained by a URL and its associated search parameters.
 /// It contains no JavaScript roots, so cycles remain collectible by the VM.
@@ -18,7 +18,7 @@ fn parse_params(input: &str) -> Result<UrlSearchParams> {
         UrlSearchParams::parse("").map_err(|_| Error::type_error("Invalid search parameters"))?;
     let input = input.strip_prefix('?').unwrap_or(input);
 
-    for (name, value) in url::form_urlencoded::parse(input.as_bytes()) {
+    for (name, value) in form_urlencoded::parse(input.as_bytes()) {
         params.append(&name, &value);
     }
 
@@ -323,12 +323,12 @@ fn domain_ascii(input: &str) -> String {
 pub fn domain_to_unicode(input: String) -> String {
     let ascii = domain_ascii(&input);
 
-    ada_url::Idna::unicode(&ascii)
+    tuki_url_native::Idna::unicode(&ascii)
 }
 
 #[op]
 pub fn idna_to_ascii(input: String) -> String {
-    ada_url::Idna::ascii(&input)
+    tuki_url_native::Idna::ascii(&input)
 }
 
 #[op]

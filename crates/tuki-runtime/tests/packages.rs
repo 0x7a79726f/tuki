@@ -377,6 +377,40 @@ async fn file_entrypoints_reuse_the_engine_cache_across_host_requests() {
     runtime.execute_main_module(&url).await.unwrap();
 }
 
+#[test]
+fn ada_file_identities_preserve_empty_query_and_fragment_markers() {
+    let fixture = Fixture::new();
+    let path = fixture.write("entry.mjs", "export default true;");
+    let identity = source_identity(path.to_str().unwrap(), true).unwrap();
+
+    for suffix in ["?", "#", "?#", "??#", "?a=%FF#b=%FF"] {
+        let input = format!("{identity}{suffix}");
+
+        assert_eq!(source_identity(&input, true).unwrap(), input);
+    }
+}
+
+// Unix symlinks need no special privileges. Creating this Windows fixture would
+// require privileges that are not available in every test environment.
+#[cfg(unix)]
+#[test]
+fn host_paths_resolve_symlinks_before_url_dot_segments() {
+    let fixture = Fixture::new();
+    let expected = fixture.write("target/entry.mjs", "export default 'target';");
+
+    fixture.write("target/nested/keep", "");
+    fixture.write("entry.mjs", "export default 'wrong';");
+
+    std::os::unix::fs::symlink(fixture.path("target/nested"), fixture.path("link")).unwrap();
+
+    let input = fixture.path("link/../entry.mjs");
+
+    assert_eq!(
+        source_identity(input.to_str().unwrap(), true).unwrap(),
+        source_identity(expected.to_str().unwrap(), true).unwrap()
+    );
+}
+
 #[tokio::test]
 async fn oxc_builtin_redirects_cannot_bypass_strict_registry_namespaces() {
     use tuki_core::{

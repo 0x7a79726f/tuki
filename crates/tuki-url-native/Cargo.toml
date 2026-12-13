@@ -1,0 +1,21 @@
+[package]
+name = "tuki-url-native"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+patterns = ["dep:libregex_rust", "dep:libregex_compiler"]
+
+[dependencies]
+ada-url = { version = "=4.0.0", default-features = false, features = ["std"] }
+libregex_rust = { workspace = true, optional = true }
+libregex_compiler = { workspace = true, optional = true }
+
+[build-dependencies]
+cc = "1.13.0"
+serde_json = "1"
+sha2 = "0.10.9"
+
+[dev-dependencies]
+tuki-core = { path = "../tuki-core", default-features = false }

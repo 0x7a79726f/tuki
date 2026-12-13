@@ -28,7 +28,7 @@ fn main() {
     for round in 0..7 {
         let ada = || {
             measure("ada-construct", |index| {
-                ada_url::Url::parse(INPUTS[index % INPUTS.len()], None)
+                tuki_url_native::Url::parse(INPUTS[index % INPUTS.len()], None)
                     .unwrap()
                     .href()
                     .len()
@@ -40,7 +40,7 @@ fn main() {
                     "./other?q=2"
                 };
 
-                ada_url::Url::parse(input, Some(INPUTS[0]))
+                tuki_url_native::Url::parse(input, Some(INPUTS[0]))
                     .unwrap()
                     .href()
                     .len()

@@ -1,0 +1,11 @@
+{
+  "upstream": "https://github.com/ada-url/rust",
+  "revision": "af35063623f2c93bb337728d03c03644b47e75c9",
+  "crate": "ada-url 4.0.0",
+  "files": {
+    "ada.h": "0010b17b3ff489e13998e86d921b16e1643e370ee3276c584f1b0c4b72bdf628",
+    "ada.cpp": "1c722f8f5355d6bf2bf3601870684edc875aa8f56b4d4735440d96263dd0207c",
+    "ada_c.h": "75641082708f01f61f4a8924ae6df19e172e737ced7265965b01a83ebec14f7c",
+    "LICENSE-MIT": "af0d7d2cef91fc243cf4ad98570b03d1f26f5e0227cad0f5f4a7376e2feb3160"
+  }
+}

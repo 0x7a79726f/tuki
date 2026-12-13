@@ -48,40 +48,42 @@ visible prototypes or string tags change.
 
 ## Backend choices
 
-The extension pins the official `ada-url` Rust bindings to 4.0.0. Ada owns parsed
-URLs, canonicalization, setters, origins, IDNA conversion and native search-parameter
-storage, mutation, sorting and serialization. Its bundled C++ library builds through
-the bindings' existing Cargo build script. No Ladybird source or native archive is
-modified.
+The module loader and URL extension share `tuki-url-native`, which pins the official
+`ada-url` Rust bindings to 4.0.0. Ada owns URL parsing, canonicalization, setters,
+origins, IDNA, search-parameter storage and URLPattern parsing and matching. Tuki's
+runtime crates have no direct dependency on Rust's `url` or Deno's `urlpattern`.
+The pinned `oxc_resolver` still brings in `url` transitively for its own file URL
+handling. This migration does not remove that duplicate parser from the dependency
+graph or change Oxc's resolution rules.
+
+The official Rust bindings do not expose URLPattern. The native crate compiles
+checksum-pinned, unmodified sources from the same Ada release with
+`ADA_INCLUDE_URL_PATTERN=1`, supplying the bindings and the pattern bridge with one
+Ada library. The bindings' bundled build is disabled. Core builds without the Web
+URL extension compile Ada with patterns disabled. No Ladybird source or archive is
+modified, and the bridge adds no JavaScript engine bindings.
+
+Ada's generated expressions compile and execute with the pinned LibRegex Rust
+implementation used by LibJS. The provider enables ECMAScript Unicode sets and
+optional case-insensitive matching. It preserves unmatched captures, capture order
+and UTF-16 offsets. Neither `std::regex` nor Rust's `regex` crate supplies matching.
+Execution limits propagate as errors. Native ownership releases both Ada patterns
+and Rust regex allocations after collection, teardown and failed construction.
 
 Ada's search-parameter parser preserves decoded bytes, including invalid UTF-8,
-while its Rust bindings expose decoded fields as unchecked `&str`. Tuki therefore
-uses the existing `url::form_urlencoded` decoder to obtain scalar strings before
-appending pairs to Ada. This avoids invalid Rust strings and applies the Web API's
-required UTF-8 replacement behavior. It is native decoding, with no JavaScript
-parser or extra native crossing per pair.
+while its Rust bindings expose decoded fields as unchecked `&str`. Tuki uses the
+standalone `form_urlencoded` crate to decode scalar strings before appending pairs
+to Ada. This is the same decoder formerly re-exported by `url`, so malformed UTF-8,
+plus signs and percent decoding retain their behavior. It requires no URL parser,
+JavaScript parsing or native crossing per pair.
 
-Ada's Rust bindings compile with `ADA_INCLUDE_URL_PATTERN=0` and expose no pattern
-API. The C++ pattern API accepts a regex-provider template, so a provider backed by
-LibRegex is feasible. Integrating it would require a pinned header distribution,
-a C ABI for pattern inputs, captures and errors, Rust callback ownership, and a
-build that shares one Ada library with the Rust bindings. It would not require
-another JavaScript engine. Tuki does not add that bridge in this milestone.
-
-Instead, `urlpattern` 0.6.0 from denoland/rust-urlpattern supplies native pattern
-parsing, canonicalization and generated ECMAScript expressions. A custom provider
-compiles and executes those expressions with the same pinned LibRegex implementation
-that LibJS uses for `RegExp`. It enables Unicode sets, as required by the current
-standard. Neither `std::regex` nor the crate's default Rust regex implementation is
-used for matching. Execution limits throw rather than becoming false nonmatches.
-Literal components also use the generated regex, preserving ECMAScript case folding
-instead of the library's separate lowercase-string matcher.
-
-The choice avoids another native ABI and shares dependencies already needed by the
-module loader and LibJS. The pinned URLPattern WPT corpus passes. The benchmark
-report compares Ada with Rust's URL parser and records the complete extension's
-binary cost. It does not claim a speed or size advantage over an unimplemented
-Ada URLPattern bridge.
+The earlier `urlpattern` 0.6.0 implementation passed the same pinned WPT and Node
+fixtures. The Ada bridge retains those results, improves compilation and `test()`
+in the measured workload, and reduces release executable size. `exec()` is slightly
+slower. The migration replaces an external pattern parser and its Rust regex
+dependencies with a maintained local ABI, callback ownership and pinned native
+sources. See [the measured comparison](url-benchmarks.md#ada-consolidation) and
+[native maintenance instructions](../crates/tuki-url-native/README.md).
 
 ## Ownership and loading
 
@@ -124,10 +126,11 @@ invalid UTF-8. Both accept explicit `windows` overrides. Filesystem APIs use the
 same private conversion helper. Their existing string-based native path operations
 still do not support arbitrary non-UTF-8 OS paths.
 
-The module loader was audited. It retains `module_loader/identity.rs`, canonical
-file identities, query/fragment handling, exact package-map targets and its existing
-file URL validation. It remains independent of extensions. Existing module-identity
-and encoded-filename regression tests run unchanged.
+The module loader uses the shared native Ada crate independently of extensions.
+It retains `module_loader/identity.rs`, canonical file identities, query/fragment
+handling, exact package-map targets and file URL validation. Regression tests cover
+empty query and fragment markers, encoded filenames and OS symlink traversal before
+URL dot-segment normalization. Existing module tests also run unchanged.
 
 Deprecation warnings for the legacy parser remain unsupported because Tuki does not
 implement `process.emitWarning()`. URLPattern group records use pattern-name order;

@@ -26,3 +26,7 @@ module because applications use the standardized globals.
 Object URL creation and revocation are deferred until Blob exists. Neither method
 is exposed. See [URL behavior and backend choices](../../docs/url.md),
 [Node compatibility](../../docs/node-compat.md), and [measurements](../../docs/url-benchmarks.md).
+
+The extension shares Ada with the module loader through `tuki-url-native`. Ada's
+URLPattern implementation uses LibRegex for ECMAScript regular expressions. The
+standalone `form_urlencoded` decoder preserves scalar-string query decoding.

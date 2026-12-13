@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-ada-url = "=4.0.0"
+tuki-url-native = { path = "../../../crates/tuki-url-native" }
 url = "2.5.8"
 tuki-runtime = { path = "../../../crates/tuki-runtime", default-features = false, features = ["url"] }
 tokio = { version = "1.54.1", features = ["rt", "macros"] }

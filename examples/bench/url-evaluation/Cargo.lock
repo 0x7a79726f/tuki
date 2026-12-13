@@ -2325,7 +2325,7 @@ dependencies = [
  "tokio",
  "tuki-macros",
  "tuki-transpiler",
- "url",
+ "tuki-url-native",
 ]
 
 [[package]]
@@ -2360,23 +2360,32 @@ dependencies = [
 name = "tuki-url"
 version = "0.1.0"
 dependencies = [
- "ada-url",
- "libregex_compiler",
- "libregex_rust",
+ "form_urlencoded",
  "tuki-core",
  "tuki-transpiler",
- "url",
- "urlpattern",
+ "tuki-url-native",
 ]
 
 [[package]]
 name = "tuki-url-evaluation"
 version = "0.0.0"
 dependencies = [
- "ada-url",
  "tokio",
  "tuki-runtime",
+ "tuki-url-native",
  "url",
+]
+
+[[package]]
+name = "tuki-url-native"
+version = "0.1.0"
+dependencies = [
+ "ada-url",
+ "cc",
+ "libregex_compiler",
+ "libregex_rust",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -2448,18 +2457,6 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
-]
-
-[[package]]
-name = "urlpattern"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df16f50ef4cc145211879a3867ba757076b25dfee812040dcb0658bd9ae7904b"
-dependencies = [
- "icu_properties",
- "regex",
- "serde",
- "url",
 ]
 
 [[package]]
