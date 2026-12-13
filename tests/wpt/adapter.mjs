@@ -106,6 +106,20 @@ export async function runWpt(test, expectedFailures) {
     done();
 }
 
+const strictDirective = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(['"])use strict\1/;
+
+// Browsers share top-level declarations between classic scripts. Indirect eval keeps
+// lexical declarations, and every declaration of a strict script, local to that eval, so
+// helpers from META scripts would be invisible to the test. Tuki has no global script
+// evaluator, so the scripts run as one program, as Deno's WPT runner does. The program uses
+// the test file's strictness.
+function scriptProgram(scripts) {
+    const test = scripts[scripts.length - 1];
+    const prologue = strictDirective.test(test) ? "'use strict';\n" : 'void 0;\n';
+
+    return prologue + scripts.join('\n;\n');
+}
+
 // Comprehensive measurement never installs API substitutes. Upstream .any.js
 // sources run in an explicitly reported standalone shell projection, not a Worker.
 export async function runWptComprehensive({ harnessSource, scripts, search }) {
@@ -154,7 +168,7 @@ export async function runWptComprehensive({ harnessSource, scripts, search }) {
     });
 
     try {
-        for (const script of scripts) (0, eval)(script);
+        (0, eval)(scriptProgram(scripts));
         done();
     } catch (error) {
         clearInterval(keepAlive);
