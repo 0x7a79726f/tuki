@@ -86,17 +86,17 @@ struct Cli {
     #[arg(long, value_name = "PATH", requires = "watch")]
     watch_path: Vec<String>,
 
-    /// Path to the JavaScript or TypeScript module to execute
-    #[arg(value_name = "FILE")]
-    file: Option<String>,
-
-    /// Arguments passed to the script as `process.argv.slice(2)`
-    #[arg(
-        value_name = "ARGS",
-        trailing_var_arg = true,
-        allow_hyphen_values = true
-    )]
+    // One trailing positional must include the entrypoint itself. With
+    // separate FILE and ARGS positionals, clap still interprets a known
+    // runtime flag immediately after FILE (e.g. script --help).
+    /// Script path followed by arguments passed to the script
+    #[arg(value_name = "FILE_OR_ARG", trailing_var_arg = true)]
     args: Vec<String>,
+
+    // Split from the first positional after parsing. Inline evaluation and
+    // package scripts also use this field for their first forwarded argument.
+    #[arg(skip)]
+    file: Option<String>,
 }
 
 /// Build `process` metadata from the host, as Node does for its own entrypoint.
@@ -312,7 +312,10 @@ fn main() {
     panic::install();
 
     let matches = Cli::command().get_matches();
-    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
+    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
+    if !cli.args.is_empty() {
+        cli.file = Some(cli.args.remove(0));
+    }
     if cli.watch {
         let Some(file) = &cli.file else {
             eprintln!("--watch requires a script file");
