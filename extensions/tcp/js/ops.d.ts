@@ -17,7 +17,9 @@ declare module 'tuki:tcp/ops' {
         config: unknown,
         servername: string,
         timeout: number,
+        prefix: Uint8Array,
     ): Promise<Outcome<Connection>>;
+    export function tcpCancelRead(handle: unknown): void;
     export function tcpBind(hostname: string, port: number): Outcome<Listener>;
     export function tcpConnect(hostname: string, port: number): Promise<Outcome<Connection>>;
     export function tcpBindOptions(

@@ -1,5 +1,5 @@
 import { primordials } from 'tuki:core/primordials';
-import { Socket, configureTLS, tlsInfo } from 'tuki:node-net/socket';
+import { Socket, configureTLS, tlsInfo, upgradeSocket } from 'tuki:node-net/socket';
 import { Server as NetServer, configureServerTLS } from 'tuki:node-net/server';
 import { options as netOptions } from 'tuki:node-net/common';
 import { prepare } from 'tuki:tls/private';
@@ -91,9 +91,16 @@ export class TLSSocket extends Socket {
     readonly encrypted = true;
     #options: any;
     constructor(socket?: Socket | null, options: any = {}) {
-        if (socket != null) unsupported('Upgrading an existing net.Socket is not implemented');
         super(options);
         this.#options = options;
+        if (socket != null)
+            upgradeSocket(
+                this,
+                socket,
+                context(options, options.isServer === true),
+                options.host,
+                false,
+            );
     }
     get authorized(): boolean {
         return tlsInfo(this)?.authorized ?? false;
@@ -139,10 +146,13 @@ export class TLSSocket extends Socket {
     connect(...args: any[]): this {
         const [opts, callback] = netOptions(args);
         const options = { ...this.#options, ...opts };
-        if (options.socket !== undefined)
-            unsupported('Upgrading an existing net.Socket is not implemented');
-        configureTLS(this, context(options, false));
+        const prepared = context(options, false);
         if (callback !== undefined) this.once('secureConnect', callback as any);
+        if (options.socket !== undefined) {
+            upgradeSocket(this, options.socket, prepared, options.host, true);
+            return this;
+        }
+        configureTLS(this, prepared);
         return super.connect(options);
     }
 }

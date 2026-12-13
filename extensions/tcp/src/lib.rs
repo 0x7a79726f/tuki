@@ -39,11 +39,13 @@ impl<'js, T: IntoJs<'js>> IntoJs<'js> for Io<T> {
 }
 
 mod secure;
-use secure::{SecureConnected, SecureIo};
+use secure::{PrefixedStream, SecureConnected, SecureIo};
 
 struct SocketHandle {
     stream: Option<Arc<TcpStream>>,
     secure: Option<Arc<SecureIo>>,
+    read_cancel: watch::Sender<()>,
+    handshake: Option<TaskId>,
     closed: watch::Sender<bool>,
     hold: Option<TaskId>,
     referenced: bool,
@@ -109,6 +111,8 @@ impl<'js> IntoJs<'js> for Connected {
             SocketHandle {
                 stream: Some(Arc::new(self.0)),
                 secure: None,
+                read_cancel: watch::channel(()).0,
+                handshake: None,
                 closed: watch::channel(false).0,
                 hold: None,
                 referenced: true,
@@ -421,12 +425,11 @@ fn tcp_socket_ref(
 ) -> Result<()> {
     let mut h = handle.borrow_mut()?;
     h.referenced = referenced;
-    if let Some(task) = h.hold {
+    for task in [h.hold, h.handshake].into_iter().flatten() {
         ops::set_referenced(ctx, task, referenced)?;
     }
     Ok(())
 }
-
 #[op]
 fn tcp_tls_upgrade<'js>(
     ctx: Ctx<'js>,
@@ -434,15 +437,18 @@ fn tcp_tls_upgrade<'js>(
     config: NativeObject<'js, tuki_tls::Config>,
     servername: String,
     timeout: u32,
+    prefix: Bytes,
 ) -> Result<Promise<'js>> {
     let config = config.borrow()?.clone();
     let verify = config.verifies_peer();
+
     let (stream, mut closed, referenced) = {
         let mut h = handle.borrow_mut()?;
         let stream = h
             .stream
             .take()
             .ok_or_else(|| Error::message("Socket is not an idle plaintext connection"))?;
+
         let stream = match Arc::try_unwrap(stream) {
             Ok(stream) => stream,
             Err(stream) => {
@@ -450,8 +456,10 @@ fn tcp_tls_upgrade<'js>(
                 return Err(Error::message("Cannot upgrade a socket with active I/O"));
             }
         };
+
         (stream, h.closed.subscribe(), h.referenced)
     };
+
     let (promise, task) = ops::spawn_tracked(
         ctx,
         async move {
@@ -460,17 +468,40 @@ fn tcp_tls_upgrade<'js>(
             } else {
                 tokio::select! {
                     biased;
-                    _ = closed.changed() => Err(io::ErrorKind::Interrupted.into()),
-                    result = tuki_tls::handshake(stream,config,servername.clone(),timeout) =>
-                        result.map(|stream|SecureConnected{stream,verify,servername,referenced}),
+
+                    _ = closed.changed() => {
+                        Err(io::ErrorKind::Interrupted.into())
+                    },
+
+                    result = tuki_tls::handshake(
+                        PrefixedStream::new(stream, prefix.0),
+                        config,
+                        servername.clone(),
+                        timeout,
+                    ) => result.map(|stream| SecureConnected {
+                        stream,
+                        verify,
+                        servername,
+                        referenced,
+                    }),
                 }
             };
+
             Ok::<_, String>(Io(result))
         },
         referenced,
     )?;
-    handle.borrow_mut()?.hold = Some(task);
+
+    handle.borrow_mut()?.handshake = Some(task);
+
     Ok(promise)
+}
+
+// Cancellation is scoped to the outstanding read; it does not close the socket.
+#[op]
+fn tcp_cancel_read(handle: NativeObject<'_, SocketHandle>) -> Result<()> {
+    handle.borrow()?.read_cancel.send_replace(());
+    Ok(())
 }
 
 #[op]
@@ -479,9 +510,14 @@ fn tcp_read<'js>(
     handle: NativeObject<'js, SocketHandle>,
     size: u32,
 ) -> Result<Promise<'js>> {
-    let (stream, secure, mut closed) = {
+    let (stream, secure, mut closed, mut read_cancel) = {
         let h = handle.borrow()?;
-        (h.stream.clone(), h.secure.clone(), h.closed.subscribe())
+        (
+            h.stream.clone(),
+            h.secure.clone(),
+            h.closed.subscribe(),
+            h.read_cancel.subscribe(),
+        )
     };
     let (promise, _) = ops::spawn_tracked(
         ctx,
@@ -492,6 +528,7 @@ fn tcp_read<'js>(
                 tokio::select! {
                     biased;
                     _ = closed.changed() => Ok(None),
+                    _ = read_cancel.changed() => Ok(None),
                     result = async {
                         let mut bytes = vec![0; size.clamp(1, 64 * 1024) as usize];
                         if let Some(secure) = secure {
@@ -656,7 +693,7 @@ extension! {
     name = "tcp",
     dependencies = ["encoding", "timers", "tls"],
     grants = ["node-net", "node-tls"],
-    ops = [tcp_tls_upgrade, tcp_bind, tcp_bind_options, tcp_connect, tcp_connect_start, tcp_connect_cancel, tcp_connect_ref, tcp_accept, tcp_listener_close, tcp_listener_ref,
+    ops = [tcp_tls_upgrade, tcp_cancel_read, tcp_bind, tcp_bind_options, tcp_connect, tcp_connect_start, tcp_connect_cancel, tcp_connect_ref, tcp_accept, tcp_listener_close, tcp_listener_ref,
         tcp_hold, tcp_socket_ref, tcp_read, tcp_write, tcp_writable, tcp_shutdown,
         tcp_close, tcp_no_delay, tcp_keep_alive],
     modules = {

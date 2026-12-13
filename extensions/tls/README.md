@@ -49,9 +49,26 @@ SNI on clients, and ALPN on raw sockets are supported.
 node:tls derives TLSSocket from node:net.Socket and Server from
 node:net.Server. Initial support covers connect/createServer, SecureContext,
 secureConnect/secureConnection/tlsClientError, peer metadata and stream I/O.
-Existing-socket upgrades (STARTTLS), dynamic SNI certificate selection,
+Dynamic SNI certificate selection,
 encrypted PEM keys, PFX, custom checkServerIdentity callbacks, optional
 unverified client certificates, session APIs, OpenSSL-specific configuration,
 full X509 certificate fields, HTTP server HTTP/2 and HTTP-specific servername
 overrides are not implemented. Do not infer Node parity from the initial API
 shape. UDP requires DTLS and rejects a non-false tls option.
+
+## STARTTLS
+
+`tls.connect({ socket, ca, servername })` upgrades an already connected
+plaintext net.Socket; `new tls.TLSSocket(socket, { isServer: true, key, cert })`
+performs the server-side upgrade. Both reuse the existing TCP connection.
+The original socket stops plaintext reads and writes immediately, flushes
+queued writes, and transfers unread bytes to TLS in order. Closing either
+socket closes the underlying connection. Do not continue using the original
+socket for application I/O.
+
+The caller must consume exactly the plaintext negotiation bytes before
+upgrading. If a data event contains extra ciphertext, call socket.unshift()
+with the unread suffix before the upgrade. Socket upgrades require an
+already connected, open byte-mode net.Socket without a decoder, active
+pipes, or corked writes. Generic Duplex, upgrading a connecting socket,
+and full Node lifecycle parity are not yet supported.

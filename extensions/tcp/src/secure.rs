@@ -1,7 +1,62 @@
 //! TLS stream adapter for the same SocketHandle as plaintext TCP.
 //! One bounded writer queue preserves synchronous partial-write semantics.
 use super::*;
+use std::{
+    pin::Pin,
+    task::{Context, Poll},
+};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tuki_tls::tokio_rustls::TlsStream;
+
+/// Replays ciphertext already read by the plaintext stream, before reading the socket.
+/// This is necessary when a plaintext upgrade request and ClientHello share a read.
+pub(super) struct PrefixedStream {
+    inner: TcpStream,
+    prefix: std::io::Cursor<Vec<u8>>,
+}
+impl PrefixedStream {
+    pub fn new(inner: TcpStream, prefix: Vec<u8>) -> Self {
+        Self {
+            inner,
+            prefix: std::io::Cursor::new(prefix),
+        }
+    }
+}
+impl AsyncRead for PrefixedStream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let position = self.prefix.position() as usize;
+        let available = self.prefix.get_ref().len() - position;
+        if available != 0 && buf.remaining() != 0 {
+            let n = available.min(buf.remaining());
+            buf.put_slice(&self.prefix.get_ref()[position..position + n]);
+            self.prefix.set_position((position + n) as u64);
+            if n == available {
+                self.prefix = std::io::Cursor::new(Vec::new());
+            }
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+impl AsyncWrite for PrefixedStream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.inner).poll_write(cx, bytes)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
 
 enum Command {
     Write(Vec<u8>),
@@ -9,7 +64,7 @@ enum Command {
 }
 pub(super) struct SecureIo {
     pub control: socket2::Socket,
-    reader: Mutex<ReadHalf<TlsStream<TcpStream>>>,
+    reader: Mutex<ReadHalf<TlsStream<PrefixedStream>>>,
     writer: mpsc::Sender<Command>,
     error: watch::Receiver<Option<String>>,
 }
@@ -55,7 +110,7 @@ impl SecureIo {
     }
 }
 pub(super) struct SecureConnected {
-    pub stream: TlsStream<TcpStream>,
+    pub stream: TlsStream<PrefixedStream>,
     pub verify: bool,
     pub servername: String,
     pub referenced: bool,
@@ -63,6 +118,7 @@ pub(super) struct SecureConnected {
 impl<'js> IntoJs<'js> for SecureConnected {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
         let (stream, state) = self.stream.get_ref();
+        let stream = &stream.inner;
         let local = stream
             .local_addr()
             .map_err(|e| Error::message(e.to_string()))?;
@@ -150,6 +206,8 @@ impl<'js> IntoJs<'js> for SecureConnected {
             SocketHandle {
                 stream: None,
                 secure: Some(Arc::new(secure)),
+                read_cancel: watch::channel(()).0,
+                handshake: None,
                 closed,
                 hold: None,
                 referenced: self.referenced,
@@ -162,5 +220,25 @@ impl<'js> IntoJs<'js> for SecureConnected {
             metadata.into_js(ctx)?,
         ]
         .into_js(ctx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn prefixed_stream_replays_bytes_in_order() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let (client, server) = tokio::join!(
+            TcpStream::connect(listener.local_addr().unwrap()),
+            listener.accept()
+        );
+        let mut client = client.unwrap();
+        let (server, _) = server.unwrap();
+        client.write_all(b"suffix").await.unwrap();
+        let mut stream = PrefixedStream::new(server, b"prefix".to_vec());
+        let mut bytes = [0u8; 12];
+        stream.read_exact(&mut bytes).await.unwrap();
+        assert_eq!(&bytes, b"prefixsuffix");
     }
 }

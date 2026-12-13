@@ -7,7 +7,7 @@ use rustls::{
     server::WebPkiClientVerifier,
 };
 use std::{io, sync::Arc, time::Duration};
-use tokio::net::TcpStream;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 use tuki_core::{
     extension, op,
@@ -47,6 +47,9 @@ impl Config {
 fn invalid(message: impl std::fmt::Display) -> Error {
     Error::type_error(message.to_string())
 }
+
+// Ring remains intentional until all TLS consumers migrate to a PQ-capable provider.
+#[allow(deprecated)]
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
@@ -213,13 +216,12 @@ fn tls_config<'js>(
     };
     NativeObject::new(ctx, config)
 }
-
-pub async fn handshake(
-    stream: TcpStream,
+pub async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: S,
     config: Config,
     servername: String,
     timeout_ms: u32,
-) -> io::Result<TlsStream<TcpStream>> {
+) -> io::Result<TlsStream<S>> {
     let future = async move {
         match config {
             Config::Server { config, .. } => TlsAcceptor::from(config)
@@ -230,6 +232,7 @@ pub async fn handshake(
                 let name = ServerName::try_from(servername).map_err(|_| {
                     io::Error::new(io::ErrorKind::InvalidInput, "Invalid TLS server name")
                 })?;
+
                 TlsConnector::from(config)
                     .connect(name, stream)
                     .await
@@ -237,6 +240,7 @@ pub async fn handshake(
             }
         }
     };
+
     tokio::time::timeout(Duration::from_millis(u64::from(timeout_ms)), future)
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "TLS handshake timed out"))?

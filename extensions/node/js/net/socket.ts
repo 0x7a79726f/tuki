@@ -26,6 +26,13 @@ function closedError() {
     return codedError(Error, 'ERR_SOCKET_CLOSED', 'Socket is closed');
 }
 
+let upgradeSocket: (
+    target: Socket,
+    source: Socket,
+    context: PreparedTLS,
+    host: string | undefined,
+    emitSecureConnect: boolean,
+) => void;
 let configureTLS: (socket: Socket, context: PreparedTLS) => void;
 let tlsInfo: (socket: Socket) => tcp.TLSInfo | undefined;
 let acceptSocket: (socket: Socket, connection: tcp.Connection, onClose: () => void) => void;
@@ -38,9 +45,15 @@ export class Socket extends Duplex {
     #handle: unknown = null;
     #pendingConnect: unknown = null;
     #handshake: unknown = null;
+    #connectHost: string | undefined;
+    #readTask: Promise<void> | undefined;
+    #upgradeTarget: Socket | undefined;
+    #upgradeSource: Socket | undefined;
+    #upgradePrefix: Uint8Array[] = [];
+    #upgradeWrites: ReturnType<typeof PromiseWithResolvers<void>> | undefined;
     #tls: PreparedTLS | undefined;
     #tlsInfo: tcp.TLSInfo | undefined;
-    #ready = PromiseWithResolvers<unknown>();
+    #ready = PromiseWithResolvers();
     #context: Context;
     #local: tcp.Address | undefined;
     #remote: tcp.Address | undefined;
@@ -134,6 +147,8 @@ export class Socket extends Duplex {
         this.#touch();
     }
     static {
+        upgradeSocket = (target, source, context, host, emitSecureConnect) =>
+            target.#startUpgrade(source, context, host, emitSecureConnect);
         configureTLS = (socket, context) => {
             socket.#tls = context;
         };
@@ -173,6 +188,7 @@ export class Socket extends Duplex {
         if (opts.timeout !== undefined) this.setTimeout(opts.timeout);
         if (callback !== undefined) this.once('connect', callback as any);
         this.connecting = true;
+        this.#connectHost = host;
         this.#context = capture();
         this.#touch();
         PromisePrototypeThen(
@@ -260,6 +276,155 @@ export class Socket extends Duplex {
         if (!this.destroyed) this.emit('ready');
         if (!this.destroyed && this.readableFlowing !== false) this.read(0);
     }
+    #startUpgrade(
+        source: Socket,
+        context: PreparedTLS,
+        host: string | undefined,
+        emitSecureConnect: boolean,
+    ) {
+        if (!(source instanceof Socket)) throw invalidArgType('socket', 'a net.Socket', source);
+        if (
+            source === this ||
+            source.destroyed ||
+            source.connecting ||
+            source.#handle === null ||
+            source.#tls !== undefined ||
+            source.#tlsInfo !== undefined ||
+            source.#upgradeTarget !== undefined ||
+            source.writableEnded ||
+            source._readableState.ended
+        )
+            throw codedError(
+                Error,
+                'ERR_INVALID_STATE',
+                'STARTTLS requires a connected, open plaintext socket',
+            );
+        if (
+            source.readableEncoding ||
+            source._readableState.pipes.length !== 0 ||
+            source._readableState.objectMode ||
+            source.writableCorked !== 0
+        )
+            throw codedError(
+                Error,
+                'ERR_INVALID_STATE',
+                'STARTTLS requires an uncorked byte stream without active pipes or a decoder',
+            );
+        if (this.destroyed || this.connecting || this.#handle !== null)
+            throw codedError(Error, 'ERR_INVALID_STATE', 'TLS socket is already active');
+        const name =
+            context.servername ??
+            host ??
+            source.#connectHost ??
+            source.remoteAddress ??
+            'localhost';
+        const handle = source.#handle;
+        this.#tls = context;
+        this.#upgradeSource = source;
+        this.#handshake = handle;
+        this.#referenced = source.#referenced;
+        this.#local = source.#local;
+        this.#remote = source.#remote;
+        this.#context = capture();
+        this.connecting = true;
+        this.#touch();
+        // Install the guard before any await or callback. Old read/write APIs must
+        // never start another plaintext operation after this point.
+        source.#upgradeTarget = this;
+        source._readableState.flowing = false;
+        if (source.#timer !== undefined) clearTimeout(source.#timer);
+        source.#timer = undefined;
+        // The stream queue contains bytes that have not been delivered to JS.
+        // Preserve them verbatim; they may already contain the TLS ClientHello.
+        const queue = source._readableState.queue;
+        for (let i = 0; i < queue.length; i++) source.#upgradePrefix[i] = queue[i];
+        queue.length = 0;
+        source._readableState.length = 0;
+        if (source._writableState.active || source._writableState.queue.length !== 0) {
+            source.#upgradeWrites = PromiseWithResolvers<void>();
+            PromisePrototypeThen(source.#upgradeWrites.promise, noop, noop);
+        }
+        tcp.cancelRead(handle);
+        PromisePrototypeThen(
+            this.#upgrade(source, context, name, emitSecureConnect),
+            noop,
+            (error) => {
+                if (!this.destroyed) this.destroy(systemError(error));
+            },
+        );
+    }
+    async #upgrade(source: Socket, context: PreparedTLS, host: string, emitSecureConnect: boolean) {
+        // Wait for the read task to relinquish its native Arc and capture any
+        // bytes that raced the cancellation. Complete existing plaintext writes
+        // before emitting or consuming any TLS records.
+        if (source.#readTask !== undefined) await source.#readTask;
+        if (source.#upgradeWrites !== undefined) await source.#upgradeWrites.promise;
+        if (this.destroyed || source.destroyed) return;
+        const handle = source.#handle;
+        if (handle === null || source.#local === undefined || source.#remote === undefined)
+            throw closedError();
+        const prefix = Buffer.concat(source.#upgradePrefix);
+        source.#upgradePrefix = [];
+        source.#handle = null;
+        let connection: tcp.Connection;
+        try {
+            connection = await tcp.upgrade(
+                [handle, source.#local, source.#remote],
+                context,
+                host,
+                prefix,
+            );
+        } finally {
+            this.#handshake = null;
+        }
+        if (this.destroyed || source.destroyed) {
+            tcp.closeSocket(connection[0]);
+            return;
+        }
+        this.#attach(connection);
+        this.emit('secure');
+        if (emitSecureConnect && !this.destroyed) this.emit('secureConnect');
+        if (!this.destroyed) this.emit('ready');
+        if (!this.destroyed && this.readableFlowing !== false) this.read(0);
+    }
+    #settleUpgradeWrites(error?: unknown) {
+        const pending = this.#upgradeWrites;
+        if (pending === undefined) return;
+        if (
+            error !== undefined ||
+            (!this._writableState.active && this._writableState.queue.length === 0)
+        ) {
+            this.#upgradeWrites = undefined;
+            if (error !== undefined) pending.reject(error);
+            else pending.resolve();
+        }
+    }
+    read(size?: number): any {
+        if (this.#upgradeTarget !== undefined) return null;
+        return super.read(size);
+    }
+    resume(): this {
+        if (this.#upgradeTarget !== undefined) return this;
+        return super.resume();
+    }
+    write(chunk: any, encoding?: any, callback?: any): boolean {
+        if (this.#upgradeTarget !== undefined)
+            throw codedError(
+                Error,
+                'ERR_INVALID_STATE',
+                'Plaintext socket has been upgraded to TLS',
+            );
+        return super.write(chunk, encoding, callback);
+    }
+    end(chunk?: any, encoding?: any, callback?: any): this {
+        if (this.#upgradeTarget !== undefined)
+            throw codedError(
+                Error,
+                'ERR_INVALID_STATE',
+                'Plaintext socket has been upgraded to TLS',
+            );
+        return super.end(chunk, encoding, callback);
+    }
     async #getHandle() {
         if (this.#handle !== null) return this.#handle;
         if (!this.connecting) throw closedError();
@@ -270,7 +435,12 @@ export class Socket extends Duplex {
     #touch() {
         if (this.#timer !== undefined) clearTimeout(this.#timer);
         this.#timer = undefined;
-        if (!this.destroyed && this.#timeout > 0 && (this.connecting || this.#handle !== null)) {
+        if (
+            this.#upgradeTarget === undefined &&
+            !this.destroyed &&
+            this.#timeout > 0 &&
+            (this.connecting || this.#handle !== null)
+        ) {
             this.#timer = inContext(this.#context, setTimeout, undefined, [
                 () => {
                     this.#timer = undefined;
@@ -282,20 +452,38 @@ export class Socket extends Duplex {
         }
     }
     _read(size: number) {
-        if (this.destroyed || (!this.connecting && this.#handle === null)) {
+        if (
+            this.#upgradeTarget !== undefined ||
+            this.destroyed ||
+            (!this.connecting && this.#handle === null)
+        ) {
             this._readableState.reading = false;
             return;
         }
         const task = inContext<Promise<void>>(this.#context, this.#readSocket, this, [size]);
-        PromisePrototypeThen(task, noop, (error) => {
-            if (!this.destroyed) this.destroy(systemError(error));
-        });
+        this.#readTask = task;
+        PromisePrototypeThen(
+            task,
+            () => {
+                if (this.#readTask === task) this.#readTask = undefined;
+            },
+            (error) => {
+                if (this.#readTask === task) this.#readTask = undefined;
+                if (!this.destroyed && this.#upgradeTarget === undefined)
+                    this.destroy(systemError(error));
+            },
+        );
     }
     async #readSocket(size: number) {
         const handle = await this.#getHandle();
-        if (this.destroyed) return;
+        if (this.destroyed || this.#upgradeTarget !== undefined) return;
         const data = await tcp.read(handle, MathMin(size || 65536, 65536));
         if (this.destroyed) return;
+        if (this.#upgradeTarget !== undefined) {
+            this._readableState.reading = false;
+            if (data !== undefined) this.#upgradePrefix[this.#upgradePrefix.length] = data;
+            return;
+        }
         if (data === undefined) {
             this.push(null);
             return;
@@ -307,8 +495,20 @@ export class Socket extends Duplex {
     _write(chunk: any, encoding: any, callback: Function) {
         PromisePrototypeThen(
             this.#writeSocket(chunk, encoding),
-            () => callback(),
-            (error) => callback(systemError(error)),
+            () => {
+                try {
+                    callback();
+                } finally {
+                    this.#settleUpgradeWrites();
+                }
+            },
+            (error) => {
+                try {
+                    callback(systemError(error));
+                } finally {
+                    this.#settleUpgradeWrites(error);
+                }
+            },
         );
     }
     async #writeSocket(chunk: any, encoding: any) {
@@ -341,6 +541,12 @@ export class Socket extends Duplex {
         );
     }
     _destroy(error: any, callback: Function) {
+        this.#settleUpgradeWrites(error ?? closedError());
+        const target = this.#upgradeTarget;
+        const source = this.#upgradeSource;
+        this.#upgradeTarget = undefined;
+        this.#upgradeSource = undefined;
+        if (target !== undefined && !target.destroyed) target.destroy(error);
         this.connecting = false;
         this.pending = false;
         if (this.#timer !== undefined) clearTimeout(this.#timer);
@@ -354,6 +560,10 @@ export class Socket extends Duplex {
         this.#writtenBytes += this.#activeWritten;
         this.#activeWritten = 0;
         this.#ready.resolve(null);
+        if (source !== undefined) {
+            source.#upgradeTarget = undefined;
+            if (!source.destroyed) source.destroy();
+        }
         callback(error);
     }
     // Node's close event carries a hadError boolean; the shared Stream emits no arguments.
@@ -395,6 +605,10 @@ export class Socket extends Duplex {
         return this;
     }
     ref(): this {
+        if (this.#upgradeTarget !== undefined) {
+            this.#upgradeTarget.ref();
+            return this;
+        }
         this.#referenced = true;
         if (this.#handle !== null) tcp.refSocket(this.#handle, true);
         if (this.#pendingConnect !== null) tcp.refConnect(this.#pendingConnect, true);
@@ -403,6 +617,10 @@ export class Socket extends Duplex {
         return this;
     }
     unref(): this {
+        if (this.#upgradeTarget !== undefined) {
+            this.#upgradeTarget.unref();
+            return this;
+        }
         this.#referenced = false;
         if (this.#handle !== null) tcp.refSocket(this.#handle, false);
         if (this.#pendingConnect !== null) tcp.refConnect(this.#pendingConnect, false);
@@ -418,4 +636,4 @@ export class Socket extends Duplex {
         }
     }
 }
-export { acceptSocket, configureTLS, tlsInfo };
+export { acceptSocket, configureTLS, tlsInfo, upgradeSocket };
