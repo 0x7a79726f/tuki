@@ -20,6 +20,8 @@ mod asynchronous;
 use asynchronous::*;
 mod threadsafe;
 use threadsafe::*;
+mod buffers;
+use buffers::*;
 mod lifecycle;
 use lifecycle::*;
 pub(crate) use lifecycle::initialize_lifecycle;
@@ -752,6 +754,24 @@ fn retain_symbols() {
         napi_reject_deferred as *const (),
         napi_is_promise as *const (),
         napi_get_last_error_info as *const (),
+        napi_create_arraybuffer as *const (),
+        napi_is_arraybuffer as *const (),
+        napi_get_arraybuffer_info as *const (),
+        napi_detach_arraybuffer as *const (),
+        napi_is_detached_arraybuffer as *const (),
+        napi_create_typedarray as *const (),
+        napi_is_typedarray as *const (),
+        napi_get_typedarray_info as *const (),
+        napi_create_dataview as *const (),
+        napi_is_dataview as *const (),
+        napi_get_dataview_info as *const (),
+        napi_create_buffer as *const (),
+        napi_create_buffer_copy as *const (),
+        napi_is_buffer as *const (),
+        napi_get_buffer_info as *const (),
+        node_api_create_buffer_from_arraybuffer as *const (),
+        napi_create_external_arraybuffer as *const (),
+        napi_create_external_buffer as *const (),
         napi_create_threadsafe_function as *const (),
         napi_call_threadsafe_function as *const (),
         napi_acquire_threadsafe_function as *const (),
