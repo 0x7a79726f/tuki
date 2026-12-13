@@ -102,6 +102,31 @@ impl<'js> Ctx<'js> {
         Value::from_raw(*self, api::Value::from_f64(number))
     }
 
+    pub fn bigint(&self, negative: bool, magnitude_be: &[u8]) -> Value<'js> {
+        let value = api::BigInt::create_from_magnitude_bytes_be(self.vm, negative, magnitude_be);
+        Value::from_raw(*self, api::Value::from_bigint(value))
+    }
+
+    pub fn symbol(&self, description: Option<&[u16]>) -> Value<'js> {
+        use libjs_rust::runtime::symbol::{Kind, Symbol};
+        let symbol = Symbol::create(self.vm, description.map(Utf16String::from_utf16), Kind::Unique);
+        Value::from_raw(*self, api::Value::from_symbol(symbol))
+    }
+
+    pub fn date(&self, milliseconds: f64) -> Result<Value<'js>> {
+        let date = api::Date::create(self.vm, self.realm()?, api::time_clip(milliseconds));
+        Ok(Value::from_raw(*self, api::Value::from_object(date)))
+    }
+
+    pub fn evaluate_script(&self, source: &[u16]) -> Result<Value<'js>> {
+        let source = Utf16String::from_utf16(source);
+        let script = api::Script::parse_with_filename(self.vm, &source, self.realm()?, "tuki:native-script")
+            .map_err(|errors| crate::module_loader::evaluation::parse_error("tuki:native-script", &errors))?;
+        self.vm.run_script(script, None)
+            .map(|value| Value::from_raw(*self, value))
+            .map_err(|error| Error::from_throw(*self, error))
+    }
+
     pub fn boolean(&self, value: bool) -> Value<'js> {
         Value::from_raw(*self, api::Value::from_bool(value))
     }
@@ -191,6 +216,23 @@ impl<'js> Value<'js> {
 
     pub fn is_bigint(&self) -> bool {
         self.raw.is_bigint()
+    }
+
+    pub fn bigint_parts(&self) -> Option<(bool, Vec<u8>)> {
+        if !self.is_bigint() { return None; }
+        let bigint = self.raw.as_bigint();
+        Some((bigint.is_negative(), bigint.magnitude_to_bytes_be()))
+    }
+
+    pub fn date_value(&self) -> Option<f64> {
+        self.as_object()?.raw.downcast::<api::Date>().map(|date| date.date_value())
+    }
+
+    pub fn instance_of(&self, constructor: &Value<'js>) -> Result<bool> {
+        self.ctx.ensure_same_vm(constructor.ctx())?;
+        libjs_rust::runtime::value::instance_of(self.ctx.vm, self.raw, constructor.raw)
+            .map(|value| value.to_boolean())
+            .map_err(|error| Error::from_throw(self.ctx, error))
     }
 
     pub fn as_utf16(&self) -> Option<Vec<u16>> {
@@ -392,6 +434,47 @@ impl<'js> Object<'js> {
             .map_err(|error| Error::from_throw(self.ctx, error))?;
         self.raw.internal_delete(self.ctx.vm, &key)
             .map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
+    pub fn set_integrity(&self, freeze: bool) -> Result<()> {
+        use libjs_rust::runtime::object::IntegrityLevel;
+        let level = if freeze { IntegrityLevel::Frozen } else { IntegrityLevel::Sealed };
+        let success = self.raw.set_integrity_level(self.ctx.vm, level)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        if success { Ok(()) } else { Err(Error::type_error("Could not set object integrity")) }
+    }
+
+    /// Collect property names in engine key order, optionally including prototypes.
+    pub fn property_names(&self, inherited: bool, filter: u32, numbers_to_strings: bool) -> Result<Object<'js>> {
+        let mut current = Some(self.clone());
+        let mut seen: Vec<Value<'js>> = Vec::new();
+        let mut names = Vec::new();
+        while let Some(object) = current {
+            let keys = object.raw.internal_own_property_keys(self.ctx.vm)
+                .map_err(|error| Error::from_throw(self.ctx, error))?;
+            for index in 0..keys.len() {
+                let Some(key) = keys.get(index) else { continue; };
+                let key = Value::from_raw(self.ctx, key);
+                if seen.iter().any(|previous| previous.strict_equals(&key)) { continue; }
+                seen.push(key.clone());
+                if (filter & 8 != 0 && key.is_string()) || (filter & 16 != 0 && key.is_symbol()) { continue; }
+                let raw_key = key.raw.to_property_key(self.ctx.vm)
+                    .map_err(|error| Error::from_throw(self.ctx, error))?;
+                let descriptor = object.raw.internal_get_own_property(self.ctx.vm, &raw_key)
+                    .map_err(|error| Error::from_throw(self.ctx, error))?;
+                let Some(descriptor) = descriptor else { continue; };
+                if (filter & 1 != 0 && descriptor.writable != Some(true))
+                    || (filter & 2 != 0 && descriptor.enumerable != Some(true))
+                    || (filter & 4 != 0 && descriptor.configurable != Some(true)) { continue; }
+                let key = if !numbers_to_strings && raw_key.is_number() {
+                    let string = key.to_string()?;
+                    self.ctx.number(string.parse::<u32>().map_err(|_| Error::message("Invalid indexed property"))? as f64)
+                } else { key };
+                names.push(key);
+            }
+            current = if inherited { object.prototype()?.as_object() } else { None };
+        }
+        Array::from_iter(self.ctx, names)
     }
 
     pub fn prototype(&self) -> Result<Value<'js>> {
