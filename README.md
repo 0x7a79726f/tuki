@@ -149,6 +149,10 @@ self-checks, offline execution, and migration coverage.
 - [Runtime testing](docs/runtime-testing.md)
 - [Benchmarks](docs/node-compat-benchmarks.md)
 
+## Support
+
+If you find Tuki useful and would like to support its development, you can contribute through [Patreon](https://www.patreon.com/twlite) or [Buy Me Momo](https://buymemomo.com/twilight).
+
 ## License
 
 [MIT](LICENSE). Tuki executables include third-party code under other licenses. See
