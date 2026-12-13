@@ -28,6 +28,10 @@ async fn vm_realms_and_repeated_scripts() {
         equal(sandbox.newGlobal, 3);
         sandbox.count = 40;
         equal(runInContext('count', sandbox), 40);
+        const increment = vm.compileFunction('count++', [], { parsingContext: sandbox });
+        increment();
+        equal(runInContext('count', sandbox), 41);
+        equal(sandbox.count, 41);
         runInContext('delete shared', sandbox);
         equal('shared' in sandbox, false);
         equal(vm.runInNewContext('1 + 2'), 3);
@@ -48,7 +52,9 @@ async fn vm_direct_context_functions_and_errors() {
         equal(fn(4), 12);
         equal(fn instanceof Function, false);
         equal(fn instanceof vm.runInContext('Function', context), true);
-        equal(vm.compileFunction('return x + 1', ['x'])(4), 5);
+        const mainFn = vm.compileFunction('return x + 1', ['x']);
+        equal(mainFn(4), 5);
+        equal(mainFn.name, '');
         let syntax = false;
         try { new vm.Script('const ='); } catch (error) { syntax = error instanceof SyntaxError; }
         equal(syntax, true);

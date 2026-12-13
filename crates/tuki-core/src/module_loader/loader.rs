@@ -72,7 +72,7 @@ fn load_imported_module(
     let realm = match referrer {
         ImportedModuleReferrer::Script(script) => Some(script.realm()),
         ImportedModuleReferrer::Realm(realm) => Some(realm),
-        ImportedModuleReferrer::CyclicModule(_) => vm.current_realm(),
+        ImportedModuleReferrer::CyclicModule(_) => HostState::get(vm).ok().and_then(|host| host.main_realm.get()),
     };
     let main = HostState::get(vm).ok().and_then(|host| host.main_realm.get());
     if base.starts_with(crate::realms::SCRIPT_PREFIX) || (main.is_some() && realm != main) {

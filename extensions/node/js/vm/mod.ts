@@ -5,7 +5,8 @@ import { codedError, invalidArgType, outOfRange } from 'tuki:node/errors';
 const {
     WeakMap, WeakMapPrototypeGet, WeakMapPrototypeSet, WeakMapPrototypeHas,
     ObjectGetOwnPropertyDescriptor, ObjectDefineProperty, ObjectCreate, ObjectFreeze,
-    ObjectIsExtensible, ReflectOwnKeys, ReflectDeleteProperty,
+    ObjectIsExtensible, ObjectIs, ReflectOwnKeys, ReflectDeleteProperty,
+    Map, MapPrototypeGet, MapPrototypeSet,
     ArrayIsArray, NumberIsInteger, String, Symbol, Error,
 } = primordials;
 
@@ -19,6 +20,7 @@ type RecordState = {
     direct: boolean;
     baseline: PropertyKey[];
     tracked: PropertyKey[];
+    snapshots: Map<PropertyKey, PropertyDescriptor | undefined>;
     depth: number;
 };
 const contexts = new WeakMap<object, RecordState>();
@@ -96,20 +98,25 @@ function remember(record: RecordState, key: PropertyKey): void {
 // LibJS creates its own intrinsic-backed global. Synchronize own property
 // descriptors at execution boundaries without exposing unmodified intrinsics
 // on the supplied sandbox. Objects themselves are shared, not serialized.
+function sameDescriptor(a: PropertyDescriptor | undefined, b: PropertyDescriptor | undefined): boolean {
+    if (a === undefined || b === undefined) return a === b;
+    return a.configurable === b.configurable && a.enumerable === b.enumerable &&
+        a.writable === b.writable && ObjectIs(a.value, b.value) && a.get === b.get && a.set === b.set;
+}
 function importSandbox(record: RecordState): void {
     if (record.direct) return;
     const keys = ReflectOwnKeys(record.sandbox);
+    for (let i = 0; i < keys.length; i++) remember(record, keys[i]);
     for (let i = 0; i < record.tracked.length; i++) {
         const key = record.tracked[i];
-        if (!contains(keys, key)) ReflectDeleteProperty(record.global, key);
-    }
-    for (let i = 0; i < keys.length; i++) {
-        const key = keys[i];
         const descriptor = ObjectGetOwnPropertyDescriptor(record.sandbox, key);
-        if (descriptor !== undefined) {
-            ObjectDefineProperty(record.global, key, descriptor);
-            remember(record, key);
-        }
+        const previous = MapPrototypeGet(record.snapshots, key);
+        // Changes performed by functions retained from the realm must not be
+        // overwritten by an unchanged sandbox at the next script boundary.
+        if (sameDescriptor(descriptor, previous)) continue;
+        if (descriptor === undefined) ReflectDeleteProperty(record.global, key);
+        else ObjectDefineProperty(record.global, key, descriptor);
+        MapPrototypeSet(record.snapshots, key, descriptor);
     }
 }
 function exportSandbox(record: RecordState): void {
@@ -124,6 +131,7 @@ function exportSandbox(record: RecordState): void {
         const descriptor = ObjectGetOwnPropertyDescriptor(record.global, key);
         if (descriptor === undefined) ReflectDeleteProperty(record.sandbox, key);
         else ObjectDefineProperty(record.sandbox, key, descriptor);
+        MapPrototypeSet(record.snapshots, key, descriptor);
     }
 }
 function getContext(context: any): RecordState {
@@ -148,7 +156,7 @@ export function createContext(contextObject: any = {}, contextOptionsValue?: any
     contextOptions(contextOptionsValue);
     const [handle, global] = vmCreateContext();
     const sandbox = direct ? global : contextObject;
-    const record: RecordState = { handle, global, sandbox, direct, baseline: direct ? [] : ReflectOwnKeys(global), tracked: [], depth: 0 };
+    const record: RecordState = { handle, global, sandbox, direct, baseline: direct ? [] : ReflectOwnKeys(global), tracked: [], snapshots: new Map(), depth: 0 };
     importSandbox(record);
     WeakMapPrototypeSet(contexts, sandbox, record);
     return sandbox;

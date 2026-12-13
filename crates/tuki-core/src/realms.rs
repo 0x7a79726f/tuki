@@ -81,6 +81,6 @@ pub fn compile_function<'js>(ctx: Ctx<'js>, handle: Value<'js>, params: Vec<Stri
     // The constructor parses parameters and body separately, preventing a
     // malformed parameter from escaping the function expression below.
     constructor.call(ctx.undefined(), &args)?;
-    let source = format!("(function anonymous({}\n) {{\n{}\n}})", params.join(","), body);
+    let source = format!("(function ({}\n) {{\n{}\n}})", params.join(","), body);
     run(ctx, handle, &source, filename, line, column)
 }
