@@ -18,6 +18,8 @@ mod extra;
 use extra::*;
 mod asynchronous;
 use asynchronous::*;
+mod threadsafe;
+use threadsafe::*;
 mod lifecycle;
 use lifecycle::*;
 pub(crate) use lifecycle::initialize_lifecycle;
@@ -58,6 +60,7 @@ struct Environment {
     lifecycle: Lifecycle,
     closing: Cell<bool>,
     works: RefCell<std::collections::HashMap<NonZeroUsize, Rc<AsyncWork>>>,
+    threadsafe: RefCell<std::collections::HashMap<NonZeroUsize, Rc<ThreadsafeOwner>>>,
 }
 
 impl Environment {
@@ -77,6 +80,7 @@ impl Environment {
             lifecycle: Lifecycle::default(),
             closing: Cell::new(false),
             works: RefCell::default(),
+            threadsafe: RefCell::default(),
         }))
     }
 
