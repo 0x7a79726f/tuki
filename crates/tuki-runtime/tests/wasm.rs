@@ -5,7 +5,9 @@ use tuki_runtime::builder;
 #[tokio::test]
 async fn wasm_handles_and_buffers_survive_collection() {
     let mut runtime = builder().build().unwrap();
-    runtime.preload(r#"
+    runtime
+        .preload(
+            r#"
         // Module that imports env.memory and exports load(i32)->i32.
         const bytes = new Uint8Array([
             0,97,115,109,1,0,0,0,1,6,1,96,1,127,1,127,
@@ -20,16 +22,26 @@ async fn wasm_handles_and_buffers_survive_collection() {
             globalThis.retainedBuffer = memory.buffer;
             globalThis.retainedLoad = instance.exports.load;
         }
-    "#, "wasm-preload.mjs").await.unwrap();
+    "#,
+            "wasm-preload.mjs",
+        )
+        .await
+        .unwrap();
     runtime.run_gc();
     runtime.run_gc();
-    runtime.execute_main(r#"
+    runtime
+        .execute_main(
+            r#"
         const view = new Uint8Array(globalThis.retainedBuffer);
         view[123] = 74;
         if (globalThis.retainedLoad(123) !== 74) throw Error('WASM memory lost across GC');
         delete globalThis.retainedLoad;
         delete globalThis.retainedBuffer;
-    "#, None).await.unwrap();
+    "#,
+            None,
+        )
+        .await
+        .unwrap();
     runtime.run_gc();
     runtime.run_gc();
 }

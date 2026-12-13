@@ -4,11 +4,11 @@
 //! cached native handle (as in Ladybird's WebAssembly bindings). This cycle
 //! is collectible, unlike independent persistent roots.
 
-use std::{ffi::c_void, ptr::NonNull};
+use crate::agent::vm;
 use libjs_rust::api::{self, DeferGc, Gc, NativeFunction, Trace, Visitor};
 use libwasm_engine::runtime::{ExternValue, InstanceAddress, heap};
+use std::{ffi::c_void, ptr::NonNull};
 use tuki_core::values::{Ctx, Error, Result, Value, engine};
-use crate::agent::vm;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Entity {
@@ -49,14 +49,20 @@ pub(crate) fn wrap<'js>(ctx: Ctx<'js>, entity: Entity) -> Value<'js> {
         unsafe { Gc::from_non_null(previous) }
     } else {
         let function = NativeFunction::create_anonymous(
-            vm, entity,
-            |vm, _: &Entity| vm.throw_completion_with_message(
-                api::ErrorKind::TypeError, "WebAssembly native handles cannot be called".into(),
-            ),
+            vm,
+            entity,
+            |vm, _: &Entity| {
+                vm.throw_completion_with_message(
+                    api::ErrorKind::TypeError,
+                    "WebAssembly native handles cannot be called".into(),
+                )
+            },
             0,
         );
         let object: Gc<api::Object> = function.upcast();
-        unsafe { heap::set_host_object(cell.as_ptr().cast(), object.as_non_null().as_ptr().cast()) };
+        unsafe {
+            heap::set_host_object(cell.as_ptr().cast(), object.as_non_null().as_ptr().cast())
+        };
         object
     };
     // SAFETY: The cell is live and GC is deferred until wrap roots it.
@@ -65,7 +71,9 @@ pub(crate) fn wrap<'js>(ctx: Ctx<'js>, entity: Entity) -> Value<'js> {
 
 pub(crate) fn get(value: &Value<'_>) -> Option<Entity> {
     let raw = unsafe { engine::raw(value) };
-    if !raw.is_object() { return None; }
+    if !raw.is_object() {
+        return None;
+    }
     NativeFunction::captures_if::<Entity>(&raw.as_object()).copied()
 }
 

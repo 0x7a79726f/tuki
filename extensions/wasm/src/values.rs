@@ -1,16 +1,24 @@
 //! Numeric JS/WASM conversions and synchronous imported functions.
 
-use std::{cell::RefCell, rc::Rc, ptr::NonNull};
+use crate::{
+    agent::vm,
+    entity::{self, Entity},
+};
 use libjs_rust::api::{self, BigInt, Gc, Vm};
 use libwasm_engine::{
-    runtime::{self, ExternValue, HostFunction, HostOutcome, MarkedValues, Store, Trap, Value as WasmValue},
+    runtime::{
+        self, ExternValue, HostFunction, HostOutcome, MarkedValues, Store, Trap, Value as WasmValue,
+    },
     types::{FuncType, RefType, ValType},
 };
+use std::{cell::RefCell, ptr::NonNull, rc::Rc};
 use tuki_core::values::{Ctx, Error, Result, Value, engine};
-use crate::{agent::vm, entity::{self, Entity}};
 
 pub(crate) fn numeric(ty: ValType) -> bool {
-    matches!(ty, ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64)
+    matches!(
+        ty,
+        ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64
+    )
 }
 
 pub(crate) fn numeric_type(name: &str) -> Result<ValType> {
@@ -35,7 +43,11 @@ pub(crate) fn from_js(value: &Value<'_>, ty: ValType) -> Result<WasmValue> {
         ValType::F32 => WasmValue::F32((raw.to_double(vm).map_err(error)? as f32).to_bits()),
         ValType::F64 => WasmValue::F64(raw.to_double(vm).map_err(error)?.to_bits()),
         ValType::Ref(ty) if ty.nullable && value.is_null() => WasmValue::Ref(0),
-        _ => return Err(Error::type_error("Unsupported WebAssembly reference or vector conversion")),
+        _ => {
+            return Err(Error::type_error(
+                "Unsupported WebAssembly reference or vector conversion",
+            ));
+        }
     })
 }
 
@@ -49,32 +61,52 @@ pub(crate) fn to_js<'js>(ctx: Ctx<'js>, value: WasmValue) -> Result<Value<'js>> 
         WasmValue::F32(bits) => ctx.number(f64::from(f32::from_bits(bits))),
         WasmValue::F64(bits) => ctx.number(f64::from_bits(bits)),
         WasmValue::Ref(0) => ctx.null(),
-        _ => return Err(Error::type_error("Unsupported WebAssembly reference or vector conversion")),
+        _ => {
+            return Err(Error::type_error(
+                "Unsupported WebAssembly reference or vector conversion",
+            ));
+        }
     })
 }
 
 pub(crate) fn table_type(name: &str) -> Result<RefType> {
     match name {
         "anyfunc" | "funcref" => Ok(RefType::FUNCREF),
-        _ => Err(Error::type_error("Unsupported WebAssembly table element type")),
+        _ => Err(Error::type_error(
+            "Unsupported WebAssembly table element type",
+        )),
     }
 }
 
 pub(crate) fn table_ref(store: &Store, ty: RefType, value: &Value<'_>) -> Result<u64> {
-    if value.is_null() && ty.nullable { return Ok(0); }
+    if value.is_null() && ty.nullable {
+        return Ok(0);
+    }
     if ty == RefType::FUNCREF {
         if let Some(Entity::Extern(ExternValue::Function(address))) = entity::get(value) {
             return Ok(store.function_reference(address));
         }
     }
-    Err(Error::type_error("Expected a compatible WebAssembly function or null"))
+    Err(Error::type_error(
+        "Expected a compatible WebAssembly function or null",
+    ))
 }
 
-pub(crate) fn table_value<'js>(ctx: Ctx<'js>, store: &Store, ty: RefType, bits: u64) -> Result<Value<'js>> {
-    if bits == 0 { return Ok(ctx.null()); }
+pub(crate) fn table_value<'js>(
+    ctx: Ctx<'js>,
+    store: &Store,
+    ty: RefType,
+    bits: u64,
+) -> Result<Value<'js>> {
+    if bits == 0 {
+        return Ok(ctx.null());
+    }
     if ty == RefType::FUNCREF {
         if let Some(address) = store.function_from_reference(bits) {
-            return Ok(entity::wrap(ctx, Entity::Extern(ExternValue::Function(address))));
+            return Ok(entity::wrap(
+                ctx,
+                Entity::Extern(ExternValue::Function(address)),
+            ));
         }
     }
     Err(Error::type_error("Unsupported WebAssembly table reference"))
@@ -96,14 +128,21 @@ impl Host {
         let vm = unsafe { self.vm.as_ref() };
         let ctx = unsafe { engine::context(vm) }?;
         let callable = unsafe { engine::wrap(ctx, api::Value::from_object(self.function)) };
-        let function = callable.as_function().ok_or_else(|| Error::type_error("Expected callable import"))?;
-        let args = arguments.iter().map(|value| to_js(ctx, *value)).collect::<Result<Vec<_>>>()?;
+        let function = callable
+            .as_function()
+            .ok_or_else(|| Error::type_error("Expected callable import"))?;
+        let args = arguments
+            .iter()
+            .map(|value| to_js(ctx, *value))
+            .collect::<Result<Vec<_>>>()?;
         let result = function.call(ctx.undefined(), &args)?;
         let values = match self.ty.results.as_slice() {
             [] => Vec::new(),
             [ty] => vec![from_js(&result, *ty)?],
             types => {
-                let result = result.as_object().ok_or_else(|| Error::type_error("Expected multiple WebAssembly results"))?;
+                let result = result
+                    .as_object()
+                    .ok_or_else(|| Error::type_error("Expected multiple WebAssembly results"))?;
                 let length: u32 = result.get("length")?;
                 if length as usize != types.len() {
                     return Err(Error::type_error("Incorrect WebAssembly result count"));
@@ -122,7 +161,11 @@ impl Host {
 }
 
 impl HostFunction for Host {
-    fn call(&self, _: &mut Store, arguments: &[WasmValue]) -> std::result::Result<HostOutcome, Trap> {
+    fn call(
+        &self,
+        _: &mut Store,
+        arguments: &[WasmValue],
+    ) -> std::result::Result<HostOutcome, Trap> {
         match self.invoke(arguments) {
             Ok(result) => Ok(HostOutcome::Return(result)),
             Err(error) => {

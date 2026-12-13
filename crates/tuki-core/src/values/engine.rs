@@ -3,8 +3,8 @@
 //! Ordinary extensions must use the lifetime-bound values API. These operations
 //! are for engine integrations that implement their own collector-visible cells.
 
-use libjs_rust::api;
 use super::{Ctx, Error, Result, Value};
+use libjs_rust::api;
 
 /// # Safety
 /// Do not retain the VM beyond runtime shutdown. All engine access must occur

@@ -5,6 +5,7 @@
   "dependencies": {
     "@elysia/server-timing": "^1.4.1",
     "@napi-rs/canvas": "^1.2.1",
+    "@webviewjs/webview": "^0.6.0",
     "crypto-js": "4.2.0",
     "discord.js": "^14.28.1",
     "elysia": "^1.4.32",

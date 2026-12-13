@@ -10,13 +10,22 @@ declare module 'tuki:wasm/ops' {
     export function wasmInstanceExports(instance: unknown): [string, string, unknown][];
     export function wasmFunctionLength(func: unknown): number;
     export function wasmInvoke(func: unknown, args: unknown[]): any;
-    export function wasmMemoryNew(initial: number, maximum: number | undefined, shared: boolean): unknown;
+    export function wasmMemoryNew(
+        initial: number,
+        maximum: number | undefined,
+        shared: boolean,
+    ): unknown;
     export function wasmMemoryBuffer(memory: unknown): ArrayBuffer;
     export function wasmMemoryGrow(memory: unknown, delta: number): number;
     export function wasmGlobalNew(type: string, mutable: boolean, value: unknown): unknown;
     export function wasmGlobalGet(global: unknown): any;
     export function wasmGlobalSet(global: unknown, value: unknown): void;
-    export function wasmTableNew(type: string, initial: number, maximum: number | undefined, value: unknown): unknown;
+    export function wasmTableNew(
+        type: string,
+        initial: number,
+        maximum: number | undefined,
+        value: unknown,
+    ): unknown;
     export function wasmTableLength(table: unknown): number;
     export function wasmTableGet(table: unknown, index: number): unknown;
     export function wasmTableSet(table: unknown, index: number, value: unknown): void;

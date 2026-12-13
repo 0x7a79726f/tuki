@@ -2,27 +2,66 @@ import { primordials } from 'tuki:core/primordials';
 import { defineGlobal } from 'tuki:core/bootstrap';
 import { nativeBytes } from 'tuki:encoding/bytes';
 import {
-    wasmSetErrorFactory, wasmCompile, wasmCompileAsync, wasmValidate,
-    wasmModuleImports, wasmModuleExports, wasmCustomSections,
-    wasmInstantiate, wasmInstanceExports, wasmFunctionLength, wasmInvoke,
-    wasmMemoryNew, wasmMemoryBuffer, wasmMemoryGrow,
-    wasmGlobalNew, wasmGlobalGet, wasmGlobalSet,
-    wasmTableNew, wasmTableLength, wasmTableGet, wasmTableSet, wasmTableGrow,
+    wasmSetErrorFactory,
+    wasmCompile,
+    wasmCompileAsync,
+    wasmValidate,
+    wasmModuleImports,
+    wasmModuleExports,
+    wasmCustomSections,
+    wasmInstantiate,
+    wasmInstanceExports,
+    wasmFunctionLength,
+    wasmInvoke,
+    wasmMemoryNew,
+    wasmMemoryBuffer,
+    wasmMemoryGrow,
+    wasmGlobalNew,
+    wasmGlobalGet,
+    wasmGlobalSet,
+    wasmTableNew,
+    wasmTableLength,
+    wasmTableGet,
+    wasmTableSet,
+    wasmTableGrow,
 } from 'tuki:wasm/ops';
 
 const {
-    Error, TypeError, WeakMap, WeakMapPrototypeGet, WeakMapPrototypeSet,
-    ObjectCreate, ObjectFreeze, ObjectDefineProperty, String, SymbolToStringTag,
-    NumberIsFinite, MathTrunc, ArrayPrototypePush, Uint8Array,
+    Error,
+    TypeError,
+    WeakMap,
+    WeakMapPrototypeGet,
+    WeakMapPrototypeSet,
+    ObjectCreate,
+    ObjectFreeze,
+    ObjectDefineProperty,
+    String,
+    SymbolToStringTag,
+    NumberIsFinite,
+    MathTrunc,
+    ArrayPrototypePush,
+    Uint8Array,
 } = primordials;
 
 class CompileError extends Error {}
 class LinkError extends Error {}
 class RuntimeError extends Error {}
 
-for (const [ctor, name] of [[CompileError, 'CompileError'], [LinkError, 'LinkError'], [RuntimeError, 'RuntimeError']] as const) {
-    ObjectDefineProperty(ctor.prototype, 'name', { value: name, writable: true, configurable: true });
-    ObjectDefineProperty(ctor.prototype, 'message', { value: '', writable: true, configurable: true });
+for (const [ctor, name] of [
+    [CompileError, 'CompileError'],
+    [LinkError, 'LinkError'],
+    [RuntimeError, 'RuntimeError'],
+] as const) {
+    ObjectDefineProperty(ctor.prototype, 'name', {
+        value: name,
+        writable: true,
+        configurable: true,
+    });
+    ObjectDefineProperty(ctor.prototype, 'message', {
+        value: '',
+        writable: true,
+        configurable: true,
+    });
 }
 wasmSetErrorFactory((kind: string, message: string) => {
     if (kind === 'CompileError') return new CompileError(message);
@@ -79,7 +118,7 @@ function entityHandle(value: unknown): unknown {
     return handle;
 }
 function unwrap(value: unknown): unknown {
-    return isObject(value) ? WeakMapPrototypeGet(entities, value) ?? value : value;
+    return isObject(value) ? (WeakMapPrototypeGet(entities, value) ?? value) : value;
 }
 function register(wrapper: object, handle: unknown): void {
     WeakMapPrototypeSet(entities, wrapper, handle);
@@ -144,15 +183,25 @@ function wrapEntity(kind: string, handle: unknown, name = ''): any {
         case 'function': {
             // Exported WASM functions cannot be used as constructors.
             const exported = (...args: unknown[]) => wasmInvoke(handle, args);
-            ObjectDefineProperty(exported, 'length', { value: wasmFunctionLength(handle), configurable: true });
+            ObjectDefineProperty(exported, 'length', {
+                value: wasmFunctionLength(handle),
+                configurable: true,
+            });
             ObjectDefineProperty(exported, 'name', { value: name, configurable: true });
             result = exported;
             break;
         }
-        case 'memory': result = ObjectCreate(Memory.prototype); break;
-        case 'table': result = ObjectCreate(Table.prototype); break;
-        case 'global': result = ObjectCreate(Global.prototype); break;
-        default: throw new LinkError('Unsupported WebAssembly export kind: ' + kind);
+        case 'memory':
+            result = ObjectCreate(Memory.prototype);
+            break;
+        case 'table':
+            result = ObjectCreate(Table.prototype);
+            break;
+        case 'global':
+            result = ObjectCreate(Global.prototype);
+            break;
+        default:
+            throw new LinkError('Unsupported WebAssembly export kind: ' + kind);
     }
     register(result, handle);
     return result;
@@ -167,10 +216,14 @@ class Instance {
         const exports = ObjectCreate(null);
         for (let i = 0; i < raw.length; i++) {
             const entry = raw[i];
-            const name = entry[0], kind = entry[1], entity = entry[2];
+            const name = entry[0],
+                kind = entry[1],
+                entity = entry[2];
             ObjectDefineProperty(exports, name, {
                 value: wrapEntity(kind, entity, name),
-                writable: false, enumerable: true, configurable: false,
+                writable: false,
+                enumerable: true,
+                configurable: false,
             });
         }
         WeakMapPrototypeSet(instanceExports, this, ObjectFreeze(exports));
@@ -192,7 +245,9 @@ class Memory {
         WeakMapPrototypeSet(memoryBuffers, this, buffer);
         return buffer;
     }
-    grow(delta: number): number { return wasmMemoryGrow(entityHandle(this), index(delta, 'delta')); }
+    grow(delta: number): number {
+        return wasmMemoryGrow(entityHandle(this), index(delta, 'delta'));
+    }
 }
 
 class Global {
@@ -203,19 +258,30 @@ class Global {
         if (value === undefined) value = type === 'i64' ? 0n : 0;
         register(this, wasmGlobalNew(type, mutable, value));
     }
-    get value(): any { return wasmGlobalGet(entityHandle(this)); }
-    set value(value: unknown) { wasmGlobalSet(entityHandle(this), value); }
-    valueOf(): any { return wasmGlobalGet(entityHandle(this)); }
+    get value(): any {
+        return wasmGlobalGet(entityHandle(this));
+    }
+    set value(value: unknown) {
+        wasmGlobalSet(entityHandle(this), value);
+    }
+    valueOf(): any {
+        return wasmGlobalGet(entityHandle(this));
+    }
 }
 
 class Table {
-    constructor(descriptor: { element: string; initial: number; maximum?: number }, value: unknown = null) {
+    constructor(
+        descriptor: { element: string; initial: number; maximum?: number },
+        value: unknown = null,
+    ) {
         requireObject(descriptor, 'Table descriptor');
         const element = text(descriptor.element);
         const limits = descriptorLimits(descriptor);
         register(this, wasmTableNew(element, limits[0], limits[1], unwrap(value)));
     }
-    get length(): number { return wasmTableLength(entityHandle(this)); }
+    get length(): number {
+        return wasmTableLength(entityHandle(this));
+    }
     get(position: number): any {
         const value = wasmTableGet(entityHandle(this), index(position, 'index'));
         return value === null ? null : wrapEntity('function', value);
@@ -245,13 +311,21 @@ async function instantiate(source: unknown, imports?: object): Promise<any> {
 
 const WebAssembly = { compile, validate, instantiate };
 for (const [ctor, name] of [
-    [Module, 'Module'], [Instance, 'Instance'], [Memory, 'Memory'],
-    [Global, 'Global'], [Table, 'Table'],
-    [CompileError, 'CompileError'], [LinkError, 'LinkError'], [RuntimeError, 'RuntimeError'],
+    [Module, 'Module'],
+    [Instance, 'Instance'],
+    [Memory, 'Memory'],
+    [Global, 'Global'],
+    [Table, 'Table'],
+    [CompileError, 'CompileError'],
+    [LinkError, 'LinkError'],
+    [RuntimeError, 'RuntimeError'],
 ] as const) {
     ObjectDefineProperty(WebAssembly, name, { value: ctor, writable: true, configurable: true });
     if (ctor !== CompileError && ctor !== LinkError && ctor !== RuntimeError)
-        ObjectDefineProperty(ctor.prototype, SymbolToStringTag, { value: 'WebAssembly.' + name, configurable: true });
+        ObjectDefineProperty(ctor.prototype, SymbolToStringTag, {
+            value: 'WebAssembly.' + name,
+            configurable: true,
+        });
 }
 ObjectDefineProperty(WebAssembly, SymbolToStringTag, { value: 'WebAssembly', configurable: true });
 defineGlobal('WebAssembly', WebAssembly);

@@ -1,9 +1,7 @@
 //! A store belongs to exactly one Tuki VM and its LibGC heap.
 //! No store, JS values, or engine handles are sent to worker threads.
 
-use std::{
-    cell::RefCell, collections::HashMap, ptr::NonNull, rc::Rc, sync::Arc,
-};
+use std::{cell::RefCell, collections::HashMap, ptr::NonNull, rc::Rc, sync::Arc};
 
 use libjs_rust::api::{self, ArrayBuffer, GcWeak, Vm};
 use libwasm_engine::runtime::{MemoryAddress, Store, Trap};
@@ -42,17 +40,25 @@ impl Agent {
     }
 
     pub fn set_error_factory(&self, factory: Function<'_>) {
-        drop(self.error_factory.replace(Some(Persistent::save(factory.as_value()))));
+        drop(
+            self.error_factory
+                .replace(Some(Persistent::save(factory.as_value()))),
+        );
     }
 
     pub fn error(&self, ctx: Ctx<'_>, kind: &str, message: &str) -> Error {
-        let factory = self.error_factory.borrow().as_ref()
+        let factory = self
+            .error_factory
+            .borrow()
+            .as_ref()
             .map(|factory| factory.restore::<Function<'_>>(ctx));
         match factory {
-            Some(Ok(factory)) => match factory.call(ctx.undefined(), &[ctx.string(kind), ctx.string(message)]) {
-                Ok(value) => Error::throw(value),
-                Err(error) => error,
-            },
+            Some(Ok(factory)) => {
+                match factory.call(ctx.undefined(), &[ctx.string(kind), ctx.string(message)]) {
+                    Ok(value) => Error::throw(value),
+                    Err(error) => error,
+                }
+            }
             Some(Err(error)) => error,
             None => Error::message(message),
         }
@@ -68,14 +74,30 @@ impl Agent {
         self.error(ctx, "RuntimeError", &trap.message())
     }
 
-    pub fn with_store<R>(&self, ctx: Ctx<'_>, operation: impl FnOnce(&mut Store) -> Result<R>) -> Result<R> {
+    pub fn with_store<R>(
+        &self,
+        ctx: Ctx<'_>,
+        operation: impl FnOnce(&mut Store) -> Result<R>,
+    ) -> Result<R> {
         // The engine calls back into JS synchronously. A second invocation of
         // the same store is not supported yet; never alias its mutable borrow.
-        if !cfg!(any(target_arch = "x86_64", all(target_arch = "aarch64", not(windows)))) {
-            return Err(self.error(ctx, "RuntimeError", "WebAssembly execution is not supported on this target"));
+        if !cfg!(any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", not(windows))
+        )) {
+            return Err(self.error(
+                ctx,
+                "RuntimeError",
+                "WebAssembly execution is not supported on this target",
+            ));
         }
-        let mut slot = self.store.try_borrow_mut()
-            .map_err(|_| self.error(ctx, "RuntimeError", "Reentrant WebAssembly execution is not supported"))?;
+        let mut slot = self.store.try_borrow_mut().map_err(|_| {
+            self.error(
+                ctx,
+                "RuntimeError",
+                "Reentrant WebAssembly execution is not supported",
+            )
+        })?;
         let store = slot.get_or_insert_with(|| {
             // SAFETY: The VM and its heap outlive this agent.
             let vm = unsafe { self.vm.as_ref() };
