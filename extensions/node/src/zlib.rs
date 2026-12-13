@@ -3,7 +3,8 @@ use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, 
 use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
 use tuki_core::{
-    bytes::Bytes, extension, op, ops, state,
+    bytes::Bytes,
+    extension, op, ops, state,
     values::{Ctx, Error, NativeObject, Promise, Result},
 };
 
@@ -53,11 +54,20 @@ fn engine(mode: u32, level: u32, window: u32) -> std::result::Result<Engine, Str
         7 => Codec::Detect(Vec::new()),
         _ => return Err("Unknown compression mode".into()),
     };
-    Ok(Engine { codec, ended: false, window: bits })
+    Ok(Engine {
+        codec,
+        ended: false,
+        window: bits,
+    })
 }
 
 impl Engine {
-    fn process(&mut self, input: &[u8], flush: u32, limit: usize) -> std::result::Result<Bytes, String> {
+    fn process(
+        &mut self,
+        input: &[u8],
+        flush: u32,
+        limit: usize,
+    ) -> std::result::Result<Bytes, String> {
         if self.ended {
             return Ok(Bytes(Vec::new()));
         }
@@ -68,7 +78,11 @@ impl Engine {
             if prefix.len() < 2 && flush != 4 {
                 return Ok(Bytes(Vec::new()));
             }
-            let mode = if prefix.starts_with(&[0x1f, 0x8b]) { 4 } else { 2 };
+            let mode = if prefix.starts_with(&[0x1f, 0x8b]) {
+                4
+            } else {
+                2
+            };
             joined = std::mem::take(prefix);
             self.codec = Codec::Decompress(decoder(mode, self.window));
             joined.as_slice()
@@ -90,8 +104,14 @@ impl Engine {
                         _ => return Err("Unsupported compression flush".into()),
                     };
                     let (before_in, before_out) = (codec.total_in(), codec.total_out());
-                    let status = codec.compress(&input[offset..], &mut block, flush).map_err(|e| e.to_string())?;
-                    (status, codec.total_in() - before_in, codec.total_out() - before_out)
+                    let status = codec
+                        .compress(&input[offset..], &mut block, flush)
+                        .map_err(|e| e.to_string())?;
+                    (
+                        status,
+                        codec.total_in() - before_in,
+                        codec.total_out() - before_out,
+                    )
                 }
                 Codec::Decompress(codec) => {
                     // Drain in bounded chunks, then require StreamEnd on a finishing call.
@@ -102,8 +122,14 @@ impl Engine {
                         _ => return Err("Unsupported decompression flush".into()),
                     };
                     let (before_in, before_out) = (codec.total_in(), codec.total_out());
-                    let status = codec.decompress(&input[offset..], &mut block, mode).map_err(|e| e.to_string())?;
-                    (status, codec.total_in() - before_in, codec.total_out() - before_out)
+                    let status = codec
+                        .decompress(&input[offset..], &mut block, mode)
+                        .map_err(|e| e.to_string())?;
+                    (
+                        status,
+                        codec.total_in() - before_in,
+                        codec.total_out() - before_out,
+                    )
                 }
                 Codec::Detect(_) => unreachable!(),
             };
@@ -136,43 +162,82 @@ impl Engine {
 }
 
 #[op]
-fn zlib_create<'js>(ctx: Ctx<'js>, mode: u32, level: u32, window: u32) -> Result<NativeObject<'js, Handle>> {
+fn zlib_create<'js>(
+    ctx: Ctx<'js>,
+    mode: u32,
+    level: u32,
+    window: u32,
+) -> Result<NativeObject<'js, Handle>> {
     let engine = engine(mode, level, window).map_err(Error::message)?;
     NativeObject::new(ctx, Handle(Arc::new(Mutex::new(engine))))
 }
 
 #[op]
-fn zlib_process<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, Handle>, input: Bytes, flush: u32, limit: u32) -> Result<Promise<'js>> {
+fn zlib_process<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, Handle>,
+    input: Bytes,
+    flush: u32,
+    limit: u32,
+) -> Result<Promise<'js>> {
     let engine = handle.borrow()?.0.clone();
     let jobs = state::with_state(ctx, |state| Ok(state.get::<Jobs>()?.0.clone()))?;
     ops::spawn(ctx, async move {
         let permit = jobs.acquire_owned().await.map_err(|e| e.to_string())?;
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            engine.lock().map_err(|_| "Compression context poisoned".to_owned())?
+            engine
+                .lock()
+                .map_err(|_| "Compression context poisoned".to_owned())?
                 .process(&input.0, flush, limit as usize)
-        }).await.map_err(|e| e.to_string())?
+        })
+        .await
+        .map_err(|e| e.to_string())?
     })
 }
 
-fn one_shot(mode: u32, input: Bytes, level: u32, window: u32, flush: u32, limit: u32) -> std::result::Result<Bytes, String> {
+fn one_shot(
+    mode: u32,
+    input: Bytes,
+    level: u32,
+    window: u32,
+    flush: u32,
+    limit: u32,
+) -> std::result::Result<Bytes, String> {
     engine(mode, level, window)?.process(&input.0, flush, limit as usize)
 }
 
 #[op]
-fn zlib_sync(mode: u32, input: Bytes, level: u32, window: u32, flush: u32, limit: u32) -> Result<Bytes> {
+fn zlib_sync(
+    mode: u32,
+    input: Bytes,
+    level: u32,
+    window: u32,
+    flush: u32,
+    limit: u32,
+) -> Result<Bytes> {
     one_shot(mode, input, level, window, flush, limit).map_err(Error::message)
 }
 
 #[op]
-fn zlib_async<'js>(ctx: Ctx<'js>, mode: u32, input: Bytes, level: u32, window: u32, flush: u32, limit: u32) -> Result<Promise<'js>> {
+fn zlib_async<'js>(
+    ctx: Ctx<'js>,
+    mode: u32,
+    input: Bytes,
+    level: u32,
+    window: u32,
+    flush: u32,
+    limit: u32,
+) -> Result<Promise<'js>> {
     let jobs = state::with_state(ctx, |state| Ok(state.get::<Jobs>()?.0.clone()))?;
     ops::spawn(ctx, async move {
         let permit = jobs.acquire_owned().await.map_err(|e| e.to_string())?;
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
             one_shot(mode, input, level, window, flush, limit)
-        }).await.map_err(|e| e.to_string())?
+        })
+        .await
+        .map_err(|e| e.to_string())?
     })
 }
 
