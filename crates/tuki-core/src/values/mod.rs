@@ -172,6 +172,11 @@ impl<'js> Value<'js> {
         self.raw.is_function()
     }
 
+    /// JavaScript IsArray, including proxies and revoked-proxy exceptions.
+    pub fn is_array(&self) -> Result<bool> {
+        self.raw.is_array(self.ctx.vm).map_err(|error| Error::from_throw(self.ctx, error))
+    }
+
     pub fn is_string(&self) -> bool {
         self.raw.is_string()
     }
