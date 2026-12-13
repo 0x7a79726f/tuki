@@ -191,51 +191,52 @@ fn wasm_instantiate<'js>(
                 external
             } else {
                 // Root any newly allocated entity before GC may run again.
-                let _defer = DeferGc::new(raw_vm);
-                let external = match import.description {
-                    ImportDescription::Function(index) => {
-                        if !value.is_function() {
-                            return Err(bad_import());
+                DeferGc::scope(raw_vm, |_| {
+                    let external = match import.description {
+                        ImportDescription::Function(index) => {
+                            if !value.is_function() {
+                                return Err(bad_import());
+                            }
+                            let ty = module.types[index as usize]
+                                .as_func()
+                                .ok_or_else(bad_import)?
+                                .clone();
+                            if !ty
+                                .params
+                                .iter()
+                                .chain(&ty.results)
+                                .all(|ty| values::numeric(*ty))
+                            {
+                                return Err(agent.error(
+                                    ctx,
+                                    "LinkError",
+                                    "Non-numeric JS host function signatures are not supported",
+                                ));
+                            }
+                            let raw = unsafe { engine::raw(value) };
+                            let host = values::Host {
+                                vm: NonNull::from(raw_vm),
+                                function: raw.as_object(),
+                                ty: ty.clone(),
+                                pending: agent.pending.clone(),
+                            };
+                            ExternValue::Function(store.allocate_host_function(ty, Rc::new(host)))
                         }
-                        let ty = module.types[index as usize]
-                            .as_func()
-                            .ok_or_else(bad_import)?
-                            .clone();
-                        if !ty
-                            .params
-                            .iter()
-                            .chain(&ty.results)
-                            .all(|ty| values::numeric(*ty))
-                        {
-                            return Err(agent.error(
-                                ctx,
-                                "LinkError",
-                                "Non-numeric JS host function signatures are not supported",
-                            ));
+                        ImportDescription::Global(ty) if !ty.mutable && values::numeric(ty.value) => {
+                            // The primitive global forms in the JS API.
+                            let is_bigint = unsafe { engine::raw(value) }.is_bigint();
+                            if !value.is_number() && !is_bigint {
+                                return Err(bad_import());
+                            }
+                            ExternValue::Global(
+                                store.allocate_global(ty, values::from_js(value, ty.value)?),
+                            )
                         }
-                        let raw = unsafe { engine::raw(value) };
-                        let host = values::Host {
-                            vm: NonNull::from(raw_vm),
-                            function: raw.as_object(),
-                            ty: ty.clone(),
-                            pending: agent.pending.clone(),
-                        };
-                        ExternValue::Function(store.allocate_host_function(ty, Rc::new(host)))
-                    }
-                    ImportDescription::Global(ty) if !ty.mutable && values::numeric(ty.value) => {
-                        // The primitive global forms in the JS API.
-                        let is_bigint = unsafe { engine::raw(value) }.is_bigint();
-                        if !value.is_number() && !is_bigint {
-                            return Err(bad_import());
-                        }
-                        ExternValue::Global(
-                            store.allocate_global(ty, values::from_js(value, ty.value)?),
-                        )
-                    }
-                    _ => return Err(bad_import()),
-                };
-                roots.push(entity::wrap(ctx, Entity::Extern(external)));
-                external
+                        _ => return Err(bad_import()),
+                    };
+                    roots.push(entity::wrap(ctx, Entity::Extern(external)));
+                    Ok(external)
+                })?
             };
             externs.push(external);
         }
@@ -383,28 +384,29 @@ fn wasm_memory_buffer<'js>(ctx: Ctx<'js>, memory: Value<'js>) -> Result<Value<'j
     let realm = vm
         .current_realm()
         .ok_or_else(|| Error::message("No active realm"))?;
-    let _defer = DeferGc::new(vm);
-    let owner = ForeignCellSlot::empty();
-    // The buffer keeps the actual memory cell alive, even after the instance
-    // or its JS Memory object is unreachable.
-    unsafe { owner.set(NonNull::new(address.cell().cast())) };
-    let block = DataBlock::external(
-        ExternalPrimitiveStorage::new(owner, handle, Some(size)),
-        ArrayBufferShared::No,
-    );
-    let buffer = RawArrayBuffer::create_from_data_block(vm, realm, block);
-    buffer.set_detach_key(api::Value::from_string(PrimitiveString::create_from_utf8(
-        vm,
-        "WebAssembly.Memory",
-    )));
-    {
-        let mut buffers = agent.buffers.borrow_mut();
-        if buffers.len() == buffers.capacity() {
-            buffers.retain(|_, weak| weak.get().is_some());
+    DeferGc::scope(vm, |_| {
+        let owner = ForeignCellSlot::empty();
+        // The buffer keeps the actual memory cell alive, even after the instance
+        // or its JS Memory object is unreachable.
+        unsafe { owner.set(NonNull::new(address.cell().cast())) };
+        let block = DataBlock::external(
+            ExternalPrimitiveStorage::new(owner, handle, Some(size)),
+            ArrayBufferShared::No,
+        );
+        let buffer = RawArrayBuffer::create_from_data_block(vm, realm, block);
+        buffer.set_detach_key(api::Value::from_string(PrimitiveString::create_from_utf8(
+            vm,
+            "WebAssembly.Memory",
+        )));
+        {
+            let mut buffers = agent.buffers.borrow_mut();
+            if buffers.len() == buffers.capacity() {
+                buffers.retain(|_, weak| weak.get().is_some());
+            }
+            buffers.insert(address, GcWeak::new(vm.heap(), buffer));
         }
-        buffers.insert(address, GcWeak::new(vm.heap(), buffer));
-    }
-    Ok(unsafe { engine::wrap(ctx, api::Value::from_object(buffer)) })
+        Ok(unsafe { engine::wrap(ctx, api::Value::from_object(buffer)) })
+    })
 }
 
 #[op]

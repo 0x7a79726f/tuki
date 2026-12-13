@@ -41,32 +41,33 @@ unsafe impl Trace for Entity {
 pub(crate) fn wrap<'js>(ctx: Ctx<'js>, entity: Entity) -> Value<'js> {
     let vm = vm(ctx);
     let cell = entity.cell();
-    let _defer = DeferGc::new(vm);
-    // SAFETY: The entity is alive and belongs to this VM. Only this module
-    // assigns host objects to entities in Tuki's store.
-    let previous = unsafe { heap::host_object(cell.as_ptr()) };
-    let object = if let Some(previous) = NonNull::new(previous.cast::<api::Object>()) {
-        unsafe { Gc::from_non_null(previous) }
-    } else {
-        let function = NativeFunction::create_anonymous(
-            vm,
-            entity,
-            |vm, _: &Entity| {
-                vm.throw_completion_with_message(
-                    api::ErrorKind::TypeError,
-                    "WebAssembly native handles cannot be called".into(),
-                )
-            },
-            0,
-        );
-        let object: Gc<api::Object> = function.upcast();
-        unsafe {
-            heap::set_host_object(cell.as_ptr().cast(), object.as_non_null().as_ptr().cast())
+    DeferGc::scope(vm, |_| {
+        // SAFETY: The entity is alive and belongs to this VM. Only this module
+        // assigns host objects to entities in Tuki's store.
+        let previous = unsafe { heap::host_object(cell.as_ptr()) };
+        let object = if let Some(previous) = NonNull::new(previous.cast::<api::Object>()) {
+            unsafe { Gc::from_non_null(previous) }
+        } else {
+            let function = NativeFunction::create_anonymous(
+                vm,
+                entity,
+                |vm, _: &Entity| {
+                    vm.throw_completion_with_message(
+                        api::ErrorKind::TypeError,
+                        "WebAssembly native handles cannot be called".into(),
+                    )
+                },
+                0,
+            );
+            let object: Gc<api::Object> = function.upcast();
+            unsafe {
+                heap::set_host_object(cell.as_ptr().cast(), object.as_non_null().as_ptr().cast())
+            };
+            object
         };
-        object
-    };
-    // SAFETY: The cell is live and GC is deferred until wrap roots it.
-    unsafe { engine::wrap(ctx, api::Value::from_object(object)) }
+        // SAFETY: The cell is live and GC is deferred until wrap roots it.
+        unsafe { engine::wrap(ctx, api::Value::from_object(object)) }
+    })
 }
 
 pub(crate) fn get(value: &Value<'_>) -> Option<Entity> {
