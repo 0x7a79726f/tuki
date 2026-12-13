@@ -139,6 +139,13 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
 }
 
 #[tuki_core::op]
+pub fn process_dlopen<'js>(ctx: Ctx<'js>, module: Object<'js>, filename: String) -> Result<()> {
+    let exports: tuki_core::values::Value<'js> = module.get("exports")?;
+    let exports = tuki_core::ops::load_native_addon(ctx, std::path::Path::new(&filename), exports)?;
+    module.set("exports", exports)
+}
+
+#[tuki_core::op]
 pub fn process_cwd() -> Result<String> {
     Ok(std::env::current_dir()?.to_string_lossy().into_owned())
 }
