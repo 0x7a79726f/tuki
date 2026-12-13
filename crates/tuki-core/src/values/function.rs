@@ -137,6 +137,37 @@ impl<'js> Function<'js> {
         Ok(Self::from_raw(ctx, function.upcast()))
     }
 
+    /// Create a constructable JS function forwarding its receiver, new.target
+    /// and rest-argument array to a native dispatcher. Capturing native LibJS
+    /// functions themselves are not constructable.
+    pub fn constructor_wrapper(&self, name: &str) -> Result<Self> {
+        let ctx = self.ctx;
+        let source = super::utf16("(function(native) { 'use strict'; return function(...args) { return native(this, new.target, args); }; })");
+        let script = api::Script::parse_with_filename(ctx.vm(), &source, ctx.realm()?, "tuki:native-constructor")
+            .map_err(|_| Error::message("Could not compile native constructor wrapper"))?;
+        let factory = ctx.vm().run_script(script, None)
+            .map_err(|error| Error::from_throw(ctx, error))?;
+        let factory = Value::from_raw(ctx, factory).as_function()
+            .ok_or_else(|| Error::type_error("Invalid native constructor factory"))?;
+        let function = factory.call(ctx.undefined(), &[self.as_value()])?.as_function()
+            .ok_or_else(|| Error::type_error("Invalid native constructor"))?;
+        function.as_object().define_descriptor(ctx.string("name"), Some(ctx.string(name)),
+            None, None, false, false, true)?;
+        Ok(function)
+    }
+
+    pub fn construct(&self, arguments: &[Value<'js>]) -> Result<Value<'js>> {
+        if !self.as_value().raw().is_constructor() {
+            return Err(Error::type_error("Value is not a constructor"));
+        }
+        for argument in arguments { self.ctx.ensure_same_vm(argument.ctx())?; }
+        let raw: Vec<_> = arguments.iter().map(Value::raw).collect();
+        // The caller's arguments keep every raw cell rooted across the call.
+        let result = api::construct(self.ctx.vm(), self.as_value().raw().as_function(), &raw, None)
+            .map_err(|error| Error::from_throw(self.ctx, error))?;
+        Ok(Object::from_raw(self.ctx, result).as_value())
+    }
+
     pub fn ctx(&self) -> Ctx<'js> {
         self.ctx
     }

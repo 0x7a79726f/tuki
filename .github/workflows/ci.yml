@@ -106,6 +106,9 @@ jobs:
         id: cli
         run: cargo build -p tuki-cli ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
+      - name: Native addon smoke
+        if: ${{ !cancelled() && steps.cli.outcome == 'success' && matrix.os != 'windows-2025' }}
+        run: bash extensions/napi/tests/smoke.sh "${{ env.TUKI_BINARY }}"
       - name: JavaScript conformance
         if: ${{ !cancelled() && steps.cli.outcome == 'success' }}
         run: pnpm test:runtime --runtime ${{ env.TUKI_BINARY }} ${{ env.JAVASCRIPT_FLAG }} --report test-results/runtime.json

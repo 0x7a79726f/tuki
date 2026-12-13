@@ -18,6 +18,7 @@ export {
     exitCode,
     loadEnvFile,
     getBuiltinModule,
+    dlopen,
     cwd,
     uptime,
     kill,
