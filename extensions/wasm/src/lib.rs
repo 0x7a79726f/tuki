@@ -222,7 +222,9 @@ fn wasm_instantiate<'js>(
                             };
                             ExternValue::Function(store.allocate_host_function(ty, Rc::new(host)))
                         }
-                        ImportDescription::Global(ty) if !ty.mutable && values::numeric(ty.value) => {
+                        ImportDescription::Global(ty)
+                            if !ty.mutable && values::numeric(ty.value) =>
+                        {
                             // The primitive global forms in the JS API.
                             let is_bigint = unsafe { engine::raw(value) }.is_bigint();
                             if !value.is_number() && !is_bigint {
