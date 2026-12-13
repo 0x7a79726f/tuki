@@ -3,17 +3,17 @@
 //! A native handle identifies a rooted value, not a LibJS cell or a Rust
 //! `Value<'js>`. Native code must never dereference the handle.
 
-#[cfg(any(unix, test))]
+#[cfg(any(unix, windows, test))]
 use std::{collections::HashMap, num::NonZeroUsize, sync::atomic::{AtomicUsize, Ordering}};
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use std::ffi::c_void;
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod abi;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use abi::load_addon;
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn load_addon<'js>(
     _ctx: Ctx<'js>,
     _path: &std::path::Path,
@@ -23,35 +23,35 @@ fn load_addon<'js>(
         .with_code("ERR_DLOPEN_DISABLED"))
 }
 
-#[cfg(any(unix, test))]
+#[cfg(any(unix, windows, test))]
 static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 
-#[cfg(any(unix, test))]
+#[cfg(any(unix, windows, test))]
 fn allocate_id() -> Option<NonZeroUsize> {
     let id = NEXT_ID.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1)).ok()?;
     NonZeroUsize::new(id)
 }
 
 use tuki_core::values::{Ctx, Result, Value};
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use tuki_core::values::Persistent;
 
 /// A stack of local handle scopes owned by one environment.
 /// IDs are never reused across environments, even after closing a scope.
-#[cfg(any(unix, test))]
+#[cfg(any(unix, windows, test))]
 pub(crate) struct HandleArena<T> {
     scopes: Vec<(NonZeroUsize, Vec<NonZeroUsize>, Option<bool>)>,
     values: HashMap<NonZeroUsize, T>,
 }
 
-#[cfg(any(unix, test))]
+#[cfg(any(unix, windows, test))]
 impl<T> Default for HandleArena<T> {
     fn default() -> Self {
         Self { scopes: Vec::new(), values: HashMap::new() }
     }
 }
 
-#[cfg(any(unix, test))]
+#[cfg(any(unix, windows, test))]
 impl<T> HandleArena<T> {
     pub(crate) fn open_scope(&mut self) -> Option<NonZeroUsize> {
         let id = allocate_id()?;
@@ -73,14 +73,14 @@ impl<T> HandleArena<T> {
         self.values.get(&id)
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn open_escapable_scope(&mut self) -> Option<NonZeroUsize> {
         let id = self.open_scope()?;
         self.scopes.last_mut()?.2 = Some(false);
         Some(id)
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn escape(&mut self, scope: NonZeroUsize, value: NonZeroUsize) -> std::result::Result<NonZeroUsize, i32>
     where T: Clone {
         let depth = self.scopes.len();
@@ -95,7 +95,7 @@ impl<T> HandleArena<T> {
         Ok(handle)
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn unwind_to(&mut self, depth: usize) {
         while self.scopes.len() > depth {
             let id = self.scopes.last().unwrap().0;
@@ -118,13 +118,13 @@ impl<T> HandleArena<T> {
 
 /// Local Node-API values retain the existing runtime-managed GC roots.
 /// The caller must select the originating environment before looking up a handle.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[derive(Default)]
 pub(crate) struct LocalHandles {
     arena: HandleArena<Persistent>,
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 impl LocalHandles {
     pub(crate) fn open_scope(&mut self) -> Option<NonZeroUsize> {
         self.arena.open_scope()
@@ -217,7 +217,7 @@ pub fn init() -> tuki_core::extension::Extension {
 
 fn initialize(ctx: Ctx<'_>) -> Result<()> {
     tuki_core::ops::register_native_addon_loader(ctx, load_addon)?;
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     abi::initialize_lifecycle(ctx)?;
     Ok(())
 }
