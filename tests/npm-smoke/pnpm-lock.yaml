@@ -20,6 +20,9 @@ importers:
       hono:
         specifier: 4.13.23
         version: 4.13.23
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
       jose:
         specifier: 6.3.1
         version: 6.3.1
@@ -58,6 +61,9 @@ packages:
     peerDependencies:
       elysia: '>= 1.4.0'
 
+  '@ioredis/commands@2.4.0':
+    resolution: {integrity: sha512-fyu7ZM5RvtsYZ3pz4DFlPqSGB3aoVD9ir0vL6/TLtRo8EMuC7f0Z+qGBskDkUL/gJs5fzelxityZAfNNUCrVrQ==}
+
   '@sinclair/typebox@0.34.52':
     resolution: {integrity: sha512-XiMQh7qqVlxZzcVD+kkGMNGMzcTrDMLWI7S4x7z1MkCkbDPrekpZXEUK0eZqZFMuHQg2a2DZOcDIh9o5v3Gonw==}
 
@@ -84,6 +90,10 @@ packages:
     peerDependenciesMeta:
       supports-color:
         optional: true
+
+  denque@2.1.0:
+    resolution: {integrity: sha512-HVQE3AAb/pxF8fQAoiqpvg9i3evqug3hoiwakOyZAwJm+6vZehbkYXZ0l4JxS+I3QxM97v5aaRNhj8v5oBhekw==}
+    engines: {node: '>=0.10'}
 
   elysia@1.4.32:
     resolution: {integrity: sha512-pSWBPKJe0t24r6oQydL8xmFnbOOVs0bXN1ShIwSPxXJbE/z9NRRXs8FigQRhXyjdbi3YSuJgEKe22BVx4cU99w==}
@@ -122,6 +132,10 @@ packages:
   ieee754@1.2.1:
     resolution: {integrity: sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==}
 
+  ioredis@6.1.1:
+    resolution: {integrity: sha512-aLLXoW/hhTysX3B2DFhVRZSaJ2J58xWDh7Z96Eyvph8sYQI7TBTzQ2emR7dqdHO+2+JpfVJut5zaXHYFJQRhVQ==}
+    engines: {node: '>=20.0.0'}
+
   jose@6.3.1:
     resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
@@ -149,10 +163,17 @@ packages:
   openapi-types@12.1.3:
     resolution: {integrity: sha512-N4YtSYJqghVu4iek2ZUvcN/0aqH1kRDuNqzcycDxhOUpg7GdvLa2F3DgS6yBNhInhv2r/6I0Flkn7CqL8+nIcw==}
 
+  redis-errors@1.2.0:
+    resolution: {integrity: sha512-1qny3OExCf0UvUV/5wpYKf2YwPcOqXzkwKKSmKHiE6ZMQs5heeE/c8eXK+PNllPvmjgAbfnsbpkGZWy8cBpn9w==}
+    engines: {node: '>=4'}
+
   semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
+
+  standard-as-callback@2.1.0:
+    resolution: {integrity: sha512-qoRRSyROncaz1z0mvYqIE4lCd9p2R90i6GxW3uZv5ucSu8tU7B5HXUP1gG8pVZsYNVaXjk8ClXHPttLyxAL48A==}
 
   strtok3@10.9.0:
     resolution: {integrity: sha512-zj46JvEMz1lvN5R2YMPYTNg9nJLoJ47W/v6D22kv3Uvp8J54jWdU9oo8r18Dwy1C8FyFM99/PXX1HLs89HHGdw==}
@@ -184,6 +205,8 @@ snapshots:
     dependencies:
       elysia: 1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0)(openapi-types@12.1.3)
 
+  '@ioredis/commands@2.4.0': {}
+
   '@sinclair/typebox@0.34.52': {}
 
   '@tokenizer/inflate@0.6.1':
@@ -203,6 +226,8 @@ snapshots:
   debug@4.4.3:
     dependencies:
       ms: 2.1.3
+
+  denque@2.1.0: {}
 
   elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0)(openapi-types@12.1.3):
     dependencies:
@@ -233,6 +258,16 @@ snapshots:
 
   ieee754@1.2.1: {}
 
+  ioredis@6.1.1:
+    dependencies:
+      '@ioredis/commands': 2.4.0
+      debug: 4.4.3
+      denque: 2.1.0
+      redis-errors: 1.2.0
+      standard-as-callback: 2.1.0
+    transitivePeerDependencies:
+      - supports-color
+
   jose@6.3.1: {}
 
   lodash-es@4.18.1: {}
@@ -249,7 +284,11 @@ snapshots:
 
   openapi-types@12.1.3: {}
 
+  redis-errors@1.2.0: {}
+
   semver@7.8.6: {}
+
+  standard-as-callback@2.1.0: {}
 
   strtok3@10.9.0:
     dependencies:

@@ -4,17 +4,22 @@ mod support;
 use support::Fixture;
 
 fn script(source: &str) -> String {
-    source.replace("__CA__", include_str!("tls-fixtures/ca.pem"))
+    source
+        .replace("__CA__", include_str!("tls-fixtures/ca.pem"))
         .replace("__CERT__", include_str!("tls-fixtures/server.pem"))
         .replace("__KEY__", include_str!("tls-fixtures/server-key.pem"))
         .replace("__CLIENT_CERT__", include_str!("tls-fixtures/client.pem"))
-        .replace("__CLIENT_KEY__", include_str!("tls-fixtures/client-key.pem"))
+        .replace(
+            "__CLIENT_KEY__",
+            include_str!("tls-fixtures/client-key.pem"),
+        )
 }
 
 #[tokio::test]
 async fn tcp_tls_verified_echo_and_failed_handshakes() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    let code=script(r#"
+    let code = script(
+        r#"
         import { listen,connect } from 'tuki:tcp';
         import { AsyncLocalStorage } from 'node:async_hooks';
         const ca=`__CA__`, cert=`__CERT__`, key=`__KEY__`;
@@ -52,14 +57,19 @@ async fn tcp_tls_verified_echo_and_failed_handshakes() {
         let denied=false;
         try {await import('tuki:tls/private');}catch {denied=true;}
         assert(denied);
-    "#);
-    Fixture::new().run_entry(&mut runtime,"tcp-tls.mjs",&code).await.unwrap();
+    "#,
+    );
+    Fixture::new()
+        .run_entry(&mut runtime, "tcp-tls.mjs", &code)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn https_and_fetch_tls_options() {
-    let mut runtime=tuki_runtime::builder().build().unwrap();
-    let code=script(r#"
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    let code = script(
+        r#"
         import { serve } from 'tuki:http';
         const ca=`__CA__`,cert=`__CERT__`,key=`__KEY__`;
         const server=serve({
@@ -82,14 +92,19 @@ async fn https_and_fetch_tls_options() {
             try {await fetch(url);}catch {rejected=true;}
             assert(rejected);
         }finally{await server.stop(true);}
-    "#);
-    Fixture::new().run_entry(&mut runtime,"https.mjs",&code).await.unwrap();
+    "#,
+    );
+    Fixture::new()
+        .run_entry(&mut runtime, "https.mjs", &code)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn node_tls_mutual_auth_and_metadata() {
-    let mut runtime=tuki_runtime::builder().build().unwrap();
-    let code=script(r#"
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    let code = script(
+        r#"
         import tls,{TLSSocket,Server} from 'node:tls';
         import { Socket,Server as NetServer } from 'node:net';
         import { once } from 'node:events';
@@ -120,25 +135,37 @@ async fn node_tls_mutual_auth_and_metadata() {
         await closed;
         equal(Buffer.concat(chunks).toString(),'pre-handshake');
         await new Promise(resolve=>server.close(resolve));
-    "#);
-    Fixture::new().run_entry(&mut runtime,"node-tls.mjs",&code).await.unwrap();
+    "#,
+    );
+    Fixture::new()
+        .run_entry(&mut runtime, "node-tls.mjs", &code)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn udp_rejects_stream_tls() {
-    let mut runtime=tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime,"udp-tls.mjs",r#"
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "udp-tls.mjs",
+            r#"
         import { udpSocket } from 'tuki:udp';
         let rejected=false;
         try {await udpSocket({tls:true});}catch(e){rejected=String(e).includes('DTLS');}
         assert(rejected);
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn tls_handshake_does_not_block_other_clients_and_flushes_large_writes() {
-    let mut runtime=tuki_runtime::builder().build().unwrap();
-    let code=script(r#"
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    let code = script(
+        r#"
         import { listen, connect } from 'tuki:tcp';
         const ca=`__CA__`,cert=`__CERT__`,key=`__KEY__`;
         let received=0;
@@ -163,6 +190,10 @@ async fn tls_handshake_does_not_block_other_clients_and_flushes_large_writes() {
             equal(received,512*1024);
             equal(new TextDecoder().decode(new Uint8Array(chunks)),String(received));
         }finally{stalled.terminate();await server.stop(true);}
-    "#);
-    Fixture::new().run_entry(&mut runtime,"tls-pressure.mjs",&code).await.unwrap();
+    "#,
+    );
+    Fixture::new()
+        .run_entry(&mut runtime, "tls-pressure.mjs", &code)
+        .await
+        .unwrap();
 }

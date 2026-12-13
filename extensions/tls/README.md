@@ -23,10 +23,16 @@ console.log(server.url.href);
 ```js
 import { connect } from 'tuki:tcp';
 const socket = await connect({
-    hostname: 'example.com', port: 443, tls: true,
+    hostname: 'example.com',
+    port: 443,
+    tls: true,
     socket: {
-        open(socket) { socket.write('GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n'); },
-        data(socket, bytes) { console.log(new TextDecoder().decode(bytes)); },
+        open(socket) {
+            socket.write('GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n');
+        },
+        data(socket, bytes) {
+            console.log(new TextDecoder().decode(bytes));
+        },
     },
 });
 ```

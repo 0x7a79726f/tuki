@@ -75,7 +75,8 @@ function hostnameValue(value: string): string {
 }
 function formatURL(hostname: string, port: number, protocol: 'http' | 'https'): string {
     return (
-        protocol + '://' +
+        protocol +
+        '://' +
         (StringPrototypeIncludes(hostname, ':') ? '[' + hostname + ']' : hostname) +
         ':' +
         port +
@@ -109,7 +110,10 @@ export class Server {
         this.#port = portNumber(options.port ?? 3000);
         this.#hostname = hostnameValue(options.hostname ?? '0.0.0.0');
         this.#maxConnections = connectionLimit(options.maxConnections ?? 1024);
-        this.#tls = options.tls === undefined || options.tls === false ? undefined : prepare(options.tls, true, true);
+        this.#tls =
+            options.tls === undefined || options.tls === false
+                ? undefined
+                : prepare(options.tls, true, true);
         this.reload(options);
     }
 

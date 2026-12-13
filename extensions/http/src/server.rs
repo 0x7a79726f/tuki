@@ -19,8 +19,8 @@ use hyper::{
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::{
-    net::{TcpListener, TcpStream},
     io::{AsyncRead, AsyncWrite},
+    net::{TcpListener, TcpStream},
     sync::{Mutex, mpsc, oneshot, watch},
     task::JoinSet,
 };
@@ -90,7 +90,11 @@ fn request_url(request: &Request<Incoming>, local: SocketAddr, secure: bool) -> 
     if !path.starts_with('/') || authority.contains('@') {
         return None;
     }
-    let url = url::Url::parse(&format!("{}://{authority}{path}", if secure {"https"} else {"http"})).ok()?;
+    let url = url::Url::parse(&format!(
+        "{}://{authority}{path}",
+        if secure { "https" } else { "http" }
+    ))
+    .ok()?;
     if url.host().is_none() || !url.username().is_empty() || url.password().is_some() {
         return None;
     }
@@ -150,7 +154,9 @@ async fn connection(
 ) {
     let secure = shared.tls.is_some();
     let socket: Box<dyn HttpIo> = if let Some(config) = shared.tls.clone() {
-        if *shutdown.borrow() != 0 { return; }
+        if *shutdown.borrow() != 0 {
+            return;
+        }
         let stream = tokio::select! {
             biased;
             _ = shutdown.changed() => return,
@@ -160,10 +166,13 @@ async fn connection(
             },
         };
         Box::new(stream)
-    } else { Box::new(socket) };
+    } else {
+        Box::new(socket)
+    };
     let pending = shared.pending.clone();
-    let service =
-        service_fn(move |request| dispatch(request, peer, local, tx.clone(), pending.clone(), secure));
+    let service = service_fn(move |request| {
+        dispatch(request, peer, local, tx.clone(), pending.clone(), secure)
+    });
     let mut builder = http1::Builder::new();
     builder
         .timer(TokioTimer::new())
@@ -241,7 +250,9 @@ pub fn server_bind<'js>(
         let config = handle.borrow()?.clone();
         config.server()?;
         Some(config)
-    } else { None };
+    } else {
+        None
+    };
     let listener = StdListener::bind((hostname.as_str(), port))
         .map_err(|error| Error::message(error.to_string()))?;
     listener
@@ -256,7 +267,8 @@ pub fn server_bind<'js>(
         ctx,
         ServerHandle {
             shared: Arc::new(Shared {
-                tls, tls_timeout,
+                tls,
+                tls_timeout,
                 shutdown,
                 pending: Arc::new(AtomicUsize::new(0)),
             }),

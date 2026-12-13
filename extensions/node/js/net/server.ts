@@ -42,7 +42,11 @@ export class Server extends Emitter {
         this.pauseOnConnect = opts.pauseOnConnect === true;
         if (listener !== undefined) this.on('connection', listener);
     }
-    static { configureServerTLS = (server, hooks) => { server.#tls = hooks; }; }
+    static {
+        configureServerTLS = (server, hooks) => {
+            server.#tls = hooks;
+        };
+    }
     get listening() {
         return this.#handle !== null && !this.#closing;
     }
@@ -160,15 +164,22 @@ export class Server extends Emitter {
                 keepAlive: this.#opts.keepAlive,
                 keepAliveInitialDelay: this.#opts.keepAliveInitialDelay,
             };
-            const socket = this.#tls === undefined ? new Socket(options) : this.#tls.socket(options);
+            const socket =
+                this.#tls === undefined ? new Socket(options) : this.#tls.socket(options);
             socket.server = this;
             socket._server = this;
             this.#connections++;
             if (this.#tls !== undefined) {
                 this.#pendingTLS++;
-                PromisePrototypeThen(this.#secureConnection(socket, connection, this.#tls), noop, error => {
-                    queueNextTick(() => { throw error; });
-                });
+                PromisePrototypeThen(
+                    this.#secureConnection(socket, connection, this.#tls),
+                    noop,
+                    (error) => {
+                        queueNextTick(() => {
+                            throw error;
+                        });
+                    },
+                );
             } else {
                 this.#deliver(socket, connection, 'connection');
             }
@@ -179,27 +190,36 @@ export class Server extends Emitter {
     async #secureConnection(socket: Socket, connection: tcp.Connection, hooks: TLSHooks) {
         let secured: tcp.Connection;
         try {
-            secured = await tcp.upgrade(connection,hooks.context());
+            secured = await tcp.upgrade(connection, hooks.context());
         } catch (error) {
             tcp.closeSocket(connection[0]);
             this.#connections--;
             this.#settle();
-            this.emit('tlsClientError',systemError(error),socket);
+            this.emit('tlsClientError', systemError(error), socket);
             return;
-        } finally { this.#pendingTLS--; }
-        try { this.#deliver(socket,secured,'secureConnection'); }
-        catch (error) { socket.destroy(error); }
+        } finally {
+            this.#pendingTLS--;
+        }
+        try {
+            this.#deliver(socket, secured, 'secureConnection');
+        } catch (error) {
+            socket.destroy(error);
+        }
     }
     #deliver(socket: Socket, connection: tcp.Connection, event: string) {
         try {
-            acceptSocket(socket, connection, () => { this.#connections--; this.#settle(); });
+            acceptSocket(socket, connection, () => {
+                this.#connections--;
+                this.#settle();
+            });
         } catch (error) {
             socket.destroy(error);
             return;
         }
         if (this.pauseOnConnect) socket.pause();
-        this.emit(event,socket);
-        if (!socket.destroyed && !this.pauseOnConnect && socket.readableFlowing !== false) socket.read(0);
+        this.emit(event, socket);
+        if (!socket.destroyed && !this.pauseOnConnect && socket.readableFlowing !== false)
+            socket.read(0);
     }
     close(callback?: Function): this {
         if (callback !== undefined && typeof callback !== 'function')

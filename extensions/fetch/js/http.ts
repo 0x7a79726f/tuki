@@ -83,7 +83,10 @@ async function upload(body: BodyRecord, signal: AbortSignal, headers): Promise<U
 
 export async function fetchRequest(input: unknown, init: unknown = undefined): Promise<Response> {
     const tlsOptions = (init as any)?.tls;
-    const tls = tlsOptions === undefined || tlsOptions === false ? undefined : prepare(tlsOptions, false, true);
+    const tls =
+        tlsOptions === undefined || tlsOptions === false
+            ? undefined
+            : prepare(tlsOptions, false, true);
     const request = new Request(input, init);
     const state = requestForFetch(request);
     const signal = state.signal;

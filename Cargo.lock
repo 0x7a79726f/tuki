@@ -3285,14 +3285,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tuki-transpiler"
-version = "0.1.0"
-dependencies = [
- "oxc",
- "oxc_sourcemap",
-]
-
-[[package]]
 name = "tuki-tls"
 version = "0.1.0"
 dependencies = [
@@ -3302,6 +3294,14 @@ dependencies = [
  "tuki-core",
  "tuki-transpiler",
  "webpki-roots 1.0.12",
+]
+
+[[package]]
+name = "tuki-transpiler"
+version = "0.1.0"
+dependencies = [
+ "oxc",
+ "oxc_sourcemap",
 ]
 
 [[package]]

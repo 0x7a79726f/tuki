@@ -18,8 +18,8 @@ pub mod dgram;
 pub mod dns;
 pub mod ffi;
 pub mod net;
-pub mod tls;
 pub mod stream;
+pub mod tls;
 pub mod url;
 pub mod uv;
 

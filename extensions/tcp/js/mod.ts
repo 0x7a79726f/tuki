@@ -125,9 +125,15 @@ export class Socket<T = unknown> {
         this.data = data;
         this.#onClose = onClose;
     }
-    get encrypted() { return this.#tls !== undefined; }
-    get authorized() { return this.#tls?.authorized ?? false; }
-    get alpnProtocol() { return this.#tls?.alpn ?? false; }
+    get encrypted() {
+        return this.#tls !== undefined;
+    }
+    get authorized() {
+        return this.#tls?.authorized ?? false;
+    }
+    get alpnProtocol() {
+        return this.#tls?.alpn ?? false;
+    }
     get localAddress() {
         return this.#local?.[0];
     }
@@ -202,8 +208,10 @@ export class Socket<T = unknown> {
         }
     }
     static {
-        failedHandshake = (socket,error) => socket.#fail(error);
-        pendingHandshake = (socket, connection) => { socket.#handle = connection[0]; };
+        failedHandshake = (socket, error) => socket.#fail(error);
+        pendingHandshake = (socket, connection) => {
+            socket.#handle = connection[0];
+        };
         attach = (socket, connection) => {
             if (socket.#closed) {
                 transport.closeSocket(connection[0]);
@@ -317,7 +325,7 @@ export class Socket<T = unknown> {
         }
         if (this.#shutdownPending) return;
         this.#shutdownPending = true;
-        observe(this.#shutdown(), error => this.#fail(error));
+        observe(this.#shutdown(), (error) => this.#fail(error));
     }
     async #shutdown() {
         await transport.shutdown(this.#handle);
@@ -464,9 +472,15 @@ export class Server<T = unknown> {
             if (this.#tlsContext !== undefined) {
                 this.#pendingTLS++;
                 pendingHandshake(socket, connection);
-                observe(this.#handshake(socket, connection, this.#tlsContext), error => failedHandshake(socket, error));
+                observe(this.#handshake(socket, connection, this.#tlsContext), (error) =>
+                    failedHandshake(socket, error),
+                );
             } else {
-                try { attach(socket, connection); } catch { socket.terminate(); }
+                try {
+                    attach(socket, connection);
+                } catch {
+                    socket.terminate();
+                }
             }
         }
         this.#acceptDone = true;
@@ -474,8 +488,11 @@ export class Server<T = unknown> {
     }
     async #handshake(socket: Socket<T>, connection: Connection, tls: PreparedTLS) {
         let secured: Connection;
-        try { secured = await transport.upgrade(connection, tls); }
-        finally { this.#pendingTLS--; }
+        try {
+            secured = await transport.upgrade(connection, tls);
+        } finally {
+            this.#pendingTLS--;
+        }
         attach(socket, secured);
     }
     #settle() {

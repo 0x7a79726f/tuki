@@ -134,8 +134,10 @@ export class Socket extends Duplex {
         this.#touch();
     }
     static {
-        configureTLS = (socket, context) => { socket.#tls = context; };
-        tlsInfo = socket => socket.#tlsInfo;
+        configureTLS = (socket, context) => {
+            socket.#tls = context;
+        };
+        tlsInfo = (socket) => socket.#tlsInfo;
         acceptSocket = (socket, connection, onClose) => {
             socket.#onClose = onClose;
             socket.#attach(connection);
@@ -241,10 +243,16 @@ export class Socket extends Duplex {
         }
         if (this.#tls !== undefined) {
             this.#handshake = connection[0];
-            tcp.refSocket(this.#handshake,this.#referenced);
-            try { connection = await tcp.upgrade(connection,this.#tls,host); }
-            finally { this.#handshake = null; }
-            if (this.destroyed) { tcp.closeSocket(connection[0]); return; }
+            tcp.refSocket(this.#handshake, this.#referenced);
+            try {
+                connection = await tcp.upgrade(connection, this.#tls, host);
+            } finally {
+                this.#handshake = null;
+            }
+            if (this.destroyed) {
+                tcp.closeSocket(connection[0]);
+                return;
+            }
         }
         this.#attach(connection);
         this.emit('connect');
@@ -323,7 +331,11 @@ export class Socket extends Duplex {
         PromisePrototypeThen(
             this.#getHandle(),
             (handle) => {
-                PromisePrototypeThen(tcp.shutdown(handle), () => callback(), error => callback(systemError(error)));
+                PromisePrototypeThen(
+                    tcp.shutdown(handle),
+                    () => callback(),
+                    (error) => callback(systemError(error)),
+                );
             },
             (error) => callback(error),
         );
@@ -386,7 +398,7 @@ export class Socket extends Duplex {
         this.#referenced = true;
         if (this.#handle !== null) tcp.refSocket(this.#handle, true);
         if (this.#pendingConnect !== null) tcp.refConnect(this.#pendingConnect, true);
-        if (this.#handshake !== null) tcp.refSocket(this.#handshake,true);
+        if (this.#handshake !== null) tcp.refSocket(this.#handshake, true);
         this.#timer?.ref();
         return this;
     }
@@ -394,7 +406,7 @@ export class Socket extends Duplex {
         this.#referenced = false;
         if (this.#handle !== null) tcp.refSocket(this.#handle, false);
         if (this.#pendingConnect !== null) tcp.refConnect(this.#pendingConnect, false);
-        if (this.#handshake !== null) tcp.refSocket(this.#handshake,false);
+        if (this.#handshake !== null) tcp.refSocket(this.#handshake, false);
         this.#timer?.unref();
         return this;
     }

@@ -39,8 +39,15 @@ const {
 
 export type { Address, Connection, Listener, TLSInfo } from 'tuki:tcp/ops';
 import type { PreparedTLS } from 'tuki:tls/private';
-export async function upgrade(connection: Connection, tls: PreparedTLS, host = ''): Promise<Connection> {
-    return unwrap(await tcpTlsUpgrade(connection[0], tls.handle, tls.servername ?? host, tls.timeout), 'TLS handshake');
+export async function upgrade(
+    connection: Connection,
+    tls: PreparedTLS,
+    host = '',
+): Promise<Connection> {
+    return unwrap(
+        await tcpTlsUpgrade(connection[0], tls.handle, tls.servername ?? host, tls.timeout),
+        'TLS handshake',
+    );
 }
 export type Payload = string | ArrayBuffer | ArrayBufferView;
 

@@ -202,7 +202,8 @@ export class Socket<T = unknown> {
 
 export async function udpSocket<T = unknown>(options: Options<T> = {}): Promise<Socket<T>> {
     if (options === null || typeof options !== 'object') throw new TypeError('Invalid UDP options');
-    if (options.tls !== undefined && options.tls !== false) throw new TypeError('TLS requires a stream transport; UDP would require DTLS');
+    if (options.tls !== undefined && options.tls !== false)
+        throw new TypeError('TLS requires a stream transport; UDP would require DTLS');
     const callbacks = options.socket ?? {};
     if (typeof callbacks !== 'object') throw new TypeError('Invalid UDP handlers');
     const handlers = {

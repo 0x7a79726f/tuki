@@ -1,20 +1,29 @@
 //! Shared TLS policy and handshakes. No public Tuki TLS module.
-use std::{io, sync::Arc, time::Duration};
 use rustls::{
-    ClientConfig, ServerConfig, RootCertStore, DigitallySignedStruct, SignatureScheme,
-    client::danger::{ServerCertVerifier, ServerCertVerified, HandshakeSignatureValid},
+    ClientConfig, DigitallySignedStruct, RootCertStore, ServerConfig, SignatureScheme,
+    client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
     crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature},
     pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime, pem::PemObject},
     server::WebPkiClientVerifier,
 };
+use std::{io, sync::Arc, time::Duration};
 use tokio::net::TcpStream;
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
-use tuki_core::{extension, op, values::{Ctx, Error, NativeObject, Object, Result}};
+use tuki_core::{
+    extension, op,
+    values::{Ctx, Error, NativeObject, Object, Result},
+};
 
 #[derive(Clone)]
 pub enum Config {
-    Client { config: Arc<ClientConfig>, verify: bool },
-    Server { config: Arc<ServerConfig>, verify: bool },
+    Client {
+        config: Arc<ClientConfig>,
+        verify: bool,
+    },
+    Server {
+        config: Arc<ServerConfig>,
+        verify: bool,
+    },
 }
 impl Config {
     pub fn client(&self) -> Result<Arc<ClientConfig>> {
@@ -30,59 +39,105 @@ impl Config {
         }
     }
     pub fn verifies_peer(&self) -> bool {
-        match self { Self::Client { verify, .. } | Self::Server { verify, .. } => *verify }
+        match self {
+            Self::Client { verify, .. } | Self::Server { verify, .. } => *verify,
+        }
     }
 }
-fn invalid(message: impl std::fmt::Display) -> Error { Error::type_error(message.to_string()) }
-fn provider() -> Arc<CryptoProvider> { Arc::new(rustls::crypto::ring::default_provider()) }
+fn invalid(message: impl std::fmt::Display) -> Error {
+    Error::type_error(message.to_string())
+}
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
 fn certificates(pem: &str) -> Result<Vec<CertificateDer<'static>>> {
     let certs = CertificateDer::pem_slice_iter(pem.as_bytes())
-        .collect::<std::result::Result<Vec<_>, _>>().map_err(invalid)?;
-    if certs.is_empty() { return Err(invalid("No PEM certificates found")); }
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(invalid)?;
+    if certs.is_empty() {
+        return Err(invalid("No PEM certificates found"));
+    }
     Ok(certs)
 }
 fn roots(ca: Option<String>) -> Result<RootCertStore> {
     let mut roots = RootCertStore::empty();
     if let Some(ca) = ca {
-        for cert in certificates(&ca)? { roots.add(cert).map_err(invalid)?; }
+        for cert in certificates(&ca)? {
+            roots.add(cert).map_err(invalid)?;
+        }
     } else {
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     }
     Ok(roots)
 }
-fn identity(key: String, cert: String) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
+fn identity(
+    key: String,
+    cert: String,
+) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
     let key = PrivateKeyDer::from_pem_slice(key.as_bytes()).map_err(invalid)?;
     Ok((certificates(&cert)?, key))
 }
 fn versions(min: String, max: String) -> Result<Vec<&'static rustls::SupportedProtocolVersion>> {
-    let version = |v: &str| match v { "TLSv1.2" => Ok(2), "TLSv1.3" => Ok(3), _ => Err(invalid("Only TLSv1.2 and TLSv1.3 are supported")) };
+    let version = |v: &str| match v {
+        "TLSv1.2" => Ok(2),
+        "TLSv1.3" => Ok(3),
+        _ => Err(invalid("Only TLSv1.2 and TLSv1.3 are supported")),
+    };
     let min = version(&min)?;
     let max = version(&max)?;
-    if min > max { return Err(invalid("minVersion exceeds maxVersion")); }
+    if min > max {
+        return Err(invalid("minVersion exceeds maxVersion"));
+    }
     let mut out = Vec::new();
-    if max == 3 { out.push(&rustls::version::TLS13); }
-    if min == 2 { out.push(&rustls::version::TLS12); }
+    if max == 3 {
+        out.push(&rustls::version::TLS13);
+    }
+    if min == 2 {
+        out.push(&rustls::version::TLS12);
+    }
     Ok(out)
 }
 fn protocols(options: &Object<'_>) -> Result<Vec<Vec<u8>>> {
     let protocols: Vec<String> = options.get("alpn")?;
-    protocols.into_iter().map(|p| {
-        if p.is_empty() || p.len() > 255 { return Err(invalid("Invalid ALPN protocol length")); }
-        Ok(p.into_bytes())
-    }).collect()
+    protocols
+        .into_iter()
+        .map(|p| {
+            if p.is_empty() || p.len() > 255 {
+                return Err(invalid("Invalid ALPN protocol length"));
+            }
+            Ok(p.into_bytes())
+        })
+        .collect()
 }
 /// Only certificate identity/chain validation is disabled by explicit opt-out.
 /// Handshake proof-of-possession is still verified with the normal algorithms.
 #[derive(Debug)]
 struct Unverified(Arc<CryptoProvider>);
 impl ServerCertVerifier for Unverified {
-    fn verify_server_cert(&self, _: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> std::result::Result<ServerCertVerified, rustls::Error> {
+    fn verify_server_cert(
+        &self,
+        _: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
         Ok(ServerCertVerified::assertion())
     }
-    fn verify_tls12_signature(&self, msg: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls12_signature(
+        &self,
+        msg: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls12_signature(msg, cert, dss, &self.0.signature_verification_algorithms)
     }
-    fn verify_tls13_signature(&self, msg: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls13_signature(
+        &self,
+        msg: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls13_signature(msg, cert, dss, &self.0.signature_verification_algorithms)
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
@@ -90,7 +145,11 @@ impl ServerCertVerifier for Unverified {
     }
 }
 #[op]
-fn tls_config<'js>(ctx: Ctx<'js>, options: Object<'js>, server: bool) -> Result<NativeObject<'js, Config>> {
+fn tls_config<'js>(
+    ctx: Ctx<'js>,
+    options: Object<'js>,
+    server: bool,
+) -> Result<NativeObject<'js, Config>> {
     let ca: Option<String> = options.get("ca")?;
     let cert: Option<String> = options.get("cert")?;
     let key: Option<String> = options.get("key")?;
@@ -101,50 +160,86 @@ fn tls_config<'js>(ctx: Ctx<'js>, options: Object<'js>, server: bool) -> Result<
     let provider = provider();
     let config = if server {
         if request_cert && !verify {
-            return Err(invalid("Optional unverified client certificates are not supported"));
+            return Err(invalid(
+                "Optional unverified client certificates are not supported",
+            ));
         }
         let builder = ServerConfig::builder_with_provider(provider.clone())
-            .with_protocol_versions(&versions).map_err(invalid)?;
+            .with_protocol_versions(&versions)
+            .map_err(invalid)?;
         let builder = if request_cert {
-            let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots(ca)?), provider)
-                .build().map_err(invalid)?;
+            let verifier =
+                WebPkiClientVerifier::builder_with_provider(Arc::new(roots(ca)?), provider)
+                    .build()
+                    .map_err(invalid)?;
             builder.with_client_cert_verifier(verifier)
-        } else { builder.with_no_client_auth() };
-        let (cert, key) = identity(key.ok_or_else(||invalid("TLS server requires key"))?, cert.ok_or_else(||invalid("TLS server requires cert"))?)?;
+        } else {
+            builder.with_no_client_auth()
+        };
+        let (cert, key) = identity(
+            key.ok_or_else(|| invalid("TLS server requires key"))?,
+            cert.ok_or_else(|| invalid("TLS server requires cert"))?,
+        )?;
         let mut config = builder.with_single_cert(cert, key).map_err(invalid)?;
         config.alpn_protocols = alpn;
-        Config::Server { config: Arc::new(config), verify: request_cert }
+        Config::Server {
+            config: Arc::new(config),
+            verify: request_cert,
+        }
     } else {
         let builder = ClientConfig::builder_with_provider(provider.clone())
-            .with_protocol_versions(&versions).map_err(invalid)?;
-        let builder = if verify { builder.with_root_certificates(roots(ca)?) }
-            else { builder.dangerous().with_custom_certificate_verifier(Arc::new(Unverified(provider))) };
+            .with_protocol_versions(&versions)
+            .map_err(invalid)?;
+        let builder = if verify {
+            builder.with_root_certificates(roots(ca)?)
+        } else {
+            builder
+                .dangerous()
+                .with_custom_certificate_verifier(Arc::new(Unverified(provider)))
+        };
         let mut config = match (cert, key) {
             (Some(cert), Some(key)) => {
-                let (cert,key) = identity(key,cert)?;
-                builder.with_client_auth_cert(cert,key).map_err(invalid)?
+                let (cert, key) = identity(key, cert)?;
+                builder.with_client_auth_cert(cert, key).map_err(invalid)?
             }
-            (None,None) => builder.with_no_client_auth(),
+            (None, None) => builder.with_no_client_auth(),
             _ => return Err(invalid("TLS client identity requires both cert and key")),
         };
         config.alpn_protocols = alpn;
-        Config::Client { config: Arc::new(config), verify }
+        Config::Client {
+            config: Arc::new(config),
+            verify,
+        }
     };
-    NativeObject::new(ctx,config)
+    NativeObject::new(ctx, config)
 }
 
-pub async fn handshake(stream: TcpStream, config: Config, servername: String, timeout_ms: u32) -> io::Result<TlsStream<TcpStream>> {
+pub async fn handshake(
+    stream: TcpStream,
+    config: Config,
+    servername: String,
+    timeout_ms: u32,
+) -> io::Result<TlsStream<TcpStream>> {
     let future = async move {
         match config {
-            Config::Server { config, .. } => TlsAcceptor::from(config).accept(stream).await.map(TlsStream::Server),
+            Config::Server { config, .. } => TlsAcceptor::from(config)
+                .accept(stream)
+                .await
+                .map(TlsStream::Server),
             Config::Client { config, .. } => {
-                let name = ServerName::try_from(servername).map_err(|_|io::Error::new(io::ErrorKind::InvalidInput,"Invalid TLS server name"))?;
-                TlsConnector::from(config).connect(name,stream).await.map(TlsStream::Client)
+                let name = ServerName::try_from(servername).map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "Invalid TLS server name")
+                })?;
+                TlsConnector::from(config)
+                    .connect(name, stream)
+                    .await
+                    .map(TlsStream::Client)
             }
         }
     };
-    tokio::time::timeout(Duration::from_millis(u64::from(timeout_ms)),future).await
-        .map_err(|_|io::Error::new(io::ErrorKind::TimedOut,"TLS handshake timed out"))?
+    tokio::time::timeout(Duration::from_millis(u64::from(timeout_ms)), future)
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "TLS handshake timed out"))?
 }
 
 pub use rustls;

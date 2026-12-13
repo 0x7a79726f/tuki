@@ -299,7 +299,7 @@ pub fn fetch_send<'js>(
         .map_err(|error| Error::type_error(error.to_string()))?;
     let headers = headers_from_pairs(headers)?;
     let body = body.map(|bytes| Bytes::from(bytes.0));
-    let tls: Option<NativeObject<'js,tuki_tls::Config>> = options.get("tls")?;
+    let tls: Option<NativeObject<'js, tuki_tls::Config>> = options.get("tls")?;
     let client = if let Some(tls) = tls {
         let config = tls.borrow()?.client()?;
         let timeout: u32 = options.get("tlsTimeout")?;
@@ -312,8 +312,11 @@ pub fn fetch_send<'js>(
             .user_agent(format!("Tuki/{}", version::version()))
             .connect_timeout(std::time::Duration::from_millis(u64::from(timeout)))
             .use_preconfigured_tls((*config).clone())
-            .build().map_err(|e|Error::type_error(e.to_string()))?
-    } else { client(ctx)? };
+            .build()
+            .map_err(|e| Error::type_error(e.to_string()))?
+    } else {
+        client(ctx)?
+    };
     ops::spawn(ctx, async move {
         if abort.aborted.load(Ordering::Acquire) {
             return Err("Fetch aborted".to_owned());
