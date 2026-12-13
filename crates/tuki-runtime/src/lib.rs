@@ -32,6 +32,8 @@ pub fn builder() -> RuntimeBuilder {
         .extension(tuki_node::init())
         .extension(tuki_node::dns::init())
         .extension(tuki_node::ffi::init());
+    #[cfg(feature = "napi")]
+    let builder = builder.extension(tuki_napi::init());
     #[cfg(feature = "console")]
     let builder = builder.extension(tuki_console::init());
     #[cfg(feature = "timers")]
