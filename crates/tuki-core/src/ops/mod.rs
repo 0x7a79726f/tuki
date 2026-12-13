@@ -64,3 +64,9 @@ where
 pub fn set_referenced(ctx: Ctx<'_>, id: crate::scheduling::TaskId, referenced: bool) -> Result<()> {
     crate::runtime::event_loop::EventLoop::set_async_referenced(ctx, id, referenced)
 }
+
+/// Whether an extension was selected for this runtime, independent of what the
+/// embedding binary was compiled with.
+pub fn has_extension(ctx: Ctx<'_>, name: &str) -> Result<bool> {
+    Ok(crate::runtime::host::resolution(ctx)?.registry.extensions.iter().any(|extension| extension.name == name))
+}

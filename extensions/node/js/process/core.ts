@@ -9,6 +9,9 @@ import {
     processRss,
     processSetExitCode,
     processUptime,
+    processKill,
+    processPrintWarning,
+    osConstants,
     queueNextTick,
 } from 'tuki:node/ops';
 import { EventEmitter } from 'node:events';
@@ -33,6 +36,11 @@ const {
     NumberIsNaN,
     NumberIsSafeInteger,
     ObjectDefineProperty,
+    ObjectKeys,
+    Error,
+    ErrorPrototypeToString,
+    FunctionPrototypeSymbolHasInstance,
+    ReflectApply,
     ObjectPrototypeHasOwnProperty,
     ReflectDefineProperty,
     ReflectDeleteProperty,
@@ -44,6 +52,7 @@ const {
     SymbolToStringTag,
 } = primordials;
 
+const captureWarningStack = Error.captureStackTrace;
 const config = processConfig();
 const windows = config.platform === 'win32';
 
@@ -242,6 +251,14 @@ if (config.tukiCommitHash !== undefined) {
 }
 
 versions.libjs = config.libjsVersion;
+const dependencyNames = ObjectKeys(config.dependencyVersions);
+for (let i = 0; i < dependencyNames.length; i++) {
+    const name = dependencyNames[i];
+    versions[name] = config.dependencyVersions[name];
+}
+// Tuki uses ICU4X, not the ICU4C library used by Node.
+if (versions.icu4x !== undefined) versions.icu = versions.icu4x;
+export const features = config.features;
 export const release = {
     name: 'tuki',
 };
@@ -279,6 +296,63 @@ export function cwd(): string {
 export function uptime(): number {
     return processUptime();
 }
+
+let signalNames: Record<string, number> | undefined;
+export function kill(pid: number, signal: string | number = 'SIGTERM'): boolean {
+    if (typeof pid !== 'number') throw invalidType('pid', 'of type number', pid);
+    if (!NumberIsInteger(pid) || pid < -2147483648 || pid > 2147483647)
+        throw outOfRange('pid', 'a signed 32-bit integer', pid);
+    const names = signalNames ??= osConstants().signals;
+    let number: number;
+    if (typeof signal === 'string' && ObjectPrototypeHasOwnProperty(names, signal)) number = names[signal];
+    else if (typeof signal === 'number' && NumberIsInteger(signal) && signal >= 0 && signal <= 2147483647) number = signal;
+    else throw codedError(TypeError, 'ERR_UNKNOWN_SIGNAL', 'Unknown signal: ' + String(signal));
+    try { return processKill(pid, number); }
+    catch (error) { rethrowUvException(error); }
+}
+
+export function emitWarning(warning: string | Error, typeOrOptions?: any, code?: string | Function, ctor?: Function): void {
+    let type = 'Warning';
+    let detail: string | undefined;
+    if (typeOrOptions !== null && typeof typeOrOptions === 'object') {
+        type = typeOrOptions.type ?? 'Warning';
+        code = typeOrOptions.code;
+        ctor = typeOrOptions.ctor;
+        detail = typeOrOptions.detail;
+    } else if (typeof typeOrOptions === 'function') ctor = typeOrOptions;
+    else if (typeOrOptions !== undefined) type = typeOrOptions;
+    if (typeof code === 'function') { ctor = code; code = undefined; }
+    if (typeof type !== 'string') throw invalidType('type', 'of type string', type);
+    if (code !== undefined && typeof code !== 'string') throw invalidType('code', 'of type string', code);
+    if (ctor !== undefined && typeof ctor !== 'function') throw invalidType('ctor', 'of type function', ctor);
+    if (detail !== undefined && typeof detail !== 'string') throw invalidType('detail', 'of type string', detail);
+    let error: any;
+    if (typeof warning === 'string') {
+        error = new Error(warning);
+        error.name = type || 'Warning';
+        if (code !== undefined) error.code = code;
+        if (detail !== undefined) error.detail = detail;
+        if (typeof captureWarningStack === 'function') captureWarningStack(error, ctor ?? emitWarning);
+    } else if (warning !== null && typeof warning === 'object' &&
+        (primordials.ErrorIsError ? primordials.ErrorIsError(warning) : FunctionPrototypeSymbolHasInstance(Error, warning))) {
+        error = warning;
+    } else throw invalidType('warning', 'a string or Error', warning);
+    if (error.name === 'DeprecationWarning') {
+        if (process.noDeprecation) return;
+        if (process.throwDeprecation) { queueNextTick(() => { throw error; }); return; }
+    }
+    queueNextTick(() => process.emit('warning', error));
+}
+
+function printWarning(warning: any): void {
+    if (env.NODE_NO_WARNINGS === '1') return;
+    if (warning.name === 'DeprecationWarning' && process.noDeprecation) return;
+    const trace = process.traceWarnings || (warning.name === 'DeprecationWarning' && process.traceDeprecation);
+    const prefix = '(tuki:' + pid + ') ' + (warning.code === undefined ? '' : '[' + warning.code + '] ');
+    const message = trace && typeof warning.stack === 'string' ? warning.stack : ErrorPrototypeToString(warning);
+    processPrintWarning(prefix + message + (typeof warning.detail === 'string' ? '\n' + warning.detail : ''));
+}
+
 
 export function hrtime(time?: [number, number]): [number, number] {
     const now = processHrtime();
@@ -376,6 +450,13 @@ const process = {
     version,
     versions,
     release,
+    features,
+    kill,
+    emitWarning,
+    noDeprecation: false,
+    throwDeprecation: false,
+    traceDeprecation: false,
+    traceWarnings: false,
     cwd,
     loadEnvFile,
     getBuiltinModule,
@@ -388,6 +469,7 @@ const process = {
 
 primordials.ObjectSetPrototypeOf(process, (EventEmitter as any).prototype);
 primordials.ReflectApply(EventEmitter, process, []);
+process.on('warning', printWarning);
 export function installProcessIpc(ipc: any): void {
     send = (...args: any[]) => primordials.ReflectApply(ipc.send, ipc, args);
     disconnect = () => { ipc.disconnect(); connected = ipc.connected; };
@@ -412,6 +494,8 @@ function defineReadOnly(name: string, value: unknown): void {
 
 defineReadOnly('version', version);
 defineReadOnly('versions', versions);
+defineReadOnly('release', release);
+defineReadOnly('features', features);
 
 ObjectDefineProperty(process, 'exitCode', {
     get() {

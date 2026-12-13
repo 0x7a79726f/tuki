@@ -15,6 +15,8 @@ declare module 'tuki:node/ops' {
         tukiVersion: string;
         tukiCommitHash: string | undefined;
         libjsVersion: string;
+        dependencyVersions: Record<string, string>;
+        features: Record<string, boolean | string>;
     }
 
     export function processConfig(): ProcessConfig;
@@ -24,6 +26,8 @@ declare module 'tuki:node/ops' {
     export function processCwd(): string;
     export function processHrtime(): [number, number];
     export function processUptime(): number;
+    export function processKill(pid: number, signal: number): boolean;
+    export function processPrintWarning(message: string): void;
     export function processMemoryUsage(): [number, number, number, number];
     export function processRss(): number;
     export function processExit(code: number): never;

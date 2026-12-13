@@ -1097,3 +1097,31 @@ fn child_process_delivers_signal_and_reports_exit() {
     let output = Script::new(&source).run();
     assert!(output.status.success(), "{output:?}");
 }
+
+#[test]
+fn process_metadata_kill_and_warning() {
+    let script = Script::new(r#"
+        import process, { features, versions, release, uptime, kill, emitWarning } from 'node:process';
+        import { once } from 'node:events';
+        if (process !== globalThis.process || process.getBuiltinModule('process') !== process)
+            throw new Error('process identity');
+        if (process.getBuiltinModule('node:fs') !== process.getBuiltinModule('fs') ||
+            process.getBuiltinModule('missing-tuki-module') !== undefined)
+            throw new Error('builtin lookup');
+        if (release.name !== 'tuki' || !versions.ada || !versions.icu4x || !versions.tokio ||
+            versions.v8 !== undefined || versions.node !== undefined || features.uv !== false ||
+            !features.require_module || typeof features.debug !== 'boolean')
+            throw new Error('metadata');
+        const start = uptime();
+        await new Promise(resolve => setTimeout(resolve, 20));
+        if (uptime() <= start || !kill(process.pid, 0)) throw new Error('uptime/kill');
+        const pending = once(process, 'warning');
+        emitWarning('example', { type: 'CustomWarning', code: 'TUKI_TEST', detail: 'detail' });
+        const [warning] = await pending;
+        if (warning.name !== 'CustomWarning' || warning.code !== 'TUKI_TEST' || warning.detail !== 'detail')
+            throw new Error('warning');
+    "#);
+    let result = script.run();
+    assert!(result.status.success(), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("[TUKI_TEST] CustomWarning: example"));
+}
