@@ -51,6 +51,8 @@
       "node:crypto": ["./extensions/node/js/crypto.ts"],
       "crypto": ["./extensions/node/js/crypto.ts"],
       "tuki:node/comparisons": ["./extensions/node/js/comparisons.ts"],
+      "node:string_decoder": ["./extensions/node/js/string_decoder.ts"],
+      "string_decoder": ["./extensions/node/js/string_decoder.ts"],
       "node:assert": ["./extensions/node/js/assert.ts"],
       "assert": ["./extensions/node/js/assert.ts"],
       "node:assert/strict": ["./extensions/node/js/assert_strict.ts"],

@@ -54,3 +54,5 @@ with the same identity as CommonJS exports. The dotenv parser is shared with the
 `node:events` includes the JavaScript EventEmitter, listener management, error monitoring, captureRejections, and promise/async-iterator event consumption. Listener limits are configurable; warning emission, EventTarget listener introspection, backpressure watermarks and async-resource integration are deferred.
 
 `node:assert` and `node:assert/strict` provide callable assertions, equality checks, exception/rejection matching and regex assertions. Deep comparison is shared with `util.isDeepStrictEqual()`. Engine-opaque objects, exact Node diagnostic diffs, partialDeepStrictEqual and Assert configuration are not yet supported.
+
+`node:string_decoder` exposes StringDecoder using the shared Buffer codecs and encoding validation. It retains only incomplete UTF-8/UTF-16LE sequences or Base64 groups (at most four bytes), accepts Buffer, typed-array and DataView inputs, and supports reuse after end(). Undocumented native decoder internals are not exposed.

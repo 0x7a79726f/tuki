@@ -47,7 +47,7 @@ export const constants = primordials.ObjectFreeze({
 });
 export const INSPECT_MAX_BYTES = 50;
 
-function encodingName(value, fallback = false) {
+export function encodingName(value, fallback = false) {
     if (value === undefined || value === '' || (fallback && typeof value !== 'string'))
         return 'utf8';
 

@@ -247,6 +247,7 @@ extension! {
             "events" => ts("events.ts"),
             "assert" => ts("assert.ts"),
             "assert/strict" => ts("assert_strict.ts"),
+            "string_decoder" => ts("string_decoder.ts"),
             "querystring" => ts("querystring.ts"),
         }
     },
