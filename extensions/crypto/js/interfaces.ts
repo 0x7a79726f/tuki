@@ -48,9 +48,9 @@ export type KeyUsage =
     | 'unwrapKey';
 
 export interface KeyAlgorithm {
-    readonly name: 'HMAC';
-    readonly hash: string;
-    readonly length: number;
+    readonly name: 'HMAC' | 'PBKDF2' | 'HKDF';
+    readonly hash?: string;
+    readonly length?: number;
 }
 
 export let createKey: (
@@ -80,6 +80,7 @@ export function copyList<T>(list: readonly T[]): T[] {
 // The [[algorithm]] slot converted to an object. Web IDL creates dictionary members in
 // lexicographic order, with inherited members first.
 function algorithmObject(algorithm: KeyAlgorithm): object {
+    if (algorithm.name !== 'HMAC') return { name: algorithm.name };
     return {
         name: algorithm.name,
         hash: { name: algorithm.hash },
@@ -196,26 +197,11 @@ export class SubtleCrypto {
         extractable: unknown,
         keyUsages: unknown,
     ) {
-        // deriveKey() normalizes its algorithm for the deriveBits operation.
-        return algorithms().unsupported(
-            this,
-            arguments.length,
-            'deriveKey',
-            'deriveBits',
-            5,
-            algorithm,
-        );
+        return algorithms().deriveKey(this, arguments.length, algorithm, baseKey, derivedKeyType, extractable, keyUsages);
     }
 
-    deriveBits(algorithm: unknown, baseKey: unknown) {
-        return algorithms().unsupported(
-            this,
-            arguments.length,
-            'deriveBits',
-            'deriveBits',
-            2,
-            algorithm,
-        );
+    deriveBits(algorithm: unknown, baseKey: unknown, length?: unknown) {
+        return algorithms().deriveBits(this, arguments.length, algorithm, baseKey, length);
     }
 
     importKey(

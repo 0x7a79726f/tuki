@@ -1,4 +1,4 @@
-//! PBKDF2 and scrypt key derivation.
+//! PBKDF2, HKDF and scrypt key derivation.
 
 use md5::Md5;
 use pbkdf2::pbkdf2_hmac;
@@ -41,6 +41,29 @@ pub fn pbkdf2(
         Algorithm::Sha512 => pbkdf2_hmac::<Sha512>(password, salt, iterations, &mut output),
     }
 
+    Ok(output)
+}
+
+/// RFC 5869 HKDF. The output is limited to 255 digest blocks.
+pub fn hkdf(
+    algorithm: Algorithm,
+    key: &[u8],
+    salt: &[u8],
+    info: &[u8],
+    len: usize,
+) -> Result<Vec<u8>, String> {
+    if len > 255 * algorithm.output_len() {
+        return Err("HKDF output length exceeds the RFC 5869 limit".to_owned());
+    }
+    let mut output = allocate(len)?;
+    let result = match algorithm {
+        Algorithm::Md5 => return Err("Unsupported HKDF digest".to_owned()),
+        Algorithm::Sha1 => hkdf::Hkdf::<Sha1>::new(Some(salt), key).expand(info, &mut output),
+        Algorithm::Sha256 => hkdf::Hkdf::<Sha256>::new(Some(salt), key).expand(info, &mut output),
+        Algorithm::Sha384 => hkdf::Hkdf::<Sha384>::new(Some(salt), key).expand(info, &mut output),
+        Algorithm::Sha512 => hkdf::Hkdf::<Sha512>::new(Some(salt), key).expand(info, &mut output),
+    };
+    result.map_err(|_| "HKDF derivation failed".to_owned())?;
     Ok(output)
 }
 
@@ -281,5 +304,22 @@ mod tests {
         let params = scrypt_params(16, 1, 1, 32 << 20).unwrap();
 
         assert!(scrypt(b"p", b"s", params, 0).unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod hkdf_tests {
+    use super::*;
+
+    #[test]
+    fn rfc_5869_sha256_case_1() {
+        let key = [0x0b; 22];
+        let salt: Vec<u8> = (0..13).collect();
+        let info: Vec<u8> = (0xf0..=0xf9).collect();
+        let expected = "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865";
+        let result = hkdf(Algorithm::Sha256, &key, &salt, &info, 42).unwrap();
+        let hex: String = result.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, expected);
+        assert!(hkdf(Algorithm::Sha256, &key, &salt, &info, 255 * 32 + 1).is_err());
     }
 }

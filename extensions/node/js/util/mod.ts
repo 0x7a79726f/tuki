@@ -49,6 +49,10 @@ const {
     ReflectOwnKeys,
     JSONStringify,
     MathMin,
+    MathMax,
+    MathTrunc,
+    TypedArrayTag,
+    TypedArrayLength,
     NumberIsNaN,
     Number: NumberCtor,
     NumberParseFloat,
@@ -285,8 +289,22 @@ function inspect(
             return style('[Circular]', 'special');
         }
 
+        const typedArrayTag = TypedArrayTag(value);
+        let typedArrayName = typedArrayTag;
+        if (typedArrayTag !== undefined) {
+            const prototype = ObjectGetPrototypeOf(value);
+            const constructor = prototype === null ? undefined :
+                ObjectGetOwnPropertyDescriptor(prototype, 'constructor')?.value;
+            if (typeof constructor === 'function') {
+                const name = ObjectGetOwnPropertyDescriptor(constructor, 'name')?.value;
+                if (typeof name === 'string' && name !== '') typedArrayName = name;
+            }
+        }
+
         if (depth !== null && level > depth) {
-            return style(ArrayIsArray(value) ? '[Array]' : '[Object]', 'special');
+            return style(typedArrayName === undefined
+                ? (ArrayIsArray(value) ? '[Array]' : '[Object]')
+                : '[' + typedArrayName + ']', 'special');
         }
 
         SetPrototypeAdd(seen, value);
@@ -314,6 +332,21 @@ function inspect(
                 }
 
                 return group('[', ']', entries, level);
+            }
+
+            // Typed arrays are sequences, not objects with quoted numeric keys.
+            // Buffer reaches this path only when custom inspection is disabled.
+            if (typedArrayTag !== undefined) {
+                const length = TypedArrayLength(value);
+                const count = MathMin(length, MathMax(0, MathTrunc(maxArrayLength ?? Infinity) || 0));
+                const entries = [];
+                for (let i = 0; i < count; i++)
+                    ArrayPrototypePush(entries, format(value[i], level + 1));
+                const omitted = length - count;
+                if (omitted > 0)
+                    ArrayPrototypePush(entries, '... ' + omitted + ' more item' + (omitted === 1 ? '' : 's'));
+                const suffix = typedArrayName === typedArrayTag ? '' : ' [' + typedArrayTag + ']';
+                return group(typedArrayName + '(' + length + ')' + suffix + ' [', ']', entries, level);
             }
 
             // Maps
