@@ -4,6 +4,8 @@ import type { Context } from 'tuki:core/async_context';
 import { setTimeout, clearTimeout } from 'tuki:timers/mod';
 import * as transport from 'tuki:tcp/private';
 import type { Connection, Payload } from 'tuki:tcp/private';
+import { prepare } from 'tuki:tls/private';
+import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
 
 const {
     TypeError,
@@ -40,11 +42,13 @@ export interface Options<T> {
     hostname?: string;
     port?: number;
     allowHalfOpen?: boolean;
+    tls?: TLSOptions | boolean;
 }
 export interface Endpoint<T = unknown> {
     hostname?: string;
     port?: number;
     data?: T;
+    tls?: TLSOptions | boolean;
 }
 type Event = keyof SocketHandlers;
 const names: Event[] = [
@@ -78,6 +82,8 @@ function observe(promise: Promise<unknown>, onError: (error: unknown) => void) {
 const token = {};
 
 let attach: (socket: Socket<any>, connection: Connection) => void;
+let failedHandshake: (socket: Socket<any>, error: unknown) => void;
+let pendingHandshake: (socket: Socket<any>, connection: Connection) => void;
 let connectFailed: (socket: Socket<any>, error: unknown) => void;
 
 export class Socket<T = unknown> {
@@ -92,12 +98,14 @@ export class Socket<T = unknown> {
     #pending: Uint8Array | undefined;
     #readEnded = false;
     #writeEnded = false;
+    #shutdownPending = false;
     #waiting = false;
     #ending: Uint8Array | undefined;
     #endRequested = false;
     #referenced = true;
     #timer: ReturnType<typeof setTimeout> | undefined;
     #seconds = 0;
+    #tls: transport.TLSInfo | undefined;
     #local: transport.Address | undefined;
     #remote: transport.Address | undefined;
     #bytesRead = 0;
@@ -117,6 +125,9 @@ export class Socket<T = unknown> {
         this.data = data;
         this.#onClose = onClose;
     }
+    get encrypted() { return this.#tls !== undefined; }
+    get authorized() { return this.#tls?.authorized ?? false; }
+    get alpnProtocol() { return this.#tls?.alpn ?? false; }
     get localAddress() {
         return this.#local?.[0];
     }
@@ -191,12 +202,15 @@ export class Socket<T = unknown> {
         }
     }
     static {
+        failedHandshake = (socket,error) => socket.#fail(error);
+        pendingHandshake = (socket, connection) => { socket.#handle = connection[0]; };
         attach = (socket, connection) => {
             if (socket.#closed) {
                 transport.closeSocket(connection[0]);
                 return;
             }
             socket.#handle = connection[0];
+            socket.#tls = connection[3];
             socket.#local = connection[1];
             socket.#remote = connection[2];
             transport.refSocket(socket.#handle, socket.#referenced);
@@ -301,7 +315,13 @@ export class Socket<T = unknown> {
             }
             this.#ending = undefined;
         }
-        transport.shutdown(this.#handle);
+        if (this.#shutdownPending) return;
+        this.#shutdownPending = true;
+        observe(this.#shutdown(), error => this.#fail(error));
+    }
+    async #shutdown() {
+        await transport.shutdown(this.#handle);
+        if (this.#closed) return;
         this.#writeEnded = true;
         if (this.#readEnded) this.#finish();
     }
@@ -363,6 +383,9 @@ export class Server<T = unknown> {
     #halfOpen: boolean;
     #hostname: string;
     #port: number;
+    #tlsOptions: TLSOptions | boolean | undefined;
+    #tlsContext: PreparedTLS | undefined;
+    #pendingTLS = 0;
     #handle: unknown = null;
     #stopping = false;
     #referenced = true;
@@ -372,6 +395,7 @@ export class Server<T = unknown> {
     constructor(options: Options<T> = {}) {
         this.#handlers = handlers(options);
         this.#halfOpen = options.allowHalfOpen === true;
+        this.#tlsOptions = options.tls;
         this.#hostname = options.hostname ?? '0.0.0.0';
         this.#port = options.port ?? 3000;
         transport.endpoint(this.#hostname, this.#port);
@@ -390,6 +414,8 @@ export class Server<T = unknown> {
     }
     listen(options: Endpoint<T> = {}): this {
         if (this.#handle !== null) throw new TypeError('Server is already running or stopping');
+        const tls = options.tls ?? this.#tlsOptions;
+        this.#tlsContext = tls === undefined || tls === false ? undefined : prepare(tls, true);
         const [handle, address] = transport.bind(
             options.hostname ?? this.#hostname,
             options.port ?? this.#port,
@@ -420,6 +446,10 @@ export class Server<T = unknown> {
                 transport.closeSocket(connection[0]);
                 break;
             }
+            if (this.#tlsContext !== undefined && this.#pendingTLS >= 128) {
+                transport.closeSocket(connection[0]);
+                continue;
+            }
             const socket = new Socket<T>(
                 token,
                 this.#handlers,
@@ -431,14 +461,22 @@ export class Server<T = unknown> {
                 },
             );
             SetPrototypeAdd(this.#sockets, socket);
-            try {
-                attach(socket, connection);
-            } catch {
-                socket.terminate();
+            if (this.#tlsContext !== undefined) {
+                this.#pendingTLS++;
+                pendingHandshake(socket, connection);
+                observe(this.#handshake(socket, connection, this.#tlsContext), error => failedHandshake(socket, error));
+            } else {
+                try { attach(socket, connection); } catch { socket.terminate(); }
             }
         }
         this.#acceptDone = true;
         this.#settle();
+    }
+    async #handshake(socket: Socket<T>, connection: Connection, tls: PreparedTLS) {
+        let secured: Connection;
+        try { secured = await transport.upgrade(connection, tls); }
+        finally { this.#pendingTLS--; }
+        attach(socket, secured);
     }
     #settle() {
         if (!this.#acceptDone || SetPrototypeGetSize(this.#sockets) !== 0) return;
@@ -478,9 +516,11 @@ export class Client<T = unknown> {
     #halfOpen: boolean;
     #hostname: string;
     #port: number;
+    #tlsOptions: TLSOptions | boolean | undefined;
     constructor(options: Options<T> = {}) {
         this.#handlers = handlers(options);
         this.#halfOpen = options.allowHalfOpen === true;
+        this.#tlsOptions = options.tls;
         this.#hostname = options.hostname ?? 'localhost';
         this.#port = options.port ?? 3000;
         transport.endpoint(this.#hostname, this.#port);
@@ -489,10 +529,14 @@ export class Client<T = unknown> {
         const socket = new Socket<T>(token, this.#handlers, this.#halfOpen, options.data as T);
         let connection: Connection;
         try {
-            connection = await transport.connect(
-                options.hostname ?? this.#hostname,
-                options.port ?? this.#port,
-            );
+            const host = options.hostname ?? this.#hostname;
+            const tls = options.tls ?? this.#tlsOptions;
+            const context = tls === undefined || tls === false ? undefined : prepare(tls, false);
+            connection = await transport.connect(host, options.port ?? this.#port);
+            if (context !== undefined) {
+                pendingHandshake(socket, connection);
+                connection = await transport.upgrade(connection, context, host);
+            }
         } catch (error) {
             connectFailed(socket, error);
             throw error;

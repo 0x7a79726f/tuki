@@ -57,6 +57,7 @@ fn net_error<'js>(ctx: Ctx<'js>, raw: i32, kind: String, syscall: String) -> Res
 extension! {
     name = "node-net",
     dependencies = ["node", "node-stream", "tcp", "timers"],
+    grants = ["node-tls"],
     ops = [net_ip, net_error],
     modules = {
         tuki {

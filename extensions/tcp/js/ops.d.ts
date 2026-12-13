@@ -1,8 +1,10 @@
 declare module 'tuki:tcp/ops' {
     export type Address = [string, number, 'IPv4' | 'IPv6'];
-    export type Connection = [unknown, Address, Address];
+    export interface TLSInfo { protocol: string; cipher: string; alpn?: string; servername: string; authorized: boolean; resumed: boolean; peerCertificate?: Uint8Array; }
+    export type Connection = [unknown, Address, Address, TLSInfo?];
     export type Listener = [unknown, Address];
     export type Outcome<T> = [T, null] | [undefined, [string, number | undefined, string]];
+    export function tcpTlsUpgrade(handle: unknown, config: unknown, servername: string, timeout: number): Promise<Outcome<Connection>>;
     export function tcpBind(hostname: string, port: number): Outcome<Listener>;
     export function tcpConnect(hostname: string, port: number): Promise<Outcome<Connection>>;
     export function tcpBindOptions(
@@ -33,7 +35,7 @@ declare module 'tuki:tcp/ops' {
     ): Promise<Outcome<Uint8Array | undefined>>;
     export function tcpWrite(handle: unknown, data: Uint8Array): Outcome<number>;
     export function tcpWritable(handle: unknown): Promise<Outcome<boolean>>;
-    export function tcpShutdown(handle: unknown): Outcome<boolean>;
+    export function tcpShutdown(handle: unknown): Promise<Outcome<boolean>>;
     export function tcpClose(handle: unknown): void;
     export function tcpNoDelay(handle: unknown, enabled: boolean): Outcome<boolean>;
     export function tcpKeepAlive(

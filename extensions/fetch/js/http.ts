@@ -1,5 +1,6 @@
 // Standalone Fetch: no document origin, CORS enforcement, cookie jar or browser cache.
 import { primordials } from 'tuki:core/primordials';
+import { prepare } from 'tuki:tls/private';
 import { Request, requestForFetch, createNetworkResponse } from 'tuki:fetch/interfaces';
 import type { Response } from 'tuki:fetch/interfaces';
 import { headersRecord } from 'tuki:fetch/headers';
@@ -81,6 +82,8 @@ async function upload(body: BodyRecord, signal: AbortSignal, headers): Promise<U
 }
 
 export async function fetchRequest(input: unknown, init: unknown = undefined): Promise<Response> {
+    const tlsOptions = (init as any)?.tls;
+    const tls = tlsOptions === undefined || tlsOptions === false ? undefined : prepare(tlsOptions, false, true);
     const request = new Request(input, init);
     const state = requestForFetch(request);
     const signal = state.signal;
@@ -119,6 +122,8 @@ export async function fetchRequest(input: unknown, init: unknown = undefined): P
         const result = await fetchSend(handle, state.url, state.method, pairs, payload, {
             replayable,
             redirect: state.redirect,
+            tls: tls?.handle ?? null,
+            tlsTimeout: tls?.timeout ?? 10000,
         });
         if (isAborted(signal)) throw abortReason(signal);
         const [status, statusText, urls, names, values, source] = result;

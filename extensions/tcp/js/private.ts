@@ -4,6 +4,7 @@ import { primordials } from 'tuki:core/primordials';
 import { nativeBytes } from 'tuki:encoding/bytes';
 import { encodeUtf8 } from 'tuki:encoding/mod';
 import {
+    tcpTlsUpgrade,
     tcpBind,
     tcpBindOptions,
     tcpConnect,
@@ -36,7 +37,11 @@ const {
     TypedArrayByteLength,
 } = primordials;
 
-export type { Address, Connection, Listener };
+export type { Address, Connection, Listener, TLSInfo } from 'tuki:tcp/ops';
+import type { PreparedTLS } from 'tuki:tls/private';
+export async function upgrade(connection: Connection, tls: PreparedTLS, host = ''): Promise<Connection> {
+    return unwrap(await tcpTlsUpgrade(connection[0], tls.handle, tls.servername ?? host, tls.timeout), 'TLS handshake');
+}
 export type Payload = string | ArrayBuffer | ArrayBufferView;
 
 export class TransportError extends Error {
@@ -126,8 +131,8 @@ export function write(handle: unknown, data: Uint8Array): number {
 export async function writable(handle: unknown): Promise<boolean> {
     return unwrap(await tcpWritable(handle), 'write');
 }
-export function shutdown(handle: unknown): void {
-    unwrap(tcpShutdown(handle), 'shutdown');
+export async function shutdown(handle: unknown): Promise<void> {
+    unwrap(await tcpShutdown(handle), 'shutdown');
 }
 export function noDelay(handle: unknown, enabled: boolean): void {
     unwrap(tcpNoDelay(handle, enabled), 'setsockopt');

@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 import * as tcp from 'tuki:tcp/private';
+import type { PreparedTLS } from 'tuki:tls/private';
 import { Socket, acceptSocket } from 'tuki:node-net/socket';
 import { options, port, addressObject, systemError, unsupported } from 'tuki:node-net/common';
 
@@ -10,11 +11,14 @@ const { Error, TypeError, NumberIsInteger, PromisePrototypeThen } = primordials;
 const noop = () => {};
 const Emitter = EventEmitter as any;
 
+type TLSHooks = { socket: (options: any) => Socket; context: () => PreparedTLS };
+let configureServerTLS: (server: Server, hooks: TLSHooks) => void;
 export class Server extends Emitter {
     allowHalfOpen: boolean;
     pauseOnConnect: boolean;
     maxConnections: number | undefined;
     #opts: any;
+    #tls: TLSHooks | undefined;
     #handle: unknown = null;
     #address: tcp.Address | undefined;
     #starting = false;
@@ -22,6 +26,7 @@ export class Server extends Emitter {
     #acceptDone = true;
     #referenced = true;
     #connections = 0;
+    #pendingTLS = 0;
     #closeScheduled = false;
     #listenCallback: Function | undefined;
     constructor(opts: any = {}, listener?: Function) {
@@ -37,6 +42,7 @@ export class Server extends Emitter {
         this.pauseOnConnect = opts.pauseOnConnect === true;
         if (listener !== undefined) this.on('connection', listener);
     }
+    static { configureServerTLS = (server, hooks) => { server.#tls = hooks; }; }
     get listening() {
         return this.#handle !== null && !this.#closing;
     }
@@ -143,32 +149,57 @@ export class Server extends Emitter {
                 });
                 continue;
             }
-            const socket = new Socket({
+            if (this.#tls !== undefined && this.#pendingTLS >= 128) {
+                tcp.closeSocket(connection[0]);
+                continue;
+            }
+            const options = {
                 allowHalfOpen: this.allowHalfOpen,
                 highWaterMark: this.#opts.highWaterMark,
                 noDelay: this.#opts.noDelay,
                 keepAlive: this.#opts.keepAlive,
                 keepAliveInitialDelay: this.#opts.keepAliveInitialDelay,
-            });
+            };
+            const socket = this.#tls === undefined ? new Socket(options) : this.#tls.socket(options);
             socket.server = this;
             socket._server = this;
             this.#connections++;
-            try {
-                acceptSocket(socket, connection, () => {
-                    this.#connections--;
-                    this.#settle();
+            if (this.#tls !== undefined) {
+                this.#pendingTLS++;
+                PromisePrototypeThen(this.#secureConnection(socket, connection, this.#tls), noop, error => {
+                    queueNextTick(() => { throw error; });
                 });
-            } catch (error) {
-                socket.destroy(error);
-                continue;
+            } else {
+                this.#deliver(socket, connection, 'connection');
             }
-            if (this.pauseOnConnect) socket.pause();
-            this.emit('connection', socket);
-            if (!socket.destroyed && !this.pauseOnConnect && socket.readableFlowing !== false)
-                socket.read(0);
         }
         this.#acceptDone = true;
         this.#settle();
+    }
+    async #secureConnection(socket: Socket, connection: tcp.Connection, hooks: TLSHooks) {
+        let secured: tcp.Connection;
+        try {
+            secured = await tcp.upgrade(connection,hooks.context());
+        } catch (error) {
+            tcp.closeSocket(connection[0]);
+            this.#connections--;
+            this.#settle();
+            this.emit('tlsClientError',systemError(error),socket);
+            return;
+        } finally { this.#pendingTLS--; }
+        try { this.#deliver(socket,secured,'secureConnection'); }
+        catch (error) { socket.destroy(error); }
+    }
+    #deliver(socket: Socket, connection: tcp.Connection, event: string) {
+        try {
+            acceptSocket(socket, connection, () => { this.#connections--; this.#settle(); });
+        } catch (error) {
+            socket.destroy(error);
+            return;
+        }
+        if (this.pauseOnConnect) socket.pause();
+        this.emit(event,socket);
+        if (!socket.destroyed && !this.pauseOnConnect && socket.readableFlowing !== false) socket.read(0);
     }
     close(callback?: Function): this {
         if (callback !== undefined && typeof callback !== 'function')
@@ -225,3 +256,5 @@ export class Server extends Emitter {
         return this;
     }
 }
+
+export { configureServerTLS };

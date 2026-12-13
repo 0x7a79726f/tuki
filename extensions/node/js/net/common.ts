@@ -61,6 +61,12 @@ export function systemError(
     port?: number,
 ): any {
     if (!(error instanceof TransportError)) return error;
+    if (error.syscall === 'TLS handshake') {
+        const result: any = new Error(error.message);
+        result.code = error.kind === 'TimedOut' ? 'ERR_TLS_HANDSHAKE_TIMEOUT' : 'ERR_TLS_HANDSHAKE_FAILED';
+        result.syscall = 'TLS handshake';
+        return result;
+    }
     const call = syscall ?? error.syscall;
     const context = netError(error.errno ?? 0, error.kind, call);
     const suffix =

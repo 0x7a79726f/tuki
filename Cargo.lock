@@ -3140,6 +3140,7 @@ dependencies = [
  "tuki-blob",
  "tuki-core",
  "tuki-streams",
+ "tuki-tls",
  "tuki-transpiler",
 ]
 
@@ -3165,6 +3166,7 @@ dependencies = [
  "tokio-util",
  "tuki-core",
  "tuki-streams",
+ "tuki-tls",
  "tuki-transpiler",
  "url",
 ]
@@ -3228,6 +3230,7 @@ dependencies = [
  "tuki-tcp",
  "tuki-test-extension",
  "tuki-timers",
+ "tuki-tls",
  "tuki-udp",
  "tuki-url",
  "tuki-webidl",
@@ -3260,6 +3263,7 @@ dependencies = [
  "socket2",
  "tokio",
  "tuki-core",
+ "tuki-tls",
  "tuki-transpiler",
 ]
 
@@ -3286,6 +3290,18 @@ version = "0.1.0"
 dependencies = [
  "oxc",
  "oxc_sourcemap",
+]
+
+[[package]]
+name = "tuki-tls"
+version = "0.1.0"
+dependencies = [
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+ "tuki-core",
+ "tuki-transpiler",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

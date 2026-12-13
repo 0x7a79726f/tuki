@@ -20,6 +20,7 @@ use hyper::{
 use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::{
     net::{TcpListener, TcpStream},
+    io::{AsyncRead, AsyncWrite},
     sync::{Mutex, mpsc, oneshot, watch},
     task::JoinSet,
 };
@@ -31,6 +32,8 @@ use tuki_core::{
 use tuki_streams::native::{readable_handle, writable_handle};
 
 struct Shared {
+    tls: Option<tuki_tls::Config>,
+    tls_timeout: u32,
     shutdown: watch::Sender<u8>,
     pending: Arc<AtomicUsize>,
 }
@@ -65,7 +68,7 @@ fn response(status: StatusCode) -> Response<OutgoingBody> {
     response
 }
 
-fn request_url(request: &Request<Incoming>, local: SocketAddr) -> Option<String> {
+fn request_url(request: &Request<Incoming>, local: SocketAddr, secure: bool) -> Option<String> {
     let authority = match request.headers().get("host") {
         Some(value) => value
             .to_str()
@@ -87,7 +90,7 @@ fn request_url(request: &Request<Incoming>, local: SocketAddr) -> Option<String>
     if !path.starts_with('/') || authority.contains('@') {
         return None;
     }
-    let url = url::Url::parse(&format!("http://{authority}{path}")).ok()?;
+    let url = url::Url::parse(&format!("{}://{authority}{path}", if secure {"https"} else {"http"})).ok()?;
     if url.host().is_none() || !url.username().is_empty() || url.password().is_some() {
         return None;
     }
@@ -100,11 +103,12 @@ async fn dispatch(
     local: SocketAddr,
     tx: mpsc::Sender<Exchange>,
     pending: Arc<AtomicUsize>,
+    secure: bool,
 ) -> std::result::Result<Response<OutgoingBody>, Infallible> {
     if request.method() == hyper::Method::CONNECT {
         return Ok(response(StatusCode::NOT_IMPLEMENTED));
     }
-    let Some(url) = request_url(&request, local) else {
+    let Some(url) = request_url(&request, local, secure) else {
         return Ok(response(StatusCode::BAD_REQUEST));
     };
     let head = request.method() == hyper::Method::HEAD;
@@ -133,6 +137,9 @@ async fn dispatch(
     Ok(result)
 }
 
+trait HttpIo: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> HttpIo for T {}
+
 async fn connection(
     socket: TcpStream,
     peer: SocketAddr,
@@ -141,9 +148,22 @@ async fn connection(
     shared: Arc<Shared>,
     mut shutdown: watch::Receiver<u8>,
 ) {
+    let secure = shared.tls.is_some();
+    let socket: Box<dyn HttpIo> = if let Some(config) = shared.tls.clone() {
+        if *shutdown.borrow() != 0 { return; }
+        let stream = tokio::select! {
+            biased;
+            _ = shutdown.changed() => return,
+            result = tuki_tls::handshake(socket, config, String::new(), shared.tls_timeout) => match result {
+                Ok(stream) => stream,
+                Err(_) => return,
+            },
+        };
+        Box::new(stream)
+    } else { Box::new(socket) };
     let pending = shared.pending.clone();
     let service =
-        service_fn(move |request| dispatch(request, peer, local, tx.clone(), pending.clone()));
+        service_fn(move |request| dispatch(request, peer, local, tx.clone(), pending.clone(), secure));
     let mut builder = http1::Builder::new();
     builder
         .timer(TokioTimer::new())
@@ -210,11 +230,18 @@ pub fn server_bind<'js>(
     hostname: String,
     port: u32,
     max_connections: u32,
+    tls: Option<NativeObject<'js, tuki_tls::Config>>,
+    tls_timeout: u32,
 ) -> Result<Value<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     if max_connections == 0 {
         return Err(Error::range_error("maxConnections must be positive"));
     }
+    let tls = if let Some(handle) = tls {
+        let config = handle.borrow()?.clone();
+        config.server()?;
+        Some(config)
+    } else { None };
     let listener = StdListener::bind((hostname.as_str(), port))
         .map_err(|error| Error::message(error.to_string()))?;
     listener
@@ -229,6 +256,7 @@ pub fn server_bind<'js>(
         ctx,
         ServerHandle {
             shared: Arc::new(Shared {
+                tls, tls_timeout,
                 shutdown,
                 pending: Arc::new(AtomicUsize::new(0)),
             }),

@@ -10,7 +10,7 @@ use tuki_core::extension;
 
 extension! {
     name = "http",
-    dependencies = ["fetch", "streams", "events", "url"],
+    dependencies = ["fetch", "streams", "events", "url", "tls"],
     ops = [server_bind, server_run, server_next, server_stop, server_ref, server_pending, request_done, server_respond, request_fail],
     modules = {
         tuki {

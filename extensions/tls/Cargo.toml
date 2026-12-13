@@ -1,0 +1,15 @@
+[package]
+name = "tuki-tls"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tuki-core = { path = "../../crates/tuki-core", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
+tokio = { workspace = true, features = ["net", "time", "rt"] }
+
+[build-dependencies]
+tuki-transpiler = { path = "../../crates/tuki-transpiler" }

@@ -8,7 +8,8 @@ use std::{
 };
 use tokio::{
     net::{TcpListener, TcpSocket, TcpStream},
-    sync::watch,
+    io::{AsyncReadExt, AsyncWriteExt, ReadHalf},
+    sync::{watch, mpsc, oneshot, Mutex},
 };
 use tuki_core::{
     bytes::Bytes,
@@ -37,8 +38,12 @@ impl<'js, T: IntoJs<'js>> IntoJs<'js> for Io<T> {
     }
 }
 
+mod secure;
+use secure::{SecureIo, SecureConnected};
+
 struct SocketHandle {
     stream: Option<Arc<TcpStream>>,
+    secure: Option<Arc<SecureIo>>,
     closed: watch::Sender<bool>,
     hold: Option<TaskId>,
     referenced: bool,
@@ -47,6 +52,7 @@ struct SocketHandle {
 impl SocketHandle {
     fn close(&mut self) {
         self.closed.send_replace(true);
+        if let Some(secure) = self.secure.take() { let _ = secure.control.shutdown(Shutdown::Both); }
         if let Some(stream) = self.stream.take() {
             let _ = SockRef::from(&*stream).shutdown(Shutdown::Both);
         }
@@ -100,6 +106,7 @@ impl<'js> IntoJs<'js> for Connected {
             ctx,
             SocketHandle {
                 stream: Some(Arc::new(self.0)),
+                secure: None,
                 closed: watch::channel(false).0,
                 hold: None,
                 referenced: true,
@@ -386,7 +393,7 @@ fn tcp_listener_ref(
 #[op]
 fn tcp_hold(ctx: Ctx<'_>, handle: NativeObject<'_, SocketHandle>) -> Result<()> {
     let mut h = handle.borrow_mut()?;
-    if h.hold.is_some() || h.stream.is_none() {
+    if h.hold.is_some() || (h.stream.is_none() && h.secure.is_none()) {
         return Ok(());
     }
     let mut closed = h.closed.subscribe();
@@ -419,14 +426,45 @@ fn tcp_socket_ref(
 }
 
 #[op]
+fn tcp_tls_upgrade<'js>(
+    ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>,
+    config: NativeObject<'js, tuki_tls::Config>, servername: String, timeout: u32,
+) -> Result<Promise<'js>> {
+    let config = config.borrow()?.clone();
+    let verify = config.verifies_peer();
+    let (stream, mut closed, referenced) = {
+        let mut h = handle.borrow_mut()?;
+        let stream = h.stream.take().ok_or_else(||Error::message("Socket is not an idle plaintext connection"))?;
+        let stream = match Arc::try_unwrap(stream) {
+            Ok(stream) => stream,
+            Err(stream) => { h.stream = Some(stream); return Err(Error::message("Cannot upgrade a socket with active I/O")); }
+        };
+        (stream, h.closed.subscribe(), h.referenced)
+    };
+    let (promise, task) = ops::spawn_tracked(ctx, async move {
+        let result = if *closed.borrow() { Err(io::ErrorKind::Interrupted.into()) } else {
+            tokio::select! {
+                biased;
+                _ = closed.changed() => Err(io::ErrorKind::Interrupted.into()),
+                result = tuki_tls::handshake(stream,config,servername.clone(),timeout) =>
+                    result.map(|stream|SecureConnected{stream,verify,servername,referenced}),
+            }
+        };
+        Ok::<_,String>(Io(result))
+    }, referenced)?;
+    handle.borrow_mut()?.hold = Some(task);
+    Ok(promise)
+}
+
+#[op]
 fn tcp_read<'js>(
     ctx: Ctx<'js>,
     handle: NativeObject<'js, SocketHandle>,
     size: u32,
 ) -> Result<Promise<'js>> {
-    let (stream, mut closed) = {
+    let (stream, secure, mut closed) = {
         let h = handle.borrow()?;
-        (h.stream()?, h.closed.subscribe())
+        (h.stream.clone(), h.secure.clone(), h.closed.subscribe())
     };
     let (promise, _) = ops::spawn_tracked(
         ctx,
@@ -439,6 +477,13 @@ fn tcp_read<'js>(
                     _ = closed.changed() => Ok(None),
                     result = async {
                         let mut bytes = vec![0; size.clamp(1, 64 * 1024) as usize];
+                        if let Some(secure) = secure {
+                            let n = secure.read(&mut bytes).await?;
+                            if n == 0 { return Ok(None); }
+                            bytes.truncate(n);
+                            return Ok(Some(Bytes(bytes)));
+                        }
+                        let stream = stream.ok_or_else(||io::Error::from(io::ErrorKind::NotConnected))?;
                         loop {
                             stream.readable().await?;
                             match stream.try_read(&mut bytes) {
@@ -464,7 +509,9 @@ fn tcp_write<'js>(
     handle: NativeObject<'js, SocketHandle>,
     bytes: Bytes,
 ) -> Result<Value<'js>> {
-    let stream = handle.borrow()?.stream()?;
+    let h = handle.borrow()?;
+    if let Some(secure) = &h.secure { return Io(secure.write(bytes.0)).into_js(ctx); }
+    let stream = h.stream()?;
     let result = match stream.try_write(&bytes.0) {
         Ok(n) => Ok(n as u32),
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(0),
@@ -478,9 +525,9 @@ fn tcp_writable<'js>(
     ctx: Ctx<'js>,
     handle: NativeObject<'js, SocketHandle>,
 ) -> Result<Promise<'js>> {
-    let (stream, mut closed) = {
+    let (stream, secure, mut closed) = {
         let h = handle.borrow()?;
-        (h.stream()?, h.closed.subscribe())
+        (h.stream.clone(), h.secure.clone(), h.closed.subscribe())
     };
     let (promise, _) = ops::spawn_tracked(
         ctx,
@@ -491,7 +538,10 @@ fn tcp_writable<'js>(
                 tokio::select! {
                     biased;
                     _ = closed.changed() => Ok(false),
-                    result = stream.writable() => result.map(|_| true),
+                    result = async {
+                        if let Some(secure) = secure { secure.writable().await }
+                        else { stream.ok_or_else(||io::Error::from(io::ErrorKind::NotConnected))?.writable().await.map(|_|true) }
+                    } => result,
                 }
             };
             Ok::<_, String>(Io(result))
@@ -502,12 +552,25 @@ fn tcp_writable<'js>(
 }
 
 #[op]
-fn tcp_shutdown<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>) -> Result<Value<'js>> {
-    let stream = handle.borrow()?.stream()?;
-    Io(SockRef::from(&*stream)
-        .shutdown(Shutdown::Write)
-        .map(|_| true))
-    .into_js(ctx)
+fn tcp_shutdown<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, SocketHandle>) -> Result<Promise<'js>> {
+    let (secure, stream, mut closed) = {
+        let h = handle.borrow()?;
+        (h.secure.clone(), h.stream.clone(), h.closed.subscribe())
+    };
+    let (promise, _) = ops::spawn_tracked(ctx, async move {
+        let result = if *closed.borrow() { Ok(false) } else {
+            tokio::select! {
+                biased;
+                _ = closed.changed() => Ok(false),
+                result = async {
+                    if let Some(secure) = secure { secure.shutdown().await.map(|_|true) }
+                    else { SockRef::from(&*stream.ok_or_else(||io::Error::from(io::ErrorKind::NotConnected))?).shutdown(Shutdown::Write).map(|_|true) }
+                } => result,
+            }
+        };
+        Ok::<_,String>(Io(result))
+    }, false)?;
+    Ok(promise)
 }
 
 #[op]
@@ -522,8 +585,10 @@ fn tcp_no_delay<'js>(
     handle: NativeObject<'js, SocketHandle>,
     enabled: bool,
 ) -> Result<Value<'js>> {
-    let stream = handle.borrow()?.stream()?;
-    Io(stream.set_nodelay(enabled).map(|_| true)).into_js(ctx)
+    let h = handle.borrow()?;
+    let result = if let Some(secure) = &h.secure { secure.control.set_tcp_nodelay(enabled) }
+        else { h.stream()?.set_nodelay(enabled) };
+    Io(result.map(|_|true)).into_js(ctx)
 }
 
 #[op]
@@ -533,8 +598,10 @@ fn tcp_keep_alive<'js>(
     enabled: bool,
     delay_ms: u32,
 ) -> Result<Value<'js>> {
-    let stream = handle.borrow()?.stream()?;
-    let socket = SockRef::from(&*stream);
+    let h = handle.borrow()?;
+    let stream = h.stream.clone();
+    let socket = if let Some(secure) = &h.secure { SockRef::from(&secure.control) }
+        else { SockRef::from(&**stream.as_ref().ok_or_else(||Error::message("Socket is closed"))?) };
     let result = socket.set_keepalive(enabled).and_then(|_| {
         if enabled && delay_ms != 0 {
             socket.set_tcp_keepalive(
@@ -549,9 +616,9 @@ fn tcp_keep_alive<'js>(
 
 extension! {
     name = "tcp",
-    dependencies = ["encoding", "timers"],
-    grants = ["node-net"],
-    ops = [tcp_bind, tcp_bind_options, tcp_connect, tcp_connect_start, tcp_connect_cancel, tcp_connect_ref, tcp_accept, tcp_listener_close, tcp_listener_ref,
+    dependencies = ["encoding", "timers", "tls"],
+    grants = ["node-net", "node-tls"],
+    ops = [tcp_tls_upgrade, tcp_bind, tcp_bind_options, tcp_connect, tcp_connect_start, tcp_connect_cancel, tcp_connect_ref, tcp_accept, tcp_listener_close, tcp_listener_ref,
         tcp_hold, tcp_socket_ref, tcp_read, tcp_write, tcp_writable, tcp_shutdown,
         tcp_close, tcp_no_delay, tcp_keep_alive],
     modules = {

@@ -3,6 +3,8 @@ declare module 'tuki:http/ops' {
         hostname: string,
         port: number,
         maxConnections: number,
+        tls: unknown | null,
+        tlsTimeout: number,
     ): [unknown, string, number];
     export function serverRun(handle: unknown): Promise<void>;
     export function serverNext(
