@@ -1,5 +1,6 @@
 declare module 'tuki:node/ops' {
     /** Whether `node:util` colors inspected values by default. */
+    export function workerSpawn(entry: string, eval: boolean, name: string, data: unknown, argv: string[]): [number, number];
     export function consoleColorsEnabled(): boolean;
     export function utilTypeBrand(value: unknown, kind: string): boolean;
     export function utilSystemErrors(): any[];

@@ -10,6 +10,8 @@ mod glob;
 mod os;
 mod process;
 mod vm;
+mod worker_threads;
+use worker_threads::worker_spawn;
 use vm::{vm_compile_function, vm_create_context, vm_run_script, vm_validate_script};
 mod process_signals;
 pub use process_signals::ProcessSignalEvents;
@@ -219,7 +221,7 @@ fn teamcity_supports_color(version: &str) -> bool {
 extension! {
     name = "node",
     state = initialize,
-    dependencies = ["encoding", "webidl", "blob"],
+    dependencies = ["encoding", "webidl", "blob", "workers"],
     grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-sqlite", "node-tls", "node-http", "node-zlib"],
     ops = [
         console_colors_enabled,
@@ -268,6 +270,7 @@ extension! {
         vm_validate_script,
         vm_run_script,
         vm_compile_function,
+        worker_spawn,
     ],
     modules = {
         tuki {

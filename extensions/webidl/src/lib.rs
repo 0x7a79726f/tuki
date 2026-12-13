@@ -20,6 +20,7 @@ extension! {
         "fetch",
         "performance",
         "node",
+        "workers",
     ],
     modules = {
         tuki {

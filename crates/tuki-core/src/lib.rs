@@ -24,4 +24,5 @@ pub mod types;
 pub mod values;
 pub mod version;
 
+pub use http;
 pub use runtime::tuki::{RuntimeBuilder, Tuki};

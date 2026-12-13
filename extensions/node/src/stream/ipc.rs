@@ -27,7 +27,7 @@ const RECORD_VERSION: u8 = 1;
 
 #[op]
 pub fn ipc_serialize(value: Value<'_>) -> Result<Bytes> {
-    let record = tuki_core::structured_data::serialize_portable(&value)?;
+    let record = tuki_core::structured_data::serialize_message(&value)?;
     if record.len() >= MAX_FRAME {
         return Err(Error::range_error("IPC message exceeds 16 MiB"));
     }
@@ -42,7 +42,7 @@ pub fn ipc_deserialize<'js>(ctx: Ctx<'js>, bytes: Bytes) -> Result<Value<'js>> {
     if bytes.0.len() > MAX_FRAME || bytes.0.first() != Some(&RECORD_VERSION) {
         return Err(Error::message("Invalid or unsupported IPC serialization record"));
     }
-    tuki_core::structured_data::deserialize_portable(ctx, &bytes.0[1..])
+    tuki_core::structured_data::deserialize_message(ctx, &bytes.0[1..])
 }
 const PORT: &str = "TUKI_IPC_PORT";
 const TOKEN: &str = "TUKI_IPC_TOKEN";

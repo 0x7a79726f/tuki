@@ -247,32 +247,29 @@ pub fn serialize_with_transfer<'js>(
     })
 }
 
-/// Serialize a self-contained record for transport to another runtime of the same build.
-/// Shared buffers, transferred buffers and runtime-local platform objects cannot cross
-/// process boundaries. The record format is private and is not V8-compatible.
-pub fn serialize_portable(value: &Value<'_>) -> Result<Vec<u8>> {
-    let mut serializer = Serializer::new(value.ctx())?;
+/// Serialize an ECMAScript value into an owned, VM-independent message record.
+/// Shared memory and registered platform objects require a separate transport.
+pub fn serialize_message(value: &Value<'_>) -> Result<Vec<u8>> {
+    let ctx = value.ctx();
+    let mut serializer = Serializer::new(ctx)?;
     serializer.serialize(value.raw())?;
-
-    if serializer.shared_buffers.len() != 0 || serializer.platform_objects.len() != 0 {
-        return Err(serializer.data_clone_error("Runtime-local objects cannot be sent over IPC"));
+    if !serializer.shared_buffers.values().is_empty()
+        || !serializer.platform_objects.values().is_empty()
+    {
+        return Err(serializer.data_clone_error("This value cannot yet be sent between runtimes"));
     }
-
     Ok(serializer.record.into_bytes())
 }
 
-/// Deserialize a self-contained record, without resolving any runtime-local objects.
-/// Callers must bound the input size before invoking this function.
-pub fn deserialize_portable<'js>(ctx: Ctx<'js>, record: &[u8]) -> Result<Value<'js>> {
-    let shared_buffers = MarkedVec::new(ctx.vm());
-    let platform_objects = MarkedVec::new(ctx.vm());
-    let mut deserializer = Deserializer::new(ctx, record, &shared_buffers, &platform_objects)?;
+/// Reconstruct a message on the receiving VM's owning thread.
+pub fn deserialize_message<'js>(ctx: Ctx<'js>, record: &[u8]) -> Result<Value<'js>> {
+    let shared = MarkedVec::new(ctx.vm());
+    let platform = MarkedVec::new(ctx.vm());
+    let mut deserializer = Deserializer::new(ctx, record, &shared, &platform)?;
     let value = deserializer.deserialize()?;
-
     if !deserializer.reader.is_at_end() {
         return Err(deserializer.malformed());
     }
-
     Ok(Value::from_raw(ctx, value))
 }
 

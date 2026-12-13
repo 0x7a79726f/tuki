@@ -566,6 +566,13 @@ export function fireEvent(target: EventTarget, type: string): boolean {
     return dispatch(new Event(INTERNAL, record), record, target, targetState(target));
 }
 
+// Dispatch a host-created specialized event (such as a MessageEvent).
+export function fireTrustedEvent(target: EventTarget, event: Event): boolean {
+    const record = eventState(event);
+    record.isTrusted = true;
+    return dispatch(event, record, target, targetState(target));
+}
+
 // https://html.spec.whatwg.org/multipage/webappapis.html#report-the-exception
 //
 // The exception is thrown again from a microtask, so it becomes an uncaught exception of
