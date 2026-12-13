@@ -89,3 +89,38 @@ async fn http_server_namespace_and_unref_shutdown() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn concurrent_http_requests_keep_async_contexts_isolated() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new().run_entry(&mut runtime, "context.mjs", r#"
+        import { serve } from 'tuki:http';
+        import { AsyncLocalStorage } from 'node:async_hooks';
+        const serverContext = new AsyncLocalStorage();
+        const clientContext = new AsyncLocalStorage();
+        const server = serve({
+            port: 0, hostname: '127.0.0.1',
+            fetch(req) {
+                const path = new URL(req.url).pathname;
+                equal(serverContext.getStore(), undefined);
+                return serverContext.run(path, async () => {
+                    await new Promise(resolve => setTimeout(resolve, path === '/a' ? 10 : 1));
+                    equal(serverContext.getStore(), path);
+                    return new Response(serverContext.getStore());
+                });
+            },
+        });
+        try {
+            await Promise.all(['/a', '/b'].map(path => clientContext.run(path, async () => {
+                const response = await fetch(new URL(path, server.url));
+                equal(clientContext.getStore(), path);
+                equal(await response.text(), path);
+                equal(clientContext.getStore(), path);
+            })));
+            equal(serverContext.getStore(), undefined);
+            equal(clientContext.getStore(), undefined);
+        } finally {
+            await server.stop(true);
+        }
+    "#).await.unwrap();
+}

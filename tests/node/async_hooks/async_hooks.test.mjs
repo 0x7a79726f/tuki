@@ -129,3 +129,51 @@ test('enterWith, disable and AsyncResource scope', async () => {
     });
     equal(als.getStore(), undefined);
 });
+
+test('reaction result thenables retain context through promise settlement', async () => {
+    const als = new AsyncLocalStorage();
+    let resolve;
+    const pending = new Promise(r => { resolve = r; });
+    const result = als.run('registration', () => pending.then(() => {
+        equal(als.getStore(), 'registration');
+        als.enterWith('changed');
+        return { then(resolve) { resolve(als.getStore()); } };
+    }));
+    als.run('resolution', resolve);
+    equal(await result, 'changed');
+    equal(als.getStore(), undefined);
+});
+
+test('native file operations preserve the awaiting context', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const als = new AsyncLocalStorage();
+    await Promise.all([1, 2].map(value => als.run(value, async () => {
+        const data = await readFile(new URL(import.meta.url));
+        equal(data.length > 0, true);
+        equal(als.getStore(), value);
+    })));
+    equal(als.getStore(), undefined);
+});
+
+test('async generators, finally and nested stores propagate', async () => {
+    const a = new AsyncLocalStorage();
+    const b = new AsyncLocalStorage();
+    async function* values() {
+        await Promise.resolve();
+        yield [a.getStore(), b.getStore()];
+        await Promise.resolve();
+        yield [a.getStore(), b.getStore()];
+    }
+    await a.run('a', () => b.run('b', async () => {
+        for await (const [x, y] of values()) {
+            equal(x, 'a');
+            equal(y, 'b');
+        }
+        await Promise.resolve().finally(() => {
+            equal(a.getStore(), 'a');
+            equal(b.getStore(), 'b');
+        });
+    }));
+    equal(a.getStore(), undefined);
+    equal(b.getStore(), undefined);
+});

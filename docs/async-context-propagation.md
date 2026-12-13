@@ -22,4 +22,4 @@ Use LibJS VM host_make_job_callback, host_call_job_callback and host_enqueue_pro
 - Compare observable behavior against Node; test default and jitless execution. Run existing runtime and npm smoke tests.
 
 ## Delivery
-This document is a design proposal, not an implementation. A subsequent code change must integrate the engine hooks, update the pinned libjs-sys dependency if necessary, implement runtime propagation, and pass the acceptance tests before claiming compatibility.
+The pinned Ladybird Rust API already exports the required job callback hooks and foreign cell slots; no libjs-sys dependency change is required. The initial implementation uses traced host frames and job callback data, plus an outer engine-job scope that preserves the reaction context through result settlement. Regression tests cover the principal boundaries. Build, Node parity, JIT/jitless, GC and full runtime validation remain required before claiming compatibility.

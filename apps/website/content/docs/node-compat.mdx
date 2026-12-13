@@ -165,7 +165,7 @@ Differences from Node:
 - Uncaught exceptions and unhandled rejections dispatch process events when listeners exist; otherwise they remain fatal.
 - Unhandled rejections are checked after each checkpoint instead of inside Node's tick loop.
   Programs that attach a handler within the same checkpoint behave the same way.
-- Async context propagation, `AsyncLocalStorage`, and `async_hooks` are not implemented.
+- Async context propagation and `AsyncLocalStorage` are implemented experimentally; full `async_hooks` lifecycle instrumentation remains unsupported.
 
 ## Exit
 
@@ -278,7 +278,7 @@ The independent `performance` extension installs the global `performance` object
 
 ## `node:async_hooks`
 
-`AsyncLocalStorage` is a synchronous compatibility subset. `run()` and `exit()` scope a store to the immediate callback; `getStore()` reads that scope. `AsyncLocalStorage.bind()` and `AsyncLocalStorage.snapshot()` capture all currently active stores and restore them during explicit invocation. An instance `snapshot()` alias is also available. Scope restoration occurs when the callback returns or throws, even if the return value is a promise. There is no automatic propagation across `await`, promise reactions, timers or native operations. `AsyncResource`, hooks and other AsyncLocalStorage methods are not implemented. This subset is unsuitable for asynchronous request isolation.
+`AsyncLocalStorage` captures stores at promise reaction registration and host task scheduling. Context is restored after callbacks return or throw. `run()`, `exit()`, `getStore()`, `enterWith()`, `disable()`, static `bind()` and `snapshot()` are available, including Tuki's existing instance `snapshot()` alias. `AsyncResource` supports `runInAsyncScope()` and `bind()`; full hook lifecycle and resource ID APIs are not implemented. Async propagation is experimental pending compatibility validation.
 
 ## Timer handles
 

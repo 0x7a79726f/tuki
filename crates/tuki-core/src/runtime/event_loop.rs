@@ -269,7 +269,10 @@ impl EventLoop {
             };
             let _guard = host.enter_context(context);
             let result = match job {
-                Job::Engine(job, _) => HeapFunction::call(job, vm).map(|_| ()),
+                Job::Engine(job, _) => {
+                    let _job_scope = host.enter_engine_job();
+                    HeapFunction::call(job, vm).map(|_| ())
+                },
                 Job::Callback(callback, _) => api::call(
                     vm,
                     api::Value::from_object(callback),
@@ -1254,6 +1257,47 @@ mod tests {
             ),
             "{result:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn pending_timer_context_is_traced_and_released() {
+        let (engine, mut event_loop) = setup();
+        let id = engine.with(|ctx| {
+            let host = HostState::get(ctx.vm()).unwrap();
+            let frame = Object::new(ctx).unwrap();
+            frame.set("marker", 42).unwrap();
+            host.async_context.set(Some(frame.raw()));
+            let callback = Function::new(ctx, "context", 0, |arguments| {
+                let ctx = arguments.ctx();
+                let host = HostState::get(ctx.vm())?;
+                let frame = Object::from_raw(ctx, host.async_context.get().unwrap());
+                assert_eq!(frame.get::<i32>("marker")?, 42);
+                Ok(ctx.undefined())
+            }).unwrap();
+            let id = EventLoop::schedule_timer(ctx, callback, TimerKind::Immediate).unwrap();
+            host.async_context.set(None);
+            id
+        });
+        engine.collect_garbage();
+        let completion = event_loop.rx.recv().await.unwrap();
+        engine.with(|ctx| {
+            event_loop.dispatch(ctx, completion).unwrap();
+            let host = HostState::get(ctx.vm()).unwrap();
+            assert!(host.async_context.get().is_none());
+            assert!(!host.task_contexts.borrow().contains_key(&id));
+
+            let frame = Object::new(ctx).unwrap();
+            host.async_context.set(Some(frame.raw()));
+            let callback = Function::new(ctx, "cancelled", 0, |arguments| {
+                Ok(arguments.ctx().undefined())
+            }).unwrap();
+            let cancelled = EventLoop::schedule_timer(
+                ctx, callback, TimerKind::Timeout(Duration::from_secs(60)),
+            ).unwrap();
+            host.async_context.set(None);
+            EventLoop::cancel_timer(ctx, cancelled, false).unwrap();
+            assert!(!host.task_contexts.borrow().contains_key(&cancelled));
+        });
     }
 
     #[tokio::test]

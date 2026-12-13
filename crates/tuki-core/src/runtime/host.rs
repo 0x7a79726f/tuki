@@ -67,7 +67,20 @@ impl Drop for ContextGuard<'_> {
     }
 }
 
-struct JobContext(Gc<Object>);
+pub(crate) struct EngineJobGuard<'a> {
+    host: &'a HostState,
+    previous: bool,
+}
+
+impl Drop for EngineJobGuard<'_> {
+    fn drop(&mut self) {
+        self.host.job_callback_pending.set(self.previous);
+    }
+}
+
+struct JobContext {
+    frame: Gc<Object>,
+}
 
 static JOB_CONTEXT: EmbedderClass<JobContext> =
     EmbedderClass::new("TukiJobContext").traced_on_owner_thread_only();
@@ -75,7 +88,7 @@ static JOB_CONTEXT: EmbedderClass<JobContext> =
 // SAFETY: The context map is the only retained JS cell.
 unsafe impl Trace for JobContext {
     fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
-        self.0.trace(visitor);
+        self.frame.trace(visitor);
     }
 }
 
@@ -129,6 +142,8 @@ pub(crate) struct HostState {
     pub jobs: GcRefCell<VecDeque<Job>>,
     pub async_context: Cell<AsyncContext>,
     pub task_contexts: GcRefCell<HashMap<TaskId, Gc<Object>>>,
+    /// First HostCallJobCallback in a promise job owns that job's context.
+    job_callback_pending: Cell<bool>,
     pub main_realm: Cell<Option<Gc<Realm>>>,
     pub ticks: GcRefCell<VecDeque<Tick>>,
     pub rejections: GcRefCell<Vec<Gc<Promise>>>,
@@ -189,6 +204,7 @@ impl HostState {
             jobs: GcRefCell::default(),
             async_context: Cell::new(None),
             task_contexts: GcRefCell::default(),
+            job_callback_pending: Cell::new(false),
             main_realm: Cell::new(None),
             ticks: GcRefCell::default(),
             rejections: GcRefCell::default(),
@@ -249,7 +265,19 @@ impl HostState {
         let previous = self.async_context.get();
         let root = previous.map(CellRoot::new);
         self.async_context.set(context);
-        ContextGuard { host: self, previous, _root: root }
+        ContextGuard {
+            host: self,
+            previous,
+            _root: root,
+        }
+    }
+
+    /// The outer job scope restores context even if the reaction or settlement throws.
+    pub(crate) fn enter_engine_job(&self) -> EngineJobGuard<'_> {
+        EngineJobGuard {
+            host: self,
+            previous: self.job_callback_pending.replace(true),
+        }
     }
 
     pub(crate) fn capture_task_context(&self, vm: &Vm, id: TaskId) {
@@ -317,7 +345,7 @@ fn enqueue_promise_job(vm: &Vm, job: Gc<HeapFunction>, _: Option<Gc<Realm>>) {
 fn make_job_callback(vm: &Vm, callback: Gc<FunctionObject>) -> Gc<JobCallback> {
     let custom_data = ForeignCellSlot::empty();
     if let Some(context) = HostState::get(vm).ok().and_then(|host| host.async_context.get()) {
-        let data = JOB_CONTEXT.allocate(vm, |_| JobContext(context));
+        let data = JOB_CONTEXT.allocate(vm, |_| JobContext { frame: context });
         // SAFETY: The slot traces this live embedder cell on the VM heap.
         unsafe { custom_data.set(Some(data.as_non_null().cast())) };
         // Keep the embedder cell rooted across allocation of the callback record.
@@ -335,11 +363,18 @@ fn call_job_callback(
 ) -> ThrowCompletionOr<api::Value> {
     let context = callback.custom_data().and_then(|data| {
         // SAFETY: Only this VM's HostMakeJobCallback populates this slot.
-        unsafe { JOB_CONTEXT.downcast(data) }.map(|data| data.0)
+        unsafe { JOB_CONTEXT.downcast(data) }.map(|data| data.frame)
     });
     let host = HostState::get(vm).expect("host state is installed before callbacks");
+    // Promise reaction jobs settle their result after HostCallJobCallback returns.
+    // Keep the reaction frame installed for settlement (including thenable jobs).
+    // Nested or non-promise callbacks still use their own scoped restoration.
+    if host.job_callback_pending.replace(false) {
+        host.async_context.set(context);
+        return api::call(vm, api::Value::from_object(callback.callback().upcast()), this_value, arguments);
+    }
     let _guard = host.enter_context(context);
-    api::call(vm, api::Value::from_object(callback.callback()), this_value, arguments)
+    api::call(vm, api::Value::from_object(callback.callback().upcast()), this_value, arguments)
 }
 
 fn promise_job_queue_is_empty(vm: &Vm) -> bool {
