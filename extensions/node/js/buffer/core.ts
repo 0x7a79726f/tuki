@@ -25,6 +25,7 @@ const {
     NumberIsFinite,
     NumberIsInteger,
     MathTrunc,
+    SymbolFor,
     MathMin,
     MathMax,
     TypeError,
@@ -393,9 +394,11 @@ const methods = {
 
         const hex = '0123456789abcdef';
         let result = '<Buffer';
-        const count = MathMin(length, INSPECT_MAX_BYTES);
+        const count = MathMin(length, MathMax(0, MathTrunc(bufferModule.INSPECT_MAX_BYTES) || 0));
 
         for (let i = 0; i < count; i++) result += ` ${hex[this[i] >> 4]}${hex[this[i] & 15]}`;
+
+        if (count === 0) result += ' ';
 
         if (length > count)
             result += ` ... ${length - count} more byte${length - count === 1 ? '' : 's'}`;
@@ -661,6 +664,14 @@ for (let i = 0; i < methodNames.length; i++) {
     });
 }
 
+// Node's inspector dispatches through this shared symbol, not through console.
+ObjectDefineProperty(Buffer.prototype, SymbolFor('nodejs.util.inspect.custom'), {
+    value: methods.inspect,
+    writable: true,
+    configurable: true,
+    enumerable: true,
+});
+
 function dataView(buffer, offset, width) {
     integer(offset, 'offset', lengthOf(buffer) - width);
 
@@ -821,7 +832,7 @@ ObjectDefineProperty(Buffer.prototype, 'offset', {
     enumerable: true,
 });
 export { atob, btoa };
-export default {
+const bufferModule = {
     Buffer,
     SlowBuffer,
     atob,
@@ -833,6 +844,8 @@ export default {
     isUtf8,
     isAscii,
 };
+
+export default bufferModule;
 
 // Trusted filesystem wrappers reuse these identities even if public methods change.
 const bufferAlloc = Buffer.alloc;
