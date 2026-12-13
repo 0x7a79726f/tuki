@@ -142,22 +142,24 @@ static void complete_async(napi_env env, napi_status status, void *raw) {
 }
 
 static napi_value async_roundtrip(napi_env env, napi_callback_info info) {
-    size_t argc = 1;
-    napi_value callback, promise, name;
+    size_t argc = 2;
+    napi_value args[2], promise, name, work_name;
     async_data *data = calloc(1, sizeof(*data));
     if (!data) return NULL;
-    if (napi_get_cb_info(env, info, &argc, &callback, NULL, NULL) != napi_ok ||
+    if (napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok ||
+        napi_get_undefined(env, &work_name) != napi_ok ||
         napi_create_promise(env, &data->deferred, &promise) != napi_ok ||
         napi_create_string_utf8(env, "nativeSmoke", NAPI_AUTO_LENGTH, &name) != napi_ok) {
         free(data);
         return NULL;
     }
-    if (argc > 0 && napi_create_threadsafe_function(env, callback, NULL, name, 1, 1,
+    if (argc > 1) work_name = args[1];
+    if (argc > 0 && napi_create_threadsafe_function(env, args[0], NULL, name, 1, 1,
         NULL, NULL, NULL, NULL, &data->tsfn) != napi_ok) {
         free(data);
         return NULL;
     }
-    if (napi_create_async_work(env, NULL, name, execute_async, complete_async, data, &data->work) != napi_ok ||
+    if (napi_create_async_work(env, promise, work_name, execute_async, complete_async, data, &data->work) != napi_ok ||
         napi_queue_async_work(env, data->work) != napi_ok) {
         if (data->tsfn) napi_release_threadsafe_function(data->tsfn, napi_tsfn_abort);
         if (data->work) napi_delete_async_work(env, data->work);

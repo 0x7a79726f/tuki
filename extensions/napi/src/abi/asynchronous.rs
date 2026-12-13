@@ -75,8 +75,8 @@ pub(super) struct AsyncWork {
     complete: Option<Complete>,
     queued: Cell<bool>,
     // Hold the resource across asynchronous execution.
-    _resource: Option<Persistent>,
-    _name: Persistent,
+    _resource: Persistent,
+    _name: String,
 }
 
 pub(super) fn shutdown_async_work(env: &Environment) {
@@ -137,17 +137,14 @@ pub unsafe extern "C" fn napi_create_async_work(
             return Err(INVALID);
         }
         let execute = execute.ok_or(INVALID)?;
-        let name = e.value(ctx, name)?;
-        if !name.is_string() {
-            return Err(STRING_EXPECTED);
-        }
         let resource = if resource.is_null() {
-            None
+            Persistent::save(e.js(Object::new(ctx))?.as_value())
         } else {
-            Some(Persistent::save(
-                e.js(e.value(ctx, resource)?.to_object())?.as_value(),
-            ))
+            Persistent::save(e.js(e.value(ctx, resource)?.to_object())?.as_value())
         };
+        // Node-API coerces the resource name using ToString. In particular,
+        // napi-rs AsyncTask passes JavaScript undefined, not a string.
+        let name = e.js(e.value(ctx, name)?.to_string())?;
         let id = allocate_id().ok_or(FAILURE)?;
         let work = Rc::new(AsyncWork {
             worker: Arc::new(Worker {
@@ -160,7 +157,7 @@ pub unsafe extern "C" fn napi_create_async_work(
             complete,
             queued: Cell::new(false),
             _resource: resource,
-            _name: Persistent::save(name),
+            _name: name,
         });
         e.works.borrow_mut().insert(id, work);
         unsafe { output(result, ptr::without_provenance_mut(id.get())) }
