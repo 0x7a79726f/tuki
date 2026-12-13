@@ -16,6 +16,8 @@ use tuki_core::values::{Array, Ctx, Error, Function, Object, Persistent, Promise
 
 mod extra;
 use extra::*;
+mod lifecycle;
+use lifecycle::*;
 
 type Handle = *mut c_void;
 type Status = i32;
@@ -50,6 +52,8 @@ struct Environment {
     last_error: Cell<ErrorInfo>,
     deferred: RefCell<std::collections::HashMap<NonZeroUsize, Persistent>>,
     references: RefCell<std::collections::HashMap<NonZeroUsize, Reference>>,
+    lifecycle: Lifecycle,
+    closing: Cell<bool>,
 }
 
 impl Environment {
@@ -66,6 +70,8 @@ impl Environment {
             }),
             deferred: RefCell::default(),
             references: RefCell::default(),
+            lifecycle: Lifecycle::default(),
+            closing: Cell::new(false),
         }))
     }
 
@@ -381,7 +387,7 @@ pub unsafe extern "C" fn napi_typeof(env: Handle, value: Handle, result: *mut i3
         let kind = if v.is_undefined() { 0 } else if v.is_null() { 1 }
             else if v.as_bool().is_some() { 2 } else if v.is_number() { 3 }
             else if v.is_string() { 4 } else if v.is_symbol() { 5 } else if v.is_function() { 7 }
-            else if v.is_object() { 6 } else if v.is_bigint() { 9 } else { return Err(FAILURE); };
+            else if v.is_object() && e.js(is_external(ctx, &v))? { 8 } else if v.is_object() { 6 } else if v.is_bigint() { 9 } else { return Err(FAILURE); };
         unsafe { output(result, kind) }
     })
 }
@@ -785,6 +791,7 @@ pub(crate) fn load_addon<'js>(ctx: Ctx<'js>, path: &Path, exports: Value<'js>) -
         // fails after publishing callbacks or native code retains global function pointers.
         std::mem::forget(library);
         let env = Environment::new()?;
+        register_environment(ctx, env.clone())?;
         enter(&env, ctx, || {
             let handle = env.save(exports.clone()).map_err(fail_status)?;
             let result = unsafe { register(env.handle(), handle) };
