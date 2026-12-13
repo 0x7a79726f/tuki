@@ -784,3 +784,71 @@ and https://github.com/juliangruber/balanced-match.
 `tests/node/path/glob.test.mjs` adapt Node.js v24.22.1's filesystem glob implementation
 and `test/parallel/test-path-glob.js`. They are Copyright Joyent, Inc. and other Node
 contributors and use the Node.js MIT License reproduced above.
+
+## Ada URL and its Rust bindings
+
+`ada-url` 4.0.0 statically links its bundled Ada URL implementation. Tuki selects
+its MIT licensing option. Source: https://github.com/ada-url/rust and
+https://github.com/ada-url/ada.
+
+```text
+Copyright 2023 Yagiz Nizipli and Daniel Lemire
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## rust-urlpattern
+
+`urlpattern` 0.6.0 supplies native URLPattern parsing and canonicalization. Tuki
+provides LibRegex as its ECMAScript regex implementation.
+Source: https://github.com/denoland/rust-urlpattern.
+
+```text
+MIT License
+
+Copyright (c) 2021 the Deno authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Node.js URL and querystring
+
+`extensions/node/js/url_legacy.ts`, `querystring.ts` and `querystring_encoding.ts`
+adapt Node.js v24.22.1's `lib/url.js`, `lib/querystring.js` and
+`lib/internal/querystring.js`. File URL helpers adapt `lib/internal/url.js` and
+`src/node_url.cc`. The original copyright headers remain in the ports. They use
+the Node.js MIT license reproduced above. Unmodified upstream test files and the
+full Node license are in `tests/node/url/vendor`, pinned by its manifest.
+Node's WPT snapshot remains under the upstream WPT license in
+`tests/wpt/vendor/LICENSE.md`; its revision and hashes are in the WPT manifest.

@@ -173,3 +173,21 @@ await check('crypto-js AES round trip', () => {
 
     return CryptoJS.AES.decrypt(encrypted, 'passphrase').toString(CryptoJS.enc.Utf8);
 });
+
+await check('normalize-url uses native URL and live search parameters', async () => {
+    const { default: normalizeURL } = await import('normalize-url');
+
+    return [
+        normalizeURL('HTTP://www.Example.test:80/a/../b/?utm_source=fixture&z=2&a=1#hash'),
+        normalizeURL('https://名.test/a%20b?x=%FF', { stripWWW: false }),
+    ];
+});
+await check('ufo URL and query composition', async () => {
+    const { joinURL, withQuery, parseURL, parseQuery } = await import('ufo');
+
+    return [
+        withQuery(joinURL('https://example.test/base/', '/items'), { tag: ['a b', '💩'], page: 2 }),
+        parseURL('https://user:pass@example.test:8080/a?x=1#h'),
+        parseQuery('x=1&x=2&name=a+b'),
+    ];
+});

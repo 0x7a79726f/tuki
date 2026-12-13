@@ -26,9 +26,15 @@ importers:
       nanoid:
         specifier: 6.0.2
         version: 6.0.2
+      normalize-url:
+        specifier: 10.0.0
+        version: 10.0.0
       semver:
         specifier: 7.8.6
         version: 7.8.6
+      ufo:
+        specifier: 1.6.4
+        version: 1.6.4
       uuid:
         specifier: 14.0.3
         version: 14.0.3
@@ -60,10 +66,17 @@ packages:
     engines: {node: ^22 || ^24 || >=26}
     hasBin: true
 
+  normalize-url@10.0.0:
+    resolution: {integrity: sha512-aZEiiOP3lVdNrCCdPELWvJHbjJjoPfbWRLPAZLSsGA6l4ckvPmZSB+uX6JB4QQu33SeXCsd6v75jKivr43n/EQ==}
+    engines: {node: '>=22'}
+
   semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
+
+  ufo@1.6.4:
+    resolution: {integrity: sha512-JFNbkD1Svwe0KvGi8GOeLcP4kAWQ609twvCdcHxq1oSL8svv39ZuSvajcD8B+5D0eL4+s1Is2D/O6KN3qcTeRA==}
 
   uuid@14.0.3:
     resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
@@ -86,7 +99,11 @@ snapshots:
 
   nanoid@6.0.2: {}
 
+  normalize-url@10.0.0: {}
+
   semver@7.8.6: {}
+
+  ufo@1.6.4: {}
 
   uuid@14.0.3: {}
 

@@ -38,7 +38,90 @@
     "dom/events/EventTarget-addEventListener.any.js": "7045782f35952ce90ee537a23a8e19b8623c03c2e42714c2097102b2a029783e",
     "dom/events/EventTarget-constructible.any.js": "f345e70db0bfcfe8a6a5e0ba4251ad55c79ce6955998991243d6e3277b80ae0e",
     "dom/events/EventTarget-removeEventListener.any.js": "5575deb3d90c09224a002a78fa398c0b16ca3ec856348467b642bb45bcefd384",
-    "LICENSE.md": "5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570"
+    "LICENSE.md": "5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570",
+    "urlpattern/urlpattern.any.js": "8e8f63551402b0b14ffedaba165c7d103430e705a335d744bd540db83348d174",
+    "urlpattern/urlpattern-constructor.any.js": "1bd1e358e89e767f647824bca98584131d65f806de3324ef2786bc1c729f90d0",
+    "urlpattern/urlpattern-hasregexpgroups.any.js": "3ddb2100f7b62cc0ff17d1e193cb6ded16be9cab07402bb783172a8ddeed3085",
+    "url/urlsearchparams-delete.any.js": "946cf6e91d89a4d40ca848430ec8298e2de6fbbd3a9d1efd7b47425ce90a55c1",
+    "url/historical.any.js": "26ab7394f148921eafa0d952fe707d08af29a1203b5a579884c571b5e70491be",
+    "url/url-statics-parse.any.js": "a0d32f83ad40a43682e3ffd6bf6f766932d84109785b428641f42b5ca3ccbf49",
+    "url/idlharness.any.js": "e844fb33d883373589526efc2b867968cc89989bbd43185c0ab42902f9d6637b",
+    "url/urlsearchparams-foreach.any.js": "10b7a4576bf9c743eb056c3526bd7d072237ee43817d5a3e7af28d172ad0fe5c",
+    "url/urlsearchparams-size.any.js": "cc17292db2bc179bd2629be9867ded0b413de399a6ce1fbf8943d012894cac94",
+    "url/url-setters.any.js": "24ed92338a1423b7e0952b0ff5bb0e8dd8fd349cee83a690af9ac83f0484d6c9",
+    "url/urlsearchparams-constructor.any.js": "0bc48950e56b6ae61e1664ba4a63c13e9810e6ba193c3cbe6c23ef0a5751d825",
+    "url/url-setters-lone-surrogates.any.js": "1e070fa341dda059acf0c02407baf648134697f9e63aa8e09f7380a42f760094",
+    "url/urlsearchparams-set.any.js": "41771dec1616c4715c33a2a77b3125483c4bce24998e344222e9b8d1f49d68de",
+    "url/url-constructor.any.js": "a3e629bad181d5fd9eb92c8403ce3c5e57b4d873ee8e87108e439ea3ff6bf066",
+    "url/urlencoded-parser.any.js": "9d3514f33a6bce8ab4d0163a77d79f0231ef30239ca237cf75f9e206a8b0c3e8",
+    "url/urlsearchparams-append.any.js": "b3fdef26237562dee586c7768af5b484b3ff9d372595d8a8e59b7ebd1099c19b",
+    "url/urlsearchparams-get.any.js": "0bfd999026f963ffc3f021cf509d1e8f3300cddd52c21ebffcd392d8d43bca34",
+    "url/IdnaTestV2-removed.any.js": "099cbbfcab23c97c19492cd41c92c355f0c8c101bfd4b1ea9e24471ca0608388",
+    "url/urlsearchparams-sort.any.js": "cdfc1ef89cfcefa5fae94ebdeaa2a869c47b47b47d08aba4c7db0b6e44b31fca",
+    "url/url-tojson.any.js": "dc5707460963a2cc4dd2e77d48b369ac174515b8fd2f76083f0ade9328b5551a",
+    "url/urlsearchparams-stringifier.any.js": "e74bc1ea5286424817406c6281ff923adf8e418513f3806ba0c19c76c10ee4b6",
+    "url/urlsearchparams-getall.any.js": "f6501e719a9ab88c648d1bff0da30b2efda7aaa16d9e4220e95a952fdc17be8c",
+    "url/url-statics-canparse.any.js": "65aac5c10f153bc2ac851a0b88257a69dd5f4c92cb5e70a225b6fb06f1300de1",
+    "url/IdnaTestV2.any.js": "77814a40292f7a23b57ad518a4cf1583b68b108055c227c1f4b73c27f9dcf1c5",
+    "url/url-origin.any.js": "8dd7c8f2d9fed48f923afbe4243fbfd172993214bd104ad77dc45e6fc1372ea1",
+    "url/urlsearchparams-has.any.js": "568dcc6cb4b4ff7c9fbf59482bcde7b38c1c9da4247dd121894e1fedb8ddf352",
+    "url/url-setters-stripping.any.js": "a093710d40414f97a0644c066c006e9f3bc7559e083460836aec5f1e244a5798",
+    "url/url-searchparams.any.js": "c8aac0f9c4ddcb1c7acf2b5848315e237b7edf84d1d91d61cc4608a1a4d32302",
+    "url/resources/toascii.json": "644eba9d5b593df8095cfa307222f3014542ff9cc02d555f8e5660059d80470f",
+    "url/resources/IdnaTestV2-removed.json": "921d56cc415159e36883e26eeb6f9924f399c5fbb24645a9c661aa790e3f8e94",
+    "url/resources/percent-encoding.json": "89ae496ff6318f2dd543dd738a5c179cb40bdae7c441fd5aa3015b38922c9b05",
+    "url/resources/urltestdata.json": "3a3b289969b327a7801c62cc05001a441bb4b8acd64ef33c4b8b761f04640af3",
+    "url/resources/IdnaTestV2.json": "84de621e5239676e59e5a3e68ef3e2b1acde9da5480a633d2ef446ef03238b76",
+    "url/resources/setters_tests.json": "662918385b1998218f8bf3df324662bb61d3efa1d74f65b4777579f410126972",
+    "url/resources/urltestdata-javascript-only.json": "a8190440b57604ea04d7fe4528617eb51ecdc7e993f9a89aaa222aad43f1fdb2",
+    "urlpattern/resources/urlpattern-generate-test-data.json": "d534eee80377a07f5140846cb03c467f3c5af085fb0dad63f05062c36ec35846",
+    "urlpattern/resources/urlpattern-compare-test-data.json": "ce0b7c453b1d3bb0d2a1ce0e0dc28a92d68a6cf8bda71e3cdc9c72bf37f9017f",
+    "urlpattern/resources/urlpatterntestdata.json": "f52a8ba3940de7e55ad47dc58eab5bccb697d7d76335c20ed7aaef6b85b98ab9",
+    "urlpattern/resources/urlpatterntests.js": "b7f8d058e73d85827a7e5611420edbf8fe6b54a1bb451ba09f30f7f696ae9e8b",
+    "common/subset-tests-by-key.js": "4f137c02ee8a07416cd3d8ce14cd30dca8cbc8258c32e56037860576c93ae836",
+    "urlpattern/resources/urlpattern-hasregexpgroups-tests.js": "130329152a601d2242b26eaed2b7a7837972a34c5df324ca284ab23fd986b2d4",
+    "urlpattern/resources/urlpattern-compare-tests.tentative.js": "be6af288d88e5bac291236d817616ea2597008696e1dfbd573d9b68662faf395",
+    "node-24.22.1/urlpattern/urlpattern.any.js": "8e8f63551402b0b14ffedaba165c7d103430e705a335d744bd540db83348d174",
+    "node-24.22.1/urlpattern/urlpattern-constructor.any.js": "1bd1e358e89e767f647824bca98584131d65f806de3324ef2786bc1c729f90d0",
+    "node-24.22.1/urlpattern/urlpattern-hasregexpgroups.any.js": "3ddb2100f7b62cc0ff17d1e193cb6ded16be9cab07402bb783172a8ddeed3085",
+    "node-24.22.1/url/urlsearchparams-delete.any.js": "946cf6e91d89a4d40ca848430ec8298e2de6fbbd3a9d1efd7b47425ce90a55c1",
+    "node-24.22.1/url/historical.any.js": "26ab7394f148921eafa0d952fe707d08af29a1203b5a579884c571b5e70491be",
+    "node-24.22.1/url/url-statics-parse.any.js": "a0d32f83ad40a43682e3ffd6bf6f766932d84109785b428641f42b5ca3ccbf49",
+    "node-24.22.1/url/idlharness.any.js": "e844fb33d883373589526efc2b867968cc89989bbd43185c0ab42902f9d6637b",
+    "node-24.22.1/url/urlsearchparams-foreach.any.js": "93e1c9dc0b32d13cdf6de9a100ab9c92a197ac361d1a8d6f164d562b433a4b8d",
+    "node-24.22.1/url/urlsearchparams-size.any.js": "cc17292db2bc179bd2629be9867ded0b413de399a6ce1fbf8943d012894cac94",
+    "node-24.22.1/url/url-setters.any.js": "24ed92338a1423b7e0952b0ff5bb0e8dd8fd349cee83a690af9ac83f0484d6c9",
+    "node-24.22.1/url/urlsearchparams-constructor.any.js": "165a7dcdff9a20b2bcef7e249e1609eb6383b6fdd74f85b4dac44d15ed12aa24",
+    "node-24.22.1/url/urlsearchparams-set.any.js": "41771dec1616c4715c33a2a77b3125483c4bce24998e344222e9b8d1f49d68de",
+    "node-24.22.1/url/url-constructor.any.js": "a3e629bad181d5fd9eb92c8403ce3c5e57b4d873ee8e87108e439ea3ff6bf066",
+    "node-24.22.1/url/urlencoded-parser.any.js": "9d3514f33a6bce8ab4d0163a77d79f0231ef30239ca237cf75f9e206a8b0c3e8",
+    "node-24.22.1/url/urlsearchparams-append.any.js": "b3fdef26237562dee586c7768af5b484b3ff9d372595d8a8e59b7ebd1099c19b",
+    "node-24.22.1/url/urlsearchparams-get.any.js": "0bfd999026f963ffc3f021cf509d1e8f3300cddd52c21ebffcd392d8d43bca34",
+    "node-24.22.1/url/IdnaTestV2-removed.any.js": "099cbbfcab23c97c19492cd41c92c355f0c8c101bfd4b1ea9e24471ca0608388",
+    "node-24.22.1/url/urlsearchparams-sort.any.js": "cdfc1ef89cfcefa5fae94ebdeaa2a869c47b47b47d08aba4c7db0b6e44b31fca",
+    "node-24.22.1/url/url-tojson.any.js": "dc5707460963a2cc4dd2e77d48b369ac174515b8fd2f76083f0ade9328b5551a",
+    "node-24.22.1/url/urlsearchparams-stringifier.any.js": "14f7b8871fec6a02dbbe324a5f8943932ecb149285e5cc149fdf34ae769d52c0",
+    "node-24.22.1/url/urlsearchparams-getall.any.js": "f6501e719a9ab88c648d1bff0da30b2efda7aaa16d9e4220e95a952fdc17be8c",
+    "node-24.22.1/url/url-statics-canparse.any.js": "65aac5c10f153bc2ac851a0b88257a69dd5f4c92cb5e70a225b6fb06f1300de1",
+    "node-24.22.1/url/IdnaTestV2.any.js": "77814a40292f7a23b57ad518a4cf1583b68b108055c227c1f4b73c27f9dcf1c5",
+    "node-24.22.1/url/url-origin.any.js": "8dd7c8f2d9fed48f923afbe4243fbfd172993214bd104ad77dc45e6fc1372ea1",
+    "node-24.22.1/url/urlsearchparams-has.any.js": "568dcc6cb4b4ff7c9fbf59482bcde7b38c1c9da4247dd121894e1fedb8ddf352",
+    "node-24.22.1/url/url-setters-stripping.any.js": "19449e19f17bb512b2f30cddbd110fefac541f7000a1c939b3c2bf098ef568e7",
+    "node-24.22.1/url/url-searchparams.any.js": "c8aac0f9c4ddcb1c7acf2b5848315e237b7edf84d1d91d61cc4608a1a4d32302",
+    "node-24.22.1/url/resources/toascii.json": "644eba9d5b593df8095cfa307222f3014542ff9cc02d555f8e5660059d80470f",
+    "node-24.22.1/url/resources/IdnaTestV2-removed.json": "921d56cc415159e36883e26eeb6f9924f399c5fbb24645a9c661aa790e3f8e94",
+    "node-24.22.1/url/resources/percent-encoding.json": "ac3d9ec89f51e3855f9967ef8414eb470653a25d385cb88cbc3dc1c4d878d71c",
+    "node-24.22.1/url/resources/urltestdata.json": "b8767904d25029a46e0d297e1320ded3a733322f489caa5a482c886fb11e9238",
+    "node-24.22.1/url/resources/IdnaTestV2.json": "338192b9815dbdace6c035cb1acd50cd737070cd67d6e3f620d2543f63eb0cbb",
+    "node-24.22.1/url/resources/setters_tests.json": "62e4b14bdaddd66b0f7d99bf066aed1c4a588667f4aa97bf26da212134fc24bf",
+    "node-24.22.1/url/resources/urltestdata-javascript-only.json": "74eaf2f3b8246b1fe44c388e3ecf8eb8442e01f229418b634acecb9595caddfa",
+    "node-24.22.1/urlpattern/resources/urlpattern-generate-test-data.json": "d534eee80377a07f5140846cb03c467f3c5af085fb0dad63f05062c36ec35846",
+    "node-24.22.1/urlpattern/resources/urlpattern-compare-test-data.json": "ce0b7c453b1d3bb0d2a1ce0e0dc28a92d68a6cf8bda71e3cdc9c72bf37f9017f",
+    "node-24.22.1/urlpattern/resources/urlpatterntestdata.json": "f52a8ba3940de7e55ad47dc58eab5bccb697d7d76335c20ed7aaef6b85b98ab9",
+    "node-24.22.1/urlpattern/resources/urlpatterntests.js": "b7f8d058e73d85827a7e5611420edbf8fe6b54a1bb451ba09f30f7f696ae9e8b",
+    "node-24.22.1/common/subset-tests-by-key.js": "4f137c02ee8a07416cd3d8ce14cd30dca8cbc8258c32e56037860576c93ae836",
+    "node-24.22.1/urlpattern/resources/urlpattern-hasregexpgroups-tests.js": "130329152a601d2242b26eaed2b7a7837972a34c5df324ca284ab23fd986b2d4",
+    "node-24.22.1/urlpattern/resources/urlpattern-compare-tests.tentative.js": "be6af288d88e5bac291236d817616ea2597008696e1dfbd573d9b68662faf395"
   },
   "tests": [
     {
@@ -317,6 +400,1011 @@
           "includes": "evaluated from 'globalThis.removeEventListener'"
         }
       }
+    },
+    {
+      "file": "urlpattern/urlpattern.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "fixtures": [
+        "urlpattern/resources/urlpattern-generate-test-data.json",
+        "urlpattern/resources/urlpattern-compare-test-data.json",
+        "urlpattern/resources/urlpatterntestdata.json"
+      ]
+    },
+    {
+      "file": "urlpattern/urlpattern-constructor.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "urlpattern/urlpattern-hasregexpgroups.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/urlsearchparams-delete.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/historical.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/url-statics-parse.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/urlsearchparams-foreach.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/urlsearchparams-size.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/url-setters.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "allVariants": true,
+      "fixtures": [
+        "url/resources/toascii.json",
+        "url/resources/IdnaTestV2-removed.json",
+        "url/resources/percent-encoding.json",
+        "url/resources/urltestdata.json",
+        "url/resources/IdnaTestV2.json",
+        "url/resources/setters_tests.json",
+        "url/resources/urltestdata-javascript-only.json"
+      ]
+    },
+    {
+      "file": "url/urlsearchparams-constructor.any.js",
+      "environment": "shell",
+      "expectedFailures": {
+        "URLSearchParams constructor, FormData.": {
+          "reason": "FormData is deferred with Fetch and Blob; URLSearchParams conversion from FormData cannot run yet.",
+          "includes": "'FormData' is not defined"
+        }
+      }
+    },
+    {
+      "file": "url/url-setters-lone-surrogates.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/urlsearchparams-set.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/url-constructor.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "allVariants": true,
+      "fixtures": [
+        "url/resources/toascii.json",
+        "url/resources/IdnaTestV2-removed.json",
+        "url/resources/percent-encoding.json",
+        "url/resources/urltestdata.json",
+        "url/resources/IdnaTestV2.json",
+        "url/resources/setters_tests.json",
+        "url/resources/urltestdata-javascript-only.json"
+      ]
+    },
+    {
+      "file": "url/urlencoded-parser.any.js",
+      "environment": "shell",
+      "expectedFailures": {
+        "request.formData() with input: test": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: test": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: ﻿test=﻿": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: ﻿test=﻿": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %EF%BB%BFtest=%EF%BB%BF": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %EF%BB%BFtest=%EF%BB%BF": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %EF%BF%BF=%EF%BF%BF": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %EF%BF%BF=%EF%BF%BF": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %FE%FF": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %FE%FF": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %FF%FE": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %FF%FE": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: †&†=x": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: †&†=x": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %C2": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %C2": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %C2x": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %C2x": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: _charset_=windows-1252&test=%C2x": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: _charset_=windows-1252&test=%C2x": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: ": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: ": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=b": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=b": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: =b": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: =b": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: &": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: &": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: &a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: &a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a&": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a&": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a&a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a&a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a&b&c": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a&b&c": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=b&c=d": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=b&c=d": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=b&c=d&": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=b&c=d&": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: &&&a=b&&&&c=d&": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: &&&a=b&&&&c=d&": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=a&a=b&a=c": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=a&a=b&a=c": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a==a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a==a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=a+b+c+d": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=a+b+c+d": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %=a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %=a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %a=a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %a=a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %a_=a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %a_=a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %61=a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %61=a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %61+%4d%4D=": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %61+%4d%4D=": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: id=0&value=%": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: id=0&value=%": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: b=%2sf%2a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: b=%2sf%2a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: b=%2%2af%2a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: b=%2%2af%2a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: b=%%2a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: b=%%2a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        }
+      }
+    },
+    {
+      "file": "url/urlsearchparams-append.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/urlsearchparams-get.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/IdnaTestV2-removed.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "fixtures": [
+        "url/resources/toascii.json",
+        "url/resources/IdnaTestV2-removed.json",
+        "url/resources/percent-encoding.json",
+        "url/resources/urltestdata.json",
+        "url/resources/IdnaTestV2.json",
+        "url/resources/setters_tests.json",
+        "url/resources/urltestdata-javascript-only.json"
+      ]
+    },
+    {
+      "file": "url/urlsearchparams-sort.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/url-tojson.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/urlsearchparams-stringifier.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/urlsearchparams-getall.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/url-statics-canparse.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/IdnaTestV2.any.js",
+      "environment": "shell",
+      "expectedFailures": {
+        "ToASCII(\"ⴍ𿣍ꡨ֮.ⴞ\")": {
+          "reason": "Pinned WPT IDNA data differs from ada-url 4.0.0 and Node 24.22.1. The identical seven rows reject these hostnames in both runtimes; this is an upstream IDNA mapping mismatch, not a LibJS failure.",
+          "includes": "Invalid URL"
+        },
+        "ToASCII(\"Ⴍ𿣍ꡨ֮.Ⴞ\")": {
+          "reason": "Pinned WPT IDNA data differs from ada-url 4.0.0 and Node 24.22.1. The identical seven rows reject these hostnames in both runtimes; this is an upstream IDNA mapping mismatch, not a LibJS failure.",
+          "includes": "Invalid URL"
+        },
+        "ToASCII(\"Ⴍ𿣍ꡨ֮.ⴞ\")": {
+          "reason": "Pinned WPT IDNA data differs from ada-url 4.0.0 and Node 24.22.1. The identical seven rows reject these hostnames in both runtimes; this is an upstream IDNA mapping mismatch, not a LibJS failure.",
+          "includes": "Invalid URL"
+        },
+        "ToASCII(\"𾢬。ܩ。쯙5\")": {
+          "reason": "Pinned WPT IDNA data differs from ada-url 4.0.0 and Node 24.22.1. The identical seven rows reject these hostnames in both runtimes; this is an upstream IDNA mapping mismatch, not a LibJS failure.",
+          "includes": "Invalid URL"
+        },
+        "ToASCII(\"𾢬。ܩ。쯙5\")": {
+          "reason": "Pinned WPT IDNA data differs from ada-url 4.0.0 and Node 24.22.1. The identical seven rows reject these hostnames in both runtimes; this is an upstream IDNA mapping mismatch, not a LibJS failure.",
+          "includes": "Invalid URL"
+        },
+        "ToASCII(\"𾢬.ܩ.쯙5\")": {
+          "reason": "Pinned WPT IDNA data differs from ada-url 4.0.0 and Node 24.22.1. The identical seven rows reject these hostnames in both runtimes; this is an upstream IDNA mapping mismatch, not a LibJS failure.",
+          "includes": "Invalid URL"
+        },
+        "ToASCII(\"𾢬.ܩ.쯙5\")": {
+          "reason": "Pinned WPT IDNA data differs from ada-url 4.0.0 and Node 24.22.1. The identical seven rows reject these hostnames in both runtimes; this is an upstream IDNA mapping mismatch, not a LibJS failure.",
+          "includes": "Invalid URL"
+        }
+      },
+      "fixtures": [
+        "url/resources/toascii.json",
+        "url/resources/IdnaTestV2-removed.json",
+        "url/resources/percent-encoding.json",
+        "url/resources/urltestdata.json",
+        "url/resources/IdnaTestV2.json",
+        "url/resources/setters_tests.json",
+        "url/resources/urltestdata-javascript-only.json"
+      ]
+    },
+    {
+      "file": "url/url-origin.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "fixtures": [
+        "url/resources/toascii.json",
+        "url/resources/IdnaTestV2-removed.json",
+        "url/resources/percent-encoding.json",
+        "url/resources/urltestdata.json",
+        "url/resources/IdnaTestV2.json",
+        "url/resources/setters_tests.json",
+        "url/resources/urltestdata-javascript-only.json"
+      ]
+    },
+    {
+      "file": "url/urlsearchparams-has.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/url-setters-stripping.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "url/url-searchparams.any.js",
+      "environment": "shell",
+      "expectedFailures": {}
+    },
+    {
+      "file": "node-24.22.1/urlpattern/urlpattern.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "fixtures": [
+        "node-24.22.1/urlpattern/resources/urlpattern-generate-test-data.json",
+        "node-24.22.1/urlpattern/resources/urlpattern-compare-test-data.json",
+        "node-24.22.1/urlpattern/resources/urlpatterntestdata.json"
+      ],
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/urlpattern/urlpattern-constructor.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/urlpattern/urlpattern-hasregexpgroups.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-delete.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/historical.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/url-statics-parse.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-foreach.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-size.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/url-setters.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "allVariants": true,
+      "fixtures": [
+        "node-24.22.1/url/resources/toascii.json",
+        "node-24.22.1/url/resources/IdnaTestV2-removed.json",
+        "node-24.22.1/url/resources/percent-encoding.json",
+        "node-24.22.1/url/resources/urltestdata.json",
+        "node-24.22.1/url/resources/IdnaTestV2.json",
+        "node-24.22.1/url/resources/setters_tests.json",
+        "node-24.22.1/url/resources/urltestdata-javascript-only.json"
+      ],
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-constructor.any.js",
+      "environment": "shell",
+      "expectedFailures": {
+        "URLSearchParams constructor, FormData.": {
+          "reason": "FormData is deferred with Fetch and Blob; URLSearchParams conversion from FormData cannot run yet.",
+          "includes": "'FormData' is not defined"
+        }
+      },
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-set.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/url-constructor.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "allVariants": true,
+      "fixtures": [
+        "node-24.22.1/url/resources/toascii.json",
+        "node-24.22.1/url/resources/IdnaTestV2-removed.json",
+        "node-24.22.1/url/resources/percent-encoding.json",
+        "node-24.22.1/url/resources/urltestdata.json",
+        "node-24.22.1/url/resources/IdnaTestV2.json",
+        "node-24.22.1/url/resources/setters_tests.json",
+        "node-24.22.1/url/resources/urltestdata-javascript-only.json"
+      ],
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlencoded-parser.any.js",
+      "environment": "shell",
+      "expectedFailures": {
+        "request.formData() with input: test": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: test": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: ﻿test=﻿": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: ﻿test=﻿": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %EF%BB%BFtest=%EF%BB%BF": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %EF%BB%BFtest=%EF%BB%BF": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %EF%BF%BF=%EF%BF%BF": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %EF%BF%BF=%EF%BF%BF": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %FE%FF": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %FE%FF": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %FF%FE": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %FF%FE": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: †&†=x": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: †&†=x": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %C2": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %C2": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %C2x": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %C2x": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: _charset_=windows-1252&test=%C2x": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: _charset_=windows-1252&test=%C2x": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: ": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: ": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=b": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=b": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: =b": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: =b": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: &": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: &": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: &a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: &a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a&": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a&": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a&a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a&a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a&b&c": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a&b&c": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=b&c=d": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=b&c=d": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=b&c=d&": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=b&c=d&": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: &&&a=b&&&&c=d&": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: &&&a=b&&&&c=d&": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=a&a=b&a=c": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=a&a=b&a=c": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a==a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a==a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: a=a+b+c+d": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: a=a+b+c+d": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %=a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %=a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %a=a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %a=a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %a_=a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %a_=a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %61=a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %61=a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: %61+%4d%4D=": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: %61+%4d%4D=": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: id=0&value=%": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: id=0&value=%": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: b=%2sf%2a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: b=%2sf%2a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: b=%2%2af%2a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: b=%2%2af%2a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        },
+        "request.formData() with input: b=%%2a": {
+          "reason": "Request and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Request' is not defined"
+        },
+        "response.formData() with input: b=%%2a": {
+          "reason": "Response and its formData() parser are deferred with Fetch. The URLSearchParams rows of this file run normally.",
+          "includes": "'Response' is not defined"
+        }
+      },
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-append.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-get.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/IdnaTestV2-removed.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "fixtures": [
+        "node-24.22.1/url/resources/toascii.json",
+        "node-24.22.1/url/resources/IdnaTestV2-removed.json",
+        "node-24.22.1/url/resources/percent-encoding.json",
+        "node-24.22.1/url/resources/urltestdata.json",
+        "node-24.22.1/url/resources/IdnaTestV2.json",
+        "node-24.22.1/url/resources/setters_tests.json",
+        "node-24.22.1/url/resources/urltestdata-javascript-only.json"
+      ],
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-sort.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/url-tojson.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-stringifier.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-getall.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/url-statics-canparse.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/IdnaTestV2.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "fixtures": [
+        "node-24.22.1/url/resources/toascii.json",
+        "node-24.22.1/url/resources/IdnaTestV2-removed.json",
+        "node-24.22.1/url/resources/percent-encoding.json",
+        "node-24.22.1/url/resources/urltestdata.json",
+        "node-24.22.1/url/resources/IdnaTestV2.json",
+        "node-24.22.1/url/resources/setters_tests.json",
+        "node-24.22.1/url/resources/urltestdata-javascript-only.json"
+      ],
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/url-origin.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "fixtures": [
+        "node-24.22.1/url/resources/toascii.json",
+        "node-24.22.1/url/resources/IdnaTestV2-removed.json",
+        "node-24.22.1/url/resources/percent-encoding.json",
+        "node-24.22.1/url/resources/urltestdata.json",
+        "node-24.22.1/url/resources/IdnaTestV2.json",
+        "node-24.22.1/url/resources/setters_tests.json",
+        "node-24.22.1/url/resources/urltestdata-javascript-only.json"
+      ],
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/urlsearchparams-has.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/url-setters-stripping.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    },
+    {
+      "file": "node-24.22.1/url/url-searchparams.any.js",
+      "environment": "shell",
+      "expectedFailures": {},
+      "vendorRoot": "node-24.22.1"
+    }
+  ],
+  "upstreams": [
+    {
+      "prefix": "node-24.22.1/",
+      "upstream": "https://github.com/nodejs/node",
+      "revision": "ce7aaf1cee78b8cf0ce17364260535c418d3ed26",
+      "tag": "v24.22.1",
+      "path": "test/fixtures/wpt"
     }
   ]
 }

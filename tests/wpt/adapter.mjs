@@ -3,6 +3,34 @@
 // as one classic script.
 export async function runWpt(test, expectedFailures) {
     globalThis.self = globalThis;
+    globalThis.GLOBAL = {
+        isWindow: () => false,
+        isWorker: () => false,
+        isShadowRealm: () => false,
+    };
+
+    if (test.allVariants) {
+        // An empty filter executes every corpus row once, including every subset
+        // named by the upstream include/exclude variants.
+        globalThis.location = { search: '' };
+    }
+
+    if (Object.keys(test.fixtures ?? {}).length) {
+        // This is a test fixture loader, not a Fetch implementation. Only the
+        // manifest's verified local resources can be read, even on networked hosts.
+        globalThis.fetch = async (name) => {
+            if (!Object.hasOwn(test.fixtures, name)) {
+                throw new Error(`WPT requested an unpinned fixture: ${name}`);
+            }
+
+            const text = test.fixtures[name];
+
+            return {
+                json: async () => JSON.parse(text),
+                text: async () => text,
+            };
+        };
+    }
 
     // Some tests create objects of interfaces that the runtime lacks while they load. Empty
     // classes let them load, and the subtests that use these interfaces are expected to fail.

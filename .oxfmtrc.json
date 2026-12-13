@@ -12,6 +12,7 @@
     "**/Cargo.lock",
     "pnpm-lock.yaml",
     "tests/wpt/vendor/**",
+    "tests/node/url/vendor/**",
     "tests/npm-smoke/node_modules/**",
     "tests/modules/esm/fixtures/unsupported-*/unsupported.*",
     "tests/modules/packages/fixtures/malformed-json-remains-a-syntax-error-with-modified-global-json/null-byte.json",

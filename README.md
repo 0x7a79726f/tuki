@@ -88,17 +88,18 @@ LibJS executes JavaScript and promise jobs. Tokio performs asynchronous host wor
 
 ### Extensions
 
-| Extension                                       | Responsibility                                                                 |
-| ----------------------------------------------- | ------------------------------------------------------------------------------ |
-| [console](extensions/console)                   | Console output and formatting                                                  |
-| [crypto](extensions/crypto)                     | Web Crypto and native cryptography                                             |
-| [encoding](extensions/encoding)                 | Text encoding and Base64                                                       |
-| [events](extensions/events)                     | DOM events and abort signals                                                   |
-| [fs](extensions/fs)                             | File reads and writes                                                          |
-| [node](extensions/node)                         | Buffer, process, selected Node modules and the separate node-crypto descriptor |
-| [structured-clone](extensions/structured-clone) | Structured cloning                                                             |
-| [timers](extensions/timers)                     | Timers and promise timers                                                      |
-| [webidl](extensions/webidl)                     | Shared internal Web IDL conversions                                            |
+| Extension                                       | Responsibility                                                        |
+| ----------------------------------------------- | --------------------------------------------------------------------- |
+| [console](extensions/console)                   | Console output and formatting                                         |
+| [crypto](extensions/crypto)                     | Web Crypto and native cryptography                                    |
+| [encoding](extensions/encoding)                 | Text encoding and Base64                                              |
+| [events](extensions/events)                     | DOM events and abort signals                                          |
+| [fs](extensions/fs)                             | File reads and writes                                                 |
+| [node](extensions/node)                         | Buffer, process, Node modules and separate crypto and URL descriptors |
+| [structured-clone](extensions/structured-clone) | Structured cloning                                                    |
+| [timers](extensions/timers)                     | Timers and promise timers                                             |
+| [url](extensions/url)                           | URLs, search parameters, URL patterns and IDNA                        |
+| [webidl](extensions/webidl)                     | Shared internal Web IDL conversions                                   |
 
 Extensions can define synchronous and asynchronous Rust operations, JavaScript modules and per-runtime native state. See [extension authoring](docs/extensions.md). The [external extension fixture](tests/extension-fixture) tests the public embedding contract.
 
@@ -106,7 +107,8 @@ Selecting extensions controls installed APIs but does not create a hardened secu
 
 ## Compatibility
 
-Tuki implements selected Node.js and Web APIs, including timers, filesystem operations, console, encoding, Web Crypto, `node:crypto`, Buffer and process.
+Tuki implements selected Node.js and Web APIs, including timers, filesystem operations, console, encoding, URLs, URL patterns, Web Crypto,
+`node:crypto`, `node:url`, `node:querystring`, Buffer and process. See [URLs](docs/url.md).
 
 Node.js compatibility is tested against Node.js itself through differential tests and npm package smoke tests.
 

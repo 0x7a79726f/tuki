@@ -24,3 +24,10 @@ check('crypto-js random', () => require('crypto-js').lib.WordArray.random(8).sig
 import('zod').then((namespace) => {
     report('zod dynamic import', typeof namespace.z.number);
 });
+
+check('normalize-url through require ESM', () => {
+    const { default: normalizeURL } = require('normalize-url');
+
+    return normalizeURL('https://www.example.test:443/a/../b?z=2&a=1');
+});
+check('ufo through require', () => require('ufo').withQuery('/items', { name: 'a b' }));

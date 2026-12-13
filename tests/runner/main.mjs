@@ -97,6 +97,8 @@ async function prepare(entry, options) {
                 : { module: pathToFileURL(file).href };
 
             test.placeholders = entry.placeholders;
+            test.fixtures = entry.fixtures;
+            test.allVariants = entry.allVariants;
             await fs.writeFile(
                 driver,
                 `import { runWpt } from ${JSON.stringify(adapter)};\nawait runWpt(${JSON.stringify(test)}, ${JSON.stringify(entry.expectedFailures)});\n`,
@@ -114,9 +116,13 @@ async function prepare(entry, options) {
             const bootstrap = nodeAdapter
                 ? `import { writeSync } from 'node:fs';\nconst originalLog = console.log;\nconsole.log = message => writeSync(1, message + '\\n');\nconst { run } = await import(${harness});\nconsole.log = originalLog;\n`
                 : `import { run } from ${harness};\n`;
+            const upstream = entry.upstreamSource
+                ? `globalThis.__tukiUpstreamSource = ${JSON.stringify(entry.upstreamSource)};\n`
+                : '';
+
             await fs.writeFile(
                 driver,
-                `${bootstrap}await import(${JSON.stringify(pathToFileURL(file).href)});\nawait run({ filter: ${JSON.stringify(options.testName ?? '')} });\n`,
+                `${bootstrap}${upstream}await import(${JSON.stringify(pathToFileURL(file).href)});\nawait run({ filter: ${JSON.stringify(options.testName ?? '')} });\n`,
             );
             file = driver;
         }
@@ -292,14 +298,28 @@ export async function main(arguments_ = process.argv.slice(2)) {
                 'utf8',
             );
 
-            if (/^\/\/ META: variant=/m.test(source))
+            if (/^\/\/ META: variant=/m.test(source) && !test.allVariants)
                 throw new Error(`WPT shell adapter does not support variants: ${test.file}`);
+
+            test.fixtureData = {};
+
+            for (const fixture of test.fixtures ?? []) {
+                if (!(fixture in manifest.files))
+                    throw new Error(`WPT fixture is not checksummed: ${fixture}`);
+
+                const name = path.posix.relative(path.posix.dirname(test.file), fixture);
+
+                test.fixtureData[name] = await fs.readFile(
+                    path.join(root, 'tests/wpt/vendor', fixture),
+                    'utf8',
+                );
+            }
 
             test.scripts = [];
 
             for (const [, script] of source.matchAll(/^\/\/ META: script=(.+)$/gm)) {
                 const file = script.startsWith('/')
-                    ? script.slice(1)
+                    ? path.posix.join(test.vendorRoot ?? '', script.slice(1))
                     : path.posix.join(path.posix.dirname(test.file), script);
 
                 // Scripts are vendored and checksummed like the tests that load them.
@@ -318,6 +338,8 @@ export async function main(arguments_ = process.argv.slice(2)) {
             file: path.join(root, 'tests/wpt/vendor', test.file),
             scripts: test.scripts,
             placeholders: test.placeholders ?? [],
+            fixtures: test.fixtureData,
+            allVariants: test.allVariants ?? false,
             expectedFailures: runtime.name === 'tuki' ? test.expectedFailures : {},
             runtimes: ['tuki', 'node', 'generic'],
         }));

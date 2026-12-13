@@ -214,8 +214,8 @@ explicit pnpm command.
 
 ## Web Platform Tests
 
-The integration vendors the official `testharness.js`, its license, 30 unmodified
-test files, and five support scripts at revision `a9601abb550f8b0bd4175a9f0931323e1e038f66`.
+The integration vendors the official `testharness.js`, its license and unmodified
+tests, support scripts and data at revision `a9601abb550f8b0bd4175a9f0931323e1e038f66`.
 `tests/wpt/manifest.json` pins SHA-256 hashes. Normal runs verify those hashes and
 never fetch upstream files. Git preserves the vendored bytes without line-ending
 conversion on Windows.
@@ -225,14 +225,16 @@ explicit completion, and result reporting. It implements no WPT assertions.
 It keeps the runtime alive with a timer until the harness completes, as a browser keeps
 a test page open, because timeout signals alone do not keep the runtime running.
 `META: script` dependencies must be vendored and listed in the manifest. The runner
-evaluates them and the test as one classic script. `META: variant`, server substitutions,
-DOM, Worker, a global `EventTarget`, and cross-global requirements are not supported. The algorithms
+evaluates them and the test as one classic script. URL corpus entries marked
+`allVariants` run once with an empty subset filter, covering every include/exclude
+row. Other variants, server substitutions, DOM, Worker, a global `EventTarget`, and
+cross-global requirements are not supported. The algorithms
 run once in a shell. This does not count as running their browser or dedicated-worker
 variants. See the upstream
 [testharness guide](https://web-platform-tests.org/writing-tests/testharness.html)
 and [harness API](https://web-platform-tests.org/writing-tests/testharness-api.html).
 
-The subset contains 454 subtests: 86 Encoding tests, 39 Web Crypto random-value
+The original subset contains 454 subtests: 86 Encoding tests, 39 Web Crypto random-value
 tests, 116 Web IDL `DOMException` tests, 137 structured clone tests, and 76 DOM event and
 abort signal tests. The structured clone battery refers to `Blob` and `File` while it
 loads, so its manifest entry lists them as `placeholders`: the adapter defines empty
@@ -281,3 +283,23 @@ WPT files are excluded. Installed npm dependencies are also excluded.
 
 See [the migration inventory](test-migration.md) for before/after coverage and the
 per-test mapping.
+
+URL coverage adds the WPT URL and URLPattern corpora, and Node 24.22.1's snapshot of
+those suites. Additional upstream prefixes and revisions are recorded in
+`tests/wpt/manifest.json`. JSON fixture reads are a test-only loader restricted to
+checksummed manifest entries; they never access the network or implement production
+Fetch. The manifests record exact deferred Request/Response/FormData cases and seven
+IDNA rows also rejected by pinned Node.
+
+Unmodified Node parallel URL tests live in `tests/node/url/vendor`. Their manifest
+pins the Node commit, every file's SHA-256 and unsupported-test reasons. The existing
+runner expands the manifest into isolated test processes; `tests/upstream/node.mjs`
+adapts the assertions and common helpers to the runtime-neutral harness. It does not
+make Node internal modules public. Run the adapter against pinned Node to verify
+its own behavior:
+
+```sh
+node tests/runner/main.mjs --adapter node --runtime node --filter tests/node/url
+```
+
+Use Node 24.22.1 for that command and for the differential and npm modes.

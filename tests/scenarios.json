@@ -1036,7 +1036,7 @@
     "mode": "npm",
     "runtimes": ["tuki"],
     "file": "tests/npm-smoke/smoke.mjs",
-    "lines": 33
+    "lines": 35
   },
   {
     "id": "npm/smoke.cjs",
@@ -1044,7 +1044,7 @@
     "mode": "npm",
     "runtimes": ["tuki"],
     "file": "tests/npm-smoke/smoke.cjs",
-    "lines": 11
+    "lines": 13
   },
   {
     "id": "modules/packages/nearest-package-boundary-overrides-ancestor-type",
@@ -1658,5 +1658,15 @@
     "code": 0,
     "stdout": "aborted TimeoutError\ntimer\n",
     "lines": 2
+  },
+  {
+    "id": "differential/url",
+    "suite": "differential",
+    "mode": "differential",
+    "runtimes": ["tuki"],
+    "file": "tests/differential/fixtures/url/main.mjs",
+    "fixture": "tests/differential/fixtures/url",
+    "entry": "main.mjs",
+    "lines": 298
   }
 ]
