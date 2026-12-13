@@ -51,7 +51,7 @@ the original abort reason.
 
 Initial implementation limits: uploads are buffered before transmission, including
 ReadableStream bodies. No browser CORS enforcement, ambient cookie jar, cache,
-proxy support, data/blob/file URLs, or integrity verification.
+proxy support, data URLs, or integrity verification.
 Nonempty integrity metadata is rejected. Reqwest may remove Content-Encoding
 and Content-Length when decoding; statusText uses the canonical reason phrase.
 Transport errors reject fetch with TypeError; HTTP error status codes do not.
@@ -75,3 +75,7 @@ encoding uses shared blob parts for file contents.
 The `tuki:fetch/*` modules and native operations are private to the extension and explicitly granted dependents.
 
 See [runtime extensions](../../apps/website/content/docs/extensions.mdx).
+
+## Local URLs
+
+`fetch(blobURL)` resolves an object URL in its owning runtime, retains its Blob MIME type and streams shared native chunks. Revoked URLs reject new requests. Blob fetch supports GET and single byte ranges. Tuki also supports `file:` URLs for local regular files using GET and HEAD, with single byte ranges for GET. Files stream from disk instead of buffering the entire body. Missing files, unsupported methods and invalid ranges reject with TypeError. HTTP redirects to local schemes remain disallowed. File fetch is a Tuki extension, not Node Fetch parity.

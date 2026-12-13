@@ -48,3 +48,7 @@ FormData does not accept DOM forms. Fetch objects cannot be structured-cloned.
 The standard runtime includes the `fetch` Cargo feature. Minimal embedders register
 `tuki_fetch::init()` with its Web IDL, Events, Encoding, URL, Streams and Blob dependencies.
 See [runtime extensions](/docs/extensions) and the [HTTP server](/docs/http).
+
+### Local URL fetching
+
+Fetch accepts runtime-local `blob:` object URLs and `file:` URLs for regular local files. Object URL responses retain the Blob content type and length; file responses stream from disk with an inferred content type. Blob URLs support GET, and file URLs support GET and HEAD. Single byte ranges are supported for GET. Revoked URLs, missing files, unsupported methods and invalid ranges reject. HTTP(S) redirects cannot redirect into either local scheme. File fetching is a Tuki extension.

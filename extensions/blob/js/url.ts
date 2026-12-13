@@ -30,7 +30,7 @@ function createObjectURL(obj: unknown): string {
         );
     }
 
-    return objectUrlCreate(record.handle);
+    return objectUrlCreate(record.handle, record.type);
 }
 
 function revokeObjectURL(url: unknown): void {

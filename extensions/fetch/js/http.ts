@@ -93,9 +93,11 @@ export async function fetchRequest(input: unknown, init: unknown = undefined): P
     if (isAborted(signal)) throw abortReason(signal);
     if (
         !StringPrototypeStartsWith(state.url, 'http://') &&
-        !StringPrototypeStartsWith(state.url, 'https://')
+        !StringPrototypeStartsWith(state.url, 'https://') &&
+        !StringPrototypeStartsWith(state.url, 'blob:') &&
+        !StringPrototypeStartsWith(state.url, 'file:')
     ) {
-        throw new TypeError('Only HTTP and HTTPS URLs are supported by fetch');
+        throw new TypeError('Unsupported fetch URL scheme');
     }
     // Do not silently bypass requested integrity verification.
     if (state.integrity !== '')

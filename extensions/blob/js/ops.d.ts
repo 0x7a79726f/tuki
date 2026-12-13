@@ -12,6 +12,6 @@ declare module 'tuki:blob/ops' {
     export function blobStream(blob: BlobHandle): unknown;
     export function blobRegisterSerializable(deserialize: (original: any) => object): number;
     export function blobMarkSerializable(object: object, identifier: number): void;
-    export function objectUrlCreate(blob: BlobHandle): string;
+    export function objectUrlCreate(blob: BlobHandle, mimeType: string): string;
     export function objectUrlRevoke(url: string): void;
 }

@@ -12,7 +12,7 @@ tuki-streams = { path = "../streams" }
 getrandom = "0.4.4"
 futures-core = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "stream", "gzip", "brotli", "deflate", "zstd"] }
-tokio = { workspace = true, features = ["sync", "macros"] }
+tokio = { workspace = true, features = ["sync", "macros", "fs", "io-util"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
