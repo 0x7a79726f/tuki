@@ -1,6 +1,8 @@
 declare module 'tuki:node/ops' {
     /** Whether `node:util` colors inspected values by default. */
     export function consoleColorsEnabled(): boolean;
+    export function utilTypeBrand(value: unknown, kind: string): boolean;
+    export function utilSystemErrors(): any[];
 
     export interface ProcessConfig {
         argv: string[];

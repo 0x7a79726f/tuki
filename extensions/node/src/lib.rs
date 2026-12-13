@@ -52,6 +52,22 @@ fn read_env_file(ctx: Ctx<'_>, path: String) -> values::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+#[op]
+fn util_type_brand(value: values::Value<'_>, kind: String) -> bool {
+    value.has_util_brand(&kind)
+}
+
+#[op]
+fn util_system_errors<'js>(ctx: Ctx<'js>) -> values::Result<Vec<values::Value<'js>>> {
+    let mut entries = Vec::new();
+    for entry in uv::error_table() {
+        entries.push(ctx.number(f64::from(entry.errno)));
+        entries.push(ctx.string(entry.code));
+        entries.push(ctx.string(entry.message));
+    }
+    Ok(entries)
+}
+
 fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     process::install(ctx)
 }
@@ -204,6 +220,8 @@ extension! {
     grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-tls"],
     ops = [
         console_colors_enabled,
+        util_type_brand,
+        util_system_errors,
         navigator_identity,
         parse_env_entries,
         read_env_file,
@@ -254,6 +272,7 @@ extension! {
             Private "node/process-core" => ts("process/core.ts"),
             Private "node/stdio-config" => ts("process/stdio_config.ts"),
             Private "node/mime" => ts("util/mime.ts"),
+            Private "node/util-brands" => ts("util/brands.ts"),
             Private "node/errors" => ts("internal/errors.ts"),
             Private "node/comparisons" => ts("internal/comparisons.ts"),
             Private "node/querystring-encoding" => ts("querystring/encoding.ts"),
@@ -269,6 +288,7 @@ extension! {
             "path/win32" => ts("path/win32.ts"),
             "process" => ts("process/mod.ts"),
             "util" => ts("util/mod.ts"),
+            "util/types" => ts("util/types.ts"),
             "events" => ts("events.ts"),
             "vm" => ts("vm/mod.ts"),
             "async_hooks" => ts("async_hooks.ts"),
