@@ -6,6 +6,7 @@ import { conformanceCases } from './discover.mjs';
 import { execute, parseProtocol, processFailure } from './execute.mjs';
 import { pinnedNode, root, runtimeAdapter } from './runtimes.mjs';
 import { applyExpectation, failureSnapshot, libjsExpectation } from './expectations.mjs';
+import { runPool } from './pool.mjs';
 
 function optionsFrom(arguments_) {
     const options = {
@@ -255,6 +256,10 @@ async function runEntry(entry, runtime, options) {
 }
 
 export async function main(arguments_ = process.argv.slice(2)) {
+    if (arguments_[arguments_.indexOf('--mode') + 1] === 'compatibility') {
+        const { main: compatibilityMain } = await import('../compatibility/main.mjs');
+        return compatibilityMain(arguments_);
+    }
     const options = optionsFrom(arguments_);
     if (options.help) {
         console.log(
@@ -383,7 +388,6 @@ export async function main(arguments_ = process.argv.slice(2)) {
 
     const results = new Array(entries.length);
 
-    let cursor = 0;
     // Drain each parallel batch before entering an exclusive scenario.
     for (let begin = 0; begin < entries.length;) {
         if (entries[begin].serial) {
@@ -403,26 +407,19 @@ export async function main(arguments_ = process.argv.slice(2)) {
 
         let end = begin;
         while (end < entries.length && !entries[end].serial) end++;
-        cursor = begin;
+        await runPool(entries.slice(begin, end), options.jobs, async (_, offset) => {
+            const index = begin + offset;
 
-        const batchEnd = end;
-
-        const workers = Array.from({ length: Math.min(options.jobs, end - begin) }, async () => {
-            while (cursor < batchEnd) {
-                const index = cursor++;
-
-                try {
-                    results[index] = await runEntry(entries[index], runtime, options);
-                } catch (error) {
-                    results[index] = {
-                        id: entries[index].id,
-                        status: 'fail',
-                        failure: error.stack,
-                    };
-                }
+            try {
+                results[index] = await runEntry(entries[index], runtime, options);
+            } catch (error) {
+                results[index] = {
+                    id: entries[index].id,
+                    status: 'fail',
+                    failure: error.stack,
+                };
             }
         });
-        await Promise.all(workers);
         begin = end;
     }
 

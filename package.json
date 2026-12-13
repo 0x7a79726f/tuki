@@ -11,8 +11,9 @@
     "test:differential": "node tests/runner/main.mjs --mode differential",
     "test:npm:install": "pnpm --dir tests/npm-smoke install --frozen-lockfile --ignore-workspace",
     "test:wpt": "node tests/runner/main.mjs --mode wpt",
-    "test:harness": "node tests/runner/self-test.mjs",
-    "test": "pnpm test:harness && pnpm test:runtime"
+    "test:harness": "node tests/runner/self-test.mjs && node tests/compatibility/self-test.mjs",
+    "test": "pnpm test:harness && pnpm test:runtime",
+    "test:compatibility": "node tests/runner/main.mjs --mode compatibility"
   },
   "devDependencies": {
     "oxfmt": "0.82.0",

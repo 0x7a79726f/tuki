@@ -105,3 +105,60 @@ export async function runWpt(test, expectedFailures) {
 
     done();
 }
+
+// Comprehensive measurement never installs API substitutes. Upstream .any.js
+// sources run in an explicitly reported standalone shell projection, not a Worker.
+export async function runWptComprehensive({ harnessSource, scripts, search }) {
+    globalThis.self = globalThis;
+    globalThis.GLOBAL = {
+        isWindow: () => false,
+        isWorker: () => false,
+        isShadowRealm: () => false,
+    };
+    // The query is harness metadata for upstream variants. This is not a Location API.
+    globalThis.location = { search };
+    (0, eval)(harnessSource);
+    setup({ explicit_done: true });
+
+    const results = [];
+    const keepAlive = setInterval(() => {}, 1000);
+    add_result_callback((result) => {
+        const record = { name: result.name, status: result.status, message: result.message };
+        results.push(record);
+        console.log('@@TUKI_WPT_SUBTEST@@' + JSON.stringify(record));
+    });
+    add_completion_callback((tests, status) => {
+        clearInterval(keepAlive);
+        console.log('@@TUKI_WPT_STATUS@@' + JSON.stringify({ status: status.status }));
+        console.log('@@TUKI_TEST@@' + JSON.stringify({ type: 'start', count: tests.length }));
+        for (let index = 0; index < results.length; index++) {
+            const result = results[index];
+            console.log(
+                '@@TUKI_TEST@@' +
+                    JSON.stringify({
+                        type: 'result',
+                        id: index,
+                        name: result.name,
+                        status: result.status === 0 ? 'pass' : 'fail',
+                    }),
+            );
+        }
+        console.log(
+            '@@TUKI_TEST@@' +
+                JSON.stringify({
+                    type: 'complete',
+                    count: tests.length,
+                    selected: results.length,
+                }),
+        );
+    });
+
+    try {
+        for (const script of scripts) (0, eval)(script);
+        done();
+    } catch (error) {
+        clearInterval(keepAlive);
+        console.log('@@TUKI_WPT_SETUP@@' + JSON.stringify({ name: error?.name }));
+        throw error;
+    }
+}

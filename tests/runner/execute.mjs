@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 
 export function execute(executable, arguments_, options = {}) {
-    const { cwd, env = process.env, timeout = 10000, maxOutput = 1024 * 1024 } = options;
+    const { cwd, env = process.env, timeout = 10000, maxOutput = 1024 * 1024, signal } = options;
 
     return new Promise((resolve) => {
         let stdout = '';
@@ -72,6 +72,12 @@ export function execute(executable, arguments_, options = {}) {
             failure ??= 'timeout';
             terminate();
         }, timeout);
+        const abort = () => {
+            failure ??= 'cancelled';
+            terminate();
+        };
+        signal?.addEventListener('abort', abort, { once: true });
+        if (signal?.aborted) abort();
         function collect(channel, chunk) {
             const remaining = Math.max(0, maxOutput - size);
             size += chunk.length;
@@ -91,14 +97,15 @@ export function execute(executable, arguments_, options = {}) {
         child.on('error', (error) => {
             failure ??= `spawn: ${error.message}`;
         });
-        child.on('close', async (code, signal) => {
+        child.on('close', async (code, exitSignal) => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            signal?.removeEventListener('abort', abort);
             await cleanup;
             stdout += stdoutDecoder.end();
             stderr += stderrDecoder.end();
-            resolve({ code, signal, stdout, stderr, failure });
+            resolve({ code, signal: exitSignal, stdout, stderr, failure });
         });
     });
 }
