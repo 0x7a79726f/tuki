@@ -10,6 +10,8 @@ libregex_rust = { workspace = true }
 libregex_compiler = { workspace = true }
 getrandom = "0.4.4"
 idna = "1"
+libffi = "=5.2.0"
+libloading = "=0.8.9"
 serde_json = "1"
 socket2 = "0.6"
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "process", "io-util", "net"] }

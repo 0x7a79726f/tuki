@@ -28,7 +28,7 @@ pub fn builder() -> RuntimeBuilder {
     #[cfg(feature = "encoding")]
     let builder = builder.extension(tuki_encoding::init());
     #[cfg(feature = "node")]
-    let builder = builder.extension(tuki_node::init()).extension(tuki_node::dns::init());
+    let builder = builder.extension(tuki_node::init()).extension(tuki_node::dns::init()).extension(tuki_node::ffi::init());
     #[cfg(feature = "console")]
     let builder = builder.extension(tuki_console::init());
     #[cfg(feature = "timers")]

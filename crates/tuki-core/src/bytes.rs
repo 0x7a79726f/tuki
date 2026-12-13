@@ -101,3 +101,16 @@ impl<'js> FromJs<'js> for Bytes {
         Ok(Self(bytes))
     }
 }
+
+/// Expose a borrowed address without creating a Rust slice. Used by the explicitly
+/// unsafe FFI API. The caller must keep the view alive and prevent detachment,
+/// transfer, resize, or concurrent mutation for as long as the pointer is used.
+/// This does not pin the backing storage or extend its lifetime.
+pub fn raw_pointer(array: &Uint8Array<'_>) -> Result<usize> {
+    let (buffer, offset, length) = view_range(array)?;
+    if buffer.is_shared_array_buffer() {
+        return Err(Error::type_error("SharedArrayBuffer pointers are not supported"));
+    }
+    if length == 0 { return Ok(0); }
+    buffer.with_data_block(|block| Ok(block_start(block, offset, length)? as usize))
+}

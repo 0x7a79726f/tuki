@@ -1320,6 +1320,25 @@ version = "0.1.0"
 source = "git+https://github.com/LadybirdBrowser/ladybird?rev=6a723286c2e4fe07ae6b2029812530e47e8799e7#6a723286c2e4fe07ae6b2029812530e47e8799e7"
 
 [[package]]
+name = "libffi"
+version = "5.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a8d526bc07aa02e6826944ec446ecd8d228bd97b1cbd21e5bc5e3407a09a585"
+dependencies = [
+ "libc",
+ "libffi-sys",
+]
+
+[[package]]
+name = "libffi-sys"
+version = "4.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "319a4103987f73e2c7416271ccd709713b59725e32e4c5fef6acdfa3a4bc733c"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "libgc_api"
 version = "0.1.0"
 source = "git+https://github.com/LadybirdBrowser/ladybird?rev=6a723286c2e4fe07ae6b2029812530e47e8799e7#6a723286c2e4fe07ae6b2029812530e47e8799e7"
@@ -1434,6 +1453,16 @@ dependencies = [
  "num-integer",
  "num-traits",
  "rustc-demangle",
+]
+
+[[package]]
+name = "libloading"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+dependencies = [
+ "cfg-if",
+ "windows-link",
 ]
 
 [[package]]
@@ -3158,6 +3187,8 @@ dependencies = [
  "getrandom 0.4.4",
  "idna",
  "libc",
+ "libffi",
+ "libloading",
  "libregex_compiler",
  "libregex_rust",
  "serde_json",
