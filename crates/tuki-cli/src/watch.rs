@@ -57,7 +57,13 @@ impl Drop for Worker {
     }
 }
 
-pub fn run(file: &str, paths: &[String], required: &[String], optional: &[String]) -> io::Result<()> {
+pub fn run(
+    file: &str,
+    paths: &[String],
+    required: &[String],
+    optional: &[String],
+    args: &[String],
+) -> io::Result<()> {
     let entry = fs::canonicalize(file)?;
     let directory = entry.parent().unwrap_or(Path::new("."));
     let mut explicit = vec![entry.clone()];
@@ -65,30 +71,8 @@ pub fn run(file: &str, paths: &[String], required: &[String], optional: &[String
         explicit.push(std::path::absolute(path)?);
     }
 
-    // Remove supervisor-only arguments before the entrypoint, preserving all script args.
-    // Clap's accepted forms are --watch-path PATH and --watch-path=PATH.
-    let mut args = Vec::new();
-    let mut input = env::args_os().skip(1);
-    let mut parsing_options = true;
-    while let Some(arg) = input.next() {
-        if parsing_options && arg == "--watch" {
-            continue;
-        }
-        if parsing_options && arg == "--watch-path" {
-            input.next();
-            continue;
-        }
-        if parsing_options && arg.to_string_lossy().starts_with("--watch-path=") {
-            continue;
-        }
-        if parsing_options && (arg == file || arg == "--") {
-            parsing_options = false;
-        }
-        args.push(arg);
-    }
-
     let binary = env::current_exe()?;
-    let spawn = || Command::new(&binary).args(&args).spawn();
+    let spawn = || Command::new(&binary).args(args).spawn();
     let mut previous = snapshot(directory, &explicit);
     let mut worker = Worker(Some(spawn()?));
 

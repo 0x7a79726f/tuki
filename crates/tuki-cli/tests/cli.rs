@@ -799,3 +799,35 @@ fn run_finds_package_scripts_in_parent_directory() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hello");
 }
+
+#[test]
+fn watch_restarts_after_source_changes() {
+    let script = Script::new("import { writeFileSync } from 'node:fs'; writeFileSync(import.meta.dirname + '/marker.txt', 'first');");
+    let marker = script.0.parent().unwrap().join("marker.txt");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--watch")
+        .arg(&script.0)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+
+    let wait_for = |expected: &str| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if fs::read_to_string(&marker).is_ok_and(|text| text == expected) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        false
+    };
+
+    let first = wait_for("first");
+    let second = first && fs::write(&script.0,
+        "import { writeFileSync } from 'node:fs'; writeFileSync(import.meta.dirname + '/marker.txt', 'second');")
+        .is_ok() && wait_for("second");
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(first && second, "watch mode did not restart the entrypoint");
+}

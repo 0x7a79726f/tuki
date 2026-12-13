@@ -74,7 +74,7 @@ struct Cli {
 }
 
 /// Build `process` metadata from the host, as Node does for its own entrypoint.
-fn process_config(cli: &Cli, file_env: &[(String, String)]) -> ProcessConfig {
+fn process_config(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -> ProcessConfig {
     let argv0 = env::args_os()
         .next()
         .map(|value| value.to_string_lossy().into_owned())
@@ -82,7 +82,6 @@ fn process_config(cli: &Cli, file_env: &[(String, String)]) -> ProcessConfig {
     let exec_path = env::current_exe()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| argv0.clone());
-
 
     let mut argv = Vec::with_capacity(cli.args.len() + 2);
 
@@ -116,11 +115,7 @@ fn process_config(cli: &Cli, file_env: &[(String, String)]) -> ProcessConfig {
     ProcessConfig {
         argv,
         argv0,
-        exec_argv: if cli.jitless {
-            vec!["--jitless".into()]
-        } else {
-            Vec::new()
-        },
+        exec_argv,
         exec_path,
         env,
     }
@@ -134,7 +129,7 @@ fn env_name_eq(a: &str, b: &str) -> bool {
     }
 }
 
-fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, String)>, String> {
+fn env_files<'a>(cli: &'a Cli, matches: &clap::ArgMatches) -> Vec<(usize, &'a String, bool)> {
     let mut files = Vec::new();
     for (id, paths, optional) in [
         ("env_file", &cli.env_file, false),
@@ -145,9 +140,35 @@ fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, 
         }
     }
     files.sort_by_key(|(index, _, _)| *index);
+    files
+}
 
+fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
+    let mut flags = Vec::new();
+    if cli.jitless {
+        flags.push("--jitless".into());
+    }
+    for (_, path, optional) in env_files(cli, matches) {
+        flags.push(format!("{}={path}", if optional { "--env-file-if-exists" } else { "--env-file" }));
+    }
+    for (flag, modules) in [("--require", &cli.require), ("--import", &cli.import)] {
+        for module in modules {
+            flags.push(flag.into());
+            flags.push(module.clone());
+        }
+    }
+    for (flag, code) in [("--eval", &cli.eval), ("--print", &cli.print)] {
+        if let Some(code) = code {
+            flags.push(flag.into());
+            flags.push(code.clone());
+        }
+    }
+    flags
+}
+
+fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, String)>, String> {
     let mut entries = BTreeMap::new();
-    for (_, path, optional) in files {
+    for (_, path, optional) in env_files(cli, matches) {
         let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(err) if optional && err.kind() == io::ErrorKind::NotFound => continue,
@@ -163,8 +184,11 @@ fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, 
 
 /// Run the entrypoint and return its exit code. The runtime is dropped before the
 /// caller exits, so retained JavaScript values are released first.
-async fn run(cli: &Cli, file_env: &[(String, String)]) -> i32 {
-    let mut tuki = match tuki_runtime::builder().state(process_config(cli, file_env)).build() {
+async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -> i32 {
+    let mut tuki = match tuki_runtime::builder()
+        .state(process_config(cli, file_env, exec_argv))
+        .build()
+    {
         Ok(tuki) => tuki,
         Err(err) => {
             eprintln!("{err}");
@@ -231,7 +255,13 @@ fn main() {
             eprintln!("--watch requires a script file");
             std::process::exit(1);
         };
-        let result = watch::run(file, &cli.watch_path, &cli.env_file, &cli.env_file_if_exists);
+        let mut child_args = runtime_args(&cli, &matches);
+        child_args.push("--".into());
+        child_args.push(file.clone());
+        child_args.extend(cli.args.iter().cloned());
+        let result = watch::run(
+            file, &cli.watch_path, &cli.env_file, &cli.env_file_if_exists, &child_args,
+        );
         let code = match result {
             Ok(()) => 0,
             Err(error) => {
@@ -269,7 +299,7 @@ fn main() {
         .enable_all()
         .build();
     let code = match runtime {
-        Ok(runtime) => runtime.block_on(run(&cli, &file_env)),
+        Ok(runtime) => runtime.block_on(run(&cli, &file_env, runtime_args(&cli, &matches))),
         Err(err) => {
             eprintln!("Failed to start the async runtime: {err}");
             1

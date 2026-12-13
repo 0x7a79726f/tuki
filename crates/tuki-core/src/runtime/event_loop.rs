@@ -580,7 +580,10 @@ impl EventLoop {
         })?;
 
         loop {
-            if (preload && main_completed.get()) || !self.has_pending_tasks() || self.exit_requested().is_some() {
+            if (preload && main_completed.get())
+                || !self.has_pending_tasks()
+                || self.exit_requested().is_some()
+            {
                 break;
             }
 

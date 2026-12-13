@@ -181,14 +181,17 @@ impl Tuki {
 
         let identity = path.map(source::canonical_source_identity).transpose()?;
 
-        self.execute_source(ModuleSource {
-            metadata: SourceMetadata {
-                identity: identity.as_deref().unwrap_or("tuki:main"),
-                origin: SourceOrigin::Memory,
-                content_type: None,
+        self.execute_source(
+            ModuleSource {
+                metadata: SourceMetadata {
+                    identity: identity.as_deref().unwrap_or("tuki:main"),
+                    origin: SourceOrigin::Memory,
+                    content_type: None,
+                },
+                text: Cow::Borrowed(code),
             },
-            text: Cow::Borrowed(code),
-        }, false)
+            false,
+        )
         .await
     }
 
@@ -199,14 +202,18 @@ impl Tuki {
             return Err(TukiError::Exception("Reserved preload module name".into()));
         }
         let identity = source::canonical_source_identity(path)?;
-        self.execute_source(ModuleSource {
-            metadata: SourceMetadata {
-                identity: &identity,
-                origin: SourceOrigin::Memory,
-                content_type: None,
+        self.execute_source(
+            ModuleSource {
+                metadata: SourceMetadata {
+                    identity: &identity,
+                    origin: SourceOrigin::Memory,
+                    content_type: None,
+                },
+                text: Cow::Borrowed(code),
             },
-            text: Cow::Borrowed(code),
-        }, true).await
+            true,
+        )
+        .await
     }
 
     async fn execute_source(&mut self, source: ModuleSource<'_>, preload: bool) -> Result<()> {
