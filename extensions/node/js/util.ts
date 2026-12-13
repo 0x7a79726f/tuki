@@ -1,5 +1,6 @@
+import { commonjsBuiltin } from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
-import { invalidArgType, quoteString } from 'tuki:node/errors';
+import { codedError, invalidArgType, invalidArgValue, quoteString } from 'tuki:node/errors';
 import { consoleColorsEnabled, parseEnvEntries, queueNextTick } from 'tuki:node/ops';
 import { TextDecoder, TextEncoder } from 'tuki:encoding/mod';
 
@@ -594,7 +595,19 @@ const {
     Promise: PromiseCtor,
     PromiseResolve,
     PromisePrototypeThen,
-    Symbol: SymbolCtor,
+    SymbolFor,
+    ArrayPrototypeSlice,
+    ObjectCreate,
+    ObjectKeys,
+    StringPrototypeIndexOf,
+    StringPrototypeReplaceAll,
+    BooleanPrototypeValueOf,
+    NumberPrototypeValueOf,
+    StringPrototypeValueOf,
+    BigIntPrototypeValueOf,
+    SymbolPrototypeValueOf,
+    WeakSetPrototypeHas,
+    RegExpSource,
     StringPrototypeToWellFormed,
     WeakMapPrototypeHas,
 } = primordials;
@@ -612,6 +625,7 @@ export function parseEnv(content: string): Record<string, string> {
 }
 
 export function toUSVString(value: unknown): string {
+    if (typeof value === 'symbol') throw new TypeErrorCtor('Cannot convert a Symbol value to a string');
     return StringPrototypeToWellFormed(StringCtor(value));
 }
 
@@ -631,7 +645,7 @@ export function inherits(ctor: Function, superCtor: Function): void {
     ObjectSetPrototypeOf(ctor.prototype, superCtor.prototype);
 }
 
-const customPromisify = SymbolCtor.for('nodejs.util.promisify.custom');
+const customPromisify = SymbolFor('nodejs.util.promisify.custom');
 
 function copyFunctionMetadata(target: Function, original: Function): void {
     ObjectSetPrototypeOf(target, ObjectGetPrototypeOf(original));
@@ -671,7 +685,9 @@ export function promisify(original: Function): Function {
     ObjectDefineProperty(fn, customPromisify, { value: fn, configurable: true });
     return fn;
 }
-ObjectDefineProperty(promisify, 'custom', { value: customPromisify, enumerable: true });
+ObjectDefineProperty(promisify, 'custom', {
+    value: customPromisify, enumerable: true, writable: true, configurable: true,
+});
 
 export function callbackify(original: Function): Function {
     if (typeof original !== 'function') {
@@ -769,6 +785,17 @@ export const types = {
     isMap: (value: unknown) => brand(MapPrototypeGetSize, value),
     isSet: (value: unknown) => brand(SetPrototypeGetSize, value),
     isWeakMap: (value: unknown) => brand((object) => WeakMapPrototypeHas(object, types), value),
+    isWeakSet: (value: unknown) => brand((object) => WeakSetPrototypeHas(object, types), value),
+    isRegExp: (value: unknown) => brand(RegExpSource, value),
+    isBooleanObject: (value: unknown) => typeof value === 'object' && value !== null && brand(BooleanPrototypeValueOf, value),
+    isNumberObject: (value: unknown) => typeof value === 'object' && value !== null && brand(NumberPrototypeValueOf, value),
+    isStringObject: (value: unknown) => typeof value === 'object' && value !== null && brand(StringPrototypeValueOf, value),
+    isBigIntObject: (value: unknown) => typeof value === 'object' && value !== null && brand(BigIntPrototypeValueOf, value),
+    isSymbolObject: (value: unknown) => typeof value === 'object' && value !== null && brand(SymbolPrototypeValueOf, value),
+    isBoxedPrimitive(value: unknown) {
+        return types.isBooleanObject(value) || types.isNumberObject(value) ||
+            types.isStringObject(value) || types.isBigIntObject(value) || types.isSymbolObject(value);
+    },
     isNativeError: isError,
     isInt8Array: typedArray('Int8Array'),
     isUint8Array: typedArray('Uint8Array'),
@@ -784,10 +811,214 @@ export const types = {
     isBigUint64Array: typedArray('BigUint64Array'),
 };
 
+
+interface ParseOption {
+    type: 'string' | 'boolean';
+    short?: string;
+    multiple?: boolean;
+    default?: string | boolean | (string | boolean)[];
+}
+
+interface ParseArgsConfig {
+    args?: string[];
+    options?: Record<string, ParseOption>;
+    strict?: boolean;
+    allowPositionals?: boolean;
+    allowNegative?: boolean;
+    tokens?: boolean;
+}
+
+export function parseArgs(config: ParseArgsConfig = {}) {
+    if (config === null || typeof config !== 'object') {
+        throw invalidArgType('config', 'of type object', config);
+    }
+    const args = config.args ?? ArrayPrototypeSlice(
+        (commonjsBuiltin('node:process').default as { argv: string[] }).argv, 2,
+    );
+    if (!ArrayIsArray(args)) throw invalidArgType('args', 'an instance of Array', args);
+    const definitions = config.options ?? ObjectCreate(null);
+    if (typeof definitions !== 'object' || definitions === null || ArrayIsArray(definitions)) {
+        throw invalidArgType('options', 'of type object', definitions);
+    }
+    const strict = config.strict ?? true;
+    const allowPositionals = config.allowPositionals ?? !strict;
+    const allowNegative = config.allowNegative ?? false;
+    const includeTokens = config.tokens ?? false;
+    const flags = [['strict', strict], ['allowPositionals', allowPositionals],
+        ['allowNegative', allowNegative], ['tokens', includeTokens]];
+    for (let i = 0; i < flags.length; i++) {
+        if (typeof flags[i][1] !== 'boolean') throw invalidArgType(flags[i][0] as string, 'of type boolean', flags[i][1]);
+    }
+
+    const values = ObjectCreate(null);
+    const positionals: string[] = [];
+    const tokens: object[] = [];
+    const shorts = ObjectCreate(null);
+    const names = ObjectKeys(definitions);
+
+    for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+        const option = definitions[name];
+        if (option === null || typeof option !== 'object') {
+            throw invalidArgType('options.' + name, 'of type object', option);
+        }
+        if (option.type !== 'string' && option.type !== 'boolean') {
+            throw invalidArgValue('options.' + name + '.type', option.type, 'must be string or boolean');
+        }
+        if (option.short !== undefined) {
+            if (typeof option.short !== 'string' || option.short.length !== 1) {
+                throw invalidArgValue('options.' + name + '.short', option.short, 'must be one character');
+            }
+            shorts[option.short] = name;
+        }
+        if (option.multiple !== undefined && typeof option.multiple !== 'boolean') {
+            throw invalidArgType('options.' + name + '.multiple', 'of type boolean', option.multiple);
+        }
+    }
+
+    function definition(name: string): ParseOption | undefined {
+        return ObjectPrototypeHasOwnProperty(definitions, name) ? definitions[name] : undefined;
+    }
+
+    function fail(code: string, message: string): never {
+        throw codedError(TypeErrorCtor, code, message);
+    }
+
+    function setOption(name: string, rawName: string, index: number, value: string | undefined,
+        inlineValue: boolean | undefined, negative = false) {
+        const option = definition(name);
+        if (strict && option === undefined) {
+            fail('ERR_PARSE_ARGS_UNKNOWN_OPTION', 'Unknown option ' + rawName);
+        }
+        if (strict && ((option?.type === 'string' && value === undefined) ||
+            (option?.type === 'boolean' && value !== undefined))) {
+            fail('ERR_PARSE_ARGS_INVALID_OPTION_VALUE', 'Invalid value for ' + rawName);
+        }
+        const result = value === undefined ? !negative : value;
+        if (option?.multiple) {
+            if (!ObjectPrototypeHasOwnProperty(values, name)) values[name] = [];
+            ArrayPrototypePush(values[name], result);
+        } else {
+            values[name] = result;
+        }
+        if (includeTokens) ArrayPrototypePush(tokens, { kind: 'option', name: negative ? 'no-' + name : name,
+            rawName, index, value, inlineValue });
+    }
+
+    let terminated = false;
+    for (let i = 0; i < args.length; i++) {
+        const argument = args[i];
+        if (typeof argument !== 'string') throw invalidArgType('args[' + i + ']', 'of type string', argument);
+        if (!terminated && argument === '--') {
+            terminated = true;
+            if (includeTokens) ArrayPrototypePush(tokens, { kind: 'option-terminator', index: i });
+            continue;
+        }
+        if (!terminated && StringPrototypeStartsWith(argument, '--')) {
+            const index = i;
+            const equal = StringPrototypeIndexOf(argument, '=', 2);
+            const rawName = equal === -1 ? argument : StringPrototypeSlice(argument, 0, equal);
+            let name = StringPrototypeSlice(rawName, 2);
+            const negative = allowNegative && StringPrototypeStartsWith(name, 'no-') &&
+                definition(StringPrototypeSlice(name, 3))?.type === 'boolean';
+            if (negative) name = StringPrototypeSlice(name, 3);
+            let value: string | undefined;
+            let inline: boolean | undefined;
+            if (equal !== -1) {
+                value = StringPrototypeSlice(argument, equal + 1);
+                inline = true;
+            } else if (definition(name)?.type === 'string' && i + 1 < args.length) {
+                const next = args[i + 1];
+                if (strict && StringPrototypeStartsWith(next, '-')) {
+                    fail('ERR_PARSE_ARGS_INVALID_OPTION_VALUE', 'Ambiguous value for ' + rawName);
+                }
+                value = args[++i];
+                inline = false;
+            }
+            setOption(name, rawName, index, value, inline, negative);
+            continue;
+        }
+        if (!terminated && argument.length > 1 && argument[0] === '-') {
+            const index = i;
+            for (let j = 1; j < argument.length; j++) {
+                const short = argument[j];
+                const rawName = '-' + short;
+                const name = shorts[short] ?? short;
+                if (definition(name)?.type === 'string') {
+                    let value: string | undefined;
+                    let inline: boolean | undefined;
+                    if (j + 1 < argument.length) {
+                        value = StringPrototypeSlice(argument, j + 1);
+                        inline = true;
+                    } else if (i + 1 < args.length) {
+                        if (strict && StringPrototypeStartsWith(args[i + 1], '-')) {
+                            fail('ERR_PARSE_ARGS_INVALID_OPTION_VALUE', 'Ambiguous value for ' + rawName);
+                        }
+                        value = args[++i];
+                        inline = false;
+                    }
+                    setOption(name, rawName, index, value, inline);
+                    break;
+                }
+                setOption(name, rawName, index, undefined, undefined);
+            }
+            continue;
+        }
+        if (!allowPositionals) fail('ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL', 'Unexpected argument ' + argument);
+        ArrayPrototypePush(positionals, argument);
+        if (includeTokens) ArrayPrototypePush(tokens, { kind: 'positional', index: i, value: argument });
+    }
+
+    for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+        const option = definitions[name];
+        if (!ObjectPrototypeHasOwnProperty(values, name) && option.default !== undefined) {
+            values[name] = option.default;
+        }
+    }
+    return includeTokens ? { values, positionals, tokens } : { values, positionals };
+}
+
+const textStyles = {
+    __proto__: null,
+    reset: [0, 0], bold: [1, 22], dim: [2, 22], italic: [3, 23],
+    underline: [4, 24], blink: [5, 25], inverse: [7, 27],
+    hidden: [8, 28], strikethrough: [9, 29], doubleunderline: [21, 24],
+    black: [30, 39], red: [31, 39], green: [32, 39], yellow: [33, 39],
+    blue: [34, 39], magenta: [35, 39], cyan: [36, 39], white: [37, 39],
+    gray: [90, 39], grey: [90, 39], redBright: [91, 39], greenBright: [92, 39],
+    yellowBright: [93, 39], blueBright: [94, 39], magentaBright: [95, 39],
+    cyanBright: [96, 39], whiteBright: [97, 39], blackBright: [90, 39],
+    bgBlack: [40, 49], bgRed: [41, 49], bgGreen: [42, 49], bgYellow: [43, 49],
+    bgBlue: [44, 49], bgMagenta: [45, 49], bgCyan: [46, 49], bgWhite: [47, 49],
+    bgGray: [100, 49], bgGrey: [100, 49], bgRedBright: [101, 49], bgGreenBright: [102, 49],
+    bgYellowBright: [103, 49], bgBlueBright: [104, 49], bgMagentaBright: [105, 49],
+    bgCyanBright: [106, 49], bgWhiteBright: [107, 49], bgBlackBright: [100, 49],
+};
+
+export function styleText(format: string | string[], text: string,
+    options: { validateStream?: boolean } = {}): string {
+    if (typeof text !== 'string') throw invalidArgType('text', 'of type string', text);
+    const formats = ArrayIsArray(format) ? format : [format];
+    for (let i = 0; i < formats.length; i++) {
+        if (typeof formats[i] !== 'string' || !ObjectPrototypeHasOwnProperty(textStyles, formats[i])) {
+            throw invalidArgValue('format', formats[i], 'is not a supported style');
+        }
+    }
+    if (options.validateStream !== false && !consoleColorsEnabled()) return text;
+    for (let i = formats.length - 1; i >= 0; i--) {
+        const codes = textStyles[formats[i]];
+        const open = '\x1b[' + codes[0] + 'm';
+        const close = '\x1b[' + codes[1] + 'm';
+        text = open + StringPrototypeReplaceAll(text, close, open) + close;
+    }
+    return text;
+}
+
 export { format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError };
 
 // Like Node, the default export holds the same functions as the named exports.
 export default {
     format, formatWithOptions, inspect, TextDecoder, TextEncoder, isError,
-    toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types, parseEnv,
+    toUSVString, inherits, promisify, callbackify, stripVTControlCharacters, types, parseEnv, parseArgs, styleText,
 };

@@ -368,3 +368,51 @@ async fn process_versions_report_the_build_commit_from_rust_metadata() {
     ))
     .await;
 }
+
+#[tokio::test]
+async fn portable_util_apis() {
+    run(r#"
+        import util, {
+            promisify, callbackify, parseArgs, parseEnv, styleText,
+            stripVTControlCharacters, types, TextEncoder as Encoder,
+        } from 'node:util';
+
+        equal(util.promisify, promisify);
+        equal(Encoder, TextEncoder);
+        equal(await promisify((value, cb) => cb(null, value * 2))(21), 42);
+        equal(await new Promise(resolve => callbackify(async () => 42)((err, value) => {
+            equal(err, null);
+            resolve(value);
+        })), 42);
+        equal(await new Promise(resolve => callbackify(async () => { throw 0; })(err => {
+            equal(err.code, 'ERR_FALSY_VALUE_REJECTION');
+            equal(err.reason, 0);
+            resolve(true);
+        })), true);
+        equal(util.toUSVString('\ud800'), '\ufffd');
+        equal(stripVTControlCharacters('\x1b[31mred\x1b[39m'), 'red');
+        equal(styleText('red', 'red', { validateStream: false }), '\x1b[31mred\x1b[39m');
+        equal(types.isUint8Array(new Uint8Array()), true);
+        equal(types.isMap(new Map()), true);
+        equal(types.isMap({ [Symbol.toStringTag]: 'Map' }), false);
+        equal(types.isBoxedPrimitive(Object(1)), true);
+        equal(types.isBoxedPrimitive(1), false);
+        equal(parseEnv('X=first\nX=last # comment').X, 'last');
+
+        const parsed = parseArgs({
+            args: ['-vv', '--name=Tuki', '--no-color', '--', 'arg'],
+            options: {
+                verbose: { type: 'boolean', short: 'v', multiple: true },
+                name: { type: 'string' },
+                color: { type: 'boolean' },
+            },
+            allowPositionals: true, allowNegative: true, tokens: true,
+        });
+        equal(parsed.values.verbose.length, 2);
+        equal(parsed.values.name, 'Tuki');
+        equal(parsed.values.color, false);
+        equal(parsed.positionals[0], 'arg');
+        equal(parsed.tokens.length, 6);
+    "#)
+    .await;
+}
