@@ -80,6 +80,8 @@
       "assert/strict": ["./extensions/node/js/assert/strict.ts"],
       "node:async_hooks": ["./extensions/node/js/async_hooks.ts"],
       "async_hooks": ["./extensions/node/js/async_hooks.ts"],
+      "node:vm": ["./extensions/node/js/vm/mod.ts"],
+      "vm": ["./extensions/node/js/vm/mod.ts"],
       "node:events": ["./extensions/node/js/events.ts"],
       "events": ["./extensions/node/js/events.ts"],
       "node:util": ["./extensions/node/js/util/mod.ts"],

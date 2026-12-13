@@ -87,6 +87,7 @@ pub(crate) struct Services {
 pub(crate) struct HostState {
     pub(crate) roots: Rc<crate::values::persistent::RootRegistry>,
     pub jobs: GcRefCell<VecDeque<Job>>,
+    pub main_realm: Cell<Option<Gc<Realm>>>,
     pub ticks: GcRefCell<VecDeque<Tick>>,
     pub rejections: GcRefCell<Vec<Gc<Promise>>>,
     pub handled_rejections: GcRefCell<Vec<Gc<Promise>>>,
@@ -117,6 +118,7 @@ static HOST_STATE: EmbedderClass<HostState> =
 unsafe impl Trace for HostState {
     fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
         self.jobs.trace(visitor);
+        self.main_realm.trace(visitor);
         self.ticks.trace(visitor);
         self.rejections.trace(visitor);
         self.handled_rejections.trace(visitor);
@@ -141,6 +143,7 @@ impl HostState {
         let cell = HOST_STATE.allocate(vm, |_| HostState {
             roots: Rc::default(),
             jobs: GcRefCell::default(),
+            main_realm: Cell::new(None),
             ticks: GcRefCell::default(),
             rejections: GcRefCell::default(),
             handled_rejections: GcRefCell::default(),
@@ -213,6 +216,7 @@ impl HostState {
         self.json.borrow_mut(vm).clear();
         self.dom_exception.set(None);
         self.lifecycle.set(None);
+        self.main_realm.set(None);
     }
 }
 

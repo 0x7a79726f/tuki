@@ -201,3 +201,7 @@ See [runtime testing](/docs/runtime-testing).
   depths 10, 14 and 18 took about 0.15 ms, 2.0 ms and 33 ms respectively, before matching.
   Deeper inputs can exhaust the engine's allocation zone. Native glob segment regexes
   use this compiler too; minimatch's flattening does not fix the general engine limitation.
+
+## VM contexts
+
+LibJS supports multiple realms inside one VM. Tuki's initial `node:vm` implementation uses real realms and GC-traced handles. LibJS script records are single-use, so reusable `vm.Script` wrappers parse again for each evaluation. `Vm::request_interrupt()` permanently stops the entire VM, including its interpreter and JIT. Recoverable per-script timeouts and breakOnSigint cannot use that operation. The main module registry and host job queue are VM-wide; separate realm module loading and microtask queues are deferred.

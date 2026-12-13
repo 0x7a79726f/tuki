@@ -9,6 +9,8 @@ mod dotenv;
 mod glob;
 mod os;
 mod process;
+mod vm;
+use vm::{vm_create_context, vm_validate_script, vm_run_script, vm_compile_function};
 mod process_signals;
 pub use process_signals::ProcessSignalEvents;
 use process_signals::{process_signal_start, process_signal_stop, process_signal_wait};
@@ -235,6 +237,10 @@ extension! {
         glob_parts,
         glob_sets,
         glob_test,
+        vm_create_context,
+        vm_validate_script,
+        vm_run_script,
+        vm_compile_function,
     ],
     modules = {
         tuki {
@@ -259,6 +265,7 @@ extension! {
             "process" => ts("process/mod.ts"),
             "util" => ts("util/mod.ts"),
             "events" => ts("events.ts"),
+            "vm" => ts("vm/mod.ts"),
             "async_hooks" => ts("async_hooks.ts"),
             "assert" => ts("assert/mod.ts"),
             "assert/strict" => ts("assert/strict.ts"),

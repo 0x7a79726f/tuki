@@ -14,6 +14,7 @@ pub mod extension;
 pub mod module_loader;
 pub mod ops;
 pub mod runtime;
+pub mod realms;
 pub mod scheduling;
 pub mod state;
 pub mod structured_data;

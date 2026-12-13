@@ -66,7 +66,21 @@ fn load_imported_module(
             return;
         }
     };
+    // The main module registry is VM-wide. Context code must not accidentally
+    // populate it with module records bound to a secondary realm.
     let base = referrer_identity(vm, referrer);
+    let realm = match referrer {
+        ImportedModuleReferrer::Script(script) => Some(script.realm()),
+        ImportedModuleReferrer::Realm(realm) => Some(realm),
+        ImportedModuleReferrer::CyclicModule(_) => vm.current_realm(),
+    };
+    let main = HostState::get(vm).ok().and_then(|host| host.main_realm.get());
+    if base.starts_with(crate::realms::SCRIPT_PREFIX) || (main.is_some() && realm != main) {
+        let error = Error::type_error("A dynamic import callback was not specified")
+            .with_code("ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING");
+        finish_loading_imported_module(vm, referrer, request, payload, Err(error.into_throw(ctx)));
+        return;
+    }
     let specifier = Utf16View::of_fly_string(&request.module_specifier).to_utf8();
     let mut kind = None;
     let mut keys = Vec::new();
