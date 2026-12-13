@@ -18,6 +18,8 @@ declare module 'tuki:node/ops' {
     }
 
     export function processConfig(): ProcessConfig;
+    export function parseEnvEntries(content: string): string[];
+    export function readEnvFile(path: string): string;
     export function navigatorIdentity(): [string, string, string];
     export function processCwd(): string;
     export function processHrtime(): [number, number];

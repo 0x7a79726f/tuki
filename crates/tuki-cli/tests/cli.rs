@@ -724,3 +724,110 @@ fn module_interop_edge_cases_fail_with_javascript_errors_instead_of_aborting() {
         );
     }
 }
+
+#[test]
+fn environment_files_preserve_host_values_and_last_file_wins() {
+    let script = Script::new("console.log(process.env.TUKI_ENV_A, process.env.TUKI_ENV_B);");
+    let directory = script.0.parent().unwrap();
+    let first = directory.join("first.env");
+    let second = directory.join("second.env");
+    fs::write(&first, "TUKI_ENV_A=first\nTUKI_ENV_B=first\n").unwrap();
+    fs::write(&second, "TUKI_ENV_A=second\nTUKI_ENV_B=second\n").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--env-file")
+        .arg(first)
+        .arg("--env-file-if-exists")
+        .arg(directory.join("missing.env"))
+        .arg("--env-file")
+        .arg(second)
+        .arg(&script.0)
+        .env_remove("TUKI_ENV_A")
+        .env("TUKI_ENV_B", "host")
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "second host\n");
+}
+
+#[test]
+fn inline_eval_and_print() {
+    for (flag, code, expected) in [
+        ("--eval", "console.log(6 * 7)", "42\n"),
+        ("--print", "let x = 6; x * 7", "42\n"),
+        ("-p", "require('node:path').basename('/a/b')", "b\n"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+            .args([flag, code])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    }
+}
+
+#[test]
+fn preloads_require_before_import_without_draining_host_work() {
+    let script = Script::new("console.log(globalThis.order.join(',')); globalThis.ready = true;");
+    let directory = script.0.parent().unwrap();
+    let required = directory.join("preload.cjs");
+    let imported = directory.join("preload.mjs");
+    fs::write(&required, "globalThis.order = ['require']; setTimeout(() => console.log(globalThis.ready), 20);").unwrap();
+    fs::write(&imported, "await Promise.resolve(); globalThis.order.push('import');").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--import").arg(imported)
+        .arg("--require").arg(required)
+        .arg(&script.0)
+        .output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "require,import\ntrue\n");
+}
+
+#[test]
+fn run_finds_package_scripts_in_parent_directory() {
+    let script = Script::new("");
+    let directory = script.0.parent().unwrap();
+    let nested = directory.join("nested");
+    fs::create_dir(&nested).unwrap();
+    fs::write(directory.join("package.json"), r#"{"scripts":{"hello":"echo hello"}}"#).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .current_dir(nested)
+        .args(["--run", "hello"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hello");
+}
+
+#[test]
+fn watch_restarts_after_source_changes() {
+    let script = Script::new("import { writeFileSync } from 'node:fs'; writeFileSync(import.meta.dirname + '/marker.txt', 'first');");
+    let marker = script.0.parent().unwrap().join("marker.txt");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .arg("--watch")
+        .arg(&script.0)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+
+    let wait_for = |expected: &str| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if fs::read_to_string(&marker).is_ok_and(|text| text == expected) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        false
+    };
+
+    let first = wait_for("first");
+    let second = first && fs::write(&script.0,
+        "import { writeFileSync } from 'node:fs'; writeFileSync(import.meta.dirname + '/marker.txt', 'second');")
+        .is_ok() && wait_for("second");
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(first && second, "watch mode did not restart the entrypoint");
+}

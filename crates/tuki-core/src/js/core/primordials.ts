@@ -102,6 +102,7 @@ const primordials = Object.freeze({
     StringPrototypeToLowerCase: uncurryThis(String.prototype.toLowerCase),
     StringPrototypeToUpperCase: uncurryThis(String.prototype.toUpperCase),
     StringPrototypeToWellFormed: uncurryThis(String.prototype.toWellFormed),
+    SymbolFor: Symbol.for,
     SymbolIterator: Symbol.iterator,
     SymbolAsyncIterator: Symbol.asyncIterator,
     SymbolToPrimitive: Symbol.toPrimitive,
@@ -166,6 +167,14 @@ const primordials = Object.freeze({
     // Error
     ErrorIsError: Error.isError,
     ErrorPrototypeToString: uncurryThis(Error.prototype.toString),
+
+    BooleanPrototypeValueOf: uncurryThis(Boolean.prototype.valueOf),
+    NumberPrototypeValueOf: uncurryThis(Number.prototype.valueOf),
+    StringPrototypeValueOf: uncurryThis(String.prototype.valueOf),
+    BigIntPrototypeValueOf: uncurryThis(BigInt.prototype.valueOf),
+    SymbolPrototypeValueOf: uncurryThis(Symbol.prototype.valueOf),
+    WeakSetPrototypeHas: uncurryThis(WeakSet.prototype.has),
+    RegExpSource: uncurryGetter(RegExp.prototype, 'source'),
 
     // Date
     DateNow: Date.now,

@@ -1,12 +1,15 @@
 use std::{
-    env,
+    collections::BTreeMap,
+    env, fs,
     io::{self, Write},
     path::Path,
 };
 
 mod panic;
+mod scripts;
+mod watch;
 
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches, Parser};
 use tuki_runtime::{ProcessConfig, error::TukiError};
 
 #[derive(Parser, Debug)]
@@ -21,9 +24,45 @@ struct Cli {
     #[arg(long)]
     jitless: bool,
 
+    /// Load environment variables from a dotenv file (repeatable)
+    #[arg(long, value_name = "FILE")]
+    env_file: Vec<String>,
+
+    /// Load a dotenv file if it exists (repeatable)
+    #[arg(long, value_name = "FILE")]
+    env_file_if_exists: Vec<String>,
+
+    /// Evaluate inline JavaScript
+    #[arg(short = 'e', long, value_name = "CODE", allow_hyphen_values = true, conflicts_with = "print")]
+    eval: Option<String>,
+
+    /// Evaluate inline JavaScript and print its completion value
+    #[arg(short = 'p', long, value_name = "CODE", allow_hyphen_values = true)]
+    print: Option<String>,
+
+    /// Preload a module with CommonJS require (repeatable)
+    #[arg(short = 'r', long, value_name = "MODULE")]
+    require: Vec<String>,
+
+    /// Preload an ES module (repeatable)
+    #[arg(long, value_name = "MODULE")]
+    import: Vec<String>,
+
+    /// Run a script from the nearest package.json
+    #[arg(long, value_name = "SCRIPT", conflicts_with_all = ["eval", "print", "require", "import"])]
+    run: Option<String>,
+
+    /// Restart the script when source files in its directory change
+    #[arg(long, conflicts_with_all = ["eval", "print", "run"])]
+    watch: bool,
+
+    /// Watch additional files or directories (repeatable)
+    #[arg(long, value_name = "PATH", requires = "watch")]
+    watch_path: Vec<String>,
+
     /// Path to the JavaScript or TypeScript module to execute
     #[arg(value_name = "FILE")]
-    file: String,
+    file: Option<String>,
 
     /// Arguments passed to the script as `process.argv.slice(2)`
     #[arg(
@@ -35,7 +74,7 @@ struct Cli {
 }
 
 /// Build `process` metadata from the host, as Node does for its own entrypoint.
-fn process_config(cli: &Cli) -> ProcessConfig {
+fn process_config(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -> ProcessConfig {
     let argv0 = env::args_os()
         .next()
         .map(|value| value.to_string_lossy().into_owned())
@@ -43,17 +82,23 @@ fn process_config(cli: &Cli) -> ProcessConfig {
     let exec_path = env::current_exe()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| argv0.clone());
-    let script = std::path::absolute(Path::new(&cli.file))
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| cli.file.clone());
 
     let mut argv = Vec::with_capacity(cli.args.len() + 2);
 
     argv.push(exec_path.clone());
-    argv.push(script);
+    if let Some(file) = &cli.file {
+        if cli.eval.is_some() || cli.print.is_some() {
+            argv.push(file.clone());
+        } else {
+            let script = std::path::absolute(Path::new(file))
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| file.clone());
+            argv.push(script);
+        }
+    }
     argv.extend(cli.args.iter().cloned());
 
-    let env = env::vars_os()
+    let mut env: Vec<(String, String)> = env::vars_os()
         .map(|(name, value)| {
             (
                 name.to_string_lossy().into_owned(),
@@ -61,24 +106,89 @@ fn process_config(cli: &Cli) -> ProcessConfig {
             )
         })
         .collect();
+    for (key, value) in file_env {
+        if !env.iter().any(|(name, _)| env_name_eq(name, key)) {
+            env.push((key.clone(), value.clone()));
+        }
+    }
 
     ProcessConfig {
         argv,
         argv0,
-        exec_argv: if cli.jitless {
-            vec!["--jitless".into()]
-        } else {
-            Vec::new()
-        },
+        exec_argv,
         exec_path,
         env,
     }
 }
 
+fn env_name_eq(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
+fn env_files<'a>(cli: &'a Cli, matches: &clap::ArgMatches) -> Vec<(usize, &'a String, bool)> {
+    let mut files = Vec::new();
+    for (id, paths, optional) in [
+        ("env_file", &cli.env_file, false),
+        ("env_file_if_exists", &cli.env_file_if_exists, true),
+    ] {
+        if let Some(indices) = matches.indices_of(id) {
+            files.extend(indices.zip(paths).map(|(index, path)| (index, path, optional)));
+        }
+    }
+    files.sort_by_key(|(index, _, _)| *index);
+    files
+}
+
+fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
+    let mut flags = Vec::new();
+    if cli.jitless {
+        flags.push("--jitless".into());
+    }
+    for (_, path, optional) in env_files(cli, matches) {
+        flags.push(format!("{}={path}", if optional { "--env-file-if-exists" } else { "--env-file" }));
+    }
+    for (flag, modules) in [("--require", &cli.require), ("--import", &cli.import)] {
+        for module in modules {
+            flags.push(flag.into());
+            flags.push(module.clone());
+        }
+    }
+    for (flag, code) in [("--eval", &cli.eval), ("--print", &cli.print)] {
+        if let Some(code) = code {
+            flags.push(flag.into());
+            flags.push(code.clone());
+        }
+    }
+    flags
+}
+
+fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, String)>, String> {
+    let mut entries = BTreeMap::new();
+    for (_, path, optional) in env_files(cli, matches) {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(err) if optional && err.kind() == io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(format!("{path}: {err}")),
+        };
+        for (name, value) in tuki_runtime::parse_env(&String::from_utf8_lossy(&bytes)) {
+            let key = if cfg!(windows) { name.to_ascii_uppercase() } else { name };
+            entries.insert(key, value);
+        }
+    }
+    Ok(entries.into_iter().collect())
+}
+
 /// Run the entrypoint and return its exit code. The runtime is dropped before the
 /// caller exits, so retained JavaScript values are released first.
-async fn run(cli: &Cli) -> i32 {
-    let mut tuki = match tuki_runtime::builder().state(process_config(cli)).build() {
+async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -> i32 {
+    let mut tuki = match tuki_runtime::builder()
+        .state(process_config(cli, file_env, exec_argv))
+        .build()
+    {
         Ok(tuki) => tuki,
         Err(err) => {
             eprintln!("{err}");
@@ -86,7 +196,45 @@ async fn run(cli: &Cli) -> i32 {
         }
     };
 
-    match tuki.execute_main_module(&cli.file).await {
+    if !cli.require.is_empty() || !cli.import.is_empty() {
+        let mut source = String::from(
+            "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\n",
+        );
+        for module in &cli.require {
+            source.push_str(&format!("require({});\n", serde_json::to_string(module).unwrap()));
+        }
+        for module in &cli.import {
+            source.push_str(&format!("await import({});\n", serde_json::to_string(module).unwrap()));
+        }
+        if let Err(err) = tuki.preload(&source, "__tuki_preload__.mjs").await {
+            return match err {
+                TukiError::Exit(code) => code,
+                err => {
+                    eprintln!("{err}");
+                    1
+                }
+            };
+        }
+    }
+
+    let result = if let Some(code) = &cli.eval {
+        tuki.execute_main(code, Some("__tuki_eval__.mjs")).await
+    } else if let Some(code) = &cli.print {
+        // Direct eval returns the completion value of statements as well as expressions.
+        // The module-local require resolves from the working directory.
+        let source = format!(
+            "import {{ createRequire }} from 'node:module';\nconst require = createRequire(import.meta.url);\nconsole.log(eval({}));",
+            serde_json::to_string(code).expect("a string is serializable"),
+        );
+        tuki.execute_main(&source, Some("__tuki_print__.mjs")).await
+    } else if let Some(file) = &cli.file {
+        tuki.execute_main_module(file).await
+    } else {
+        eprintln!("A script file, --eval, or --print is required");
+        return 1;
+    };
+
+    match result {
         Ok(()) => tuki.exit_code().unwrap_or(0),
         Err(TukiError::Exit(code)) => code,
         Err(err) => {
@@ -100,7 +248,47 @@ fn main() {
     // Installed first so that panics during startup are reported too.
     panic::install();
 
-    let cli = Cli::parse();
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
+    if cli.watch {
+        let Some(file) = &cli.file else {
+            eprintln!("--watch requires a script file");
+            std::process::exit(1);
+        };
+        let mut child_args = runtime_args(&cli, &matches);
+        child_args.push("--".into());
+        child_args.push(file.clone());
+        child_args.extend(cli.args.iter().cloned());
+        let result = watch::run(
+            file, &cli.watch_path, &cli.env_file, &cli.env_file_if_exists, &child_args,
+        );
+        let code = match result {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("{error}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
+    if let Some(name) = &cli.run {
+        let args: Vec<&str> = cli.file.iter().chain(cli.args.iter()).map(String::as_str).collect();
+        let code = match scripts::run(name, &args) {
+            Ok(code) => code,
+            Err(error) => {
+                eprintln!("{error}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
+    let file_env = match read_env_files(&cli, &matches) {
+        Ok(entries) => entries,
+        Err(err) => {
+            eprintln!("{err}");
+            std::process::exit(1);
+        }
+    };
     if cli.jitless {
         // SAFETY: The CLI is still single-threaded, before Tokio or LibJS
         // starts any threads. LibJS reads this option during VM creation.
@@ -111,7 +299,7 @@ fn main() {
         .enable_all()
         .build();
     let code = match runtime {
-        Ok(runtime) => runtime.block_on(run(&cli)),
+        Ok(runtime) => runtime.block_on(run(&cli, &file_env, runtime_args(&cli, &matches))),
         Err(err) => {
             eprintln!("Failed to start the async runtime: {err}");
             1

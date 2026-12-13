@@ -76,6 +76,10 @@ codes for `hrtime()`, `nextTick()`, `exit()`, and `exitCode`. Exit codes accept 
 and integer strings and are stored as 32-bit integers, so `process.exitCode = 2 ** 40`
 reads back as `0` in both runtimes.
 
+`process.loadEnvFile(path = '.env')` reads a dotenv file (string paths only), preserving
+existing environment entries. `process.getBuiltinModule(id)` returns an installed public
+Node module or `undefined`. Private modules remain inaccessible.
+
 `process.env` coerces assigned values to strings. It rejects symbol keys and accessor or
 non-writable property descriptors with Node's errors. On Windows, names are matched without
 regard to case. Changes never reach the host environment or another runtime.
@@ -102,7 +106,7 @@ let runtime = tuki_runtime::builder()
 
 Later `env` entries replace earlier ones with the same name. The standalone CLI fills the
 configuration from the host. `argv` is the executable path, the absolute script path, and the
-arguments after the script. `argv0` is the original first argument, and `execArgv` is empty.
+arguments after the script. `argv0` is the original first argument, and `execArgv` contains the normalized runtime flags.
 
 ### Versions
 
@@ -199,6 +203,22 @@ rules, so it usually prints plain text. Tests cover pipes on every platform and 
 pseudo-terminal on Unix. Windows terminal detection is not tested because there is no POSIX
 pseudo-terminal API there.
 
+## `node:util`
+
+The portable subset includes `format()`, `formatWithOptions()`, `inspect()`,
+`promisify()`, `callbackify()`, `inherits()`, `toUSVString()`,
+`stripVTControlCharacters()`, `styleText()`, `parseArgs()`, `parseEnv()`,
+`MIMEType`, `MIMEParams`, and the Web encoding constructors. `types` exposes
+brand-checked ArrayBuffer, typed array, DataView, Date, RegExp, Map, Set, WeakMap,
+WeakSet, boxed primitive and native error predicates.
+
+This is a subset of Node's util API. Engine-introspection predicates, transferable abort
+objects, deep strict equality, system error lookup, warning-based helpers and unsupported
+inspection options are deferred. `parseArgs()` covers long/short options, string and
+boolean values, defaults, multiple values, positionals, negation and tokens; full Node
+differential parity has not been established. `styleText()` uses Tuki's console color policy
+and supports `validateStream: false`, not custom stream color detection.
+
 ## `node:url` and `node:querystring`
 
 `node:url` provides `URL`, `URLSearchParams`, `URLPattern`, `domainToASCII()`,
@@ -240,4 +260,4 @@ scheduling costs.
 
 Only the members listed above exist. `process.on`, `emit`, `stdout`, `stderr`, `stdin`,
 `chdir`, `kill`, signals, `title`, `emitWarning`, `cpuUsage`, `resourceUsage`, and
-`getBuiltinModule` are not implemented. The process object is not an `EventEmitter`.
+process event APIs are not implemented. The process object is not an `EventEmitter`.

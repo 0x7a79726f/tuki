@@ -20,6 +20,34 @@ Pass `--jitless` before the entrypoint to disable LibJS's optimizing JIT at runt
 ./target/release/tuki --jitless example.ts
 ```
 
+## Command-line options
+
+```sh
+tuki --eval 'console.log(6 * 7)'
+tuki --print 'let x = 6; x * 7'
+tuki --require ./setup.cjs --import ./setup.mjs main.ts
+tuki --env-file=.env --env-file-if-exists=.env.local main.ts
+tuki --watch main.ts
+tuki --watch --watch-path ../shared main.ts
+tuki --run build -- --flag
+```
+
+- `-e`/`--eval` evaluates inline JavaScript as an ES module; `-p`/`--print`
+  prints the completion value of a JavaScript script using direct eval. The inline modes
+  do not implement Node's full CommonJS/ESM input-type selection.
+- Repeatable `-r`/`--require` preloads run before repeatable `--import` preloads.
+  Both resolve relative to the current working directory and share the entrypoint VM.
+- Environment files are processed in command-line order. The last file wins for duplicate
+  keys, but the host environment wins over all files. Missing optional files are ignored.
+  Environment values populate ProcessConfig; Node-specific startup options are not applied.
+- `--watch` restarts a child process on changes to JavaScript, TypeScript or JSON files
+  under the entrypoint directory, excluding .git, node_modules and target. It also
+  watches explicit paths and env files. This is polling, not Node's loaded-module graph.
+- `--run` executes a script from the nearest package.json with ancestor node_modules/.bin
+  entries on PATH. It does not run pre/post lifecycle scripts or install packages.
+  Windows script arguments containing quotes, percent signs, exclamation marks or
+  line breaks are rejected to avoid ambiguous cmd.exe expansion.
+
 Arguments following the entrypoint become `process.argv.slice(2)`. The CLI copies host arguments and environment into `ProcessConfig`. Embedded runtimes do not do this automatically.
 
 The CLI prints runtime errors to stderr, maps explicit exit requests to process exit codes, and drops the runtime before exiting. Its panic hook reports build metadata and a backtrace without uploading anything.

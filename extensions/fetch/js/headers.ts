@@ -5,6 +5,8 @@
 // use, before reading any argument.
 import { lazyModule } from 'tuki:core/lazy';
 import { primordials } from 'tuki:core/primordials';
+import { isToken } from 'tuki:webidl/mime';
+export { isToken } from 'tuki:webidl/mime';
 import { defineInterface, illegalInvocation, isObject, requiredArguments } from 'tuki:webidl/interfaces';
 
 type Conversions = typeof import('tuki:webidl/conversions');
@@ -51,50 +53,6 @@ export function conversions(): Conversions {
 }
 
 // https://fetch.spec.whatwg.org/#token
-function isTokenCode(code: number): boolean {
-    if (code >= 0x30 && code <= 0x39) {
-        return true;
-    }
-
-    if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) {
-        return true;
-    }
-
-    switch (code) {
-        case 0x21: // !
-        case 0x23: // #
-        case 0x24: // $
-        case 0x25: // %
-        case 0x26: // &
-        case 0x27: // '
-        case 0x2a: // *
-        case 0x2b: // +
-        case 0x2d: // -
-        case 0x2e: // .
-        case 0x5e: // ^
-        case 0x5f: // _
-        case 0x60: // `
-        case 0x7c: // |
-        case 0x7e: // ~
-            return true;
-        default:
-            return false;
-    }
-}
-
-export function isToken(value: string): boolean {
-    if (value.length === 0) {
-        return false;
-    }
-
-    for (let index = 0; index < value.length; index++) {
-        if (!isTokenCode(StringPrototypeCharCodeAt(value, index))) {
-            return false;
-        }
-    }
-
-    return true;
-}
 
 function isHttpWhitespace(code: number): boolean {
     return code === 0x09 || code === 0x0a || code === 0x0d || code === 0x20;

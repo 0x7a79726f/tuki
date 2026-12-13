@@ -4,6 +4,7 @@ use tuki_core::values::{self, Ctx};
 use tuki_core::{extension, op, state};
 
 pub mod crypto;
+mod dotenv;
 mod glob;
 mod os;
 mod process;
@@ -16,11 +17,27 @@ use os::{
     os_get_priority, os_hostname, os_information, os_loadavg, os_network_interfaces,
     os_set_priority, os_total_memory, os_uptime, os_user_info,
 };
+pub use dotenv::parse_env;
 pub use process::ProcessConfig;
 use process::{
     navigator_identity, process_config, process_cwd, process_exit, process_hrtime,
     process_memory_usage, process_rss, process_set_exit_code, process_uptime, queue_next_tick,
 };
+
+#[op]
+fn parse_env_entries(content: String) -> Vec<String> {
+    parse_env(&content)
+        .into_iter()
+        .flat_map(|(key, value)| [key, value])
+        .collect()
+}
+
+#[op]
+fn read_env_file(ctx: Ctx<'_>, path: String) -> values::Result<String> {
+    let bytes = std::fs::read(&path)
+        .map_err(|error| uv::throw_context(ctx, &error, "open", Some(&path), None))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
 
 fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     process::install(ctx)
@@ -170,11 +187,13 @@ fn teamcity_supports_color(version: &str) -> bool {
 extension! {
     name = "node",
     state = initialize,
-    dependencies = ["encoding"],
+    dependencies = ["encoding", "webidl"],
     grants = ["fs", "node-crypto", "console", "node-url"],
     ops = [
         console_colors_enabled,
         navigator_identity,
+        parse_env_entries,
+        read_env_file,
         process_config,
         process_cwd,
         process_exit,
@@ -209,6 +228,7 @@ extension! {
         tuki {
             Private "node/buffer" => ts("buffer.ts"),
             Private "node/bootstrap" => ts("bootstrap.ts"),
+            Private "node/mime" => ts("mime.ts"),
             Private "node/errors" => ts("errors.ts"),
             Private "node/querystring-encoding" => ts("querystring_encoding.ts"),
             Private "node/path-impl" => ts("path_impl.ts"),

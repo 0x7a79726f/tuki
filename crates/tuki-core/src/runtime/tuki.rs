@@ -181,18 +181,42 @@ impl Tuki {
 
         let identity = path.map(source::canonical_source_identity).transpose()?;
 
-        self.execute_source(ModuleSource {
-            metadata: SourceMetadata {
-                identity: identity.as_deref().unwrap_or("tuki:main"),
-                origin: SourceOrigin::Memory,
-                content_type: None,
+        self.execute_source(
+            ModuleSource {
+                metadata: SourceMetadata {
+                    identity: identity.as_deref().unwrap_or("tuki:main"),
+                    origin: SourceOrigin::Memory,
+                    content_type: None,
+                },
+                text: Cow::Borrowed(code),
             },
-            text: Cow::Borrowed(code),
-        })
+            false,
+        )
         .await
     }
 
-    async fn execute_source(&mut self, source: ModuleSource<'_>) -> Result<()> {
+    /// Evaluate an ES module before the main entrypoint, retaining pending host work.
+    /// The caller must subsequently execute the entrypoint or drop the runtime.
+    pub async fn preload(&mut self, code: &str, path: &str) -> Result<()> {
+        if path.starts_with("tuki:") || path.starts_with("node:") {
+            return Err(TukiError::Exception("Reserved preload module name".into()));
+        }
+        let identity = source::canonical_source_identity(path)?;
+        self.execute_source(
+            ModuleSource {
+                metadata: SourceMetadata {
+                    identity: &identity,
+                    origin: SourceOrigin::Memory,
+                    content_type: None,
+                },
+                text: Cow::Borrowed(code),
+            },
+            true,
+        )
+        .await
+    }
+
+    async fn execute_source(&mut self, source: ModuleSource<'_>, preload: bool) -> Result<()> {
         self.ensure_usable()?;
 
         let evaluation = self.engine.with(|ctx: Ctx<'_>| {
@@ -206,7 +230,21 @@ impl Tuki {
             result.map_err(|error| event_loop::exception(ctx, error))
         });
 
-        self.run_evaluation(evaluation, EntryKind::Module).await
+        if preload {
+            let result = match evaluation {
+                Ok(evaluation) => self.event_loop.run_preload(&self.engine, &evaluation).await,
+                Err(error) => match self.event_loop.exit_requested() {
+                    Some(code) => Err(TukiError::Exit(code)),
+                    None => Err(error),
+                },
+            };
+            if result.is_err() {
+                self.event_loop.cancel_all(self.engine.vm());
+            }
+            result
+        } else {
+            self.run_evaluation(evaluation, EntryKind::Module).await
+        }
     }
 
     /// LibJS interrupts cannot be cleared, so an exited runtime runs no more code.

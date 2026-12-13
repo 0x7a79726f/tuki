@@ -368,3 +368,99 @@ async fn process_versions_report_the_build_commit_from_rust_metadata() {
     ))
     .await;
 }
+
+#[tokio::test]
+async fn portable_util_apis() {
+    run(r#"
+        import util, {
+            promisify, callbackify, parseArgs, parseEnv, styleText,
+            stripVTControlCharacters, types, TextEncoder as Encoder,
+        } from 'node:util';
+
+        equal(util.promisify, promisify);
+        equal(Encoder, TextEncoder);
+        equal(await promisify((value, cb) => cb(null, value * 2))(21), 42);
+        equal(await new Promise(resolve => callbackify(async () => 42)((err, value) => {
+            equal(err, null);
+            resolve(value);
+        })), 42);
+        equal(await new Promise(resolve => callbackify(async () => { throw 0; })(err => {
+            equal(err.code, 'ERR_FALSY_VALUE_REJECTION');
+            equal(err.reason, 0);
+            resolve(true);
+        })), true);
+        equal(util.toUSVString('\ud800'), '\ufffd');
+        equal(stripVTControlCharacters('\x1b[31mred\x1b[39m'), 'red');
+        equal(styleText('red', 'red', { validateStream: false }), '\x1b[31mred\x1b[39m');
+        equal(types.isUint8Array(new Uint8Array()), true);
+        equal(types.isMap(new Map()), true);
+        equal(types.isMap({ [Symbol.toStringTag]: 'Map' }), false);
+        equal(types.isBoxedPrimitive(Object(1)), true);
+        equal(types.isBoxedPrimitive(1), false);
+        equal(parseEnv('X=first\nX=last # comment').X, 'last');
+
+        const parsed = parseArgs({
+            args: ['-vv', '--name=Tuki', '--no-color', '--', 'arg'],
+            options: {
+                verbose: { type: 'boolean', short: 'v', multiple: true },
+                name: { type: 'string' },
+                color: { type: 'boolean' },
+            },
+            allowPositionals: true, allowNegative: true, tokens: true,
+        });
+        equal(parsed.values.verbose.length, 2);
+        equal(parsed.values.name, 'Tuki');
+        equal(parsed.values.color, false);
+        equal(parsed.positionals[0], 'arg');
+        equal(parsed.tokens.length, 6);
+    "#)
+    .await;
+}
+
+#[tokio::test]
+async fn process_builtin_module_identity_and_dotenv_isolation() {
+    let fixture = Fixture::new();
+    let path = fixture.write("local.env", "TUKI_TEST_EXISTING=file\nTUKI_TEST_NEW='hello # world'\n");
+    let mut runtime = configured(ProcessConfig {
+        env: vec![("TUKI_TEST_EXISTING".into(), "host".into())],
+        ..Default::default()
+    });
+    let source = format!(r#"
+        import path from 'node:path';
+        import {{ createRequire }} from 'node:module';
+        const require = createRequire(import.meta.url);
+        equal(process.getBuiltinModule('path'), path);
+        equal(process.getBuiltinModule('node:path'), require('path'));
+        equal(process.getBuiltinModule('missing-package'), undefined);
+        equal(process.getBuiltinModule('tuki:core/ops'), undefined);
+        process.loadEnvFile({});
+        equal(process.env.TUKI_TEST_EXISTING, 'host');
+        equal(process.env.TUKI_TEST_NEW, 'hello # world');
+        let code;
+        try {{ process.loadEnvFile({} + '.missing'); }} catch (error) {{ code = error.code; }}
+        equal(code, 'ENOENT');
+    "#, js_path(&path), js_path(&path));
+    fixture.run_entry(&mut runtime, "dotenv.mjs", &source).await.unwrap();
+    assert!(std::env::var_os("TUKI_TEST_NEW").is_none());
+}
+
+#[tokio::test]
+async fn mime_types_share_fetch_parsing() {
+    run(r#"
+        import { MIMEType, MIMEParams } from 'node:util';
+
+        const mime = new MIMEType('Text/HTML;Charset=UTF-8');
+        equal(mime.essence, 'text/html');
+        equal(mime.params instanceof MIMEParams, true);
+        equal(mime.params, mime.params);
+        equal(mime.params.get('charset'), 'UTF-8');
+        equal(mime.params.get('CHARSET'), null);
+        mime.subtype = 'PLAIN';
+        mime.params.set('filename', 'two words');
+        equal(mime.toString(), 'text/plain;charset=UTF-8;filename="two words"');
+        equal(mime.toJSON(), mime.toString());
+        equal(mime.params.entries, mime.params[Symbol.iterator]);
+        equal(new Response('hello', { headers: { 'content-type': mime.toString() } }).headers.get('content-type'), mime.toString());
+    "#)
+    .await;
+}

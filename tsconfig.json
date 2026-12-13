@@ -12,6 +12,7 @@
       "tuki:encoding/mod": ["./extensions/encoding/js/encoding.ts"],
       "tuki:encoding/*": ["./extensions/encoding/js/*"],
       "tuki:node/buffer": ["./extensions/node/js/buffer.ts"],
+      "tuki:node/mime": ["./extensions/node/js/mime.ts"],
       "tuki:node/bootstrap": ["./extensions/node/js/bootstrap.ts"],
       "tuki:node/errors": ["./extensions/node/js/errors.ts"],
       "tuki:node/path-impl": ["./extensions/node/js/path_impl.ts"],
