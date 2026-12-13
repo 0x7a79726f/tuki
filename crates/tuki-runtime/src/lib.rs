@@ -66,6 +66,8 @@ pub fn builder() -> RuntimeBuilder {
 
     #[cfg(all(feature = "blob", feature = "node"))]
     let builder = builder.extension(tuki_node::stream::init());
+    #[cfg(all(feature = "blob", feature = "node"))]
+    let builder = builder.extension(tuki_node::zlib::init());
 
     #[cfg(all(feature = "tcp", feature = "blob", feature = "node"))]
     let builder = builder.extension(tuki_node::net::init());

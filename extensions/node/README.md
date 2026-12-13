@@ -134,3 +134,7 @@ Process lifecycle dispatch integrates with the core event loop via an optional p
 - [`node:diagnostics_channel`](js/diagnostics_channel/README.md) is a JS-only no-op stub, not a functional implementation.
 - [`node:trace_events`](js/trace_events/README.md) is a JS-only no-op stub, not a functional implementation.
 - [`node:worker_threads`](js/worker_threads/README.md) is a JS-only no-op stub, not a functional implementation.
+
+### Compression
+
+[`node:zlib`](js/zlib/README.md) provides native DEFLATE, raw DEFLATE and gzip codecs with Node stream, synchronous and callback-based APIs.

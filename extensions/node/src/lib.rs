@@ -23,6 +23,7 @@ pub mod stream;
 pub mod tls;
 pub mod url;
 pub mod uv;
+pub mod zlib;
 
 pub use dotenv::parse_env;
 use glob::{glob_compile, glob_match, glob_parts, glob_sets, glob_test, path_match_glob};
@@ -218,7 +219,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding", "webidl"],
-    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-tls", "node-http"],
+    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-tls", "node-http", "node-zlib"],
     ops = [
         console_colors_enabled,
         util_type_brand,
