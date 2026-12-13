@@ -18,7 +18,7 @@ use os::{
 };
 pub use process::ProcessConfig;
 use process::{
-    process_config, process_cwd, process_exit, process_hrtime, process_memory_usage, process_rss,
+    navigator_identity, process_config, process_cwd, process_exit, process_hrtime, process_memory_usage, process_rss,
     process_set_exit_code, process_uptime, queue_next_tick,
 };
 
@@ -174,6 +174,7 @@ extension! {
     grants = ["fs", "node-crypto", "console", "node-url"],
     ops = [
         console_colors_enabled,
+        navigator_identity,
         process_config,
         process_cwd,
         process_exit,
