@@ -1,9 +1,15 @@
 declare module 'tuki:fetch/ops' {
     export function fetchAbortHandle(): unknown;
     export function fetchAbort(handle: unknown): void;
-    export function fetchSend(handle: unknown, url: string, method: string, headers: string[],
-        body: Uint8Array | null, replayable: boolean, redirect: string): Promise<
-        [number, string, string[], string[], string[], unknown | null]>;
+    export function fetchSend(
+        handle: unknown,
+        url: string,
+        method: string,
+        headers: string[],
+        body: Uint8Array | null,
+        replayable: boolean,
+        redirect: string,
+    ): Promise<[number, string, string[], string[], string[], unknown | null]>;
     export function multipartBoundary(): string;
     /**
      * Parse a multipart/form-data body from a Uint8Array or a blob handle. Each entry is

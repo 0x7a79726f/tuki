@@ -7,14 +7,24 @@ import { bodyStream, consumeBody, isBodyUnusable } from 'tuki:fetch/body';
 import type { BodyRecord } from 'tuki:fetch/body';
 import { fetchAbortHandle, fetchAbort, fetchSend } from 'tuki:fetch/ops';
 import {
-    abortReason, addAbortAlgorithm, isAborted, removeAbortAlgorithm,
+    abortReason,
+    addAbortAlgorithm,
+    isAborted,
+    removeAbortAlgorithm,
 } from 'tuki:events/algorithms';
 import type { AbortSignal } from 'tuki:events/interfaces';
 import { createNativeReadableStream, abortNativeReadableStream } from 'tuki:streams/private';
 
 const {
-    TypeError, Uint8Array, TypedArrayTag, TypedArrayLength, TypedArraySet,
-    PromisePrototypeThen, StringPrototypeStartsWith, WeakRef, WeakRefPrototypeDeref,
+    TypeError,
+    Uint8Array,
+    TypedArrayTag,
+    TypedArrayLength,
+    TypedArraySet,
+    PromisePrototypeThen,
+    StringPrototypeStartsWith,
+    WeakRef,
+    WeakRefPrototypeDeref,
 } = primordials;
 
 function noop(): void {}
@@ -23,7 +33,7 @@ function noop(): void {}
 // outstanding read cancels the reader without waiting for user-defined cancellation steps.
 async function upload(body: BodyRecord, signal: AbortSignal, headers): Promise<Uint8Array> {
     if (isBodyUnusable(body)) throw new TypeError('The request body is unusable');
-    if (body.stream === null) return await consumeBody(body, 'bytes', headers) as Uint8Array;
+    if (body.stream === null) return (await consumeBody(body, 'bytes', headers)) as Uint8Array;
 
     const reader = bodyStream(body).getReader();
     const parts: Uint8Array[] = [];
@@ -68,12 +78,15 @@ export async function fetchRequest(input: unknown, init: unknown = undefined): P
     const state = requestForFetch(request);
     const signal = state.signal;
     if (isAborted(signal)) throw abortReason(signal);
-    if (!StringPrototypeStartsWith(state.url, 'http://') &&
-        !StringPrototypeStartsWith(state.url, 'https://')) {
+    if (
+        !StringPrototypeStartsWith(state.url, 'http://') &&
+        !StringPrototypeStartsWith(state.url, 'https://')
+    ) {
         throw new TypeError('Only HTTP and HTTPS URLs are supported by fetch');
     }
     // Do not silently bypass requested integrity verification.
-    if (state.integrity !== '') throw new TypeError('Fetch integrity verification is not implemented');
+    if (state.integrity !== '')
+        throw new TypeError('Fetch integrity verification is not implemented');
 
     const headers = headersRecord(state.headers);
     const pairs: string[] = [];
@@ -96,8 +109,15 @@ export async function fetchRequest(input: unknown, init: unknown = undefined): P
     addAbortAlgorithm(signal, abort);
     let keepAbort = false;
     try {
-        const result = await fetchSend(handle, state.url, state.method, pairs, payload,
-            replayable, state.redirect);
+        const result = await fetchSend(
+            handle,
+            state.url,
+            state.method,
+            pairs,
+            payload,
+            replayable,
+            state.redirect,
+        );
         if (isAborted(signal)) throw abortReason(signal);
         const [status, statusText, urls, names, values, source] = result;
         const stream = source === null ? null : createNativeReadableStream(source, cleanup);

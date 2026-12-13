@@ -3,8 +3,8 @@
 //! The interfaces are JavaScript. Rust parses `multipart/form-data` bodies so that file
 //! entries share the body bytes instead of copying them.
 
-mod multipart;
 mod http;
+mod multipart;
 
 use http::{fetch_abort, fetch_abort_handle, fetch_send};
 

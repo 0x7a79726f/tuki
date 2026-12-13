@@ -3,7 +3,10 @@
 use std::{
     io,
     pin::Pin,
-    sync::{Arc, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     task::{Context, Poll},
 };
 
@@ -16,8 +19,9 @@ use reqwest::{
 use tokio::sync::Notify;
 use tuki_core::{
     bytes::Bytes as JsBytes,
-    op, ops, state, version,
+    op, ops, state,
     values::{Ctx, Error, IntoJs, NativeObject, Promise, Result, Value},
+    version,
 };
 use tuki_streams::native::{ByteSource, Bytes, readable_handle};
 
@@ -35,12 +39,14 @@ fn client(ctx: Ctx<'_>) -> Result<Client> {
     state::with_state(ctx, |state| {
         let mut client = state.get_mut::<FetchClient>()?;
         if client.0.is_none() {
-            client.0 = Some(Client::builder()
-                .redirect(Policy::none())
-                .no_proxy()
-                .user_agent(format!("Tuki/{}", version::version()))
-                .build()
-                .map_err(|error| Error::type_error(error.to_string()))?);
+            client.0 = Some(
+                Client::builder()
+                    .redirect(Policy::none())
+                    .no_proxy()
+                    .user_agent(format!("Tuki/{}", version::version()))
+                    .build()
+                    .map_err(|error| Error::type_error(error.to_string()))?,
+            );
         }
         Ok(client.0.as_ref().unwrap().clone())
     })
@@ -65,7 +71,8 @@ pub fn fetch_abort(handle: NativeObject<'_, Arc<Abort>>) -> Result<()> {
     Ok(())
 }
 
-type ResponseChunks = Pin<Box<dyn Stream<Item = std::result::Result<Bytes, reqwest::Error>> + Send>>;
+type ResponseChunks =
+    Pin<Box<dyn Stream<Item = std::result::Result<Bytes, reqwest::Error>> + Send>>;
 
 struct HttpSource(ResponseChunks);
 
@@ -94,7 +101,13 @@ impl<'js> IntoJs<'js> for HttpResponse {
         for (name, value) in self.response.headers() {
             names.push(name.as_str().to_owned());
             // Fetch header values are ByteStrings, not necessarily UTF-8.
-            values.push(value.as_bytes().iter().map(|byte| char::from(*byte)).collect::<String>());
+            values.push(
+                value
+                    .as_bytes()
+                    .iter()
+                    .map(|byte| char::from(*byte))
+                    .collect::<String>(),
+            );
         }
         let body = if self.null_body {
             ctx.null()
@@ -108,7 +121,8 @@ impl<'js> IntoJs<'js> for HttpResponse {
             names.into_js(ctx)?,
             values.into_js(ctx)?,
             body,
-        ].into_js(ctx)
+        ]
+        .into_js(ctx)
     }
 }
 
@@ -120,9 +134,13 @@ fn headers_from_pairs(pairs: Vec<String>) -> Result<HeaderMap> {
     for pair in pairs.chunks_exact(2) {
         let name = HeaderName::from_bytes(pair[0].as_bytes())
             .map_err(|error| Error::type_error(error.to_string()))?;
-        let bytes = pair[1].chars().map(|character| {
-            u8::try_from(character as u32).map_err(|_| Error::type_error("Invalid header ByteString"))
-        }).collect::<Result<Vec<_>>>()?;
+        let bytes = pair[1]
+            .chars()
+            .map(|character| {
+                u8::try_from(character as u32)
+                    .map_err(|_| Error::type_error("Invalid header ByteString"))
+            })
+            .collect::<Result<Vec<_>>>()?;
         let value = HeaderValue::from_bytes(&bytes)
             .map_err(|error| Error::type_error(error.to_string()))?;
         headers.append(name, value);
@@ -163,14 +181,19 @@ async fn request(
     let all_lengths = headers.get_all("content-length");
     let mut lengths = all_lengths.iter();
     if let Some(length) = lengths.next() {
-        let length = length.to_str().ok().and_then(|text| text.parse::<usize>().ok());
+        let length = length
+            .to_str()
+            .ok()
+            .and_then(|text| text.parse::<usize>().ok());
         if lengths.next().is_some() || length != Some(body.as_ref().map_or(0, Bytes::len)) {
             return Err("Content-Length does not match the request body".into());
         }
     }
 
     loop {
-        let mut outgoing = client.request(method.clone(), url.clone()).headers(headers.clone());
+        let mut outgoing = client
+            .request(method.clone(), url.clone())
+            .headers(headers.clone());
         if let Some(bytes) = &body {
             outgoing = outgoing.body(bytes.clone());
         }
@@ -180,19 +203,29 @@ async fn request(
 
         if !redirected || redirect == "manual" {
             let null_body = method == Method::HEAD || matches!(status, 101 | 103 | 204 | 205 | 304);
-            return Ok(HttpResponse { response, urls, null_body });
+            return Ok(HttpResponse {
+                response,
+                urls,
+                null_body,
+            });
         }
         if redirect == "error" {
             return Err("Fetch encountered a redirect".into());
         }
         let Some(location) = response.headers().get("location") else {
             let null_body = method == Method::HEAD;
-            return Ok(HttpResponse { response, urls, null_body });
+            return Ok(HttpResponse {
+                response,
+                urls,
+                null_body,
+            });
         };
         if urls.len() > 20 {
             return Err("Too many redirects".into());
         }
-        let location = location.to_str().map_err(|_| "Invalid redirect location".to_owned())?;
+        let location = location
+            .to_str()
+            .map_err(|_| "Invalid redirect location".to_owned())?;
         let next = url.join(location).map_err(|error| error.to_string())?;
         validate_url(&next)?;
 
@@ -204,14 +237,25 @@ async fn request(
         if rewrite {
             method = Method::GET;
             body = None;
-            for name in ["content-length", "content-type", "content-encoding",
-                "content-language", "content-location"] {
+            for name in [
+                "content-length",
+                "content-type",
+                "content-encoding",
+                "content-language",
+                "content-location",
+            ] {
                 headers.remove(name);
             }
         }
         if url.origin() != next.origin() {
             // Never forward credentials or a caller-supplied Host to a different origin.
-            for name in ["authorization", "proxy-authorization", "cookie", "cookie2", "host"] {
+            for name in [
+                "authorization",
+                "proxy-authorization",
+                "cookie",
+                "cookie2",
+                "host",
+            ] {
                 headers.remove(name);
             }
         }

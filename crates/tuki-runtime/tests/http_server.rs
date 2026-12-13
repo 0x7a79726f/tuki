@@ -55,16 +55,27 @@ async fn http_server_lifecycle_and_streaming() {
 #[tokio::test]
 async fn unreferenced_server_does_not_keep_runtime_alive() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "unref.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "unref.mjs",
+            r#"
         import { serve } from 'tuki:http';
         serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('ok') }).unref();
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
 async fn http_server_namespace_and_unref_shutdown() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
-    Fixture::new().run_entry(&mut runtime, "namespace.mjs", r#"
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "namespace.mjs",
+            r#"
         import { serve } from 'tuki:http';
         let denied = false;
         try { await import('tuki:http/ops'); } catch { denied = true; }
@@ -73,5 +84,8 @@ async fn http_server_namespace_and_unref_shutdown() {
         server.unref();
         await server.stop(true);
         equal(server.listening, false);
-    "#).await.unwrap();
+    "#,
+        )
+        .await
+        .unwrap();
 }

@@ -5,15 +5,38 @@ import { headersRecord } from 'tuki:fetch/headers';
 import { bodyStream, isBodyUnusable } from 'tuki:fetch/body';
 import { createAbortSignal, signalAbort } from 'tuki:events/algorithms';
 import { URL } from 'tuki:url/private';
-import { createNativeReadableStream, createNativeWritableStream,
-    abortNativeReadableStream, pipeReadableToWritable, cancelReadableStream } from 'tuki:streams/private';
-import { serverBind, serverRun, serverNext, serverStop, serverRef, serverPending,
-    requestDone, serverRespond, requestFail } from 'tuki:http/ops';
+import {
+    createNativeReadableStream,
+    createNativeWritableStream,
+    abortNativeReadableStream,
+    pipeReadableToWritable,
+    cancelReadableStream,
+} from 'tuki:streams/private';
+import {
+    serverBind,
+    serverRun,
+    serverNext,
+    serverStop,
+    serverRef,
+    serverPending,
+    requestDone,
+    serverRespond,
+    requestFail,
+} from 'tuki:http/ops';
 
 const {
-    ReflectApply, TypeError, RangeError, DOMException, NumberIsInteger,
-    PromiseResolve, PromisePrototypeThen, WeakMap, WeakMapPrototypeGet, WeakMapPrototypeSet,
-    ObjectDefineProperty, StringPrototypeIncludes,
+    ReflectApply,
+    TypeError,
+    RangeError,
+    DOMException,
+    NumberIsInteger,
+    PromiseResolve,
+    PromisePrototypeThen,
+    WeakMap,
+    WeakMapPrototypeGet,
+    WeakMapPrototypeSet,
+    ObjectDefineProperty,
+    StringPrototypeIncludes,
 } = primordials;
 
 export type FetchHandler = (request: Request, server: Server) => Response | Promise<Response>;
@@ -39,7 +62,8 @@ function portNumber(port: number): number {
     return port;
 }
 function connectionLimit(value: number): number {
-    if (!NumberIsInteger(value) || value < 1 || value > 0xffffffff) throw new RangeError('Invalid maxConnections');
+    if (!NumberIsInteger(value) || value < 1 || value > 0xffffffff)
+        throw new RangeError('Invalid maxConnections');
     return value;
 }
 function hostnameValue(value: string): string {
@@ -47,7 +71,13 @@ function hostnameValue(value: string): string {
     return value;
 }
 function formatURL(hostname: string, port: number): string {
-    return 'http://' + (StringPrototypeIncludes(hostname, ':') ? '[' + hostname + ']' : hostname) + ':' + port + '/';
+    return (
+        'http://' +
+        (StringPrototypeIncludes(hostname, ':') ? '[' + hostname + ']' : hostname) +
+        ':' +
+        port +
+        '/'
+    );
 }
 
 export class Server {
@@ -63,24 +93,41 @@ export class Server {
     #peers = new WeakMap<Request, SocketAddress>();
 
     constructor(options: ServerOptions = {}) {
-        if (options === null || typeof options !== 'object') throw new TypeError('Invalid server options');
+        if (options === null || typeof options !== 'object')
+            throw new TypeError('Invalid server options');
         this.#port = portNumber(options.port ?? 3000);
         this.#hostname = hostnameValue(options.hostname ?? '0.0.0.0');
         this.#maxConnections = connectionLimit(options.maxConnections ?? 1024);
         this.reload(options);
     }
 
-    get port(): number { return this.#port; }
-    get hostname(): string { return this.#hostname; }
-    get protocol(): 'http' { return 'http'; }
-    get url(): URL { return new URL(formatURL(this.#hostname, this.#port)); }
-    get listening(): boolean { return this.#handle !== null && !this.#stopping; }
-    get pendingRequests(): number { return this.#handle === null ? 0 : serverPending(this.#handle); }
+    get port(): number {
+        return this.#port;
+    }
+    get hostname(): string {
+        return this.#hostname;
+    }
+    get protocol(): 'http' {
+        return 'http';
+    }
+    get url(): URL {
+        return new URL(formatURL(this.#hostname, this.#port));
+    }
+    get listening(): boolean {
+        return this.#handle !== null && !this.#stopping;
+    }
+    get pendingRequests(): number {
+        return this.#handle === null ? 0 : serverPending(this.#handle);
+    }
 
     listen(port = this.#port, hostname = this.#hostname): this {
         if (this.#handle !== null) throw new TypeError('Server is already running or stopping');
         if (this.#fetch === undefined) throw new TypeError('A fetch handler is required');
-        const [handle, boundHost, boundPort] = serverBind(hostnameValue(hostname), portNumber(port), this.#maxConnections);
+        const [handle, boundHost, boundPort] = serverBind(
+            hostnameValue(hostname),
+            portNumber(port),
+            this.#maxConnections,
+        );
         this.#port = boundPort;
         this.#hostname = boundHost;
         this.#handle = handle;
@@ -131,11 +178,14 @@ export class Server {
     }
 
     reload(options: Pick<ServerOptions, 'fetch' | 'error'>): this {
-        if (options === null || typeof options !== 'object') throw new TypeError('Invalid reload options');
+        if (options === null || typeof options !== 'object')
+            throw new TypeError('Invalid reload options');
         const handler = options.fetch;
         const error = options.error;
-        if (handler !== undefined && typeof handler !== 'function') throw new TypeError('fetch must be a function');
-        if (error !== undefined && typeof error !== 'function') throw new TypeError('error must be a function');
+        if (handler !== undefined && typeof handler !== 'function')
+            throw new TypeError('fetch must be a function');
+        if (error !== undefined && typeof error !== 'function')
+            throw new TypeError('error must be a function');
         if (handler !== undefined) this.#fetch = handler;
         if (error !== undefined) this.#error = error;
         return this;
@@ -143,7 +193,9 @@ export class Server {
 
     requestIP(request: Request): SocketAddress | null {
         const address = WeakMapPrototypeGet(this.#peers, request);
-        return address === undefined ? null : { address: address.address, port: address.port, family: address.family };
+        return address === undefined
+            ? null
+            : { address: address.address, port: address.port, family: address.family };
     }
 
     /** Invoke the current handler without opening a TCP connection. */
@@ -157,7 +209,8 @@ export class Server {
             if (handler === undefined) throw new TypeError('A fetch handler is required');
             const result = await ReflectApply(handler, this, [request, this]);
             const state = responseForHttp(result);
-            if (state.status < 200 || state.status > 599) throw new TypeError('Invalid HTTP response');
+            if (state.status < 200 || state.status > 599)
+                throw new TypeError('Invalid HTTP response');
             if (isBodyUnusable(state.body)) throw new TypeError('Response body is unusable');
             return result as Response;
         } catch (error) {
@@ -178,7 +231,10 @@ export class Server {
         while (this.#handle === handle) {
             const incoming = await serverNext(handle);
             if (incoming === undefined) return;
-            if (this.#handle !== handle) { requestFail(incoming[0]); return; }
+            if (this.#handle !== handle) {
+                requestFail(incoming[0]);
+                return;
+            }
             PromisePrototypeThen(this.#respond(incoming), noop, noop);
         }
     }
@@ -190,13 +246,17 @@ export class Server {
             const stream = source === null ? null : createNativeReadableStream(source);
             const request = createIncomingRequest(method, url, names, values, stream, signal);
             WeakMapPrototypeSet(this.#peers, request, { address, port, family });
-            PromisePrototypeThen(requestDone(ticket), completed => {
-                if (!completed) {
-                    const reason = new DOMException('The client disconnected', 'AbortError');
-                    signalAbort(signal, reason);
-                    if (stream !== null) abortNativeReadableStream(stream, reason);
-                }
-            }, noop);
+            PromisePrototypeThen(
+                requestDone(ticket),
+                (completed) => {
+                    if (!completed) {
+                        const reason = new DOMException('The client disconnected', 'AbortError');
+                        signalAbort(signal, reason);
+                        if (stream !== null) abortNativeReadableStream(stream, reason);
+                    }
+                },
+                noop,
+            );
             const response = await this.#invoke(request);
             const state = responseForHttp(response);
             const headers = headersRecord(state.headers);
@@ -222,7 +282,10 @@ export class Server {
     }
 }
 
-ObjectDefineProperty(Server.prototype, primordials.SymbolToStringTag, { value: 'Server', configurable: true });
+ObjectDefineProperty(Server.prototype, primordials.SymbolToStringTag, {
+    value: 'Server',
+    configurable: true,
+});
 
 export function serve(options: ServerOptions & { fetch: FetchHandler }): Server {
     return new Server(options).listen();

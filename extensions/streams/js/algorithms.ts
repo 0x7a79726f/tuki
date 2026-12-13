@@ -5497,8 +5497,19 @@ export const internal = ObjectFreeze({
     readableStreamNativeHandle,
     cancelReadableStream,
     pipeThroughTransform,
-    pipeReadableToWritable: (source: ReadableStream, destination: WritableStream, signal: unknown) =>
-        readableStreamPipeTo(readableStreamRecord(source), writableStreamRecord(destination), false, false, false, signal),
+    pipeReadableToWritable: (
+        source: ReadableStream,
+        destination: WritableStream,
+        signal: unknown,
+    ) =>
+        readableStreamPipeTo(
+            readableStreamRecord(source),
+            writableStreamRecord(destination),
+            false,
+            false,
+            false,
+            signal,
+        ),
     teeReadableStream,
     readAllBytes,
 });

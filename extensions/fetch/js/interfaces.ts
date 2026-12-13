@@ -1329,8 +1329,12 @@ function loadBodyAlgorithms(): Body {
 /** Access the validated request without invoking user-replaceable prototype methods. */
 /** Construct the request from the transport's validated metadata. */
 export function createIncomingRequest(
-    method: string, url: string, names: string[], values: string[],
-    stream: ReadableStream | null, signal: AbortSignal,
+    method: string,
+    url: string,
+    names: string[],
+    values: string[],
+    stream: ReadableStream | null,
+    signal: AbortSignal,
 ): Request {
     const state = defaultRequestState(url);
     state.method = method;
@@ -1352,11 +1356,18 @@ export function requestForFetch(request: Request): RequestState {
 
 /** Construct an HTTP response without applying public ResponseInit restrictions. */
 export function createNetworkResponse(
-    status: number, statusText: string, urlList: string[],
-    names: string[], values: string[], stream: ReadableStream | null,
+    status: number,
+    statusText: string,
+    urlList: string[],
+    names: string[],
+    values: string[],
+    stream: ReadableStream | null,
 ): Response {
     return createResponse({
-        type: 'basic', status, statusText, urlList,
+        type: 'basic',
+        status,
+        statusText,
+        urlList,
         headers: createHeaders('immutable', names, values),
         body: stream === null ? null : { stream, source: null, owned: false, disturbed: false },
     });

@@ -11,7 +11,9 @@ use std::{
 use support::Fixture;
 
 fn request_head(socket: &mut TcpStream) -> String {
-    socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
     let mut bytes = Vec::new();
     let mut byte = [0; 1];
     while !bytes.ends_with(b"\r\n\r\n") {
@@ -38,7 +40,8 @@ async fn fetch_redirect_headers_and_streaming_body() {
         thread::sleep(Duration::from_millis(30));
         socket.write_all(b"llo").unwrap();
     });
-    let source = format!(r#"
+    let source = format!(
+        r#"
         const response = await fetch('http://{addr}/redirect');
         equal(response.status, 200);
         equal(response.statusText, 'OK');
@@ -52,8 +55,16 @@ async fn fetch_redirect_headers_and_streaming_body() {
         let immutable = false;
         try {{ response.headers.set('x', '1'); }} catch {{ immutable = true; }}
         equal(immutable, true);
-    "#);
-    Fixture::new().run_entry(&mut tuki_runtime::builder().build().unwrap(), "fetch.mjs", &source).await.unwrap();
+    "#
+    );
+    Fixture::new()
+        .run_entry(
+            &mut tuki_runtime::builder().build().unwrap(),
+            "fetch.mjs",
+            &source,
+        )
+        .await
+        .unwrap();
     server.join().unwrap();
 }
 
@@ -64,10 +75,13 @@ async fn fetch_abort_before_and_after_headers() {
     let server = thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
         request_head(&mut socket);
-        socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n").unwrap();
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n")
+            .unwrap();
         thread::sleep(Duration::from_millis(100));
     });
-    let source = format!(r#"
+    let source = format!(
+        r#"
         const first = new AbortController();
         const reason = new Error('before');
         first.abort(reason);
@@ -79,8 +93,16 @@ async fn fetch_abort_before_and_after_headers() {
         const after = new Error('after');
         second.abort(after);
         try {{ await pending; throw 0; }} catch (error) {{ equal(error, after); }}
-    "#);
-    Fixture::new().run_entry(&mut tuki_runtime::builder().build().unwrap(), "abort.mjs", &source).await.unwrap();
+    "#
+    );
+    Fixture::new()
+        .run_entry(
+            &mut tuki_runtime::builder().build().unwrap(),
+            "abort.mjs",
+            &source,
+        )
+        .await
+        .unwrap();
     server.join().unwrap();
 }
 
@@ -92,7 +114,10 @@ async fn fetch_post_and_manual_redirect() {
         let (mut socket, _) = listener.accept().unwrap();
         let head = request_head(&mut socket);
         assert!(head.starts_with("POST /post "));
-        assert!(head.to_ascii_lowercase().contains("content-type: application/json"));
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("content-type: application/json")
+        );
         let mut body = [0; 7];
         socket.read_exact(&mut body).unwrap();
         assert_eq!(&body, br#"{"x":1}"#);
@@ -103,7 +128,9 @@ async fn fetch_post_and_manual_redirect() {
         let head = request_head(&mut socket);
         assert!(head.starts_with("GET /next "));
         assert!(!head.to_ascii_lowercase().contains("content-type:"));
-        socket.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n").unwrap();
+        socket
+            .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+            .unwrap();
         drop(socket);
 
         let (mut socket, _) = listener.accept().unwrap();
@@ -111,7 +138,8 @@ async fn fetch_post_and_manual_redirect() {
         socket.write_all(b"HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
     });
 
-    let source = format!(r#"
+    let source = format!(
+        r#"
         const request = new Request('http://{addr}/post', {{
             method: 'POST',
             headers: {{ 'Content-Type': 'application/json' }},
@@ -128,7 +156,15 @@ async fn fetch_post_and_manual_redirect() {
         equal(manual.redirected, false);
         equal(manual.headers.get('location'), '/next');
         await manual.text();
-    "#);
-    Fixture::new().run_entry(&mut tuki_runtime::builder().build().unwrap(), "post.mjs", &source).await.unwrap();
+    "#
+    );
+    Fixture::new()
+        .run_entry(
+            &mut tuki_runtime::builder().build().unwrap(),
+            "post.mjs",
+            &source,
+        )
+        .await
+        .unwrap();
     server.join().unwrap();
 }

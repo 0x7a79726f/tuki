@@ -47,7 +47,11 @@ where
 }
 
 /// Schedule a native operation whose event-loop reference can be changed by its owner.
-pub fn spawn_tracked<'js, F, T, E>(ctx: Ctx<'js>, future: F, referenced: bool) -> Result<(Promise<'js>, crate::scheduling::TaskId)>
+pub fn spawn_tracked<'js, F, T, E>(
+    ctx: Ctx<'js>,
+    future: F,
+    referenced: bool,
+) -> Result<(Promise<'js>, crate::scheduling::TaskId)>
 where
     F: Future<Output = std::result::Result<T, E>> + Send + 'static,
     T: Send + 'static + for<'a> IntoJs<'a>,
