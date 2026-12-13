@@ -136,6 +136,10 @@ export class Parser {
         this.buffer = Buffer.alloc(0);
         return head;
     }
+    pause(): void {
+        this.blocked = true;
+        this.socket.pause();
+    }
     resume(): void {
         if (this.stopped) return;
         this.blocked = false;

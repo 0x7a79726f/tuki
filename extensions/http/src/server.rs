@@ -507,9 +507,19 @@ pub fn server_respond<'js>(
         .ok_or_else(|| Error::type_error("Invalid HTTP response status"))?;
     let mut headers = response_headers(headers)?;
     let head = ticket.borrow()?.head;
-    // A streamed length is not known here; let Hyper choose framing. HEAD may preserve length.
-    if !head {
-        headers.remove("content-length");
+    // Hyper enforces a declared length, including closing truncated response streams.
+    if let Some(length) = headers.get("content-length") {
+        let value = length.as_bytes();
+        if value.is_empty()
+            || !value.iter().all(u8::is_ascii_digit)
+            || length
+                .to_str()
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .is_none()
+        {
+            return Err(Error::type_error("Invalid response Content-Length"));
+        }
     }
     if status == StatusCode::NO_CONTENT {
         headers.remove("content-length");

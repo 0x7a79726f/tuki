@@ -206,7 +206,9 @@ export class OutgoingMessage extends Writable {
     protected start(line: string, body: boolean): any {
         if (this.sendDate && !this.hasHeader('date'))
             this.setHeader('Date', new Date().toUTCString());
-        if (!this.hasHeader('connection')) this.setHeader('Connection', 'close');
+        if (!this.hasHeader('connection'))
+            this.setHeader('Connection', this.shouldKeepAlive ? 'keep-alive' : 'close');
+        if (tokens(this.getHeader('connection')).includes('close')) this.shouldKeepAlive = false;
         if (
             body &&
             this.bodyAllowed &&
@@ -277,6 +279,11 @@ export class ServerResponse extends OutgoingMessage {
         super();
         this.req = req;
         this.socket = this.connection = req.socket;
+        const connection = tokens(req.headers.connection);
+        this.shouldKeepAlive =
+            req.httpVersion === '1.1'
+                ? !connection.includes('close')
+                : connection.includes('keep-alive');
     }
     _onDone(done: () => void) {
         this.done = done;
@@ -352,11 +359,24 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
     server.requestTimeout = opts.requestTimeout ?? 300000;
     server.keepAliveTimeout = opts.keepAliveTimeout ?? 5000;
     const sockets = new Set<any>();
+    const idleSockets = new Set<any>();
+    let closing = false;
+    const close = server.close;
+    server.close = function (callback?: Function) {
+        closing = true;
+        const result = close.call(this, callback);
+        this.closeIdleConnections();
+        return result;
+    };
+    server.on('listening', () => {
+        closing = false;
+    });
     server.closeAllConnections = () => {
         for (const socket of sockets) socket.destroy();
     };
-    // No idle pooling in the first HTTP/1 implementation.
-    server.closeIdleConnections = () => {};
+    server.closeIdleConnections = () => {
+        for (const socket of idleSockets) socket.destroy();
+    };
     server.setTimeout = (ms: number, cb?: Function) => {
         server.timeout = ms;
         if (cb) server.on('timeout', cb);
@@ -364,14 +384,35 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
     };
     server.on(secure ? 'secureConnection' : 'connection', (socket: any) => {
         sockets.add(socket);
-        socket.once('close', () => sockets.delete(socket));
-        if (server.timeout)
-            socket.setTimeout(server.timeout, () => {
-                if (!server.emit('timeout', socket)) socket.destroy();
-            });
+        socket.once('close', () => {
+            sockets.delete(socket);
+            idleSockets.delete(socket);
+        });
+        socket.on('timeout', () => {
+            if (idleSockets.has(socket) || !server.emit('timeout', socket)) socket.destroy();
+        });
+        if (server.timeout) socket.setTimeout(server.timeout);
         let current: IncomingMessage | undefined;
+        let activeResponse: ServerResponse | undefined;
+        let responseComplete = false;
         let responded = false;
         let parser: Parser;
+        const finishExchange = () => {
+            if (!current?.complete || !responseComplete || activeResponse === undefined) return;
+            if (!activeResponse.shouldKeepAlive || closing) {
+                parser.detach();
+                socket.resume();
+                socket.end();
+                return;
+            }
+            current = undefined;
+            activeResponse = undefined;
+            responseComplete = false;
+            responded = false;
+            idleSockets.add(socket);
+            socket.setTimeout(server.keepAliveTimeout);
+            parser.resume();
+        };
         const fail = (error: any) => {
             current?.destroy();
             if (!server.emit('clientError', asError(error), socket)) {
@@ -397,6 +438,8 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                 )
                     throw httpError('HPE_INVALID_HEADER_TOKEN', 'Duplicate Host header');
                 const req = incoming(socket, head, false, opts.IncomingMessage ?? IncomingMessage);
+                idleSockets.delete(socket);
+                socket.setTimeout(server.timeout);
                 current = req;
                 req._resume = () => p.resume();
                 const upgrade =
@@ -411,11 +454,13 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                     return null;
                 }
                 const res = new (opts.ServerResponse ?? ServerResponse)(req);
+                activeResponse = res;
                 res._onDone(() => {
                     responded = true;
-                    parser.detach();
-                    socket.resume();
-                    socket.end();
+                    responseComplete = true;
+                    // Drain an unread request body before reusing its connection.
+                    if (!req.complete) req.resume();
+                    finishExchange();
                 });
                 res.on('error', () => socket.destroy());
                 if (head.headers.expect?.toLowerCase() === '100-continue') {
@@ -436,7 +481,12 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                     length: frame.length,
                 };
             },
-            noop,
+            () => {
+                // The next exchange waits for both sides of the current one. It may
+                // already be buffered when the response's last native write completes.
+                parser.pause();
+                finishExchange();
+            },
             fail,
             opts.maxHeaderSize ?? maxHeaderSize,
         );

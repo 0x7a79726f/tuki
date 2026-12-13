@@ -67,8 +67,9 @@ shutdown. Cancelling a response body cancels its server-side source.
 The server supports HTTP/1.1 over TCP.
 TLS listeners, HTTP/2, upgrades, WebSocket, Unix sockets, routing, idle timeout
 controls, exact status reason phrases, trailers, and Node's http module are deferred.
-Hyper controls hop-by-hop headers and response framing; explicit Content-Length
-is removed for streamed responses except HEAD. The request head timeout is 10 seconds.
+Hyper controls hop-by-hop headers and response framing. Valid explicit Content-Length
+headers are preserved, and Hyper closes responses whose streams end before the declared
+length. Without a declared length, Hyper chooses the framing. The request head timeout is 10 seconds.
 GET/HEAD bodies are not exposed. No implicit global server, worker pool or CLI mode.
 The server API is inspired by Bun. It is not a drop-in Bun server implementation.
 Passing `tls`, `unix` or `websocket` options throws before binding a listener.

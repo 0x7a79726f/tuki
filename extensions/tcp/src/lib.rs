@@ -95,21 +95,36 @@ fn address<'js>(ctx: Ctx<'js>, addr: SocketAddr) -> Result<Value<'js>> {
     .into_js(ctx)
 }
 
-struct Connected(TcpStream);
+struct Connected {
+    stream: TcpStream,
+    local: SocketAddr,
+    peer: SocketAddr,
+}
+
+impl Connected {
+    fn new(stream: TcpStream) -> io::Result<Self> {
+        let peer = stream.peer_addr()?;
+        Self::accepted(stream, peer)
+    }
+
+    fn accepted(stream: TcpStream, peer: SocketAddr) -> io::Result<Self> {
+        // Snapshot addresses before dispatching to JS. A queued connection may have
+        // been reset by then, and getpeername can fail even though accept succeeded.
+        let local = stream.local_addr()?;
+        Ok(Self {
+            stream,
+            local,
+            peer,
+        })
+    }
+}
+
 impl<'js> IntoJs<'js> for Connected {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
-        let local = self
-            .0
-            .local_addr()
-            .map_err(|e| Error::message(e.to_string()))?;
-        let peer = self
-            .0
-            .peer_addr()
-            .map_err(|e| Error::message(e.to_string()))?;
         let handle = NativeObject::new(
             ctx,
             SocketHandle {
-                stream: Some(Arc::new(self.0)),
+                stream: Some(Arc::new(self.stream)),
                 secure: None,
                 read_cancel: watch::channel(()).0,
                 handshake: None,
@@ -120,8 +135,8 @@ impl<'js> IntoJs<'js> for Connected {
         )?;
         vec![
             handle.into_js(ctx)?,
-            address(ctx, local)?,
-            address(ctx, peer)?,
+            address(ctx, self.local)?,
+            address(ctx, self.peer)?,
         ]
         .into_js(ctx)
     }
@@ -201,7 +216,7 @@ fn tcp_connect<'js>(ctx: Ctx<'js>, hostname: String, port: u32) -> Result<Promis
             let addresses = cache.resolve(&hostname, port).await?;
             let result = TcpStream::connect(addresses.as_slice())
                 .await
-                .map(Connected);
+                .and_then(Connected::new);
             if result.is_err() {
                 cache.invalidate(&hostname);
             }
@@ -255,7 +270,7 @@ async fn connect_with_options(
                 };
                 socket.bind(SocketAddr::new(ip, local_port))?;
             }
-            socket.connect(address).await.map(Connected)
+            socket.connect(address).await.and_then(Connected::new)
         }
         .await;
         match result {
@@ -357,7 +372,7 @@ fn tcp_accept<'js>(
                 Some(listener) if !*closed.borrow() => tokio::select! {
                     biased;
                     _ = closed.changed() => Ok(None),
-                    result = listener.accept() => result.map(|(stream, _)| Some(Connected(stream))),
+                    result = listener.accept() => result.and_then(|(stream, peer)| Connected::accepted(stream, peer).map(Some)),
                 },
                 _ => Ok(None),
             };
@@ -702,4 +717,57 @@ extension! {
             Private "tcp/private" => ts("private.ts"),
         }
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tuki_core::{Tuki, extension::Extension, state};
+
+    struct QueuedConnection(Option<Connected>);
+
+    fn convert_queued_connection(ctx: Ctx<'_>) -> Result<()> {
+        let connection = state::with_state(ctx, |state| {
+            Ok(state.get_mut::<QueuedConnection>()?.0.take())
+        })?
+        .ok_or_else(|| Error::message("Missing queued connection"))?;
+        connection.into_js(ctx)?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn accepted_connection_can_reach_js_after_a_peer_reset() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let client = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (stream, peer) = listener.accept().await.unwrap();
+        let connection = Connected::accepted(stream, peer).unwrap();
+        SockRef::from(&client)
+            .set_linger(Some(Duration::ZERO))
+            .unwrap();
+        drop(client);
+
+        // Wait for the reset before running the queued conversion on the VM thread.
+        tokio::time::timeout(Duration::from_secs(2), async {
+            let mut byte = [0];
+            loop {
+                connection.stream.readable().await.unwrap();
+                match connection.stream.try_read(&mut byte) {
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
+                    _ => break,
+                }
+            }
+        })
+        .await
+        .unwrap();
+
+        let runtime = Tuki::builder()
+            .state(QueuedConnection(Some(connection)))
+            .extension(Extension {
+                initialize: Some(convert_queued_connection),
+                ..Extension::new("tcp-reset-fixture")
+            })
+            .build()
+            .unwrap();
+        drop(runtime);
+    }
 }
