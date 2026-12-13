@@ -41,3 +41,13 @@ The [Fumadocs website](apps/website/README.md) serves documentation at `/docs` a
 Test success and API implementation coverage are separate measurements.
 
 Tuki is licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
+
+### HTTP server
+
+```ts
+import { serve } from 'tuki:http';
+const server = serve({ port: 3000, fetch: () => new Response('Hello from Tuki') });
+console.log(server.url.href);
+```
+
+The initial HTTP server supports HTTP/1.1 and native streaming bodies. See the [HTTP extension](extensions/http/README.md) for scope and lifecycle controls.

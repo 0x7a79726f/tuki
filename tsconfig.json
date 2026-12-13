@@ -29,6 +29,8 @@
       "tuki:encoding-streams/bootstrap": ["./extensions/streams/js/text_streams.ts"],
       "tuki:blob/*": ["./extensions/blob/js/*"],
       "tuki:blob-url/bootstrap": ["./extensions/blob/js/url.ts"],
+      "tuki:http": ["./extensions/http/js/mod.ts"],
+      "tuki:http/*": ["./extensions/http/js/*"],
       "tuki:fetch/*": ["./extensions/fetch/js/*"],
       "tuki:fs/*": ["./extensions/fs/js/*"],
       "tuki:timers/mod": ["./extensions/timers/js/timers.ts"],

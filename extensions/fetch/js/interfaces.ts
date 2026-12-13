@@ -1327,6 +1327,25 @@ function loadBodyAlgorithms(): Body {
 }
 
 /** Access the validated request without invoking user-replaceable prototype methods. */
+/** Construct the request from the transport's validated metadata. */
+export function createIncomingRequest(
+    method: string, url: string, names: string[], values: string[],
+    stream: ReadableStream | null, signal: AbortSignal,
+): Request {
+    const state = defaultRequestState(url);
+    state.method = method;
+    state.mode = 'cors';
+    state.headers = createHeaders('immutable', names, values);
+    state.signal = signal;
+    state.body = stream === null ? null : { stream, source: null, owned: false, disturbed: false };
+    return createRequest(state);
+}
+
+/** Read validated response metadata without executing user-defined getters. */
+export function responseForHttp(response: unknown): ResponseState {
+    return responseState(response);
+}
+
 export function requestForFetch(request: Request): RequestState {
     return requestState(request);
 }

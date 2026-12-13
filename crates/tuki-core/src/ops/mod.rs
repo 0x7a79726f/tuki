@@ -45,3 +45,18 @@ where
 {
     crate::runtime::event_loop::EventLoop::spawn_op(ctx, future)
 }
+
+/// Schedule a native operation whose event-loop reference can be changed by its owner.
+pub fn spawn_tracked<'js, F, T, E>(ctx: Ctx<'js>, future: F, referenced: bool) -> Result<(Promise<'js>, crate::scheduling::TaskId)>
+where
+    F: Future<Output = std::result::Result<T, E>> + Send + 'static,
+    T: Send + 'static + for<'a> IntoJs<'a>,
+    E: Display + Send + 'static,
+{
+    crate::runtime::event_loop::EventLoop::spawn_tracked_op(ctx, future, referenced)
+}
+
+/// Change only the reference status of a pending asynchronous operation.
+pub fn set_referenced(ctx: Ctx<'_>, id: crate::scheduling::TaskId, referenced: bool) -> Result<()> {
+    crate::runtime::event_loop::EventLoop::set_async_referenced(ctx, id, referenced)
+}

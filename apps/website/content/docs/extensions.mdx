@@ -46,10 +46,11 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 | `tuki-performance` | Monotonic clock, user timing and `node:perf_hooks` | `events`, `webidl` |
 | `tuki-streams` | Web Streams and native byte sources and sinks | `webidl`, `events` |
 | `tuki-blob` | `Blob`, `File`, and object URL integration | `webidl`, `encoding`, `streams` |
+| `tuki-http` | HTTP/1.1 server, `tuki:http` | `fetch`, `streams`, `events`, `url` |
 | `tuki-fetch` | `Headers`, `Request`, `Response`, `FormData`, and body processing | `webidl`, `events`, `encoding`, `url`, `streams`, `blob` |
 
 The extensions live in
-`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,url,webidl,streams,blob,fetch,performance}`. Each owns its
+`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,url,webidl,streams,blob,fetch,performance,http}`. Each owns its
 TypeScript sources, build script, and native operations. Their Rust dependencies
 point toward core. Encoding owns the reusable codecs, including distinct WHATWG
 and Node behavior. Core owns only the binary interop needed to transfer owned
@@ -98,7 +99,7 @@ Public Node modules retain bare aliases. Strict modules require their namespace.
 An explicit alias uses `as "alias"` after the module source declaration. Bootstrap
 lists use canonical names. Filesystem-shaped identities and drive-letter namespaces cannot be registered.
 `tuki:core/*` is reserved, and an extension can register
-`tuki:` modules only under `tuki:<its-name>/`.
+`tuki:` modules only under `tuki:<its-name>/`, or a strict public module at its exact root name (`tuki:<its-name>`).
 
 Selecting extensions controls which native APIs and built-in modules are installed.
 It is not a complete security sandbox. Filesystem source loading remains part of
@@ -382,3 +383,7 @@ byte streams. Uploads are currently buffered; browser policies and other URL sch
 are not implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
 
 When the Node and Blob features are both enabled, the standard runtime also registers `tuki_node::stream::init()` (`node-stream`). It depends on `node`, `streams`, and `blob` and exposes the Node stream family and Web adapters without changing the WHATWG Streams extension's implementation.
+
+## HTTP server
+
+The `http` feature registers the strict public `tuki:http` module, backed by Hyper's HTTP/1.1 server. Both the manual Server and serve() helper use the Fetch and native Streams extensions. See [HTTP server](./http) for lifecycle and API details.

@@ -655,7 +655,28 @@ impl EventLoop {
         }
     }
 
+    pub(crate) fn set_async_referenced(ctx: Ctx<'_>, id: TaskId, referenced: bool) -> values::Result<()> {
+        let state = host::event_loop(ctx)?;
+        let mut inner = state.0.borrow_mut();
+        let Some(task) = inner.pending.get_mut(&id) else { return Ok(()); };
+        if !matches!(task.kind, PendingKind::Async) || task.referenced == referenced {
+            return Ok(());
+        }
+        task.referenced = referenced;
+        if referenced { inner.unreferenced -= 1; } else { inner.unreferenced += 1; }
+        Ok(())
+    }
+
     pub(crate) fn spawn_op<'js, F, T, E>(ctx: Ctx<'js>, future: F) -> values::Result<Promise<'js>>
+    where
+        F: Future<Output = std::result::Result<T, E>> + Send + 'static,
+        T: Send + 'static + for<'a> IntoJs<'a>,
+        E: Display + Send + 'static,
+    {
+        Self::spawn_tracked_op(ctx, future, true).map(|(promise, _)| promise)
+    }
+
+    pub(crate) fn spawn_tracked_op<'js, F, T, E>(ctx: Ctx<'js>, future: F, referenced: bool) -> values::Result<(Promise<'js>, TaskId)>
     where
         F: Future<Output = std::result::Result<T, E>> + Send + 'static,
         T: Send + 'static + for<'a> IntoJs<'a>,
@@ -684,11 +705,11 @@ impl EventLoop {
             PendingTask {
                 kind: PendingKind::Async,
                 handle: Some(handle),
-                referenced: true,
+                referenced,
             },
         );
 
-        Ok(promise)
+        Ok((promise, id))
     }
 }
 

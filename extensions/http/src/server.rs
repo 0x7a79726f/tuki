@@ -1,0 +1,295 @@
+//! Bounded dispatch queue and connection supervision. No engine values cross threads.
+use std::{
+    convert::Infallible,
+    io,
+    net::{SocketAddr, TcpListener as StdListener},
+    sync::{Arc, atomic::{AtomicUsize, Ordering}},
+    time::Duration,
+};
+
+use hyper::{Request, Response, StatusCode, body::{Body, Incoming}, header::{HeaderMap, HeaderName, HeaderValue}, server::conn::http1, service::service_fn};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use tokio::{net::{TcpListener, TcpStream}, sync::{Mutex, mpsc, oneshot, watch}, task::JoinSet};
+use tuki_core::{op, ops, scheduling::TaskId, values::{Ctx, Error, IntoJs, NativeObject, Promise, Result, Value}};
+use tuki_streams::native::{readable_handle, writable_handle};
+use crate::body::{IncomingSource, OutgoingBody, RequestLifetime};
+
+struct Shared {
+    shutdown: watch::Sender<u8>,
+    pending: Arc<AtomicUsize>,
+}
+
+pub struct ServerHandle {
+    shared: Arc<Shared>,
+    listener: Option<StdListener>,
+    tx: Option<mpsc::Sender<Exchange>>,
+    rx: Arc<Mutex<mpsc::Receiver<Exchange>>>,
+    max_connections: usize,
+    referenced: bool,
+    run_id: Option<TaskId>,
+    next_id: Option<TaskId>,
+}
+
+pub struct Ticket {
+    reply: Option<oneshot::Sender<Response<OutgoingBody>>>,
+    done: watch::Receiver<Option<bool>>,
+    head: bool,
+}
+
+struct Exchange {
+    request: Request<Incoming>,
+    peer: SocketAddr,
+    url: String,
+    ticket: Ticket,
+}
+
+fn response(status: StatusCode) -> Response<OutgoingBody> {
+    let mut response = Response::new(OutgoingBody::empty());
+    *response.status_mut() = status;
+    response
+}
+
+fn request_url(request: &Request<Incoming>, local: SocketAddr) -> Option<String> {
+    let authority = match request.headers().get("host") {
+        Some(value) => value.to_str().ok()?.parse::<hyper::http::uri::Authority>().ok()?.to_string(),
+        None => request.uri().authority().map(ToString::to_string).unwrap_or_else(|| local.to_string()),
+    };
+    let path = request.uri().path_and_query().map(|value| value.as_str()).unwrap_or("/");
+    if !path.starts_with('/') || authority.contains('@') { return None; }
+    let url = url::Url::parse(&format!("http://{authority}{path}")).ok()?;
+    if url.host().is_none() || !url.username().is_empty() || url.password().is_some() { return None; }
+    Some(url.into())
+}
+
+async fn dispatch(
+    request: Request<Incoming>, peer: SocketAddr, local: SocketAddr,
+    tx: mpsc::Sender<Exchange>, pending: Arc<AtomicUsize>,
+) -> std::result::Result<Response<OutgoingBody>, Infallible> {
+    if request.method() == hyper::Method::CONNECT {
+        return Ok(response(StatusCode::NOT_IMPLEMENTED));
+    }
+    let Some(url) = request_url(&request, local) else {
+        return Ok(response(StatusCode::BAD_REQUEST));
+    };
+    let head = request.method() == hyper::Method::HEAD;
+    let (lifetime, done) = RequestLifetime::new(pending);
+    let (reply, receive) = oneshot::channel();
+    if tx.send(Exchange { request, peer, url, ticket: Ticket { reply: Some(reply), done, head } }).await.is_err() {
+        return Ok(response(StatusCode::SERVICE_UNAVAILABLE));
+    }
+    let mut result = receive.await.unwrap_or_else(|_| response(StatusCode::INTERNAL_SERVER_ERROR));
+    result.body_mut().attach(lifetime);
+    Ok(result)
+}
+
+async fn connection(
+    socket: TcpStream, peer: SocketAddr, local: SocketAddr, tx: mpsc::Sender<Exchange>,
+    shared: Arc<Shared>, mut shutdown: watch::Receiver<u8>,
+) {
+    let pending = shared.pending.clone();
+    let service = service_fn(move |request| dispatch(request, peer, local, tx.clone(), pending.clone()));
+    let mut builder = http1::Builder::new();
+    builder.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(10));
+    let connection = builder.serve_connection(TokioIo::new(socket), service);
+    tokio::pin!(connection);
+    let mut draining = false;
+    loop {
+        let mode = *shutdown.borrow_and_update();
+        if mode == 2 { return; }
+        if mode == 1 && !draining {
+            draining = true;
+            connection.as_mut().graceful_shutdown();
+        }
+        tokio::select! {
+            _ = &mut connection => return,
+            changed = shutdown.changed() => if changed.is_err() { return; },
+        }
+    }
+}
+
+async fn supervise(
+    listener: StdListener, tx: mpsc::Sender<Exchange>, shared: Arc<Shared>,
+    max_connections: usize,
+) -> std::result::Result<(), String> {
+    let listener = TcpListener::from_std(listener).map_err(|error| error.to_string())?;
+    let local = listener.local_addr().map_err(|error| error.to_string())?;
+    let mut shutdown = shared.shutdown.subscribe();
+    let mut connections = JoinSet::new();
+    while *shutdown.borrow_and_update() == 0 {
+        tokio::select! {
+            biased;
+            changed = shutdown.changed() => if changed.is_err() { break; },
+            _ = connections.join_next(), if !connections.is_empty() => {},
+            incoming = listener.accept(), if connections.len() < max_connections => {
+                let (socket, peer) = incoming.map_err(|error| error.to_string())?;
+                let _ = socket.set_nodelay(true);
+                connections.spawn(connection(socket, peer, local, tx.clone(), shared.clone(), shared.shutdown.subscribe()));
+            }
+        }
+    }
+    drop(listener);
+    drop(tx);
+    // JoinSet aborts every child if the owning runtime cancels this future.
+    while !connections.is_empty() {
+        if *shutdown.borrow_and_update() == 2 {
+            connections.abort_all();
+        }
+        tokio::select! {
+            _ = connections.join_next() => {},
+            _ = shutdown.changed() => {},
+        }
+    }
+    Ok(())
+}
+
+#[op]
+pub fn server_bind<'js>(ctx: Ctx<'js>, hostname: String, port: u32, max_connections: u32) -> Result<Value<'js>> {
+    let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
+    if max_connections == 0 { return Err(Error::range_error("maxConnections must be positive")); }
+    let listener = StdListener::bind((hostname.as_str(), port)).map_err(|error| Error::message(error.to_string()))?;
+    listener.set_nonblocking(true).map_err(|error| Error::message(error.to_string()))?;
+    let local = listener.local_addr().map_err(|error| Error::message(error.to_string()))?;
+    let (shutdown, _) = watch::channel(0);
+    let (tx, rx) = mpsc::channel(64);
+    let handle = NativeObject::new(ctx, ServerHandle {
+        shared: Arc::new(Shared { shutdown, pending: Arc::new(AtomicUsize::new(0)) }),
+        listener: Some(listener), tx: Some(tx), rx: Arc::new(Mutex::new(rx)),
+        max_connections: max_connections as usize, referenced: true, run_id: None, next_id: None,
+    })?;
+    vec![handle.into_js(ctx)?, local.ip().to_string().into_js(ctx)?, (local.port() as u32).into_js(ctx)?].into_js(ctx)
+}
+
+#[op]
+pub fn server_run<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, ServerHandle>) -> Result<Promise<'js>> {
+    let (listener, tx, shared, max, referenced) = {
+        let mut handle = handle.borrow_mut()?;
+        let listener = handle.listener.take().ok_or_else(|| Error::message("Server already started"))?;
+        let tx = handle.tx.take().ok_or_else(|| Error::message("Server already started"))?;
+        (listener, tx, handle.shared.clone(), handle.max_connections, handle.referenced)
+    };
+    let (promise, id) = ops::spawn_tracked(ctx, supervise(listener, tx, shared, max), referenced)?;
+    handle.borrow_mut()?.run_id = Some(id);
+    Ok(promise)
+}
+
+impl<'js> IntoJs<'js> for Exchange {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        let Exchange { request, peer, url, ticket } = self;
+        let (parts, incoming) = request.into_parts();
+        let mut names = Vec::new();
+        let mut values = Vec::new();
+        for (name, value) in &parts.headers {
+            names.push(name.as_str().to_owned());
+            values.push(value.as_bytes().iter().map(|byte| char::from(*byte)).collect::<String>());
+        }
+        let body = if parts.method == hyper::Method::GET || parts.method == hyper::Method::HEAD || incoming.is_end_stream() {
+            ctx.null()
+        } else {
+            readable_handle(ctx, IncomingSource(incoming))?
+        };
+        vec![NativeObject::new(ctx, ticket)?.into_js(ctx)?, parts.method.as_str().into_js(ctx)?,
+            url.into_js(ctx)?, names.into_js(ctx)?, values.into_js(ctx)?, body,
+            peer.ip().to_string().into_js(ctx)?, (peer.port() as u32).into_js(ctx)?,
+            (if peer.is_ipv4() { "IPv4" } else { "IPv6" }).into_js(ctx)?].into_js(ctx)
+    }
+}
+
+#[op]
+pub fn server_next<'js>(ctx: Ctx<'js>, handle: NativeObject<'js, ServerHandle>) -> Result<Promise<'js>> {
+    let (rx, referenced) = {
+        let handle = handle.borrow()?;
+        (handle.rx.clone(), handle.referenced)
+    };
+    let (promise, id) = ops::spawn_tracked(ctx, async move {
+        let exchange = rx.lock().await.recv().await;
+        Ok::<_, String>(exchange)
+    }, referenced)?;
+    handle.borrow_mut()?.next_id = Some(id);
+    Ok(promise)
+}
+
+#[op]
+pub fn server_stop(handle: NativeObject<'_, ServerHandle>, force: bool) -> Result<()> {
+    let handle = handle.borrow()?;
+    handle.shared.shutdown.send_modify(|mode| { *mode = (*mode).max(if force { 2 } else { 1 }); });
+    Ok(())
+}
+
+#[op]
+pub fn server_ref(ctx: Ctx<'_>, handle: NativeObject<'_, ServerHandle>, referenced: bool) -> Result<()> {
+    let (run, next) = {
+        let mut handle = handle.borrow_mut()?;
+        handle.referenced = referenced;
+        (handle.run_id, handle.next_id)
+    };
+    for id in [run, next].into_iter().flatten() {
+        ops::set_referenced(ctx, id, referenced)?;
+    }
+    Ok(())
+}
+
+#[op]
+pub fn server_pending(handle: NativeObject<'_, ServerHandle>) -> Result<f64> {
+    Ok(handle.borrow()?.shared.pending.load(Ordering::Relaxed) as f64)
+}
+
+#[op]
+pub fn request_done<'js>(ctx: Ctx<'js>, ticket: NativeObject<'js, Ticket>) -> Result<Promise<'js>> {
+    let mut done = ticket.borrow()?.done.clone();
+    let (promise, _) = ops::spawn_tracked(ctx, async move {
+        loop {
+            if let Some(completed) = *done.borrow_and_update() { return Ok::<bool, String>(completed); }
+            if done.changed().await.is_err() { return Ok(false); }
+        }
+    }, false)?;
+    Ok(promise)
+}
+
+fn response_headers(pairs: Vec<String>) -> Result<HeaderMap> {
+    if pairs.len() % 2 != 0 { return Err(Error::type_error("Invalid response headers")); }
+    let mut result = HeaderMap::new();
+    for pair in pairs.chunks_exact(2) {
+        let name = HeaderName::from_bytes(pair[0].as_bytes()).map_err(|e| Error::type_error(e.to_string()))?;
+        // Hyper decides connection framing. Do not forward conflicting hop-by-hop headers.
+        if matches!(name.as_str(), "transfer-encoding" | "connection" | "keep-alive" | "upgrade" | "trailer" | "proxy-connection") { continue; }
+        let bytes = pair[1].chars().map(|c| u8::try_from(c as u32).map_err(|_| Error::type_error("Invalid header ByteString"))).collect::<Result<Vec<_>>>()?;
+        let value = HeaderValue::from_bytes(&bytes).map_err(|e| Error::type_error(e.to_string()))?;
+        result.append(name, value);
+    }
+    Ok(result)
+}
+
+#[op]
+pub fn server_respond<'js>(ctx: Ctx<'js>, ticket: NativeObject<'js, Ticket>, status: u32,
+    headers: Vec<String>, has_body: bool) -> Result<Value<'js>> {
+    let status = u16::try_from(status).ok().and_then(|status| StatusCode::from_u16(status).ok())
+        .filter(|status| status.as_u16() >= 200 && status.as_u16() <= 599)
+        .ok_or_else(|| Error::type_error("Invalid HTTP response status"))?;
+    let mut headers = response_headers(headers)?;
+    let head = ticket.borrow()?.head;
+    // A streamed length is not known here; let Hyper choose framing. HEAD may preserve length.
+    if !head { headers.remove("content-length"); }
+    if status == StatusCode::NO_CONTENT { headers.remove("content-length"); }
+    let (body, sink) = if has_body && !head && !matches!(status.as_u16(), 204 | 205 | 304) {
+        let (body, sink) = OutgoingBody::channel();
+        (body, Some(sink))
+    } else { (OutgoingBody::empty(), None) };
+    let handle = match sink {
+        Some(sink) => writable_handle(ctx, sink)?,
+        None => ctx.null(),
+    };
+    let mut response = Response::new(body);
+    *response.status_mut() = status;
+    *response.headers_mut() = headers;
+    let reply = ticket.borrow_mut()?.reply.take().ok_or_else(|| Error::message("Response already sent"))?;
+    reply.send(response).map_err(|_| Error::message("Client disconnected"))?;
+    Ok(handle)
+}
+
+#[op]
+pub fn request_fail(ticket: NativeObject<'_, Ticket>) -> Result<()> {
+    if let Some(reply) = ticket.borrow_mut()?.reply.take() {
+        let _ = reply.send(response(StatusCode::INTERNAL_SERVER_ERROR));
+    }
+    Ok(())
+}

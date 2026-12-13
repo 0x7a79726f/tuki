@@ -139,3 +139,9 @@ export function transformReadable(stream: TransformStream): ReadableStream {
 export function transformWritable(stream: TransformStream): WritableStream {
     return transformStreamRecord(stream).writable.object;
 }
+
+/** Pipe between trusted streams without invoking user-overridable prototype methods. */
+export function pipeReadableToWritable(source: ReadableStream, destination: WritableStream,
+    signal?: import('tuki:events/interfaces').AbortSignal): Promise<undefined> {
+    return internal().pipeReadableToWritable(source, destination, signal);
+}

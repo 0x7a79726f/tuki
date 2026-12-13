@@ -128,7 +128,8 @@ impl Registry {
                         && module.name.starts_with("tuki:")
                         && !module
                             .name
-                            .starts_with(&format!("tuki:{}/", extension.name)))
+                            .starts_with(&format!("tuki:{}/", extension.name))
+                        && !(module.access == Access::Strict && module.name == format!("tuki:{}", extension.name)))
                 {
                     return Err(invalid(format!(
                         "Invalid or reserved module name: {}",
