@@ -379,3 +379,5 @@ It enables the blob, URL, and event features and their transitive dependencies. 
 interfaces support local body construction and consumption, including Web Streams and
 multipart form data. The global `fetch()` function and network transport are not yet
 implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
+
+When the Node and Blob features are both enabled, the standard runtime also registers `tuki_node::stream::init()` (`node-stream`). It depends on `node`, `streams`, and `blob` and exposes the Node stream family and Web adapters without changing the WHATWG Streams extension's implementation.

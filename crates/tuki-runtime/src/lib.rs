@@ -49,6 +49,9 @@ pub fn builder() -> RuntimeBuilder {
     #[cfg(feature = "fetch")]
     let builder = builder.extension(tuki_fetch::init());
 
+    #[cfg(all(feature = "blob", feature = "node"))]
+    let builder = builder.extension(tuki_node::stream::init());
+
     #[cfg(all(feature = "url", feature = "node"))]
     let builder = builder.extension(tuki_node::url::init());
 

@@ -289,3 +289,7 @@ Global and `node:timers` callbacks return lightweight Timeout or Immediate handl
 Dotenv parsing follows Node 24's native parser, not a shell interpreter. Values remain strings. The parser accepts some keys outside Node's documented recommended name grammar to match Node's actual behavior.
 
 `timers.promises` and `fs.promises` share identity with the corresponding `/promises` module exports.
+
+## `node:stream`
+
+The `node-stream` descriptor provides Readable, Writable, Duplex, Transform and PassThrough, object mode, high-water marks, backpressure, readable async iteration, callback and promise pipeline/finished, and basic Web Stream adapters. `node:stream/consumers` provides blob, arrayBuffer, buffer, text and json. `stream.promises` shares identity with `node:stream/promises`. Legacy callable constructors, writev batching, compose, experimental operators, exact lifecycle ordering and full cancellation parity remain incomplete; Web finished currently observes unlocked streams only.

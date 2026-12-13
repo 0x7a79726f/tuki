@@ -186,7 +186,7 @@ fn object_url_revoke(ctx: Ctx<'_>, url: String) -> Result<()> {
 extension! {
     name = "blob",
     dependencies = ["webidl", "encoding", "streams"],
-    grants = ["blob-url", "fetch"],
+    grants = ["blob-url", "fetch", "node-stream"],
     ops = [
         blob_create,
         blob_slice,

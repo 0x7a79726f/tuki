@@ -4,6 +4,7 @@ use tuki_core::values::{self, Ctx};
 use tuki_core::{extension, op, state};
 
 pub mod crypto;
+pub mod stream;
 mod dotenv;
 mod glob;
 mod os;
@@ -188,7 +189,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding", "webidl"],
-    grants = ["fs", "node-crypto", "console", "node-url"],
+    grants = ["fs", "node-crypto", "console", "node-url", "node-stream"],
     ops = [
         console_colors_enabled,
         navigator_identity,

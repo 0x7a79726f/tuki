@@ -64,3 +64,7 @@ The shared dotenv parser follows Node 24's actual native parser, including its p
 ### Source layout
 
 Related TypeScript modules live in family directories (`buffer/`, `path/`, `url/`, `querystring/`, `assert/`, `util/`, `stream/`). Shared helpers and bootstrap code live in `internal/`. Single-file modules remain at the root. Public module names and private registry identities are independent of filesystem paths.
+
+### Node streams
+
+The `node-stream` descriptor is registered when both Node and Blob are enabled (Blob depends on Web Streams). Embedders register `tuki_node::stream::init()` with `node`, `streams`, and `blob`. See `js/stream/` for event-driven Readable, Writable, Duplex, Transform, PassThrough, callback and promise pipeline/finished, Web adapters and consumers. The implementation is a compatibility subset, not Node's internal stream machinery. Legacy callable constructors, writev batching, experimental iterable operators, compose, exact lifecycle ordering and full cancellation parity are not implemented. Web finished currently observes unlocked streams only.
