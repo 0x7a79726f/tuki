@@ -3081,6 +3081,7 @@ dependencies = [
  "libgc_rust",
  "libjs-sys",
  "libjs_rust",
+ "libloading",
  "libtextcodec_rust",
  "libunicode_rust",
  "oxc_allocator",
