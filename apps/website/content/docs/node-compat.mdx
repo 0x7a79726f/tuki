@@ -382,7 +382,11 @@ are deferred.
 
 `exec`, `execFile`, `execSync`, and `execFileSync` provide buffered subprocess execution with output limits, encoding, callbacks, and `util.promisify` integration for asynchronous execution. Basic JSON IPC is provided by fork and an optional fourth stdio entry.
 
-`fork()` supports basic JSON IPC between Tuki processes, including `child.send()`, `process.send()`, message/disconnect events and channel reference control. It uses an authenticated local transport, not Node's native IPC protocol; advanced serialization and handle transfer remain deferred. Standard stream forwarding accepts runtime-owned filesystem descriptors.
+`fork()` supports basic JSON IPC between Tuki processes, including `child.send()`, `process.send()`, message/disconnect events and channel reference control. It uses an authenticated local transport, not Node's native IPC protocol; advanced serialization uses Tuki's portable structured records, not V8's wire format.
+It supports cyclic references, BigInt, Date, RegExp, Map, Set, ArrayBuffer, typed arrays
+and Error values (without preserving the original stack). Buffer currently arrives as
+Uint8Array. SharedArrayBuffer, runtime-local platform objects and native handle transfer
+are unsupported. Standard stream forwarding accepts runtime-owned filesystem descriptors.
 
 ## Process features, warnings and events
 
@@ -426,4 +430,4 @@ endpoint, and reports worker listening events. Connections are accepted directly
 distribution depends on the kernel, not Node's primary-owned round-robin algorithm.
 Exclusive listeners bind independently. Graceful disconnect drains active connections.
 Shared listener handles on Windows, native socket transfer, UDP clustering, inspector
-port allocation and advanced IPC serialization are not implemented.
+port allocation are not implemented.

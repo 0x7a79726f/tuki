@@ -227,6 +227,11 @@ export function clusterServerListening(address: [string, number, string]): void 
 export function unregisterClusterServer(server: any, error?: any): void {
     if (!currentWorker) return;
     SetPrototypeDelete(servers, server);
+    releaseClusterEndpoint(server, error);
+}
+
+export function releaseClusterEndpoint(server: any, error?: any): void {
+    if (!currentWorker) return;
     const request = MapPrototypeGet(requests, server);
     if (!request) return;
     MapPrototypeDelete(requests, server);

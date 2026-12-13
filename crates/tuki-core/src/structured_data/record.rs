@@ -10,8 +10,8 @@
 
 //! The byte encoding of a serialization record.
 //!
-//! The format exists only in memory, between serialization and deserialization in the same
-//! build of Tuki, so it has no version and may change. Numbers are little-endian. The reader
+//! The format is private to a build of Tuki and may change. Portable IPC records are
+//! transported only between compatible Tuki executables. Numbers are little-endian. The reader
 //! still checks every length and tag, so a malformed record fails with an error instead of
 //! reading out of bounds.
 //!

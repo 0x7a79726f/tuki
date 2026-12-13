@@ -3,7 +3,7 @@ use tuki_core::extension;
 
 mod child_process;
 mod ipc;
-use ipc::{ipc_child, ipc_close, ipc_listen, ipc_read, ipc_ref, ipc_send};
+use ipc::{ipc_child, ipc_close, ipc_deserialize, ipc_listen, ipc_read, ipc_ref, ipc_send, ipc_serialize};
 mod stdio;
 use child_process::{
     child_close_pipe, child_kill, child_read, child_ref, child_spawn, child_spawn_sync, child_write,
@@ -17,7 +17,7 @@ extension! {
     dependencies = ["node", "streams", "blob", "events", "encoding"],
     grants = ["node-net"],
     state = tty::initialize,
-    ops = [ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref, child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref, stdio_is_terminal, stdio_write, stdio_read, stdio_ref, stdio_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
+    ops = [ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref, ipc_serialize, ipc_deserialize, child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref, stdio_is_terminal, stdio_write, stdio_read, stdio_ref, stdio_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
     modules = {
         tuki {
             Private "node-stream/cluster-shared" => ts("cluster/shared.ts"),

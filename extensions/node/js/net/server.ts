@@ -5,6 +5,7 @@ import {
     getWorker,
     registerClusterServer,
     unregisterClusterServer,
+    releaseClusterEndpoint,
     requestSharedEndpoint,
     clusterServerBound,
     clusterServerListening,
@@ -271,7 +272,7 @@ export class Server extends Emitter {
         if (this.#handle !== null) {
             tcp.closeListener(this.#handle);
             this.#handle = null;
-            unregisterClusterServer(this);
+            releaseClusterEndpoint(this);
         }
         this.#settle();
         return this;
