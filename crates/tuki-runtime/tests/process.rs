@@ -28,7 +28,9 @@ async fn minimal_runtimes_do_not_define_node_globals() {
     runtime
         .execute_main(
             r#"
-            if ('Buffer' in globalThis || 'process' in globalThis) {
+            if (['Buffer', 'process', 'global', 'Navigator', 'navigator'].some(
+                name => name in globalThis
+            )) {
                 throw new Error('Node globals leaked into the minimal runtime');
             }
         "#,
@@ -36,6 +38,66 @@ async fn minimal_runtimes_do_not_define_node_globals() {
         )
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn node_global_alias_and_navigator() {
+    run(r#"
+        import { availableParallelism } from 'node:os';
+
+        equal(global, globalThis);
+        const alias = Object.getOwnPropertyDescriptor(globalThis, 'global');
+        equal(alias.value, globalThis);
+        equal(alias.writable, true);
+        equal(alias.enumerable, true);
+        equal(alias.configurable, true);
+
+        global.__globalAliasMarker = 42;
+        equal(globalThis.__globalAliasMarker, 42);
+        delete globalThis.__globalAliasMarker;
+
+        equal(navigator, globalThis.navigator);
+        equal(navigator instanceof Navigator, true);
+        equal(navigator.hardwareConcurrency, availableParallelism());
+        equal(navigator.language, new Intl.DateTimeFormat().resolvedOptions().locale);
+        equal(navigator.languages[0], navigator.language);
+        equal(navigator.languages.length, 1);
+        equal(navigator.languages, navigator.languages);
+        equal(Object.isFrozen(navigator.languages), true);
+        equal(navigator.userAgent, `Tuki/${process.versions.tuki}`);
+
+        if (process.platform === 'darwin') equal(navigator.platform, 'MacIntel');
+        if (process.platform === 'win32') equal(navigator.platform, 'Win32');
+        if (process.platform === 'linux') {
+            const arch = process.arch === 'x64' ? 'x86_64' :
+                process.arch === 'ia32' ? 'i686' : process.arch;
+            equal(navigator.platform, `Linux ${arch}`);
+        }
+
+        const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+        equal(descriptor.set, undefined);
+        equal(descriptor.enumerable, true);
+        equal(descriptor.configurable, true);
+
+        for (const name of ['hardwareConcurrency', 'language', 'languages', 'userAgent', 'platform']) {
+            const property = Object.getOwnPropertyDescriptor(Navigator.prototype, name);
+            equal(typeof property.get, 'function');
+            equal(property.set, undefined);
+            equal(property.enumerable, true);
+            equal(property.configurable, true);
+        }
+
+        let error;
+        try {
+            new Navigator();
+        } catch (caught) {
+            error = caught;
+        }
+        equal(error.code, 'ERR_ILLEGAL_CONSTRUCTOR');
+
+        equal(navigator.hardwareConcurrency >= 1, true);
+    "#)
+    .await;
 }
 
 #[tokio::test]
