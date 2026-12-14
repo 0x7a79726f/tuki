@@ -3,6 +3,9 @@ import {
     parseEnvEntries,
     readEnvFile,
     processCwd,
+    processChdir,
+    processCredentials,
+    processGroups,
     processUmask,
     processDlopen,
     processExit,
@@ -43,6 +46,7 @@ const {
     NumberIsInteger,
     NumberIsNaN,
     NumberIsSafeInteger,
+    ObjectAssign,
     ObjectDefineProperty,
     ObjectKeys,
     Error,
@@ -334,6 +338,46 @@ export function cwd(): string {
     return processCwd();
 }
 
+export function chdir(directory: string): void {
+    if (typeof directory !== 'string') throw invalidType('directory', 'of type string', directory);
+    if (!nativeConfig.hostChdir)
+        throw codedError(
+            TypeError,
+            'ERR_WORKER_UNSUPPORTED_OPERATION',
+            'Changing the host working directory is unavailable in this runtime',
+        );
+    try {
+        processChdir(directory);
+    } catch (error) {
+        rethrowUvException(error);
+    }
+}
+
+// Node defines the credential getters only on POSIX platforms.
+export let getuid: (() => number) | undefined;
+export let geteuid: (() => number) | undefined;
+export let getgid: (() => number) | undefined;
+export let getegid: (() => number) | undefined;
+export let getgroups: (() => number[]) | undefined;
+
+if (platform !== 'win32') {
+    getuid = function getuid() {
+        return processCredentials()[0];
+    };
+    geteuid = function geteuid() {
+        return processCredentials()[1];
+    };
+    getgid = function getgid() {
+        return processCredentials()[2];
+    };
+    getegid = function getegid() {
+        return processCredentials()[3];
+    };
+    getgroups = function getgroups() {
+        return processGroups();
+    };
+}
+
 export function uptime(): number {
     return processUptime();
 }
@@ -582,6 +626,7 @@ const processProperties = {
     traceDeprecation: ArrayPrototypeIncludes(execArgv, '--trace-deprecation'),
     traceWarnings: ArrayPrototypeIncludes(execArgv, '--trace-warnings'),
     cwd,
+    chdir,
     loadEnvFile,
     getBuiltinModule,
     dlopen,
@@ -593,6 +638,9 @@ const processProperties = {
 };
 
 const process = processProperties as typeof processProperties & EventEmitter;
+if (getuid !== undefined) {
+    ObjectAssign(process, { getuid, geteuid, getgid, getegid, getgroups });
+}
 primordials.ObjectSetPrototypeOf(process, EventEmitter.prototype);
 primordials.ReflectApply(EventEmitter, process, []);
 process.on('warning', printWarning);

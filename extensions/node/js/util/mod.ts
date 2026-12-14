@@ -1,9 +1,17 @@
 import types from 'node:util/types';
 export { types };
-import { commonjsBuiltin } from 'tuki:core/ops';
+import { captureStackFrames, commonjsBuiltin, mapStackFrames } from 'tuki:core/ops';
 import { deepEqual as compareDeep } from 'tuki:node/comparisons';
 import { primordials } from 'tuki:core/primordials';
-import { codedError, invalidArgType, invalidArgValue, quoteString } from 'tuki:node/errors';
+import {
+    codedError,
+    invalidArgType,
+    invalidArgValue,
+    quoteString,
+    validateBoolean,
+    validateInteger,
+    validateObject,
+} from 'tuki:node/errors';
 import {
     consoleColorsEnabled,
     parseEnvEntries,
@@ -1327,6 +1335,57 @@ export function isDeepStrictEqual(
     );
 }
 
+interface CallSiteObject {
+    functionName: string;
+    scriptId: string;
+    scriptName: string;
+    lineNumber: number;
+    columnNumber: number;
+    column: number;
+}
+
+function validateCallSiteOptions(options: unknown): void {
+    validateObject(options, 'options');
+    const sourceMap = (options as { sourceMap?: unknown }).sourceMap;
+    if (sourceMap !== undefined) validateBoolean(sourceMap, 'options.sourceMap');
+}
+
+export function getCallSites(frameCount: unknown = 10, options?: unknown): CallSiteObject[] {
+    if (options === undefined) {
+        if (typeof frameCount === 'object') {
+            options = frameCount;
+            validateCallSiteOptions(options);
+            frameCount = 10;
+        }
+    } else {
+        validateCallSiteOptions(options);
+    }
+    validateInteger(frameCount, 'frameCount', 1, 200);
+
+    let frames = captureStackFrames(getCallSites, frameCount);
+    // Tuki maps error stacks by default, but call sites keep Node's opt-in behavior.
+    if ((options as { sourceMap?: boolean } | undefined)?.sourceMap === true) {
+        frames = mapStackFrames(frames);
+    }
+
+    const sites: CallSiteObject[] = [];
+    for (let index = 0; index < frames.length; index++) {
+        const frame = frames[index];
+        const column = frame.column ?? 0;
+        // LibJS has no script ids. Node reports them as strings, and '0' marks unknown.
+        ArrayPrototypePush(sites, {
+            __proto__: null,
+            functionName: frame.name ?? '',
+            scriptId: '0',
+            scriptName: frame.file ?? '',
+            lineNumber: frame.line ?? 0,
+            columnNumber: column,
+            column,
+        } as CallSiteObject);
+    }
+    return sites;
+}
+
 export {
     format,
     formatWithOptions,
@@ -1341,6 +1400,7 @@ export {
 // Like Node, the default export holds the same functions as the named exports.
 export default {
     format,
+    getCallSites,
     formatWithOptions,
     inspect,
     TextDecoder,

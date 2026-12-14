@@ -29,6 +29,18 @@ declare module 'tuki:fs/ops' {
         mode: number,
         length: number,
     ): Promise<any>;
+    export function pathTimesSync(
+        path: string,
+        atime: number,
+        mtime: number,
+        follow: boolean,
+    ): void;
+    export function pathTimesAsync(
+        path: string,
+        atime: number,
+        mtime: number,
+        follow: boolean,
+    ): Promise<void>;
     export function fdOpen(path: string, flags: number, mode: number): number;
     export function fdOpenAsync(path: string, flags: number, mode: number): Promise<number>;
     export function fdClose(fd: number): void;

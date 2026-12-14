@@ -47,6 +47,9 @@ pub(crate) struct ProcessClock(Instant);
 /// Explicit opt-in to changing the host process umask (standalone main thread only).
 pub struct ProcessUmask;
 
+/// Explicit opt-in to changing the host working directory (standalone main thread only).
+pub struct ProcessChdir;
+
 pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
     state::with_state(ctx, |state| {
         state.insert(ProcessClock(Instant::now()))?;
@@ -136,6 +139,10 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
         state::with_state(ctx, |state| Ok(state.get::<ProcessUmask>().is_ok()))?,
     )?;
     object.set(
+        "hostChdir",
+        state::with_state(ctx, |state| Ok(state.get::<ProcessChdir>().is_ok()))?,
+    )?;
+    object.set(
         "signalEvents",
         state::with_state(ctx, |state| {
             Ok(state.get::<crate::ProcessSignalEvents>().is_ok())
@@ -195,6 +202,75 @@ pub fn process_umask(ctx: Ctx<'_>, mask: Option<u32>) -> Result<u32> {
 #[tuki_core::op]
 pub fn process_cwd() -> Result<String> {
     Ok(std::env::current_dir()?.to_string_lossy().into_owned())
+}
+
+/// Changes the working directory of the whole host process.
+#[tuki_core::op]
+pub fn process_chdir(ctx: Ctx<'_>, directory: String) -> Result<()> {
+    if !state::with_state(ctx, |state| Ok(state.get::<ProcessChdir>().is_ok()))? {
+        return Err(tuki_core::values::Error::message(
+            "Changing the host working directory is unavailable",
+        ));
+    }
+    std::env::set_current_dir(&directory).map_err(|error| {
+        // libuv reports the previous directory as the path and the argument as dest.
+        let current = std::env::current_dir()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        crate::uv::throw_context(ctx, &error, "chdir", Some(&current), Some(&directory))
+    })
+}
+
+/// Real and effective user and group ids, in that order. Windows has none, and the
+/// JavaScript API does not define these functions there.
+#[tuki_core::op]
+pub fn process_credentials() -> Vec<f64> {
+    #[cfg(unix)]
+    {
+        // SAFETY: these calls only read the credentials of the current process.
+        unsafe {
+            vec![
+                f64::from(libc::getuid()),
+                f64::from(libc::geteuid()),
+                f64::from(libc::getgid()),
+                f64::from(libc::getegid()),
+            ]
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        Vec::new()
+    }
+}
+
+/// Supplementary group ids, followed by the effective group id like libuv.
+#[tuki_core::op]
+pub fn process_groups() -> Result<Vec<f64>> {
+    #[cfg(unix)]
+    {
+        // SAFETY: a zero-sized query returns the group count without writing.
+        let count = unsafe { libc::getgroups(0, std::ptr::null_mut()) };
+        if count < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let mut groups = vec![0 as libc::gid_t; count as usize];
+        // SAFETY: the buffer holds exactly `count` elements.
+        let written = unsafe { libc::getgroups(count, groups.as_mut_ptr()) };
+        if written < 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        groups.truncate(written as usize);
+        // SAFETY: reads the effective group id of the current process.
+        let effective = unsafe { libc::getegid() };
+        if !groups.contains(&effective) {
+            groups.push(effective);
+        }
+        Ok(groups.into_iter().map(f64::from).collect())
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(Vec::new())
+    }
 }
 
 /// Seconds and nanoseconds since the runtime's monotonic origin.

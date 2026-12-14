@@ -11,6 +11,8 @@ import {
     fdAsync,
     pathSync,
     pathAsync,
+    pathTimesSync,
+    pathTimesAsync,
     internalModuleStat,
     readFileSync as nativeReadFileSync,
     readFileAsync as nativeReadFileAsync,
@@ -36,6 +38,7 @@ import {
     readResult,
     rethrowFsError,
     stringToFlags,
+    toUnixTimestamp,
     writeData,
 } from 'tuki:fs/helpers';
 
@@ -74,6 +77,10 @@ const TRUNCATE = 13;
 const CHMOD = 14;
 const LINK = 15;
 const SYMLINK = 16;
+const CHOWN = 17;
+
+// Flag shared by CHMOD and CHOWN to act on a symbolic link itself.
+const NO_FOLLOW = 1;
 
 const {
     F_OK,
@@ -451,6 +458,96 @@ export function chmodAsync(path, mode) {
     mode = parseFileMode(mode, 'mode');
 
     return runAsync(CHMOD, path, '', 0, mode);
+}
+
+// Node exposes lchmod only where the platform defines O_SYMLINK, which means macOS.
+export const hasLchmod = constants.O_SYMLINK !== undefined;
+
+export function lchmodSync(path, mode) {
+    path = getValidatedPath(path);
+    mode = parseFileMode(mode, 'mode');
+    runSync(CHMOD, path, '', NO_FOLLOW, mode);
+}
+
+export function lchmodAsync(path, mode) {
+    path = getValidatedPath(path);
+    mode = parseFileMode(mode, 'mode');
+
+    return runAsync(CHMOD, path, '', NO_FOLLOW, mode);
+}
+
+const kMaxUserId = 2 ** 32 - 1;
+
+function chownArguments(path, uid, gid) {
+    path = getValidatedPath(path);
+    validateInteger(uid, 'uid', -1, kMaxUserId);
+    validateInteger(gid, 'gid', -1, kMaxUserId);
+
+    // -1 keeps an id unchanged. The native operation receives it as an unsigned value.
+    return [path, uid >>> 0, gid] as const;
+}
+
+export function chownSync(path, uid, gid) {
+    const [validated, user, group] = chownArguments(path, uid, gid);
+
+    runSync(CHOWN, validated, '', 0, user, group);
+}
+
+export function chownAsync(path, uid, gid) {
+    const [validated, user, group] = chownArguments(path, uid, gid);
+
+    return runAsync(CHOWN, validated, '', 0, user, group);
+}
+
+export function lchownSync(path, uid, gid) {
+    const [validated, user, group] = chownArguments(path, uid, gid);
+
+    runSync(CHOWN, validated, '', NO_FOLLOW, user, group);
+}
+
+export function lchownAsync(path, uid, gid) {
+    const [validated, user, group] = chownArguments(path, uid, gid);
+
+    return runAsync(CHOWN, validated, '', NO_FOLLOW, user, group);
+}
+
+function timesSync(path, atime, mtime, follow: boolean) {
+    path = getValidatedPath(path);
+    atime = toUnixTimestamp(atime);
+    mtime = toUnixTimestamp(mtime);
+    try {
+        pathTimesSync(path, atime, mtime, follow);
+    } catch (error) {
+        rethrowFsError(error);
+    }
+}
+
+function timesAsync(path, atime, mtime, follow: boolean) {
+    path = getValidatedPath(path);
+    atime = toUnixTimestamp(atime);
+    mtime = toUnixTimestamp(mtime);
+
+    return PromisePrototypeThen(
+        pathTimesAsync(path, atime, mtime, follow),
+        undefined,
+        rethrowFsError,
+    );
+}
+
+export function utimesSync(path, atime, mtime) {
+    timesSync(path, atime, mtime, true);
+}
+
+export function utimesAsync(path, atime, mtime) {
+    return timesAsync(path, atime, mtime, true);
+}
+
+export function lutimesSync(path, atime, mtime) {
+    timesSync(path, atime, mtime, false);
+}
+
+export function lutimesAsync(path, atime, mtime) {
+    return timesAsync(path, atime, mtime, false);
 }
 
 function copyFileArguments(src, dest, mode) {

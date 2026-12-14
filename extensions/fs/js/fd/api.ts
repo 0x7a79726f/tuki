@@ -4,18 +4,17 @@ import {
     getValidatedPath,
     stringToFlags,
     parseFileMode,
+    toUnixTimestamp,
     rethrowFsError,
     validateCallback,
     writeData,
 } from 'tuki:fs/helpers';
 import { statsFromValues } from 'tuki:fs/path_api';
 import { byteView } from 'tuki:encoding/bytes';
-import { invalidArgType, outOfRange } from 'tuki:node/errors';
+import { invalidArgType, outOfRange, validateInteger } from 'tuki:node/errors';
 import { bufferFrom } from 'tuki:node/buffer';
 const {
     Uint8Array,
-    NumberIsSafeInteger,
-    NumberIsFinite,
     ArrayBufferIsView,
     ArrayIsArray,
     TypedArrayByteLength,
@@ -23,24 +22,31 @@ const {
     TypedArraySubarray,
     PromisePrototypeThen,
     MathMin,
-    DatePrototypeGetTime,
 } = primordials;
 const empty = new Uint8Array(0);
 
 function integer(value, name, min = 0, max = 0x7fffffff) {
-    if (typeof value !== 'number') throw invalidArgType(name, 'of type number', value);
-    if (!NumberIsSafeInteger(value) || value < min || value > max)
-        throw outOfRange(name, '>= ' + min + ' and <= ' + max, value);
+    validateInteger(value, name, min, max);
     return value;
 }
 export function descriptor(fd) {
     return integer(fd, 'fd');
 }
-function position(value) {
-    if (value === null || value === undefined || value === -1) return -1;
-    if (typeof value === 'bigint' && value >= 0n && value <= 9007199254740991n)
-        value = primordials.Number(value);
-    return integer(value, 'position', 0, 9007199254740991);
+// Node accepts -1 and bigint positions up to 2 ** 63 - 1. Native positions are numbers,
+// so bigints past 2 ** 53 lose precision, which no real file offset reaches.
+function position(value, length = 0) {
+    if (value === null || value === undefined) return -1;
+    if (typeof value === 'bigint') {
+        const maximum = 9223372036854775807n - primordials.BigInt(length);
+        if (value < -1n || value > maximum) {
+            throw outOfRange('position', '>= -1 && <= ' + maximum, value);
+        }
+        return primordials.Number(value);
+    }
+    if (typeof value !== 'number') {
+        throw invalidArgType('position', 'of type bigint or integer', value);
+    }
+    return integer(value, 'position', -1, 9007199254740991);
 }
 function sync(fd, op, pos = -1, a = 0, b = 0, bytes = empty) {
     try {
@@ -112,8 +118,11 @@ export function closeSync(fd) {
 export function closeAsync(fd) {
     return PromisePrototypeThen(fdCloseAsync(descriptor(fd)), undefined, rethrowFsError);
 }
-export function close(fd, cb) {
-    validateCallback(cb);
+function defaultCloseCallback(error) {
+    if (error != null) throw error;
+}
+export function close(fd, cb = defaultCloseCallback) {
+    if (cb !== defaultCloseCallback) validateCallback(cb);
     deliver(closeAsync(fd), cb);
 }
 
@@ -132,7 +141,7 @@ function range(buffer, offset, length, pos) {
     }
     offset = integer(offset ?? 0, 'offset', 0, size);
     length = integer(length ?? size - offset, 'length', 0, MathMin(size - offset, 0x7fffffff));
-    return [bytes, offset, length, position(pos)] as const;
+    return [bytes, offset, length, position(pos, length)] as const;
 }
 function copyResult(target, offset, bytes) {
     TypedArraySet(target, bytes, offset);
@@ -350,22 +359,17 @@ export function fchown(fd, uid, gid, cb) {
     validateCallback(cb);
     deliver(fchownAsync(fd, uid, gid), cb);
 }
-function time(value, name) {
-    if (typeof value === 'object' && value !== null) {
-        try {
-            value = DatePrototypeGetTime(value) / 1000;
-        } catch {}
-    }
-    if (typeof value === 'string' && value !== '') value = primordials.Number(value);
-    if (typeof value !== 'number' || !NumberIsFinite(value))
-        throw invalidArgType(name, 'a valid timestamp', value);
-    return value;
-}
 export function futimesSync(fd, atime, mtime) {
-    sync(fd, 'futimes', -1, time(atime, 'atime'), time(mtime, 'mtime'));
+    sync(fd, 'futimes', -1, toUnixTimestamp(atime, 'atime'), toUnixTimestamp(mtime, 'mtime'));
 }
 export function futimesAsync(fd, atime, mtime) {
-    return asyncOp(fd, 'futimes', -1, time(atime, 'atime'), time(mtime, 'mtime'));
+    return asyncOp(
+        fd,
+        'futimes',
+        -1,
+        toUnixTimestamp(atime, 'atime'),
+        toUnixTimestamp(mtime, 'mtime'),
+    );
 }
 export function futimes(fd, atime, mtime, cb) {
     validateCallback(cb);

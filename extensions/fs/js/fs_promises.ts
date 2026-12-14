@@ -31,6 +31,28 @@ export async function chmod(path, mode) {
     return api.chmodAsync(path, mode);
 }
 
+export async function chown(path, uid, gid) {
+    return api.chownAsync(path, uid, gid);
+}
+
+export async function lchown(path, uid, gid) {
+    return api.lchownAsync(path, uid, gid);
+}
+
+export const lchmod = api.hasLchmod
+    ? async function lchmod(path, mode) {
+          return api.lchmodAsync(path, mode);
+      }
+    : undefined;
+
+export async function utimes(path, atime, mtime) {
+    return api.utimesAsync(path, atime, mtime);
+}
+
+export async function lutimes(path, atime, mtime) {
+    return api.lutimesAsync(path, atime, mtime);
+}
+
 export async function copyFile(src, dest, mode) {
     return api.copyFileAsync(src, dest, mode);
 }
@@ -125,6 +147,11 @@ export default {
     link,
     unlink,
     chmod,
+    lchmod,
+    lchown,
+    chown,
+    utimes,
+    lutimes,
     realpath,
     mkdtemp,
     writeFile,

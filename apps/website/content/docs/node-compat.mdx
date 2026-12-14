@@ -219,7 +219,7 @@ pseudo-terminal API there.
 The portable subset includes `format()`, `formatWithOptions()`, `inspect()`,
 `promisify()`, `callbackify()`, `inherits()`, `toUSVString()`,
 `stripVTControlCharacters()`, `styleText()`, `parseArgs()`, `parseEnv()`,
-`MIMEType`, `MIMEParams`, and the Web encoding constructors. `types` exposes
+`getCallSites()`, `MIMEType`, `MIMEParams`, and the Web encoding constructors. `types` exposes
 brand-checked ArrayBuffer, typed array, DataView, Date, RegExp, Map, Set, WeakMap,
 WeakSet, boxed primitive and native error predicates.
 
@@ -229,6 +229,8 @@ inspection options are deferred. `parseArgs()` covers long/short options, string
 boolean values, defaults, multiple values, positionals, negation and tokens; full Node
 differential parity has not been established. `styleText()` uses Tuki's console color policy
 and supports `validateStream: false`, not custom stream color detection.
+`getCallSites()` maps positions through source maps only with `{ sourceMap: true }`, like
+Node without `--enable-source-maps`. LibJS has no script ids, so `scriptId` is always `'0'`.
 
 ## `node:url` and `node:querystring`
 
@@ -271,7 +273,9 @@ scheduling costs.
 
 The process object inherits EventEmitter methods. Standard streams require the Node Streams
 descriptor. Supported signals, warnings and lifecycle events are described below.
-`chdir`, `title`, `cpuUsage` and `resourceUsage` are not implemented.
+`title`, `cpuUsage` and `resourceUsage` are not implemented. The credential setters
+(`setuid()` and related functions) are not implemented; the getters are available on
+POSIX platforms, as in Node.
 
 ## `node:events`
 
@@ -384,6 +388,8 @@ Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
 `node:fs` includes synchronous and callback descriptor operations (open, close, read, write, readv, writev, fstat, fsync, fdatasync, ftruncate, fchmod, fchown, futimes) and numeric descriptors for whole-file reads and writes. Descriptor IDs are runtime-local rather than native handles. Use process.stdin for cancellable asynchronous input on fd 0.
 
+Path operations include `chown()`, `lchown()`, `utimes()` and `lutimes()` in synchronous, callback and promise forms. `lchmod()` is defined only on macOS, as in Node. On Windows, ownership changes succeed without effect, matching libuv.
+
 `fs.promises.open()` returns a FileHandle with queued async descriptor operations and explicit close. Use `try/finally` to close the handle. The runtime releases remaining descriptors at teardown.
 
 File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding FileHandle methods) use the Node Streams implementation with asynchronous descriptor operations, ranges, backpressure and auto-close. The `fs` feature includes the Node Streams dependencies. Closing a file stream waits for pending construction and descriptor operations. With
@@ -403,7 +409,7 @@ are unsupported. Standard stream forwarding accepts runtime-owned filesystem des
 
 ## Process features, warnings and events
 
-`process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`; the setting is process-wide. Windows does not support changing it.
+`process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`; the setting is process-wide. Windows does not support changing it. `process.chdir()` follows the same model: the CLI main runtime installs `ProcessChdir`, and other runtimes, including workers, throw `ERR_WORKER_UNSUPPORTED_OPERATION`. The working directory belongs to the whole host process, so embedders with several runtimes should not install it.
 
 `process.kill(pid, signal)` sends OS signals (signal 0 probes the PID). `process.exit()` remains VM-local. Build metadata exposes Ada, ICU4X (`icu4x` and `icu`, not ICU4C), OXC, Tokio and other linked dependency versions. `process.features` reports capabilities without claiming V8, libuv or inspector support. `emitWarning()` supports string/Error warnings, type, code, detail, asynchronous `warning` events and default stderr output. CLI flags include `--no-warnings`, `--trace-warnings`, `--no-deprecation`, `--trace-deprecation` and `--throw-deprecation`. `cached_builtins` is false because Tuki does not use Node-style compiled builtin code caching.
 

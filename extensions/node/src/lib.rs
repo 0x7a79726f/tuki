@@ -35,11 +35,12 @@ use os::{
     os_get_priority, os_hostname, os_information, os_loadavg, os_network_interfaces,
     os_set_priority, os_total_memory, os_uptime, os_user_info,
 };
-pub use process::{ProcessConfig, ProcessUmask};
+pub use process::{ProcessChdir, ProcessConfig, ProcessUmask};
 use process::{
-    navigator_identity, process_config, process_cwd, process_dlopen, process_exit, process_hrtime,
-    process_kill, process_memory_usage, process_print_warning, process_register_lifecycle,
-    process_rss, process_set_exit_code, process_umask, process_uptime, queue_next_tick,
+    navigator_identity, process_chdir, process_config, process_credentials, process_cwd,
+    process_dlopen, process_exit, process_groups, process_hrtime, process_kill,
+    process_memory_usage, process_print_warning, process_register_lifecycle, process_rss,
+    process_set_exit_code, process_umask, process_uptime, queue_next_tick,
 };
 
 #[op]
@@ -232,6 +233,7 @@ extension! {
         read_env_file,
         process_config,
         process_cwd,
+        process_chdir,
         process_umask,
         process_dlopen,
         process_exit,
@@ -241,6 +243,8 @@ extension! {
         process_set_exit_code,
         process_uptime,
         process_kill,
+        process_credentials,
+        process_groups,
         process_print_warning,
         process_register_lifecycle,
         process_signal_start,

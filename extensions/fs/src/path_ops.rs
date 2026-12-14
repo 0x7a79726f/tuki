@@ -140,6 +140,7 @@ const TRUNCATE: u32 = 13;
 const CHMOD: u32 = 14;
 const LINK: u32 = 15;
 const SYMLINK: u32 = 16;
+const CHOWN: u32 = 17;
 
 // libuv's `uv_dirent_type_t` values, which Node's Dirent uses.
 const DIRENT_UNKNOWN: u32 = 0;
@@ -566,6 +567,136 @@ fn chmod(path: &Path, mode: u32) -> io::Result<()> {
     }
 }
 
+/// `lchmod` exists only on macOS, which is the only platform where Node exposes it.
+fn lchmod(path: &Path, mode: u32) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let path = c_path(path)?;
+        // SAFETY: the path is a valid NUL-terminated string for the duration of the call.
+        let result = unsafe {
+            libc::fchmodat(
+                libc::AT_FDCWD,
+                path.as_ptr(),
+                mode as libc::mode_t,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if result < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (path, mode);
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// Change ownership. An id of -1 (passed as `u32::MAX`) leaves that id unchanged.
+fn chown(path: &Path, uid: u32, gid: f64, follow: bool) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let path = c_path(path)?;
+        let gid = gid as i64 as libc::gid_t;
+        // SAFETY: the path is a valid NUL-terminated string for the duration of the call.
+        let result = unsafe {
+            if follow {
+                libc::chown(path.as_ptr(), uid as libc::uid_t, gid)
+            } else {
+                libc::lchown(path.as_ptr(), uid as libc::uid_t, gid)
+            }
+        };
+        if result < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    // libuv treats ownership changes on Windows as successful no-ops.
+    #[cfg(windows)]
+    {
+        let _ = (uid, gid);
+        if follow {
+            fs::metadata(path)?;
+        } else {
+            fs::symlink_metadata(path)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+fn c_path(path: &Path) -> io::Result<std::ffi::CString> {
+    use std::os::unix::ffi::OsStrExt;
+
+    std::ffi::CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))
+}
+
+/// Set access and modification times in seconds since the epoch.
+fn set_times(path: &Path, atime: f64, mtime: f64, follow: bool) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        // libuv splits fractional seconds the same way.
+        fn timespec(seconds: f64) -> libc::timespec {
+            let whole = seconds.floor();
+            libc::timespec {
+                tv_sec: whole as libc::time_t,
+                tv_nsec: ((seconds - whole) * 1e9) as _,
+            }
+        }
+
+        let path = c_path(path)?;
+        let times = [timespec(atime), timespec(mtime)];
+        let flags = if follow { 0 } else { libc::AT_SYMLINK_NOFOLLOW };
+        // SAFETY: the path is NUL-terminated and `times` holds the two required entries.
+        let result =
+            unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), times.as_ptr(), flags) };
+        if result < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
+        // Backup semantics allow opening directories. The reparse flag opens the link itself.
+        let mut flags = FILE_FLAG_BACKUP_SEMANTICS;
+        if !follow {
+            flags |= FILE_FLAG_OPEN_REPARSE_POINT;
+        }
+        let file = OpenOptions::new()
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(flags)
+            .open(path)?;
+        file.set_times(
+            fs::FileTimes::new()
+                .set_accessed(system_time(atime)?)
+                .set_modified(system_time(mtime)?),
+        )
+    }
+}
+
+#[cfg(windows)]
+fn system_time(seconds: f64) -> io::Result<SystemTime> {
+    let duration = std::time::Duration::try_from_secs_f64(seconds.abs())
+        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    if seconds < 0.0 {
+        UNIX_EPOCH.checked_sub(duration)
+    } else {
+        UNIX_EPOCH.checked_add(duration)
+    }
+    .ok_or_else(|| io::ErrorKind::InvalidInput.into())
+}
+
 #[cfg(unix)]
 fn same_file(source: &Metadata, target: &Metadata, _path: &Path, _dest: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
@@ -762,7 +893,10 @@ fn execute(
         RMDIR => done(fs::remove_dir(path), "rmdir"),
         RM => rm(path, flags & 1 != 0, flags & 2 != 0),
         TRUNCATE => truncate(path, length),
+        CHMOD if flags & 1 != 0 => done(lchmod(path, mode), "lchmod"),
         CHMOD => done(chmod(path, mode), "chmod"),
+        CHOWN if flags & 1 != 0 => done(chown(path, mode, length, false), "lchown"),
+        CHOWN => done(chown(path, mode, length, true), "chown"),
         LINK => done_with_dest(fs::hard_link(path, dest), "link"),
         SYMLINK => done_with_dest(symlink(path, dest, flags), "symlink"),
         _ => Err(FsError::new(io::ErrorKind::InvalidInput.into(), "fs", path)),
@@ -799,6 +933,36 @@ pub async fn path_async(
     })
     .await
     .map_err(|error| error.to_string())
+}
+
+fn times_result(path: &str, atime: f64, mtime: f64, follow: bool) -> FsResult<Output> {
+    let syscall = if follow { "utime" } else { "lutime" };
+    set_times(Path::new(path), atime, mtime, follow)
+        .syscall(syscall, Path::new(path))
+        .map(|()| Output::Undefined)
+}
+
+#[op]
+pub fn path_times_sync<'js>(
+    ctx: Ctx<'js>,
+    path: String,
+    atime: f64,
+    mtime: f64,
+    follow: bool,
+) -> Result<Value<'js>> {
+    Outcome(times_result(&path, atime, mtime, follow)).into_js(ctx)
+}
+
+#[op]
+pub async fn path_times_async(
+    path: String,
+    atime: f64,
+    mtime: f64,
+    follow: bool,
+) -> std::result::Result<Outcome<Output>, String> {
+    tokio::task::spawn_blocking(move || Outcome(times_result(&path, atime, mtime, follow)))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 /// Node's `internalModuleStat`, which recursive `readdir` uses to descend into symbolic

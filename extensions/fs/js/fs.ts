@@ -57,7 +57,7 @@ export {
     futimesSync,
 };
 import { primordials } from 'tuki:core/primordials';
-import { constants, validateCallback } from 'tuki:fs/helpers';
+import { constants, toUnixTimestamp, validateCallback } from 'tuki:fs/helpers';
 import { validateInteger } from 'tuki:node/errors';
 import * as api from 'tuki:fs/path_api';
 import promises from 'node:fs/promises';
@@ -136,6 +136,29 @@ export function chmod(path, mode, callback) {
 }
 
 export const chmodSync = api.chmodSync;
+
+export const lchmod = api.hasLchmod
+    ? function lchmod(path, mode, callback) {
+          validateCallback(callback);
+          deliver(api.lchmodAsync(path, mode), callback);
+      }
+    : undefined;
+
+export const lchmodSync = api.hasLchmod ? api.lchmodSync : undefined;
+
+export function chown(path, uid, gid, callback) {
+    validateCallback(callback);
+    deliver(api.chownAsync(path, uid, gid), callback);
+}
+
+export const chownSync = api.chownSync;
+
+export function lchown(path, uid, gid, callback) {
+    validateCallback(callback);
+    deliver(api.lchownAsync(path, uid, gid), callback);
+}
+
+export const lchownSync = api.lchownSync;
 
 export function copyFile(src, dest, mode, callback) {
     callback = lastCallback(mode, callback);
@@ -290,6 +313,22 @@ export function unlink(path, callback) {
 
 export const unlinkSync = api.unlinkSync;
 
+export function utimes(path, atime, mtime, callback) {
+    validateCallback(callback);
+    deliver(api.utimesAsync(path, atime, mtime), callback);
+}
+
+export const utimesSync = api.utimesSync;
+
+export function lutimes(path, atime, mtime, callback) {
+    validateCallback(callback);
+    deliver(api.lutimesAsync(path, atime, mtime), callback);
+}
+
+export const lutimesSync = api.lutimesSync;
+
+export { toUnixTimestamp as _toUnixTimestamp };
+
 export function writeFile(path, data, options, callback) {
     callback = lastCallback(options, callback);
     deliver(api.writeFileAsync(path, data, optionalArgument(options)), callback);
@@ -336,6 +375,12 @@ const fs = {
     appendFileSync,
     chmod,
     chmodSync,
+    chown,
+    chownSync,
+    lchmod,
+    lchmodSync,
+    lchown,
+    lchownSync,
     copyFile,
     copyFileSync,
     exists,
@@ -370,10 +415,15 @@ const fs = {
     truncateSync,
     unlink,
     unlinkSync,
+    utimes,
+    utimesSync,
+    lutimes,
+    lutimesSync,
     writeFile,
     writeFileSync,
     Dirent,
     Stats,
+    _toUnixTimestamp: toUnixTimestamp,
 };
 
 // Node defines these two after the functions, with the same descriptors.

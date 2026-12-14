@@ -22,6 +22,9 @@ const {
     RangeError,
     TypeError,
     ArrayBufferIsView,
+    DateNow,
+    DatePrototypeGetTime,
+    NumberIsFinite,
     ObjectSetPrototypeOf,
     ReflectApply,
     RegExpPrototypeExec,
@@ -36,6 +39,27 @@ const { O_APPEND, O_CREAT, O_EXCL, O_RDONLY, O_RDWR, O_SYNC, O_TRUNC, O_WRONLY }
 
 // Node's EISDIR value, which is 21 on every supported platform.
 const EISDIR = 21;
+
+function dateTime(value: unknown): number | undefined {
+    if (value === null || typeof value !== 'object') return undefined;
+    try {
+        return DatePrototypeGetTime(value);
+    } catch {
+        return undefined;
+    }
+}
+
+/** Node's `toUnixTimestamp`: seconds since the epoch, with negative numbers meaning now. */
+export function toUnixTimestamp(time: unknown, name = 'time'): number {
+    // Loose equality accepts numeric strings such as '12' but not '' or '1x'.
+    if (typeof time === 'string' && +time == (time as any)) return +time;
+    if (typeof time === 'number' && NumberIsFinite(time)) {
+        return time < 0 ? DateNow() / 1000 : time;
+    }
+    const milliseconds = dateTime(time);
+    if (milliseconds !== undefined) return milliseconds / 1000;
+    throw invalidArgType(name, 'an instance of Date or an Time in seconds', time);
+}
 
 /** Converts a native error context into the error Node throws for it. */
 export function fsError(value: unknown) {
