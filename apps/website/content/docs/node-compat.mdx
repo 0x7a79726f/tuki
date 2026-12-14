@@ -421,6 +421,21 @@ the next exchange. `keepAliveTimeout` controls idle connections. `closeIdleConne
 closes idle sockets, and `server.close()` closes idle connections while waiting for active
 responses. These behaviors do not imply full Node HTTP compatibility.
 
+Calling `response.destroy()` closes its socket, including when no error is supplied.
+For an unsent response completed with `end(data)`, Tuki infers `Content-Length` from
+the encoded bytes unless framing was specified explicitly. Streaming writes keep
+their existing chunked framing and backpressure.
+
+## Compression
+
+`node:zlib` implements zlib, gzip and raw DEFLATE through synchronous functions,
+callbacks and streams. `gunzip` and `unzip` read concatenated gzip members, including
+member boundaries split across writes. Output limits apply across members in a
+single operation. Truncated members and invalid nonzero trailing data fail.
+
+Preset dictionaries, nondefault strategies and memory levels, Brotli, Zstandard,
+and the `info` option remain unsupported. This is a subset of Node's compression API.
+
 ## `node:diagnostics_channel` and `node:trace_events`
 
 Diagnostics channels provide runtime-local named channels, synchronous subscriber delivery,

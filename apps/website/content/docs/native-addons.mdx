@@ -12,6 +12,11 @@ values, functions, classes, references, exceptions, typed arrays, promises, nati
 work and thread-safe callbacks. Tuki does not advertise a Node-API version until
 the required ABI and behavior are validated.
 
+Async work completion uses the context captured by `napi_create_async_work()`, even
+when the addon queues the work from another context. Context roots stay on the VM
+thread. This does not establish parity with Node's async hook instrumentation or
+its `AsyncContextFrame` implementation.
+
 Addons must match the host platform and architecture. An addon can resolve successfully
 but fail because a required function or behavior is missing. The extension documents
 passing macOS smoke tests for @napi-rs/canvas and @webviewjs/webview; these are not

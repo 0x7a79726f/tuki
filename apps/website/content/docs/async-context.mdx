@@ -24,6 +24,10 @@ Stores propagate through promise reactions, `await`, thenables, async generators
 operations retain independent stores. Promise reactions capture the context where they
 are registered, even when another context later resolves the promise.
 
+Message ports, worker messages, subprocess IPC and UDP receive callbacks use their
+resource's creation context. An `enterWith()` call inside one delivery does not change
+the next delivery. Use `run()` to scope changes within a listener.
+
 ## Storage scopes
 
 `run(store, callback, ...args)` temporarily changes one storage instance. It restores that
