@@ -16,8 +16,8 @@ archives. Node.js and pnpm are not required to build or run Tuki.
 ```sh
 git clone https://github.com/tukijs/tuki.git
 cd tuki
-cargo build --release -p tuki-cli
-./target/release/tuki example.ts
+cargo build --release --locked -p tuki-cli
+./target/release/tuki examples/hello-world/index.js
 ```
 
 On Windows, use `.\target\release\tuki.exe`. Add `--no-default-features` when building a
@@ -25,11 +25,15 @@ JavaScript-only executable.
 
 ## Status and documentation
 
-Tuki supports ES modules, CommonJS, package resolution, and selected Web and Node.js APIs.
-The Fetch interfaces (`Headers`, `Request`, `Response`, and `FormData`) and an initial
-HTTP(S) `fetch()` client are available. Tuki is not a drop-in replacement for Node.js
-or a browser. Networking modules, native addons, Node-API, and runtime TypeScript type
-checking remain unsupported.
+Tuki implements the following API families:
+
+- ES modules, CommonJS, npm package resolution and TypeScript transformation.
+- Fetch, Web Streams, Web Crypto, Blob, URL, workers and WebAssembly.
+- Native HTTP, TCP and UDP APIs, including TLS and HTTP/2.
+- Selected Node.js APIs, including filesystem, networking, streams, child processes, worker threads, async context, SQLite and partial Node-API native addon loading.
+- An embeddable Rust runtime with configurable extensions and host-driven Fetch dispatch.
+
+These are implementation areas, not claims of full conformance. Tuki is not a drop-in replacement for Node.js or a browser. It does not provide a package manager, runtime TypeScript typechecking or a hardened security sandbox.
 
 - [Getting started](apps/website/content/docs/getting-started.mdx)
 - [Modules and TypeScript](apps/website/content/docs/modules.mdx)
@@ -43,6 +47,8 @@ The [Fumadocs website](apps/website/README.md) serves documentation at `/docs` a
 `/compatibility`. Reports include missing APIs, failures, blocked tests, and incomplete runs.
 Test success and API implementation coverage are separate measurements.
 
+See [contributing](CONTRIBUTING.md) and [security policy](SECURITY.md).
+
 Tuki is licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ### HTTP server
@@ -53,4 +59,4 @@ const server = serve({ port: 3000, fetch: () => new Response('Hello from Tuki') 
 console.log(server.url.href);
 ```
 
-The initial HTTP server supports HTTP/1.1 and native streaming bodies. See the [HTTP extension](extensions/http/README.md) for scope and lifecycle controls.
+The HTTP server supports HTTP/1.1, HTTP/2, TLS and native streaming bodies. See the [HTTP extension](extensions/http/README.md) for scope and lifecycle controls.

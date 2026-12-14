@@ -41,16 +41,14 @@ they use. Filesystem support enables Tokio's filesystem feature in its own crate
 | `tuki-timers`           | Timer globals, `node:timers`, and promise timers                                   | None                                          |
 | `tuki-url`              | `URL`, `URLSearchParams`, `URLPattern`, and shared native IDNA                     | `webidl`                                      |
 | `tuki-fs`               | Filesystem operations and `node:fs` modules                                        | `node`, `encoding`, `node-url`, `node-stream` |
-| `tuki-node`             | Buffer, `node:util`, and formatting defaults                                       | `encoding`, `webidl`, `blob`                  |
-
+| `tuki-node` | Node compatibility APIs | `encoding`, `webidl`, `blob`, `workers` |
 | `tuki-performance` | Monotonic clock, user timing and `node:perf_hooks` | `events`, `webidl` |
 | `tuki-streams` | Web Streams and native byte sources and sinks | `webidl`, `events` |
 | `tuki-blob` | `Blob`, `File`, and object URL integration | `webidl`, `encoding`, `streams` |
-| `tuki-http` | HTTP/1.1 server, `tuki:http` | `fetch`, `streams`, `events`, `url` |
+| `tuki-http` | HTTP/1.1 and HTTP/2 server, `tuki:http` | `fetch`, `streams`, `events`, `url` |
 | `tuki-fetch` | `Headers`, `Request`, `Response`, `FormData`, and body processing | `webidl`, `events`, `encoding`, `url`, `streams`, `blob` |
 
-The extensions live in
-`extensions/{console,crypto,encoding,events,structured-clone,timers,fs,node,url,webidl,streams,blob,fetch,performance,http}`. Each owns its
+The extensions live under `extensions/`, including TCP, UDP, TLS, workers, WebAssembly and Node-API. Consult the extension descriptors for dependencies and `crates/tuki-runtime/Cargo.toml` for feature selection. Each owns its
 TypeScript sources, build script, and native operations. Their Rust dependencies
 point toward core. Encoding owns the reusable codecs, including distinct WHATWG
 and Node behavior. Core owns only the binary interop needed to transfer owned
@@ -363,8 +361,7 @@ Extension maps use the same cached structured-frame mapping as user TypeScript.
   calls. Extension initializers and built-in module loaders take `Ctx<'_>` by value. See
   [the JavaScript engine](/docs/libjs).
 
-There is no dynamic extension loading, runtime unloading, package resolution,
-CommonJS execution, networking API, permission system, or new standard JavaScript API.
+Extensions are statically linked and selected at runtime construction; dynamic extension loading and runtime unloading are not supported. Package resolution, CommonJS and networking are available in the standard runtime. Extension selection is not a permissions system or a sandbox.
 
 See [extension benchmarks](/docs/benchmarks/extension) for measurements and validation boundaries.
 
@@ -379,11 +376,10 @@ The `fetch` Cargo feature installs `Headers`, `Request`, `Response`, and `FormDa
 It enables the blob, URL, and event features and their transitive dependencies. The
 interfaces support local body construction and consumption, including Web Streams and
 multipart form data. The global `fetch()` function uses a pooled Rust HTTP client and native response
-byte streams. Uploads are currently buffered; browser policies and other URL schemes
-are not implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
+byte streams. Uploads are currently buffered. HTTP(S), runtime-local blob URLs and file URLs are supported; browser policies are not implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
 
 When the Node and Blob features are both enabled, the standard runtime also registers `tuki_node::stream::init()` (`node-stream`). It depends on `node`, `streams`, and `blob` and exposes the Node stream family, Web adapters, process stdio, TTY and child processes without changing the WHATWG Streams extension's implementation.
 
 ## HTTP server
 
-The `http` feature registers the strict public `tuki:http` module, backed by Hyper's HTTP/1.1 server. Both the manual Server and serve() helper use the Fetch and native Streams extensions. See [HTTP server](./http) for lifecycle and API details.
+The `http` feature registers the strict public `tuki:http` module, backed by Hyper's HTTP/1.1 and HTTP/2 server, including TLS. Both the manual Server and serve() helper use the Fetch and native Streams extensions. See [HTTP server](/docs/http) for lifecycle and API details.

@@ -10,7 +10,7 @@ Windows SDK, and the MSVC toolchain. See [engine setup](/docs/libjs) for platfor
 ```sh
 git clone https://github.com/tukijs/tuki.git
 cd tuki
-cargo build --release -p tuki-cli
+cargo build --release --locked -p tuki-cli
 ```
 
 Cargo downloads checksum-verified native archives through `libjs-sys`. Building Tuki does
@@ -51,6 +51,9 @@ cargo build --release -p tuki-cli --no-default-features
 ```sh
 ./target/release/tuki application.mjs first --second
 ./target/release/tuki --jitless application.mjs
+./target/release/tuki --random-seed=42 application.mjs
+./target/release/tuki --expose-gc application.mjs
+./target/release/tuki --localstorage-file=./storage.db application.mjs
 ./target/release/tuki --eval 'console.log(42)'
 ./target/release/tuki --print '6 * 7'
 ./target/release/tuki --env-file=.env application.mjs
@@ -58,7 +61,7 @@ cargo build --release -p tuki-cli --no-default-features
 ./target/release/tuki --watch application.mjs
 ./target/release/tuki --run build
 ./target/release/tuki --help
-./target/release/tuki --version
+./target/release/tuki --version # or -v
 ```
 
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the

@@ -98,7 +98,7 @@ traversal, self-references, `exports`, `imports`, conditions, patterns, legacy `
 and symlinked npm/pnpm layouts. Import conditions are `node`, `import`, `module-sync`, and
 `node-addons`. Require conditions replace `import` with `require`. Package key order determines
 which matching condition wins. Tuki does not add its own condition. Selecting a native addon
-entrypoint does not make it executable.
+entrypoint does not guarantee its ABI or required functions are supported.
 
 Registered built-ins and aliases take precedence. Unknown `node:` and `tuki:` specifiers
 are rejected. Package import redirects to Node built-ins return through the registry's
@@ -297,8 +297,7 @@ has `resolve`, `resolve.paths`, `cache`, and `main`.
 
 Errors carry Node's codes: `MODULE_NOT_FOUND` with a require stack, `ERR_INVALID_ARG_TYPE`,
 `ERR_INVALID_ARG_VALUE`, `ERR_REQUIRE_ASYNC_MODULE`, `ERR_REQUIRE_CYCLE_MODULE`,
-`ERR_UNKNOWN_FILE_EXTENSION` for JSX, TSX, and declaration files, and `ERR_DLOPEN_DISABLED`
-for `.node` addons.
+`ERR_UNKNOWN_FILE_EXTENSION` for JSX, TSX, and declaration files. Native addon loading requires the Node-API extension.
 
 ### TypeScript CommonJS
 
@@ -321,12 +320,11 @@ the `typescript` feature like other TypeScript.
   formatter hides.
 - `module.register`, loader hooks, `Module._load`, and other private
   Node internals are not implemented.
-- Native addons, Node-API, and remote imports are not supported.
+- Remote imports and ESM native addon loading are not supported. CommonJS can load supported Node-API addons, but V8/NAN and the Node C++ ABI are not supported.
 
 ## Compatibility boundaries
 
-Resolution success does not guarantee a package can execute. Native addons and runtime
-APIs beyond the installed extensions remain unsupported. There is no package manager or
+Resolution success does not guarantee a package can execute. Native addons may require unsupported ABI functions; runtime APIs beyond the installed extensions are unavailable. There is no package manager or
 automatic installation. Package tests create local fixtures and do not contact a package
 registry. The opt-in npm smoke suite is the exception.
 

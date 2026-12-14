@@ -3,7 +3,7 @@ title: Fetch
 description: Send HTTP requests and consume response bodies.
 ---
 
-Use `fetch()` with HTTP or HTTPS URLs. It resolves after the response headers arrive.
+Use `fetch()` with HTTP, HTTPS, runtime-local `blob:` or `file:` URLs. It resolves after the response headers arrive.
 Read or cancel the body to release its connection resources.
 
 ```js
@@ -42,7 +42,7 @@ Zstandard decoding. Decoding can remove `Content-Encoding` and `Content-Length`.
 ## Limits
 
 There is no browser CORS enforcement, ambient cookie jar, browser cache or proxy support.
-Only HTTP and HTTPS URLs are accepted. Nonempty integrity metadata is rejected.
+Other URL schemes are not supported. Nonempty integrity metadata is rejected.
 FormData does not accept DOM forms. Fetch objects cannot be structured-cloned.
 
 The standard runtime includes the `fetch` Cargo feature. Minimal embedders register

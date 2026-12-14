@@ -3,7 +3,7 @@ title: HTTP server
 description: Start and control an HTTP server with tuki:http.
 ---
 
-A standalone HTTP/1.1 server backed by Hyper and Tokio. Use the Fetch Request
+A standalone HTTP/1.1 and HTTP/2 server backed by Hyper and Tokio. Use the Fetch Request
 and Response types rather than a separate Node HTTP message model.
 
 ## Quick start
@@ -64,18 +64,27 @@ shutdown. Cancelling a response body cancels its server-side source.
 
 ## Scope
 
-The server supports HTTP/1.1 over TCP.
-TLS listeners, HTTP/2, upgrades, WebSocket, Unix sockets, routing, idle timeout
-controls, exact status reason phrases, trailers, and Node's http module are deferred.
+The Fetch-style server accepts a version option:
+
+| Version | Plaintext | TLS |
+| --- | --- | --- |
+| `1` (default) | HTTP/1.1 | HTTP/1.1 |
+| `2` | HTTP/2 prior knowledge (h2c) | HTTP/2 with ALPN |
+| `'auto'` | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiation |
+
+Pass `tls: { key, cert }` to enable HTTPS. HTTP/1.1 upgrade to h2c, WebSocket,
+Unix sockets, HTTP/3, routing, idle timeout controls, exact status reason phrases
+and trailers remain outside this API's documented scope. Node HTTP modules are
+separate compatibility adapters.
 Hyper controls hop-by-hop headers and response framing. Valid explicit Content-Length
 headers are preserved, and Hyper closes responses whose streams end before the declared
 length. Without a declared length, Hyper chooses the framing. The request head timeout is 10 seconds.
 GET/HEAD bodies are not exposed. No implicit global server, worker pool or CLI mode.
 The server API is inspired by Bun. It is not a drop-in Bun server implementation.
-Passing `tls`, `unix` or `websocket` options throws before binding a listener.
+Passing `unix` or `websocket` options throws before binding a listener.
 
 ## Integration
 
 Runtime extension name and Cargo feature: http. The standard runtime includes
 it by default. Minimal embedders register tuki_http::init() with fetch, streams,
-events and url (and their transitive dependencies). Native operations remain private.
+events, url and tls (and their transitive dependencies). Native operations remain private.

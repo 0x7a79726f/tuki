@@ -1,6 +1,6 @@
 ---
-title: 'Node.js process, Buffer, and scheduling'
-description: 'Node.js process, Buffer, and scheduling in Tuki.'
+title: 'Node.js compatibility'
+description: 'Implemented Node.js API families and their compatibility limits.'
 ---
 
 The `node` extension provides a subset of Node's process model, including `Buffer`,
@@ -229,7 +229,7 @@ support duplicate keys, custom separators and codecs, and key limits. They are k
 separate from modern search-parameter semantics. Node-specific argument validation
 is enabled only when the Node URL descriptor is installed.
 
-Blob object URLs and legacy deprecation warnings are deferred. Engine-generated
+Web Blob object URLs are available; legacy deprecation warning parity remains incomplete. Engine-generated
 error wording and Node's platform-dependent URLPattern group enumeration can differ.
 See [URLs](/docs/url), [the test manifests](https://github.com/tukijs/tuki/blob/main/tests/node/url/manifest.json), and
 [URL measurements](/docs/benchmarks/url) for exact coverage and limitations.
@@ -433,7 +433,7 @@ port allocation are not implemented.
 
 ### Web Storage and deterministic execution
 
-The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `localStorage` (a file configured using `--localstorage-file=FILE`). The globals are installed without feature flags. Storage is synchronous and limited to 10 MiB of UTF-16 key/value data. Local storage is unencrypted. Its database schema is Tuki-specific. Storage events are not implemented.
+The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `localStorage` (a file configured using `--localstorage-file=FILE`). Accessing localStorage without a configured file throws SecurityError. The globals are installed without feature flags. Storage is synchronous and limited to 10 MiB of UTF-16 key/value data. Local storage is unencrypted. Its database schema is Tuki-specific. Storage events are not implemented.
 
 `--random-seed=SEED` selects a deterministic SplitMix64 sequence for the primary realm's `Math.random()` (not V8's sequence). Cryptographic randomness is unchanged. `--expose-gc` exposes synchronous `gc()`; `-v` is an alias for `--version`.
 
