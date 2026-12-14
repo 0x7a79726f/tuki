@@ -86,7 +86,7 @@ math implementation. Tuki's independent-workspace CI exercises this path.
 
 `tuki_core::engine::version()` returns the pinned Ladybird commit, and `ENGINE_NAME` is
 `LibJS`. With the `node` extension, `process.versions.libjs` reports the same commit. Tuki
-does not report Node or V8 versions.
+also exposes fixed Node and V8 compatibility version fields for npm packages. They do not identify the engine; LibJS is the only JavaScript engine.
 
 ## Threads and garbage collection
 

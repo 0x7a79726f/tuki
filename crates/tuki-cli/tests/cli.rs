@@ -1256,9 +1256,10 @@ fn process_metadata_kill_and_warning() {
             process.getBuiltinModule('missing-tuki-module') !== undefined)
             throw new Error('builtin lookup');
         if (release.name !== 'tuki' || !versions.ada || !versions.icu4x || !versions.tokio ||
-            versions.v8 !== undefined || versions.node !== undefined || features.uv !== false ||
+            versions.v8 !== '13.6.233.17-node.66' || versions.node !== '24.24.0' ||
+            process.version !== 'v' + versions.node || !versions.tuki || !versions.libjs || features.uv !== false ||
             !features.require_module || typeof features.debug !== 'boolean')
-            throw new Error('metadata');
+            throw new Error('metadata: ' + JSON.stringify({ versions, features, release, version: process.version }));
         const start = uptime();
         await new Promise(resolve => setTimeout(resolve, 20));
         if (uptime() <= start || !kill(process.pid, 0)) throw new Error('uptime/kill');

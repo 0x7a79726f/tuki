@@ -165,11 +165,11 @@ async fn embedded_process_defaults_are_empty_and_isolated() {
 #[tokio::test]
 async fn process_versions_describe_tuki_and_libjs() {
     run(r#"
-        equal(process.version, `v${process.versions.tuki}`);
+        equal(process.version, `v${process.versions.node}`);
         equal(process.versions.libjs.length, 40);
         equal(process.versions.quickjs, undefined);
-        equal(process.versions.node, undefined);
-        equal(process.versions.v8, undefined);
+        equal(process.versions.node, '24.24.0');
+        equal(process.versions.v8, '13.6.233.17-node.66');
         equal(process.release.name, 'tuki');
 
         const descriptor = Object.getOwnPropertyDescriptor(process, 'version');

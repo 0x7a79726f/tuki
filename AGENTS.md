@@ -291,9 +291,9 @@ first. ESM entrypoints drain promise jobs first. Compare ordering changes with N
 `process.exit()` uses `termination::request_exit`. It interrupts the LibJS VM and the event
 loop stops before more ticks, jobs, or host callbacks run. LibJS interrupts are permanent,
 so later executions return `TukiError::Terminated`. Embedders receive
-`TukiError::Exit`. Only the CLI calls `std::process::exit`. `process.version` and
-`process.versions` report Tuki, its build commit as `tukiCommitHash`, and the LibJS revision, plus build-derived dependency versions. Never
-claim Node or V8 versions or V8 heap statistics. See `apps/website/content/docs/node-compat.mdx`.
+`TukiError::Exit`. Only the CLI calls `std::process::exit`. `process.versions.tuki`,
+`tukiCommitHash`, and `libjs` identify the actual runtime, build commit and engine.
+`process.version`, `process.versions.node`, and `process.versions.v8` expose fixed compatibility values for npm packages, not installed engines. Do not claim full Node/V8 compatibility or fabricate V8 heap statistics. See `apps/website/content/docs/node-compat.mdx`.
 
 ## Build metadata and diagnostics
 

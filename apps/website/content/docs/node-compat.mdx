@@ -121,12 +121,14 @@ arguments after the script. `argv0` is the original first argument, and `execArg
 
 ### Versions
 
-`process.version` is `v` followed by the Tuki version. `process.versions` includes Tuki, LibJS and resolved dependency versions; `process.release.name` is `tuki`. `libjs` is the
+`process.version` reports the fixed Node compatibility version, prefixed with `v`. `process.versions` includes Tuki, LibJS and resolved dependency versions; `process.release.name` is `tuki`. `libjs` is the
 40-character Ladybird commit that Tuki's LibJS was built from. `tukiCommitHash` is
 the full Git commit hash resolved when Tuki was built. It is absent when the build had no
-repository metadata. See [builds and diagnostics](/docs/builds). There is no `versions.node` or
-`versions.v8`. Libraries that check `process.versions.node` to detect Node treat Tuki as
-another runtime, which is accurate.
+repository metadata. See [builds and diagnostics](/docs/builds). For npm compatibility,
+`versions.node` reports `24.24.0` and `versions.v8` reports `13.6.233.17-node.66`.
+These fixed compatibility values do not identify an installed Node.js or V8 engine, or imply
+full compatibility. Use `process.versions.tuki` and `process.versions.libjs` for actual runtime
+and engine identification.
 
 ### Memory usage
 
