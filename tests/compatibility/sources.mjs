@@ -48,10 +48,20 @@ export async function checkoutSource(pin, directory) {
     }
     await command(
         'git',
-        ['fetch', '--depth=1', ...(pin.suite === 'node' ? ['--filter=blob:none'] : []), 'origin', pin.revision],
+        [
+            'fetch',
+            '--depth=1',
+            ...(pin.suite === 'node' ? ['--filter=blob:none'] : []),
+            'origin',
+            pin.revision,
+        ],
         options,
     );
-    await command('git', ['-c', 'core.autocrlf=false', 'checkout', '--detach', 'FETCH_HEAD'], options);
+    await command(
+        'git',
+        ['-c', 'core.autocrlf=false', 'checkout', '--detach', 'FETCH_HEAD'],
+        options,
+    );
 }
 
 export async function verifySource(pin) {
@@ -66,11 +76,13 @@ export async function verifySource(pin) {
             `Missing upstream source for ${pin.suite}. Run node tests/compatibility/acquire.mjs ${pin.suite} first.`,
         );
     }
-    const revision = await command('git', ['rev-parse', 'HEAD'], { cwd: directory });
-    const origin = await command('git', ['remote', 'get-url', 'origin'], { cwd: directory });
-    const changes = await command('git', ['status', '--porcelain', '--untracked-files=no'], {
+    const offline = {
         cwd: directory,
-    });
+        env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+    };
+    const revision = await command('git', ['rev-parse', 'HEAD'], offline);
+    const origin = await command('git', ['remote', 'get-url', 'origin'], offline);
+    const changes = await command('git', ['status', '--porcelain', '--untracked-files=no'], offline);
 
     if (revision !== pin.revision || origin !== pin.repository || changes) {
         throw new Error(`Source identity or tracked contents differ for ${pin.suite}`);
@@ -83,7 +95,7 @@ export async function verifySource(pin) {
         const required = await command(
             'git',
             ['ls-files', '-t', '--', 'test', 'tools', 'src/node_version.h', 'LICENSE'],
-            { cwd: directory, maxOutput: 64 * 1024 * 1024 },
+            { ...offline, maxOutput: 64 * 1024 * 1024 },
         );
         if (required.split('\n').some((line) => line.startsWith('S '))) {
             throw new Error('Incomplete Node sparse checkout; reacquire the pinned source');

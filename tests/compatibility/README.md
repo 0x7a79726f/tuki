@@ -17,6 +17,10 @@ from the existing Node URL and WPT manifests. Acquisition verifies the origin,
 commit, tracked contents, license, and Node source version. Upstream source and
 license files remain together. Do not commit these checkouts.
 
+If the old `target/compatibility/sources` cache already exists and the new path does
+not, move it to `artifacts/compatibility/sources` to avoid downloading WPT again.
+An existing full Node checkout remains usable; fresh Node acquisitions are sparse.
+
 Inventory and execution use the acquired files offline. Python 3.9 or newer and Git
 are required. WPT manifest generation uses its vendored libraries and a checksum-pinned copy of
 PyYAML, matching the upstream requirements. Acquisition caches the Python sources
