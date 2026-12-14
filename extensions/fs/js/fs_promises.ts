@@ -1,7 +1,7 @@
 import { FileHandle } from 'tuki:fs/file_handle';
 import { openAsync } from 'tuki:fs/fd_api';
 import { primordials } from 'tuki:core/primordials';
-import { invalidArgType } from 'tuki:node/errors';
+import { codedError, invalidArgType } from 'tuki:node/errors';
 
 export async function open(path, flags = 'r', mode = 0o666) {
     return new FileHandle(await openAsync(path, flags, mode));
@@ -39,11 +39,18 @@ export async function lchown(path, uid, gid) {
     return api.lchownAsync(path, uid, gid);
 }
 
-export const lchmod = api.hasLchmod
-    ? async function lchmod(path, mode) {
-          return api.lchmodAsync(path, mode);
-      }
-    : undefined;
+// Unlike the callback API, Node always exposes the promise version.
+export async function lchmod(path, mode) {
+    if (!api.hasLchmod) {
+        throw codedError(
+            primordials.Error,
+            'ERR_METHOD_NOT_IMPLEMENTED',
+            'The lchmod() method is not implemented',
+        );
+    }
+
+    return api.lchmodAsync(path, mode);
+}
 
 export async function utimes(path, atime, mtime) {
     return api.utimesAsync(path, atime, mtime);

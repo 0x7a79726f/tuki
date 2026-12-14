@@ -425,7 +425,7 @@ Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
 `node:fs` includes synchronous and callback descriptor operations (open, close, read, write, readv, writev, fstat, fsync, fdatasync, ftruncate, fchmod, fchown, futimes) and numeric descriptors for whole-file reads and writes. Descriptor IDs are runtime-local rather than native handles. Use process.stdin for cancellable asynchronous input on fd 0.
 
-Path operations include `chown()`, `lchown()`, `utimes()` and `lutimes()` in synchronous, callback and promise forms. `lchmod()` is defined only on macOS, as in Node. On Windows, ownership changes succeed without effect, matching libuv.
+Path operations include `chown()`, `lchown()`, `utimes()` and `lutimes()` in synchronous, callback and promise forms. As in Node, `lchmod()` and `lchmodSync()` are defined only on macOS, and `fs.promises.lchmod()` rejects with `ERR_METHOD_NOT_IMPLEMENTED` on other platforms. On Windows, ownership changes succeed without effect, matching libuv.
 
 `cp()`, `cpSync()` and `fs.promises.cp()` follow Node's copy algorithm, including filters, `force`, `errorOnExist`, `dereference`, `verbatimSymlinks`, `preserveTimestamps` and `mode`. The code is loaded on first use. Node runs parts of `cpSync()` in C++; Tuki runs the same checks in JavaScript and reports the same error codes.
 

@@ -94,12 +94,19 @@ test('chown and lchown keep ids with -1 and validate ranges', () =>
         assertThrows(() => fs.chown(file, 0, 0), { code: 'ERR_INVALID_ARG_TYPE' });
     }));
 
-test('lchmod exists only on macOS', () => {
+test('lchmod exists only on macOS, and the promise version rejects elsewhere', async () => {
     const available = process.platform === 'darwin';
 
     equal(typeof fs.lchmod === 'function', available);
     equal(typeof fs.lchmodSync === 'function', available);
-    equal(typeof fsp.lchmod === 'function', available);
+    equal(typeof fsp.lchmod, 'function');
+
+    if (!available) {
+        await assertRejects(() => fsp.lchmod('missing', 0o644), {
+            code: 'ERR_METHOD_NOT_IMPLEMENTED',
+            message: 'The lchmod() method is not implemented',
+        });
+    }
 });
 
 test('close accepts a missing callback and positions accept -1 and bigints', () =>

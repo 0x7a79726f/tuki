@@ -1,4 +1,7 @@
-import process, { chdir, getuid } from 'node:process';
+// A namespace import, because Node has no getuid export on Windows.
+import * as processModule from 'node:process';
+
+const { default: process, chdir } = processModule;
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, assert, assertStrictEquals as equal, assertThrows } from '../../harness/mod.mjs';
@@ -33,11 +36,12 @@ test('process.chdir changes the working directory and reports libuv errors', () 
 test('process credential getters exist only on POSIX platforms', () => {
     if (process.platform === 'win32') {
         equal(process.getuid, undefined);
+        equal(processModule.getuid, undefined);
         equal('getgroups' in process, false);
         return;
     }
 
-    equal(getuid, process.getuid);
+    equal(processModule.getuid, process.getuid);
     for (const name of ['getuid', 'geteuid', 'getgid', 'getegid']) {
         const id = process[name]();
         assert(Number.isInteger(id) && id >= 0, name);
