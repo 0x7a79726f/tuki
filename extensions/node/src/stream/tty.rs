@@ -300,7 +300,8 @@ mod tests {
                     &mut slave,
                     std::ptr::null_mut(),
                     std::ptr::null_mut(),
-                    &mut size,
+                    // macOS declares this argument mutable and Linux does not.
+                    &raw mut size,
                 )
             },
             0

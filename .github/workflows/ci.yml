@@ -93,9 +93,27 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: cargo check --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
+      # A standalone engine build has no native archive to provide AK's math symbols. Compile them
+      # from the LLVM libc headers that the engine pins. Run outside the repository because its
+      # Cargo config sets LADYBIRD_LINKS_AK, which skips that compilation.
       - name: Typed native call code generation
-        run: cargo test --manifest-path third_party/ladybird/Cargo.toml -p libjs_jit --lib fast_native_calls ${{ env.PROFILE_FLAG }} --target-dir target
-        shell: bash
+        run: |
+          port=third_party/ladybird/Meta/CMake/vcpkg/overlay-ports/llvm-libc
+          revision=$(jq -r '."version-string"' "$port/vcpkg.json")
+          llvm="${RUNNER_TEMP//\\//}/llvm"
+          git init --quiet "$llvm"
+          git -C "$llvm" config core.longpaths true
+          git -C "$llvm" remote add origin https://github.com/llvm/llvm-project
+          git -C "$llvm" sparse-checkout set libc
+          git -C "$llvm" fetch --quiet --depth=1 --filter=blob:none origin "$revision"
+          git -C "$llvm" checkout --quiet FETCH_HEAD
+          if [[ $RUNNER_OS == Windows ]]; then export CXX=clang-cl; fi
+          workspace="$PWD"
+          cd "$RUNNER_TEMP"
+          LLVM_LIBC_INCLUDE_DIR="$llvm/libc" cargo test \
+            --manifest-path "$workspace/third_party/ladybird/Cargo.toml" \
+            -p libjs_jit --lib fast_native_calls ${{ env.PROFILE_FLAG }} \
+            --target-dir "$workspace/target"
       - run: cargo test --workspace --no-fail-fast ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
       - name: Typed native calls without JIT
@@ -239,4 +257,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
+      - name: Prepare the engine manifests referenced by Cargo
+        run: python tools/libjs/prepare_sources.py
       - run: cargo metadata --locked --format-version 1 > /dev/null

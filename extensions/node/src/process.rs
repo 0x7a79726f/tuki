@@ -170,12 +170,11 @@ pub fn process_umask(ctx: Ctx<'_>, mask: Option<u32>) -> Result<u32> {
             return Ok(unsafe { libc::umask((mask & 0o777) as libc::mode_t) } as u32);
         }
         #[cfg(target_os = "linux")]
-        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
-            if let Some(value) = status.lines().find_map(|line| line.strip_prefix("Umask:")) {
-                if let Ok(mask) = u32::from_str_radix(value.trim(), 8) {
-                    return Ok(mask);
-                }
-            }
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status")
+            && let Some(value) = status.lines().find_map(|line| line.strip_prefix("Umask:"))
+            && let Ok(mask) = u32::from_str_radix(value.trim(), 8)
+        {
+            return Ok(mask);
         }
         let previous = unsafe { libc::umask(0o777) };
         unsafe { libc::umask(previous) };

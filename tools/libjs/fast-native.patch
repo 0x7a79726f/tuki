@@ -368,7 +368,7 @@ index d71681b..269635f 100644
 +    use libjs_abi::{FastNativeCall, FastNativeType as T};
 +
 +    let function = low_cell(&[0; 4]);
-+    let function_value = fake_heap::object_value(function.as_ptr() as u64);
++    let function_value = object_value(function);
 +    let program = assemble(|_| {
 +        vec![
 +            Instruction::Enter,

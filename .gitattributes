@@ -1,3 +1,5 @@
+# Applied to an LF checkout of the engine by tools/libjs/prepare_sources.py.
+tools/libjs/*.patch -text
 # Preserve checksum-pinned upstream bytes on every platform.
 tests/wpt/vendor/** -text
 tests/node/url/vendor/** -text

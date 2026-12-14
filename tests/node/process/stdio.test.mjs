@@ -234,7 +234,14 @@ for (const name of ['stdout', 'stderr']) {
                     equal(result.callbacks, 2);
                     equal(result.pending, false);
                     equal(result.needDrain, false);
-                    equal(result.events.join(','), 'drain,first,second,tail');
+                    // Node emits drain after the first callback instead if the pipe has no
+                    // room for the second write when the first one completes.
+                    const events = result.events.join(',');
+                    assert(
+                        events === 'drain,first,second,tail' ||
+                            events === 'first,drain,second,tail',
+                        events,
+                    );
                 }
             } finally {
                 clearTimeout(resume);
