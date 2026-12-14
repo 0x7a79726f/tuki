@@ -46,9 +46,10 @@ declare module 'tuki:http/ops' {
               number,
           ]
     >;
-    export function serverNextBatch(
-        handle: unknown,
-    ): Promise<NonNullable<Awaited<ReturnType<typeof serverNext>>>[]>;
+    type FetchExchange = [unknown, string, string, unknown];
+    export function serverNextBatch(handle: unknown): FetchExchange[] | Promise<FetchExchange[]>;
+    export function requestHeaders(ticket: unknown): [string[], string[]];
+    export function requestPeer(ticket: unknown): [string, number, 'IPv4' | 'IPv6'];
     export function serverStop(handle: unknown, force: boolean): void;
     export function serverRef(handle: unknown, referenced: boolean): void;
     export function serverPending(handle: unknown): number;

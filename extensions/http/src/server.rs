@@ -56,6 +56,14 @@ pub struct Ticket {
     reply: Option<oneshot::Sender<Response<OutgoingBody>>>,
     done: watch::Receiver<Option<bool>>,
     head: bool,
+    // Only the Fetch-based server needs lazy metadata. The Node HTTP/2
+    // adapter continues to receive its existing eager exchange tuple.
+    metadata: Option<RequestMetadata>,
+}
+
+struct RequestMetadata {
+    headers: HeaderMap,
+    peer: SocketAddr,
 }
 
 struct Exchange {
@@ -130,6 +138,7 @@ async fn dispatch(
                 reply: Some(reply),
                 done,
                 head,
+                metadata: None,
             },
         })
         .await
@@ -338,6 +347,22 @@ pub fn server_run<'js>(
     Ok(promise)
 }
 
+fn request_header_arrays(headers: &HeaderMap) -> (Vec<String>, Vec<String>) {
+    let mut names = Vec::with_capacity(headers.len());
+    let mut values = Vec::with_capacity(headers.len());
+    for (name, value) in headers {
+        names.push(name.as_str().to_owned());
+        values.push(
+            value
+                .as_bytes()
+                .iter()
+                .map(|byte| char::from(*byte))
+                .collect::<String>(),
+        );
+    }
+    (names, values)
+}
+
 impl<'js> IntoJs<'js> for Exchange {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
         let Exchange {
@@ -347,18 +372,7 @@ impl<'js> IntoJs<'js> for Exchange {
             ticket,
         } = self;
         let (parts, incoming) = request.into_parts();
-        let mut names = Vec::new();
-        let mut values = Vec::new();
-        for (name, value) in &parts.headers {
-            names.push(name.as_str().to_owned());
-            values.push(
-                value
-                    .as_bytes()
-                    .iter()
-                    .map(|byte| char::from(*byte))
-                    .collect::<String>(),
-            );
-        }
+        let (names, values) = request_header_arrays(&parts.headers);
         let version = match parts.version {
             http::Version::HTTP_2 => 2,
             _ => 1,
@@ -387,6 +401,77 @@ impl<'js> IntoJs<'js> for Exchange {
     }
 }
 
+// The native HTTP handler often does not inspect headers or the peer address.
+// Move those into the ticket rather than allocating JS strings and arrays.
+struct FetchExchange(Exchange);
+
+impl<'js> IntoJs<'js> for FetchExchange {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        let Exchange {
+            request,
+            peer,
+            url,
+            mut ticket,
+        } = self.0;
+        let (parts, incoming) = request.into_parts();
+        let body = if parts.method == hyper::Method::GET
+            || parts.method == hyper::Method::HEAD
+            || incoming.is_end_stream()
+        {
+            ctx.null()
+        } else {
+            readable_handle(ctx, IncomingSource(incoming))?
+        };
+        ticket.metadata = Some(RequestMetadata {
+            headers: parts.headers,
+            peer,
+        });
+        vec![
+            NativeObject::new(ctx, ticket)?.into_js(ctx)?,
+            parts.method.as_str().into_js(ctx)?,
+            url.into_js(ctx)?,
+            body,
+        ]
+        .into_js(ctx)
+    }
+}
+
+#[op]
+pub fn request_headers<'js>(
+    ctx: Ctx<'js>,
+    ticket: NativeObject<'js, Ticket>,
+) -> Result<Value<'js>> {
+    let mut ticket = ticket.borrow_mut()?;
+    let metadata = ticket
+        .metadata
+        .as_mut()
+        .ok_or_else(|| Error::message("Missing request metadata"))?;
+    let (names, values) = request_header_arrays(&metadata.headers);
+    let result = vec![names.into_js(ctx)?, values.into_js(ctx)?].into_js(ctx)?;
+    // The JS Request caches its Headers object. Release the native copy.
+    metadata.headers = HeaderMap::new();
+    Ok(result)
+}
+
+#[op]
+pub fn request_peer<'js>(
+    ctx: Ctx<'js>,
+    ticket: NativeObject<'js, Ticket>,
+) -> Result<Value<'js>> {
+    let peer = ticket
+        .borrow()?
+        .metadata
+        .as_ref()
+        .ok_or_else(|| Error::message("Missing request metadata"))?
+        .peer;
+    vec![
+        peer.ip().to_string().into_js(ctx)?,
+        (peer.port() as u32).into_js(ctx)?,
+        (if peer.is_ipv4() { "IPv4" } else { "IPv6" }).into_js(ctx)?,
+    ]
+    .into_js(ctx)
+}
+
 #[op]
 pub fn server_next<'js>(
     ctx: Ctx<'js>,
@@ -408,28 +493,47 @@ pub fn server_next<'js>(
     Ok(promise)
 }
 
-// Wait for one exchange, then drain already queued work without spawning an op
-// for each request. Keep the batch bounded so other VM work can make progress.
+// Use the existing bounded queue directly when it is ready. Only an empty
+// queue needs a Tokio task and host promise to wake the VM.
 #[op]
 pub fn server_next_batch<'js>(
     ctx: Ctx<'js>,
     handle: NativeObject<'js, ServerHandle>,
-) -> Result<Promise<'js>> {
+) -> Result<Value<'js>> {
+    const LIMIT: usize = 16;
     let (rx, referenced) = {
         let handle = handle.borrow()?;
         (handle.rx.clone(), handle.referenced)
     };
+    if let Ok(mut queue) = rx.try_lock() {
+        let mut exchanges = Vec::new();
+        let mut closed = false;
+        while exchanges.len() < LIMIT {
+            match queue.try_recv() {
+                Ok(exchange) => exchanges.push(FetchExchange(exchange)),
+                Err(mpsc::error::TryRecvError::Empty) => break,
+                Err(mpsc::error::TryRecvError::Disconnected) => {
+                    closed = true;
+                    break;
+                }
+            }
+        }
+        if closed || !exchanges.is_empty() {
+            drop(queue);
+            return exchanges.into_js(ctx);
+        }
+    }
     let (promise, id) = ops::spawn_tracked(
         ctx,
         async move {
-            let mut exchanges = Vec::with_capacity(16);
-            rx.lock().await.recv_many(&mut exchanges, 16).await;
-            Ok::<_, String>(exchanges)
+            let mut exchanges = Vec::with_capacity(LIMIT);
+            rx.lock().await.recv_many(&mut exchanges, LIMIT).await;
+            Ok::<_, String>(exchanges.into_iter().map(FetchExchange).collect::<Vec<_>>())
         },
         referenced,
     )?;
     handle.borrow_mut()?.next_id = Some(id);
-    Ok(promise)
+    promise.into_js(ctx)
 }
 
 #[op]

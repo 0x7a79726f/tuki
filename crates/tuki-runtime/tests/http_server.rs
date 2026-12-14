@@ -244,3 +244,57 @@ async fn http_server_batched_sync_async_and_thenable_responses() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn http_server_lazy_request_metadata_survives_response() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "lazy-metadata.mjs",
+            r#"
+        import { serve } from 'tuki:http';
+        const saved = [];
+        const server = serve({
+            hostname: '127.0.0.1', port: 0,
+            fetch(req, server) {
+                saved.push(req);
+                if (new URL(req.url).pathname === '/eager') {
+                    equal(req.headers.get('x-test'), 'eager');
+                    equal(req.headers, req.headers);
+                    equal(req.clone().headers.get('x-test'), 'eager');
+                    equal(server.requestIP(req).family, 'IPv4');
+                }
+                return new Response('ok');
+            },
+        });
+        try {
+            const requests = Array.from({ length: 40 }, (_, i) =>
+                fetch(new URL('/' + i, server.url), { headers: { 'x-test': String(i) } }));
+            const responses = await Promise.all(requests);
+            for (const response of responses) equal(await response.text(), 'ok');
+            equal(saved.length, 40);
+            for (const req of saved) {
+                const expected = new URL(req.url).pathname.slice(1);
+                equal(req.headers.get('x-test'), expected);
+                equal(req.headers, req.headers);
+                equal(new Request(req).headers.get('x-test'), expected);
+                equal(req.clone().headers.get('x-test'), expected);
+                equal(server.requestIP(req).family, 'IPv4');
+                assert(server.requestIP(req).port > 0);
+                let immutable = false;
+                try { req.headers.set('x-test', 'changed'); } catch { immutable = true; }
+                assert(immutable);
+            }
+            equal(await (await fetch(new URL('/eager', server.url), {
+                headers: { 'x-test': 'eager' },
+            })).text(), 'ok');
+            equal(server.requestIP(new Request(server.url)), null);
+        } finally {
+            await server.stop(true);
+        }
+    "#,
+        )
+        .await
+        .unwrap();
+}

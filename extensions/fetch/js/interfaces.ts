@@ -417,6 +417,8 @@ interface RequestState extends BodyHolder {
     historyNavigation: boolean;
     priority: string;
     signal: AbortSignal;
+    lazyHeaders?: () => [string[], string[]];
+    lazySignal?: () => AbortSignal;
 }
 
 interface RequestInit {
@@ -605,7 +607,7 @@ export class Request {
             fallbackMode = 'cors';
         } else {
             state = copyRequestState(inputState);
-            signal = inputState.signal;
+            signal = requestSignal(inputState);
         }
 
         if (options.window !== undefined && options.window !== null) {
@@ -698,7 +700,7 @@ export class Request {
         state.signal = loadEvents().createDependentAbortSignal(signal === null ? [] : [signal]);
 
         const inputHeaders =
-            inputState === undefined ? undefined : headersRecord(inputState.headers);
+            inputState === undefined ? undefined : headersRecord(requestHeaders(inputState));
         let guard: Guard = 'request';
 
         if (state.mode === 'no-cors') {
@@ -811,7 +813,7 @@ export class Request {
     }
 
     get headers(): Headers {
-        return requestState(this).headers;
+        return requestHeaders(requestState(this));
     }
 
     get destination(): string {
@@ -866,7 +868,7 @@ export class Request {
     }
 
     get signal(): AbortSignal {
-        return requestState(this).signal;
+        return requestSignal(requestState(this));
     }
 
     get duplex(): string {
@@ -885,7 +887,7 @@ export class Request {
         }
 
         const copy = copyRequestState(state);
-        const headers = headersRecord(state.headers);
+        const headers = headersRecord(requestHeaders(state));
 
         copy.headers = createHeaders(
             headers.guard,
@@ -893,7 +895,7 @@ export class Request {
             ArrayPrototypeSlice(headers.values),
         );
         copy.body = state.body === null ? null : bodyAlgorithms.cloneBody(state.body);
-        copy.signal = loadEvents().createDependentAbortSignal([state.signal]);
+        copy.signal = loadEvents().createDependentAbortSignal([requestSignal(state)]);
 
         return createRequest(copy);
     }
@@ -912,7 +914,7 @@ export class Request {
 
     arrayBuffer(): Promise<ArrayBuffer> {
         try {
-            return consume(requestState(this), 'arrayBuffer') as Promise<ArrayBuffer>;
+            return consumeRequest(requestState(this), 'arrayBuffer') as Promise<ArrayBuffer>;
         } catch (error) {
             return PromiseReject(error);
         }
@@ -920,7 +922,7 @@ export class Request {
 
     blob(): Promise<Blob> {
         try {
-            return consume(requestState(this), 'blob') as Promise<Blob>;
+            return consumeRequest(requestState(this), 'blob') as Promise<Blob>;
         } catch (error) {
             return PromiseReject(error);
         }
@@ -928,7 +930,7 @@ export class Request {
 
     bytes(): Promise<Uint8Array> {
         try {
-            return consume(requestState(this), 'bytes') as Promise<Uint8Array>;
+            return consumeRequest(requestState(this), 'bytes') as Promise<Uint8Array>;
         } catch (error) {
             return PromiseReject(error);
         }
@@ -936,7 +938,7 @@ export class Request {
 
     formData(): Promise<FormData> {
         try {
-            return consume(requestState(this), 'formData') as Promise<FormData>;
+            return consumeRequest(requestState(this), 'formData') as Promise<FormData>;
         } catch (error) {
             return PromiseReject(error);
         }
@@ -944,7 +946,7 @@ export class Request {
 
     json(): Promise<unknown> {
         try {
-            return consume(requestState(this), 'json');
+            return consumeRequest(requestState(this), 'json');
         } catch (error) {
             return PromiseReject(error);
         }
@@ -952,7 +954,7 @@ export class Request {
 
     text(): Promise<string> {
         try {
-            return consume(requestState(this), 'text') as Promise<string>;
+            return consumeRequest(requestState(this), 'text') as Promise<string>;
         } catch (error) {
             return PromiseReject(error);
         }
@@ -985,11 +987,33 @@ function defaultRequestState(url: string): RequestState {
     };
 }
 
+function requestHeaders(state: RequestState): Headers {
+    if (state.lazyHeaders !== undefined) {
+        const [names, values] = state.lazyHeaders();
+        state.headers = createHeaders('immutable', names, values);
+        state.lazyHeaders = undefined;
+    }
+    return state.headers;
+}
+
+function requestSignal(state: RequestState): AbortSignal {
+    if (state.lazySignal !== undefined) {
+        state.signal = state.lazySignal();
+        state.lazySignal = undefined;
+    }
+    return state.signal;
+}
+
+function consumeRequest(state: RequestState, kind: ConsumeKind): Promise<unknown> {
+    requestHeaders(state);
+    return consume(state, kind);
+}
+
 function copyRequestState(state: RequestState): RequestState {
     return {
         method: state.method,
         url: state.url,
-        headers: state.headers,
+        headers: requestHeaders(state),
         body: state.body,
         destination: state.destination,
         referrer: state.referrer,
@@ -1003,7 +1027,7 @@ function copyRequestState(state: RequestState): RequestState {
         reloadNavigation: state.reloadNavigation,
         historyNavigation: state.historyNavigation,
         priority: state.priority,
-        signal: state.signal,
+        signal: requestSignal(state),
     };
 }
 
@@ -1337,37 +1361,17 @@ function loadBodyAlgorithms(): Body {
 export function createIncomingRequest(
     method: string,
     url: string,
-    names: string[],
-    values: string[],
+    headers: () => [string[], string[]],
     stream: ReadableStream | null,
-    signal: AbortSignal | (() => AbortSignal),
+    signal: () => AbortSignal,
 ): Request {
     const state = defaultRequestState(url);
     state.method = method;
     state.mode = 'cors';
-    state.headers = createHeaders('immutable', names, values);
-    if (typeof signal === 'function') {
-        // Network requests need a signal only when code observes it. The factory
-        // must also handle a disconnect that occurred before the first access.
-        ObjectDefineProperty(state, 'signal', {
-            __proto__: null,
-            configurable: true,
-            enumerable: true,
-            get() {
-                const value = signal();
-                ObjectDefineProperty(state, 'signal', {
-                    __proto__: null,
-                    configurable: true,
-                    enumerable: true,
-                    writable: true,
-                    value,
-                });
-                return value;
-            },
-        } as PropertyDescriptor);
-    } else {
-        state.signal = signal;
-    }
+    // Keep the native metadata and abort signal lazy until a consumer needs
+    // them. No per-request property descriptors or eager Headers instance.
+    state.lazyHeaders = headers;
+    state.lazySignal = signal;
     state.body = stream === null ? null : { stream, source: null, owned: false, disturbed: false };
     return createRequest(state);
 }
@@ -1413,7 +1417,10 @@ export function responseForHttp(response: unknown): ResponseState {
 }
 
 export function requestForFetch(request: Request): RequestState {
-    return requestState(request);
+    const state = requestState(request);
+    requestHeaders(state);
+    requestSignal(state);
+    return state;
 }
 
 /** Construct an HTTP response without applying public ResponseInit restrictions. */

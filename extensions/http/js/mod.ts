@@ -29,6 +29,8 @@ import {
     serverPending,
     requestDone,
     requestStatus,
+    requestHeaders,
+    requestPeer,
     serverRespond,
     requestFail,
 } from 'tuki:http/ops';
@@ -105,7 +107,7 @@ export class Server {
     #completion: Promise<void> | undefined;
     #stopping = false;
     #referenced = true;
-    #peers = new WeakMap<Request, SocketAddress>();
+    #peers = new WeakMap<Request, unknown>();
 
     constructor(options: ServerOptions = {}) {
         if (options === null || typeof options !== 'object')
@@ -240,10 +242,10 @@ export class Server {
     }
 
     requestIP(request: Request): SocketAddress | null {
-        const address = WeakMapPrototypeGet(this.#peers, request);
-        return address === undefined
-            ? null
-            : { address: address.address, port: address.port, family: address.family };
+        const ticket = WeakMapPrototypeGet(this.#peers, request);
+        if (ticket === undefined) return null;
+        const [address, port, family] = requestPeer(ticket);
+        return { address, port, family };
     }
 
     /** Invoke the current handler without opening a TCP connection. */
@@ -307,7 +309,10 @@ export class Server {
                 PromisePrototypeThen(
                     ready,
                     () => {
-                        PromisePrototypeThen(this.#respond(incoming), noop, noop);
+                        const pending = this.#respond(incoming);
+                        if (pending !== undefined) {
+                            PromisePrototypeThen(pending, noop, () => this.#fail(incoming[0]));
+                        }
                     },
                     noop,
                 );
@@ -315,8 +320,14 @@ export class Server {
         }
     }
 
-    async #respond(incoming: Awaited<ReturnType<typeof serverNextBatch>>[number]): Promise<void> {
-        const [ticket, method, url, names, values, source, address, port, family] = incoming;
+    #fail(ticket: unknown): void {
+        try {
+            requestFail(ticket);
+        } catch {}
+    }
+
+    #respond(incoming: Awaited<ReturnType<typeof serverNextBatch>>[number]): void | Promise<void> {
+        const [ticket, method, url, source] = incoming;
         try {
             const stream = source === null ? null : createNativeReadableStream(source);
             let signal: ReturnType<typeof createAbortSignal> | undefined;
@@ -342,48 +353,70 @@ export class Server {
             // Request streams must observe disconnects even if the handler never
             // reads request.signal. Bodyless fixed responses need no watcher.
             if (stream !== null) getSignal();
-            const request = createIncomingRequest(method, url, names, values, stream, getSignal);
-            WeakMapPrototypeSet(this.#peers, request, { address, port, family });
+            const request = createIncomingRequest(
+                method,
+                url,
+                () => requestHeaders(ticket),
+                stream,
+                getSignal,
+            );
+            WeakMapPrototypeSet(this.#peers, request, ticket);
             const invocation = this.#invoke(request);
-            const response = isResponse(invocation) ? invocation : await invocation;
-            const state = responseForHttp(response);
-            const headers = headersRecord(state.headers);
-            const pairs: string[] = [];
-            for (let i = 0; i < headers.names.length; i++) {
-                pairs[pairs.length] = headers.names[i];
-                pairs[pairs.length] = headers.values[i];
+            if (isResponse(invocation)) {
+                return this.#send(ticket, method, invocation, getSignal);
             }
-            // Do not materialize streams for finite bodies that have never been exposed.
-            // Keep the old cancellation path for HEAD and body-forbidden responses.
-            const fixed =
-                state.body !== null &&
-                method !== 'HEAD' &&
-                state.status !== 204 &&
-                state.status !== 205 &&
-                state.status !== 304
-                    ? takeFixedBody(state.body)
-                    : undefined;
-            if (fixed !== undefined) {
-                serverRespond(ticket, state.status, pairs, true, fixed);
-                return;
-            }
-            const body = state.body === null ? null : bodyStream(state.body);
-            const sink = serverRespond(ticket, state.status, pairs, body !== null, undefined);
-            if (body !== null) {
-                if (sink !== null) {
-                    await pipeReadableToWritable(
-                        body,
-                        createNativeWritableStream(sink),
-                        getSignal(),
-                    );
-                } else {
-                    await cancelReadableStream(body, undefined);
-                }
-            }
+            return this.#respondAsync(ticket, method, invocation, getSignal);
         } catch {
-            // Before headers this sends a 500; after headers the native sink/pipe
-            // owns teardown and failure of the response body.
-            requestFail(ticket);
+            this.#fail(ticket);
+        }
+    }
+
+    async #respondAsync(
+        ticket: unknown,
+        method: string,
+        response: Promise<Response>,
+        getSignal: () => ReturnType<typeof createAbortSignal>,
+    ): Promise<void> {
+        try {
+            await this.#send(ticket, method, await response, getSignal);
+        } catch {
+            this.#fail(ticket);
+        }
+    }
+
+    #send(
+        ticket: unknown,
+        method: string,
+        response: Response,
+        getSignal: () => ReturnType<typeof createAbortSignal>,
+    ): void | Promise<void> {
+        const state = responseForHttp(response);
+        const headers = headersRecord(state.headers);
+        const pairs: string[] = [];
+        for (let i = 0; i < headers.names.length; i++) {
+            pairs[pairs.length] = headers.names[i];
+            pairs[pairs.length] = headers.values[i];
+        }
+        // Do not materialize streams for finite bodies that have never been exposed.
+        const fixed =
+            state.body !== null &&
+            method !== 'HEAD' &&
+            state.status !== 204 &&
+            state.status !== 205 &&
+            state.status !== 304
+                ? takeFixedBody(state.body)
+                : undefined;
+        if (fixed !== undefined) {
+            serverRespond(ticket, state.status, pairs, true, fixed);
+            return;
+        }
+        const body = state.body === null ? null : bodyStream(state.body);
+        const sink = serverRespond(ticket, state.status, pairs, body !== null, undefined);
+        if (body !== null) {
+            if (sink !== null) {
+                return pipeReadableToWritable(body, createNativeWritableStream(sink), getSignal());
+            }
+            return cancelReadableStream(body, undefined);
         }
     }
 }
