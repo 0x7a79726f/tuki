@@ -1,0 +1,52 @@
+---
+title: 'SQLite and Web Storage'
+description: 'Synchronous SQLite databases and persistent storage.'
+---
+
+Tuki bundles SQLite and provides node:sqlite without requiring a system SQLite installation
+or a native addon.
+
+```js
+import { DatabaseSync } from 'node:sqlite';
+
+const db = new DatabaseSync(':memory:');
+db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
+db.prepare('INSERT INTO users(name) VALUES (?)').run('Alice');
+console.log(db.prepare('SELECT * FROM users').all());
+db.close();
+```
+
+Use a filesystem path for persistence. The optional `{ wal: true }` enables write-ahead
+logging for a file-backed database. The default leaves the journal mode unchanged.
+WAL cannot be enabled for an in-memory or read-only database.
+
+Tuki also exports a nonstandard sql template tag. Interpolated values become bound
+parameters; identifiers and SQL syntax cannot be interpolated.
+
+```js
+import { DatabaseSync, sql } from 'node:sqlite';
+
+const db = new DatabaseSync(':memory:');
+const name = 'Alice';
+console.log(db.prepare(sql`SELECT ${name} AS name`).get());
+db.close();
+```
+
+Operations are synchronous and can block the runtime thread. User-defined functions,
+session changesets, backup, authorizer callbacks and SQLTagStore remain unsupported.
+
+## Web Storage
+
+sessionStorage is in memory. localStorage persists in a Tuki-specific SQLite database.
+
+```sh
+./target/release/tuki --localstorage-file=./storage.db app.mjs
+```
+
+```js
+localStorage.setItem('theme', 'dark');
+console.log(localStorage.getItem('theme'));
+```
+
+Accessing localStorage without a configured file throws SecurityError. Storage is limited
+to 10 MiB of UTF-16 key/value data. Data is unencrypted and storage events are not implemented.

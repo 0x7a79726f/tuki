@@ -18,7 +18,7 @@ The navigator exposes `hardwareConcurrency`, `language`, `languages`, `platform`
 `userAgent`. It shares the affinity-aware CPU count operation with `node:os`, uses LibJS's
 default Intl locale, and reports `Tuki/<version>` rather than impersonating Node.
 The language list is frozen. CPU count and host identity are resolved lazily.
-`navigator.locks` is not implemented.
+`navigator.locks` shares a native lock manager with descendant worker runtimes and `node:worker_threads.locks`.
 
 The `node-crypto` descriptor, registered using `tuki_node::crypto::init()`, requires `crypto`, `encoding` and `node`. The standard runtime installs it when both `crypto` and `node` features are enabled. It reuses native operations from [`tuki-crypto`](../crypto).
 
@@ -134,11 +134,11 @@ Process lifecycle dispatch integrates with the core event loop via an optional p
 
 `node:vm` implements `createContext`, `isContext`, `Script`, `runInContext`, `runInNewContext`, `runInThisContext`, `compileFunction` and `constants.DONT_CONTEXTIFY` using real same-VM LibJS realms with independent intrinsics and global environments. Direct contexts expose the actual global object. Ordinary sandboxes synchronize own property descriptors at script execution boundaries; later writes by callbacks and functions are reflected on the next script execution rather than immediately. Unchanged sandbox properties do not overwrite those writes. Existing object references cross realms without serialization. `Script` validates syntax at construction and reparses each run because LibJS script records are single-use. Contexts do not bootstrap Tuki/Node APIs, and dynamic imports from VM scripts and secondary realms reject rather than pollute the main module cache. All realms share the VM's promise job queue. Timeout, breakOnSigint, restricted code generation, custom dynamic imports, contextExtensions, cached data, module classes and memory measurement are unsupported. This is not a security boundary.
 
-### Compatibility-only modules
+### Diagnostics, tracing and workers
 
-- [`node:diagnostics_channel`](js/diagnostics_channel/README.md) is a JS-only no-op stub, not a functional implementation.
-- [`node:trace_events`](js/trace_events/README.md) is a JS-only no-op stub, not a functional implementation.
-- [`node:worker_threads`](js/worker_threads/README.md) is a JS-only no-op stub, not a functional implementation.
+- [`node:diagnostics_channel`](js/diagnostics_channel/README.md) implements named channels and tracing channels; automatic runtime instrumentation is incomplete.
+- [`node:trace_events`](js/trace_events/README.md) manages enabled tracing categories without native trace collection.
+- [`node:worker_threads`](js/worker_threads/README.md) uses OS-thread-owned runtimes and native messaging queues.
 
 ### Compression
 

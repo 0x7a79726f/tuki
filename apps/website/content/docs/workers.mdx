@@ -1,0 +1,52 @@
+---
+title: 'Workers and messaging'
+description: 'Web Workers, Node worker threads and native messaging.'
+---
+
+The standard runtime includes the workers extension. Each worker runs a separate LibJS
+runtime on an OS thread. Workers are not a security sandbox.
+
+## Web Workers
+
+```js
+const worker = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
+worker.onmessage = (event) => {
+    console.log(event.data);
+    worker.terminate();
+};
+worker.postMessage('hello');
+```
+
+```js
+// worker.mjs
+self.onmessage = (event) => self.postMessage(event.data);
+```
+
+Local classic and module workers are supported. Worker, MessageChannel, MessagePort,
+BroadcastChannel, MessageEvent and ErrorEvent are installed as globals.
+
+## Node worker threads
+
+```js
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+
+if (isMainThread) {
+    const worker = new Worker(new URL(import.meta.url));
+    worker.on('message', (message) => {
+        console.log(message);
+        worker.terminate();
+    });
+    worker.postMessage('hello');
+} else {
+    parentPort.once('message', (message) => parentPort.postMessage(message));
+}
+```
+
+Both interfaces use native queues and structured serialization, including ordinary cyclic
+graphs and typed arrays. Broadcast channels share the native registry. navigator.locks
+and node:worker_threads.locks share a lock manager within a runtime family.
+
+Transfer lists, transferable ports, cross-VM SharedArrayBuffer transport, remote worker
+scripts, importScripts(), complete browser worker scope behavior and several Node worker
+options remain unsupported. Worker eval uses ES modules rather than Node's CommonJS wrapper.
+Custom embedders must supply a worker factory that constructs their permitted extension set.

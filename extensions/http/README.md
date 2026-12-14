@@ -15,9 +15,8 @@ for the server; custom ALPN settings are rejected. There is no HTTP/3 or QUIC AP
 The Node HTTP/1.1 adapter uses the existing Node TCP/TLS sockets and httparse
 for request/response heads. It supports streaming bodies, chunked transfer,
 Content-Length validation, informational responses, and raw socket handoff
-for Upgrade and CONNECT. The initial adapter deliberately uses one request
-per connection: Agent connection reuse, pipelining, detailed timeout
-policies, and full Node error/lifecycle parity are not implemented.
+for Upgrade and CONNECT. Server connections support sequential HTTP/1.1 keep-alive. Agent connection reuse,
+pipelining, detailed timeout policies and full Node error/lifecycle parity remain incomplete.
 
 The Node HTTP/2 adapter uses persistent Hyper client sessions and the shared
 server dispatcher. It supports multiplexed requests, stream responses and

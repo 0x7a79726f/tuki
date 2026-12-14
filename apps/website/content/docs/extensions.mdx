@@ -383,3 +383,5 @@ When the Node and Blob features are both enabled, the standard runtime also regi
 ## HTTP server
 
 The `http` feature registers the strict public `tuki:http` module, backed by Hyper's HTTP/1.1 and HTTP/2 server, including TLS. Both the manual Server and serve() helper use the Fetch and native Streams extensions. See [HTTP server](/docs/http) for lifecycle and API details.
+
+For host-driven requests without a listening socket, see [embedded Fetch dispatch](/docs/embedded-fetch).

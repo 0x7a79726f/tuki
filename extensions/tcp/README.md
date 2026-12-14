@@ -51,8 +51,8 @@ terminates them. A socket and its listener have independent ref/unref state.
 The private tuki:tcp/private module defines the pull-based byte transport for
 the node:net adapter. It is not a user-facing API. OS errors retain their
 native errno, error kind and syscall; translation to libuv error codes belongs
-in the Node adapter. This initial implementation does not include TLS, Unix
-sockets, named pipes, custom lookup, connect cancellation or Happy Eyeballs.
+in the Node adapter. TLS is supported through shared Rustls configuration. Unix sockets, named pipes,
+custom lookup, connect cancellation and Happy Eyeballs remain incomplete.
 
 For one-shot use, `listen(options)` and `await connect(options)` are
 convenience functions equivalent to constructing a Server or Client and

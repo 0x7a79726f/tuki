@@ -193,7 +193,8 @@ Statuses are `passed`, `failed`, `expected-failure`, `unexpected-pass`, `unsuppo
 `blocked`, `timeout`, `crash`, `platform-skip`, `not-applicable`, and `not-executed`.
 Results retain their raw outcome independently of expectations. Public reasons use
 controlled descriptions. Raw stdout, stderr, process commands, local paths, and diagnostic
-messages remain in the private log directory, not in exported website data.
+messages remain in the diagnostic log directory, not in exported website data. Actions
+artifacts in a public repository are not private; do not upload secrets or sensitive logs.
 
 `completeness.run: complete` means every applicable file received an outcome or explicit
 barrier. `completeness.execution: partial` still applies when some files could not execute.

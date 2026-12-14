@@ -1,0 +1,21 @@
+---
+title: 'WebAssembly'
+description: 'Experimental WebAssembly JavaScript API.'
+---
+
+The standard runtime includes WebAssembly using Ladybird's pinned libwasm_engine.
+
+```js
+const bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+console.log(WebAssembly.validate(bytes));
+const { instance } = await WebAssembly.instantiate(bytes);
+console.log(instance.exports);
+```
+
+Implemented areas include Module, Instance, Memory, Table, Global, compile, instantiate,
+validate, module reflection, numeric signatures (including i64 BigInt) and multiple
+return values. Instantiation and exported functions execute synchronously on the VM thread.
+
+The CLI --jitless flag disables both LibJS and LibWasm JITs. The JavaScript bindings
+are experimental. WASI, shared memory, streaming compilation, WASM ESM imports,
+nonnumeric host signatures and several reference types remain unsupported.

@@ -3,12 +3,11 @@
 The shared transport lives in `extensions/workers`. The Web and Node interfaces
 use the same native queues and runtime factory.
 
-This draft replaces the inert worker, message channel and broadcast channel stubs with
-OS-thread-owned Tuki runtimes and native queues. Ordinary structured clone values,
+Workers, message channels and broadcast channels use OS-thread-owned Tuki runtimes and native queues. Ordinary structured clone values,
 including cyclic graphs and typed arrays, are sent as VM-independent records.
 
 Currently unsupported: transfer lists, transferable ports, SharedArrayBuffer across
 VMs, platform objects, worker environment/stdio/resource options, cross-thread
-profiling and locks. The eval entry is evaluated as an ES module, not Node's
+profiling. The shared lock manager supports the documented locks API. The eval entry is evaluated as an ES module, not Node's
 CommonJS eval wrapper. The standard runtime provides a worker factory; embedders
 must opt in explicitly. This is not yet full Node compatibility.

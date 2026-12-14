@@ -1,0 +1,71 @@
+---
+title: 'Networking'
+description: 'TCP, UDP, TLS and Node networking compatibility.'
+---
+
+Tuki provides native TCP and UDP APIs and selected Node.js networking modules. See
+[HTTP server](/docs/http) for serving Fetch requests and [Fetch](/docs/fetch) for the HTTP client.
+
+## TCP
+
+```js
+import { listen } from 'tuki:tcp';
+
+const server = listen({
+    hostname: '127.0.0.1',
+    port: 3000,
+    socket: {
+        data(socket, bytes) {
+            socket.end(bytes);
+        },
+    },
+});
+```
+
+The TCP extension provides Server, Client, Socket, listen() and connect(). Data arrives as
+Uint8Array chunks, not messages. write() returns the number of bytes accepted; retain and retry
+the remainder on drain. stop() waits for existing connections; stop(true) terminates them.
+
+## UDP
+
+```js
+import { udpSocket } from 'tuki:udp';
+
+const socket = await udpSocket({
+    hostname: '127.0.0.1',
+    port: 0,
+    socket: {
+        data(socket, bytes, port, address) {
+            console.log(address, port, new TextDecoder().decode(bytes));
+        },
+    },
+});
+console.log(socket.port);
+```
+
+Connected and unconnected sockets, multicast, broadcast and socket options are supported.
+send() reports whether the OS accepted the entire datagram, not whether it reached the peer.
+Native batching and full platform parity remain incomplete.
+
+## TLS
+
+TCP, HTTP and Fetch share Rustls configuration. There is no public tuki:tls module.
+TLS 1.2 and 1.3, certificate verification, custom CA material, mTLS and ALPN are supported.
+Clients verify certificate chains and hostnames by default. Do not disable verification for
+real traffic. Dynamic certificate selection, PFX, encrypted private keys and OpenSSL-specific
+behavior are not fully implemented. Node TLS includes an initial STARTTLS path for eligible TCP sockets.
+
+## Node networking
+
+| Module | Implemented area |
+| --- | --- |
+| node:net | TCP sockets and servers |
+| node:tls | TLS sockets, contexts and servers |
+| node:dgram | UDP sockets and multicast |
+| node:dns and node:dns/promises | DNS lookup and resolution |
+| node:http and node:https | HTTP/1.1 adapters, streaming and server keep-alive |
+| node:http2 | Initial HTTP/2 APIs, multiplexing and TLS ALPN |
+
+These are compatibility subsets. Do not assume full Agent, socket handle transfer,
+HTTP/2 settings, push, trailers, timeout or lifecycle parity. See the
+[compatibility dashboard](/compatibility) for measured results.

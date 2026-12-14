@@ -1,0 +1,27 @@
+---
+title: 'Native addons (Node-API)'
+description: 'Partial native addon loading and ABI compatibility.'
+---
+
+The standard runtime installs the Node-API extension. CommonJS require() and
+process.dlopen() can load supported precompiled Node-API addons. Tuki does not support
+V8, NAN or the Node C++ ABI, and does not claim full Node-API conformance.
+
+The implementation covers portions of registration, handles, primitive and object
+values, functions, classes, references, exceptions, typed arrays, promises, native
+work and thread-safe callbacks. Tuki does not advertise a Node-API version until
+the required ABI and behavior are validated.
+
+Addons must match the host platform and architecture. An addon can resolve successfully
+but fail because a required function or behavior is missing. The extension documents
+passing macOS smoke tests for @napi-rs/canvas and @webviewjs/webview; these are not
+universal compatibility guarantees.
+
+ESM native addon loading, arbitrary addon-owned external buffer storage, full async-hooks
+behavior, version negotiation and libuv integration remain incomplete. Windows delay-load
+behavior requires platform validation.
+
+Native addons execute arbitrary machine code in-process. Load only trusted addons.
+
+See the [extension README](https://github.com/tukijs/tuki/blob/main/extensions/napi/README.md)
+for implementation details and smoke tests.

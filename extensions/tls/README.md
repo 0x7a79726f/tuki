@@ -3,7 +3,7 @@
 There is no public tuki:tls module. The private tuki:tls/private module
 normalizes configuration and builds reusable Rustls contexts. TCP, HTTP,
 Fetch and node:tls use those contexts. TCP/HTTP handshakes are nonblocking; TCP accepts at most 128 simultaneous pending handshakes per listener,
-and HTTPS is passed to the existing Hyper HTTP/1.1 server after negotiation.
+and HTTPS is passed to Hyper's HTTP/1.1 or HTTP/2 dispatcher according to the negotiated protocol.
 
 ```js
 import { readFileSync } from 'node:fs';
@@ -52,7 +52,7 @@ secureConnect/secureConnection/tlsClientError, peer metadata and stream I/O.
 Dynamic SNI certificate selection,
 encrypted PEM keys, PFX, custom checkServerIdentity callbacks, optional
 unverified client certificates, session APIs, OpenSSL-specific configuration,
-full X509 certificate fields, HTTP server HTTP/2 and HTTP-specific servername
+full X509 certificate fields and HTTP-specific servername
 overrides are not implemented. Do not infer Node parity from the initial API
 shape. An omitted or null session option is accepted; serialized Node/OpenSSL
 sessions are not supported. UDP requires DTLS and rejects a non-false tls option.
