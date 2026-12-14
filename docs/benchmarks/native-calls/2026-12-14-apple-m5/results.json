@@ -1,0 +1,229 @@
+{
+  "date": "2026-12-14",
+  "cpu": "Apple M5",
+  "model": "Mac17,2",
+  "memory_bytes": 25769803776,
+  "architecture": "aarch64",
+  "os": "macos",
+  "rustc": "1.98.0 (88d9e12ae 2026-08-18)",
+  "tuki_base_commit": "79ab79f",
+  "working_tree_changes": true,
+  "libjs_base_revision": "6a723286c2e4fe07ae6b2029812530e47e8799e7",
+  "libjs_fast_revision": "b68110292164a1094b324ea1b201d3b4aebef138",
+  "libjs_patch_sha256": "dce196cbdf9aa2cc2d71d8ceb5fd97c87d614dfb661fb553f52b12c712f52d58",
+  "profile": "release",
+  "warmup_iterations": 100000,
+  "iterations_per_round": 1000000,
+  "baseline_rounds": 5,
+  "paired_rounds": 9,
+  "commands": [
+    "cargo build -p tuki-core --example native_calls --release --locked",
+    "./target/release/examples/native_calls 1000000 9",
+    "LIBJS_JIT=off ./target/release/examples/native_calls 1000000 9"
+  ],
+  "limits": [
+    "Counts Rust allocator requests on the VM thread only; excludes native GC and compiler threads.",
+    "Times complete JS loops including guards, conversions and boxing; does not subtract the JavaScript control.",
+    "Initialization and warmup are outside the measured region.",
+    "Cases run in fixed order with a fresh runtime for each round.",
+    "Microbenchmarks do not establish HTTP throughput or general runtime performance."
+  ],
+  "summary": {
+    "jit": {
+      "javascript": {
+        "median_nanoseconds_per_iteration": 0.8015,
+        "min_nanoseconds_per_iteration": 0.709791,
+        "max_nanoseconds_per_iteration": 1.4525,
+        "total_rust_allocations_on_vm_thread": 22
+      },
+      "number": {
+        "median_nanoseconds_per_iteration": 15.701,
+        "min_nanoseconds_per_iteration": 14.774042,
+        "max_nanoseconds_per_iteration": 19.201042,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-number": {
+        "median_nanoseconds_per_iteration": 5.205083,
+        "min_nanoseconds_per_iteration": 5.030667,
+        "max_nanoseconds_per_iteration": 6.367833,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-integer": {
+        "median_nanoseconds_per_iteration": 1.618959,
+        "min_nanoseconds_per_iteration": 1.376792,
+        "max_nanoseconds_per_iteration": 2.297333,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-boolean": {
+        "median_nanoseconds_per_iteration": 1.390417,
+        "min_nanoseconds_per_iteration": 1.364792,
+        "max_nanoseconds_per_iteration": 2.454,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-void": {
+        "median_nanoseconds_per_iteration": 1.382958,
+        "min_nanoseconds_per_iteration": 1.154541,
+        "max_nanoseconds_per_iteration": 1.388084,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "integer": {
+        "median_nanoseconds_per_iteration": 11.321083,
+        "min_nanoseconds_per_iteration": 11.1415,
+        "max_nanoseconds_per_iteration": 11.517208,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "boolean": {
+        "median_nanoseconds_per_iteration": 10.345875,
+        "min_nanoseconds_per_iteration": 10.025583,
+        "max_nanoseconds_per_iteration": 10.470959,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "void": {
+        "median_nanoseconds_per_iteration": 7.039292,
+        "min_nanoseconds_per_iteration": 7.01475,
+        "max_nanoseconds_per_iteration": 7.111708,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "string": {
+        "median_nanoseconds_per_iteration": 80.268416,
+        "min_nanoseconds_per_iteration": 79.835375,
+        "max_nanoseconds_per_iteration": 80.961833,
+        "total_rust_allocations_on_vm_thread": 18000000
+      },
+      "buffer": {
+        "median_nanoseconds_per_iteration": 89.121875,
+        "min_nanoseconds_per_iteration": 88.82975,
+        "max_nanoseconds_per_iteration": 90.146792,
+        "total_rust_allocations_on_vm_thread": 18000000
+      },
+      "clock": {
+        "median_nanoseconds_per_iteration": 29.628167,
+        "min_nanoseconds_per_iteration": 29.31875,
+        "max_nanoseconds_per_iteration": 30.329541,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-clock": {
+        "median_nanoseconds_per_iteration": 24.175583,
+        "min_nanoseconds_per_iteration": 23.722167,
+        "max_nanoseconds_per_iteration": 24.926916,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "integer-fallback": {
+        "median_nanoseconds_per_iteration": 15.403583,
+        "min_nanoseconds_per_iteration": 14.943917,
+        "max_nanoseconds_per_iteration": 15.653584,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-integer-fallback": {
+        "median_nanoseconds_per_iteration": 7.380584,
+        "min_nanoseconds_per_iteration": 6.921083,
+        "max_nanoseconds_per_iteration": 7.62775,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "state": {
+        "median_nanoseconds_per_iteration": 17.464959,
+        "min_nanoseconds_per_iteration": 17.289,
+        "max_nanoseconds_per_iteration": 17.478833,
+        "total_rust_allocations_on_vm_thread": 0
+      }
+    },
+    "interpreter": {
+      "javascript": {
+        "median_nanoseconds_per_iteration": 1.981334,
+        "min_nanoseconds_per_iteration": 1.368792,
+        "max_nanoseconds_per_iteration": 1.992125,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "number": {
+        "median_nanoseconds_per_iteration": 27.936542,
+        "min_nanoseconds_per_iteration": 27.849084,
+        "max_nanoseconds_per_iteration": 31.16575,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-number": {
+        "median_nanoseconds_per_iteration": 8.261167,
+        "min_nanoseconds_per_iteration": 8.197542,
+        "max_nanoseconds_per_iteration": 8.311625,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-integer": {
+        "median_nanoseconds_per_iteration": 6.751625,
+        "min_nanoseconds_per_iteration": 6.661792,
+        "max_nanoseconds_per_iteration": 6.811375,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-boolean": {
+        "median_nanoseconds_per_iteration": 6.837375,
+        "min_nanoseconds_per_iteration": 6.806791,
+        "max_nanoseconds_per_iteration": 6.892167,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-void": {
+        "median_nanoseconds_per_iteration": 6.194291,
+        "min_nanoseconds_per_iteration": 6.170875,
+        "max_nanoseconds_per_iteration": 6.298292,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "integer": {
+        "median_nanoseconds_per_iteration": 23.759458,
+        "min_nanoseconds_per_iteration": 23.245417,
+        "max_nanoseconds_per_iteration": 24.206958,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "boolean": {
+        "median_nanoseconds_per_iteration": 23.353167,
+        "min_nanoseconds_per_iteration": 22.958875,
+        "max_nanoseconds_per_iteration": 23.5835,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "void": {
+        "median_nanoseconds_per_iteration": 22.169333,
+        "min_nanoseconds_per_iteration": 21.986584,
+        "max_nanoseconds_per_iteration": 22.48775,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "string": {
+        "median_nanoseconds_per_iteration": 97.859541,
+        "min_nanoseconds_per_iteration": 97.218333,
+        "max_nanoseconds_per_iteration": 98.519833,
+        "total_rust_allocations_on_vm_thread": 18000000
+      },
+      "buffer": {
+        "median_nanoseconds_per_iteration": 107.850833,
+        "min_nanoseconds_per_iteration": 107.132083,
+        "max_nanoseconds_per_iteration": 126.161542,
+        "total_rust_allocations_on_vm_thread": 18000000
+      },
+      "clock": {
+        "median_nanoseconds_per_iteration": 39.544334,
+        "min_nanoseconds_per_iteration": 38.432458,
+        "max_nanoseconds_per_iteration": 45.004208,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-clock": {
+        "median_nanoseconds_per_iteration": 29.91175,
+        "min_nanoseconds_per_iteration": 29.492,
+        "max_nanoseconds_per_iteration": 38.780833,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "integer-fallback": {
+        "median_nanoseconds_per_iteration": 25.976375,
+        "min_nanoseconds_per_iteration": 25.705541,
+        "max_nanoseconds_per_iteration": 26.609459,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "fast-integer-fallback": {
+        "median_nanoseconds_per_iteration": 9.317292,
+        "min_nanoseconds_per_iteration": 9.247333,
+        "max_nanoseconds_per_iteration": 9.487792,
+        "total_rust_allocations_on_vm_thread": 0
+      },
+      "state": {
+        "median_nanoseconds_per_iteration": 32.097167,
+        "min_nanoseconds_per_iteration": 30.158208,
+        "max_nanoseconds_per_iteration": 36.915458,
+        "total_rust_allocations_on_vm_thread": 0
+      }
+    }
+  }
+}

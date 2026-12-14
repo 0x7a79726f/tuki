@@ -304,6 +304,45 @@ dependencies. They reference core's public `values` module and scheduling entry
 point. Extension authors do not need access to event-loop internals. Timer bindings
 use `tuki_core::scheduling`; the timer mechanism itself remains in core.
 
+## Primitive fast operations
+
+Use `#[op(fast)]` for small synchronous leaf operations that need only primitive
+arguments and results:
+
+```rust
+#[op(fast)]
+fn add(left: f64, right: f64) -> f64 {
+    left + right
+}
+```
+
+The initial supported types are `f64`, `i32`, `u32`, `i64`, `u64`, `usize` and
+`bool`, with `()` allowed as the result. Operations accept at most four arguments.
+Async functions, generics, `Result`, context access, strings and buffers use ordinary
+`#[op]`. A fast body must never panic, invoke JavaScript, access VM state or allocate
+on the JavaScript heap. Keep operations that need those capabilities on the ordinary
+path. This contract also applies to helpers called by the body.
+
+LibJS checks a hot call's function identity and primitive types before calling the
+Rust ABI entry directly. Fast integer guards initially accept tagged int32 values;
+other JavaScript numbers use the native entry. Both paths retain ordinary op
+conversions: numbers do not coerce strings or objects, integer casts truncate and
+saturate, and NaN becomes zero for integer parameters. Missing or mistyped arguments
+use ordinary conversions and exceptions. Extra arguments are ignored. Without JIT,
+the existing raw native entry unboxes primitives without building Tuki value wrappers.
+
+Typed arrays need guards for detached, resized and shared storage, plus a lifetime
+that cannot outlive their rooted owner. Strings may need UTF-16 handling or flattening
+rather than an allocating UTF-8 conversion. Runtime state needs an owning VM and
+checked borrows. These are separate extensions to the mechanism; none is accepted by
+the initial macro. The existing state and buffer operations keep their current ownership
+and conversion paths.
+
+The design follows the typed-entry approach in [V8 Fast API Calls](https://chromium.googlesource.com/v8/v8/+/refs/heads/main/include/v8-fast-api-calls.h)
+and [Deno op2](https://docs.rs/deno_ops/latest/deno_ops/), with Tuki's existing strict
+conversion rules. See [the stabilization notes](/docs/stabilization) for measurements
+and validation limits.
+
 ## Build features and source maps
 
 `tuki-runtime` defaults to `standard` and `typescript`. `standard` selects every

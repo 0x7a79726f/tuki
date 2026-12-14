@@ -414,11 +414,11 @@ fn ffi_export(pointer: String, length: usize, bytes: Bytes) -> Result<()> {
     }
     Ok(())
 }
-#[op]
+#[op(fast)]
 fn ffi_pointer_bits() -> u32 {
     usize::BITS
 }
-#[op]
+#[op(fast)]
 fn ffi_char_signed() -> bool {
     c_char::MIN != 0
 }

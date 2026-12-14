@@ -4,9 +4,9 @@ description: 'The JavaScript engine in Tuki.'
 ---
 
 Tuki uses Ladybird's LibJS through its Rust embedding API at revision
-`6a723286c2e4fe07ae6b2029812530e47e8799e7`. Cargo resolves the upstream Rust crates from Git and
+`6a723286c2e4fe07ae6b2029812530e47e8799e7`. Tuki prepares the matching Rust sources with a tracked native-call overlay, and
 [libjs-sys](https://github.com/tukijs/libjs-sys) downloads the exact immutable native
-archives matching that revision. Tuki does not fork or patch Ladybird.
+archives matching that base revision. The overlay changes only Rust invocation metadata and JIT lowering; it leaves the native C++ ABI unchanged.
 
 ## Default build
 
@@ -15,6 +15,7 @@ LLD in Tuki CI; macOS uses the Xcode command line tools. Windows requires clang-
 and the MSVC toolchain. Then run:
 
 ```sh
+python tools/libjs/prepare_sources.py
 cargo build --release -p tuki-cli
 ```
 
@@ -62,6 +63,7 @@ git config --global core.longpaths true
 The archives use the dynamic MSVC release CRT in both debug and release builds.
 
 ```powershell
+python tools/libjs/prepare_sources.py
 cargo build -p tuki-cli --release
 # Optional supervised build on low-memory machines:
 python tools/libjs/run_build.py cargo build -p tuki-cli --release
@@ -73,7 +75,9 @@ runtime but no Ladybird or ICU DLLs.
 
 ## Embedding
 
-Cargo resolves the same pinned dependencies for external Rust projects. Their root
+Prepare the Tuki checkout before using its crates from an external Rust project. Its
+workspace dependencies point to the prepared source tree, so external builds use the
+same patched engine without another Cargo patch table. Their root
 workspace must supply a suitable compiler/linker and Rust toolchain. On Windows,
 the executable should reserve an 8 MiB stack (e.g. `-C link-arg=/STACK:8388608`);
 Tuki's own root Cargo configuration is not inherited by dependents. For faster
@@ -84,8 +88,9 @@ math implementation. Tuki's independent-workspace CI exercises this path.
 
 ## Version reporting
 
-`tuki_core::engine::version()` returns the pinned Ladybird commit, and `ENGINE_NAME` is
+`tuki_core::engine::version()` returns the pinned Ladybird base commit, and `ENGINE_NAME` is
 `LibJS`. With the `node` extension, `process.versions.libjs` reports the same commit. Tuki
+also records its own build commit, which identifies the tracked engine overlay. Tuki
 also exposes fixed Node and V8 compatibility version fields for npm packages. They do not identify the engine; LibJS is the only JavaScript engine.
 
 ## Threads and garbage collection

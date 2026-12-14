@@ -9,16 +9,18 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-libjs-sys = { version = "0.1.0", default-features = false }
+# Exact: each libjs-sys release is built for one Ladybird revision.
+libjs-sys = { version = "=0.1.0", default-features = false }
 tokio = { version = "1.54.1" }
-ak = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
-libjs_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
-libwasm_engine = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
-libgc_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
-libtextcodec_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
-libunicode_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
-libregex_rust = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
-libregex_compiler = { git = "https://github.com/LadybirdBrowser/ladybird", rev = "6a723286c2e4fe07ae6b2029812530e47e8799e7" }
+# Prepared from the pinned upstream revision by tools/libjs/prepare_sources.py.
+ak = { path = "third_party/ladybird/AK/Rust" }
+libjs_rust = { path = "third_party/ladybird/Libraries/LibJS/Rust" }
+libwasm_engine = { path = "third_party/ladybird/Libraries/LibWasm/Engine" }
+libgc_rust = { path = "third_party/ladybird/Libraries/LibGC/Rust" }
+libtextcodec_rust = { path = "third_party/ladybird/Libraries/LibTextCodec/Rust" }
+libunicode_rust = { path = "third_party/ladybird/Libraries/LibUnicode/Rust" }
+libregex_rust = { path = "third_party/ladybird/Libraries/LibRegex/Rust" }
+libregex_compiler = { path = "third_party/ladybird/Libraries/LibRegex/Compiler/Rust" }
 
 # LibJS generates its bytecode interpreter with flapc at build time. Ladybird builds it
 # optimized in every profile because an unoptimized flapc is very slow.

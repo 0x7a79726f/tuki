@@ -10,6 +10,8 @@
 mod convert;
 pub mod engine;
 mod error;
+#[doc(hidden)]
+pub mod fast;
 mod function;
 mod native_object;
 pub(crate) mod persistent;
@@ -369,6 +371,18 @@ impl<'js> Value<'js> {
 }
 
 /// A JavaScript object.
+/// The attributes of a property to define. A getter or setter makes it an accessor, which
+/// ignores `value` and `writable`.
+#[derive(Clone, Default)]
+pub struct Property<'js> {
+    pub value: Option<Value<'js>>,
+    pub get: Option<Function<'js>>,
+    pub set: Option<Function<'js>>,
+    pub writable: bool,
+    pub enumerable: bool,
+    pub configurable: bool,
+}
+
 #[derive(Clone)]
 pub struct Object<'js> {
     ctx: Ctx<'js>,
@@ -575,16 +589,16 @@ impl<'js> Object<'js> {
     }
 
     /// Define a data or accessor property without invoking a mutable JS global.
-    pub fn define_descriptor(
-        &self,
-        key: Value<'js>,
-        value: Option<Value<'js>>,
-        get: Option<Function<'js>>,
-        set: Option<Function<'js>>,
-        writable: bool,
-        enumerable: bool,
-        configurable: bool,
-    ) -> Result<()> {
+    pub fn define_descriptor(&self, key: Value<'js>, property: Property<'js>) -> Result<()> {
+        let Property {
+            value,
+            get,
+            set,
+            writable,
+            enumerable,
+            configurable,
+        } = property;
+
         self.ctx.ensure_same_vm(key.ctx())?;
         if let Some(value) = &value {
             self.ctx.ensure_same_vm(value.ctx())?;
@@ -1025,7 +1039,7 @@ impl<'js> ArrayBuffer<'js> {
     ) -> Result<Value<'js>> {
         let element_size = kind.element_size();
         if self.is_detached()
-            || offset % element_size != 0
+            || !offset.is_multiple_of(element_size)
             || length
                 .checked_mul(element_size)
                 .and_then(|bytes| bytes.checked_add(offset))

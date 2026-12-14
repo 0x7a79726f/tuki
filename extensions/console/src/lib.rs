@@ -24,7 +24,7 @@ fn write_line(mut stream: impl Write, value: &str) -> io::Result<()> {
 
 /// Milliseconds on a monotonic clock for `console.time()`. Only differences between two
 /// readings are meaningful, so every runtime can share the same immutable origin.
-#[op]
+#[op(fast)]
 fn monotonic_now() -> f64 {
     static ORIGIN: OnceLock<Instant> = OnceLock::new();
 

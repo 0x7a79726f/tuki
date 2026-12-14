@@ -41,7 +41,7 @@ fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     })
 }
 
-#[op]
+#[op(fast)]
 fn double(value: u32) -> u32 {
     value.saturating_mul(2)
 }

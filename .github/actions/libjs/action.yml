@@ -13,6 +13,10 @@ runs:
         "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> $env:GITHUB_ENV
         git config --global core.longpaths true
 
+    - name: Prepare pinned Rust engine
+      shell: bash
+      run: python tools/libjs/prepare_sources.py
+
     - name: Configure Windows SDK and MSVC
       if: runner.os == 'Windows'
       uses: ilammy/msvc-dev-cmd@v1

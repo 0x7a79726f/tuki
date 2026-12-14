@@ -46,6 +46,7 @@ archives. Node.js and pnpm are not required to build or run Tuki.
 ```sh
 git clone https://github.com/tukijs/tuki.git
 cd tuki
+python tools/libjs/prepare_sources.py
 cargo build --release --locked -p tuki-cli
 ./target/release/tuki examples/hello-world/index.js
 ```

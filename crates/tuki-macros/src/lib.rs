@@ -29,10 +29,10 @@ pub fn builtin_modules(input: TokenStream) -> TokenStream {
 }
 
 #[proc_macro_attribute]
-pub fn op(_attr: TokenStream, input: TokenStream) -> TokenStream {
+pub fn op(attr: TokenStream, input: TokenStream) -> TokenStream {
     let func = parse_macro_input!(input as ItemFn);
 
-    op::expand(func)
+    op::expand(func, attr.into())
         .unwrap_or_else(|err| err.into_compile_error())
         .into()
 }

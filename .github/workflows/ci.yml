@@ -42,6 +42,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Prepare engine manifests for Cargo formatting
+        run: python tools/libjs/prepare_sources.py
       - if: ${{ !cancelled() }}
         run: pnpm format:check
       - if: ${{ !cancelled() }}
@@ -50,7 +52,7 @@ jobs:
         run: pnpm test:harness
       - if: ${{ !cancelled() }}
         run: |
-          python3 -m unittest discover -s tools/libjs -p 'test_run_build.py'
+          python3 -m unittest discover -s tools/libjs -p 'test_*.py'
           python3 -m unittest discover -s tests/compatibility -p 'test_wpt_tools.py'
       - uses: ./.github/actions/libjs
         if: ${{ !cancelled() }}
@@ -91,9 +93,16 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: cargo check --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
+      - name: Typed native call code generation
+        run: cargo test --manifest-path third_party/ladybird/Cargo.toml -p libjs_jit --lib fast_native_calls ${{ env.PROFILE_FLAG }} --target-dir target
         shell: bash
       - run: cargo test --workspace --no-fail-fast ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
+      - name: Typed native calls without JIT
+        run: cargo test -p tuki-core --test fast_ops ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
+        shell: bash
+        env:
+          LIBJS_JIT: 'off'
       # The standalone CLI has a different feature graph from the workspace tests.
       # Release completed test binaries before linking another copy of the engine.
       - name: Discard completed workspace test artifacts
