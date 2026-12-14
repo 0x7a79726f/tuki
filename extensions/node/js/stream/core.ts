@@ -220,10 +220,66 @@ class StreamImpl extends Emitter {
         return this;
     }
     pipe(destination: any, options?: any): any {
-        if (!this._readableState)
-            throw streamError('ERR_STREAM_CANNOT_PIPE', 'Cannot pipe, not readable');
-        return pipe(this, destination, options);
+        return legacyPipe(this, destination, options);
     }
+}
+
+// Node's pipe for the legacy Stream base class, which older packages such as mute-stream
+// extend. It relies only on 'data', 'end' and 'close' events, not on Readable state.
+function legacyPipe(source, destination, options) {
+    let ended = false;
+
+    function ondata(chunk) {
+        if (destination.writable && destination.write(chunk) === false && source.pause) {
+            source.pause();
+        }
+    }
+    function ondrain() {
+        if (source.readable && source.resume) source.resume();
+    }
+    function onend() {
+        if (ended) return;
+        ended = true;
+        destination.end();
+    }
+    function onclose() {
+        if (ended) return;
+        ended = true;
+        if (typeof destination.destroy === 'function') destination.destroy();
+    }
+    function onerror(this: any, error) {
+        cleanup();
+        if (this.listenerCount('error') === 0) this.emit('error', error);
+    }
+    function cleanup() {
+        source.removeListener('data', ondata);
+        destination.removeListener('drain', ondrain);
+        source.removeListener('end', onend);
+        source.removeListener('close', onclose);
+        source.removeListener('error', onerror);
+        destination.removeListener('error', onerror);
+        source.removeListener('end', cleanup);
+        source.removeListener('close', cleanup);
+        destination.removeListener('close', cleanup);
+    }
+
+    source.on('data', ondata);
+    destination.on('drain', ondrain);
+
+    // Standard streams stay open, and `end: false` keeps the destination writable.
+    if (!destination._isStdio && options?.end !== false) {
+        source.on('end', onend);
+        source.on('close', onclose);
+    }
+
+    source.prependListener('error', onerror);
+    destination.prependListener('error', onerror);
+    source.on('end', cleanup);
+    source.on('close', cleanup);
+    destination.on('close', cleanup);
+    destination.emit('pipe', source);
+
+    return destination;
 }
 
 function autoDestroy(stream) {
@@ -545,6 +601,9 @@ class ReadableImpl extends StreamImpl {
         s.decoder = decoder;
         s.encoding = decoder.encoding;
         return this;
+    }
+    pipe(destination: any, options?: any): any {
+        return pipe(this, destination, options);
     }
     unpipe(destination?): this {
         const s = this._readableState;
@@ -968,6 +1027,13 @@ class WritableImpl extends StreamImpl {
     _final(callback) {
         callback();
     }
+    // Writables cannot be a pipe source. Node reports this as a stream error.
+    pipe(_destination: any, _options?: any): any {
+        const error = streamError('ERR_STREAM_CANNOT_PIPE', 'Cannot pipe, not readable');
+
+        if (this._autoDestroy) this.destroy(error);
+        else schedule(() => this.emit('error', error));
+    }
     get writable() {
         const s = this._writableState;
         return !this.destroyed && !s.ending;
@@ -1234,7 +1300,8 @@ interface DuplexImpl extends WritableImpl {}
 const writableKeys = ObjectGetOwnPropertyNames(WritableImpl.prototype);
 for (let i = 0; i < writableKeys.length; i++) {
     const key = writableKeys[i];
-    if (key !== 'constructor')
+    // Duplex keeps Readable's pipe(), as Node only copies methods Duplex does not have.
+    if (key !== 'constructor' && key !== 'pipe')
         ObjectDefineProperty(
             DuplexImpl.prototype,
             key,
