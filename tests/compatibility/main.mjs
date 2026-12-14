@@ -176,8 +176,10 @@ function compatibilityProgress(suite, total, restored, stream = process.stderr) 
         const eta = remaining === 0 ? '0s' : rate > 0 ? duration(remaining / rate * 1000) : '?';
         const percent = total ? (completed / total * 100).toFixed(1) : '100.0';
         const output = [
-            `${suite} files: ${completed}/${total} (${percent}%) | ${rate.toFixed(2)} files/s | elapsed ${duration(elapsed)} | ETA ${eta}`,
-            `pass ${counts.passed} | fail ${counts.failed} | timeout ${counts.timeout} | crash ${counts.crash} | skip ${counts['platform-skip']} | cancelled ${counts['not-executed']}`,
+            `${suite} files: ${completed}/${total} (${percent}%) | ${rate.toFixed(2)} files/s`,
+            `elapsed ${duration(elapsed)} | ETA ${eta}`,
+            `pass ${counts.passed} | fail ${counts.failed} | timeout ${counts.timeout} | crash ${counts.crash}`,
+            `skip ${counts['platform-skip']} | cancelled ${counts['not-executed']}`,
             `unsupported ${counts.unsupported} | blocked ${counts.blocked} | reference timeouts ${referenceTimeouts}`,
         ];
         for (const status of ['expected-failure', 'unexpected-pass', 'not-applicable']) {
@@ -185,12 +187,16 @@ function compatibilityProgress(suite, total, restored, stream = process.stderr) 
         }
         if (initial) output.push(`Restored ${initial} completed files from journal`);
         for (const [id, begin] of active) {
-            output.push(`  [${duration(now - begin)}] ${id.replace(/[\\x00-\\x1f\\x7f]/g, '?')}`);
+            output.push(`  [${duration(now - begin)}] ${id.replace(/[\x00-\x1f\x7f]/g, '?')}`);
         }
         clear();
         if (tty) {
             const columns = Math.max(1, (stream.columns || 120) - 1);
-            const visible = output.map((line) =>
+            const maxLines = Math.max(1, (stream.rows || 24) - 1);
+            const shown = output.length > maxLines
+                ? [...output.slice(0, maxLines - 1), `… ${output.length - maxLines + 1} more lines`]
+                : output;
+            const visible = shown.map((line) =>
                 line.length > columns ? line.slice(0, Math.max(0, columns - 1)) + '…' : line,
             );
             // Long summaries remain available in non-interactive CI logs.
@@ -239,7 +245,13 @@ async function openJournal(filename, identity, resume, selected, results) {
             throw error;
         }
     }
-    const previous = JSON.parse(await fs.readFile(identityPath, 'utf8'));
+    let previous;
+    try {
+        previous = JSON.parse(await fs.readFile(identityPath, 'utf8'));
+    } catch (error) {
+        if (error.code === 'ENOENT') throw new Error('Cannot resume: no journal identity found; start a new run without --resume');
+        throw error;
+    }
     if (JSON.stringify(previous) !== JSON.stringify(identity)) {
         throw new Error('Cannot resume: build, harness, reference, timeout, logs or selection changed');
     }
@@ -296,6 +308,7 @@ export async function main(arguments_) {
     const journalPath = `${options.report}.jsonl`;
     await fs.mkdir(path.dirname(path.resolve(journalPath)), { recursive: true });
     let journalWrites = Promise.resolve();
+    let checkpointWrites = Promise.resolve();
     let infrastructureFailures = 0;
     let selected = upstream.entries
         .map((entry, index) => ({ entry, index }))
@@ -409,14 +422,15 @@ export async function main(arguments_) {
                 };
                 // Serialize journal writes to prevent large records interleaving.
                 journalWrites = journalWrites.then(() =>
-                    journal.write(JSON.stringify(results[index]) + '\n'),
+                    journal.writeFile(JSON.stringify(results[index]) + '\n'),
                 );
                 await journalWrites;
                 completed++;
                 meter.advance(results[index]);
                 if (completed % 100 === 0 && performance.now() - checkpointAt > 30000) {
                     checkpointAt = performance.now();
-                    await writeJson(options.report, report());
+                    checkpointWrites = checkpointWrites.then(() => writeJson(options.report, report()));
+                    await checkpointWrites;
                 }
             },
             controller.signal,
@@ -425,6 +439,7 @@ export async function main(arguments_) {
         meter?.finish();
         await journalWrites;
         await journal.close();
+        await checkpointWrites;
         process.off('SIGINT', cancel);
         process.off('SIGTERM', cancel);
         const final = report();
