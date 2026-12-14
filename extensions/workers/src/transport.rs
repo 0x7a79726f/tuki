@@ -16,9 +16,10 @@ use tuki_core::{
     op, ops,
     runtime::tuki::InterruptHandle,
     state,
+    stdio::{self, StdioRedirect, StdioStream},
     structured_data::{deserialize_message, serialize_message},
     termination,
-    values::{Ctx, Error, Object, Promise, Result, Value},
+    values::{Ctx, Error, Object, Promise, Result, Uint8Array, Value},
 };
 
 use crate::locks::{LockClient, LockGroup};
@@ -27,6 +28,8 @@ type Bytes = Vec<u8>;
 type Shared = Arc<Mailbox>;
 enum Packet {
     Message(Bytes),
+    /// Output a Node worker wrote to its standard output or error.
+    Stdio(StdioStream, Bytes),
     Online,
     Error(String),
     Exit(i32),
@@ -151,6 +154,8 @@ pub struct WorkerLaunch {
     pub name: String,
     pub web: bool,
     pub classic: bool,
+    /// Node's `resourceLimits`, reported to the worker but not enforced.
+    pub resource_limits: Option<Vec<f64>>,
 }
 
 pub struct WorkerContext {
@@ -158,6 +163,7 @@ pub struct WorkerContext {
     name: String,
     data: Bytes,
     web: bool,
+    resource_limits: Option<Vec<f64>>,
     inbox: Shared,
     peer: Shared,
     locks: LockGroup,
@@ -168,6 +174,7 @@ struct Workers {
     name: String,
     data: Option<Bytes>,
     web: bool,
+    resource_limits: Option<Vec<f64>>,
     parent: Option<u32>,
     next: u32,
     ports: HashMap<u32, Port>,
@@ -214,6 +221,21 @@ pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
             workers.name = context.name;
             workers.data = Some(context.data);
             workers.web = context.web;
+            workers.resource_limits = context.resource_limits;
+
+            // Like Node, a worker thread's stdout and stderr go to the parent thread,
+            // which exposes them as `worker.stdout` and `worker.stderr`.
+            if !context.web {
+                let parent = context.peer.clone();
+
+                stdio::redirect(
+                    ctx,
+                    StdioRedirect::new(move |stream, bytes| {
+                        parent.push(Packet::Stdio(stream, bytes.to_vec()));
+                    }),
+                )?;
+            }
+
             let mut parent = Port::new(context.inbox, Some(context.peer), false);
             parent.referenced = false;
             workers.parent = Some(workers.add(parent)?);
@@ -225,19 +247,21 @@ pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
 }
 #[op]
 pub fn worker_info<'js>(ctx: Ctx<'js>) -> Result<Object<'js>> {
-    let (id, name, parent, data) = state::with_state(ctx, |state| {
+    let (id, name, parent, data, resource_limits) = state::with_state(ctx, |state| {
         let workers = state.get::<Workers>()?;
         Ok((
             workers.id,
             workers.name.clone(),
             workers.parent,
             workers.data.clone(),
+            workers.resource_limits.clone(),
         ))
     })?;
     let out = Object::new(ctx)?;
     out.set("id", id)?;
     out.set("name", name)?;
     out.set("parent", parent)?;
+    out.set("resourceLimits", resource_limits)?;
     let data = match data {
         Some(bytes) => deserialize_message(ctx, &bytes)?,
         None => ctx.null(),
@@ -335,6 +359,15 @@ pub fn worker_take<'js>(ctx: Ctx<'js>, id: u32) -> Result<Option<Object<'js>>> {
             out.set("kind", "message")?;
             out.set("value", deserialize_message(ctx, &bytes)?)?;
         }
+        Packet::Stdio(stream, bytes) => {
+            let kind = match stream {
+                StdioStream::Stdout => "stdout",
+                StdioStream::Stderr => "stderr",
+            };
+
+            out.set("kind", kind)?;
+            out.set("value", Uint8Array::new(ctx, &bytes)?)?;
+        }
         Packet::Online => out.set("kind", "online")?,
         Packet::Error(message) => {
             out.set("kind", "error")?;
@@ -419,6 +452,7 @@ pub fn worker_spawn_web(
             name,
             web: true,
             classic,
+            resource_limits: None,
         },
         ctx.undefined(),
         None,
@@ -437,6 +471,7 @@ pub fn spawn_worker<'js>(
         name,
         web,
         classic,
+        resource_limits,
     } = launch;
     let bytes = serialize_message(&data)?;
     let factory = state::with_state(ctx, |state| {
@@ -456,6 +491,7 @@ pub fn spawn_worker<'js>(
         name: name.clone(),
         data: bytes,
         web,
+        resource_limits,
         inbox: child.clone(),
         peer: parent.clone(),
         locks,

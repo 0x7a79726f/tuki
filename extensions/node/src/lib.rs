@@ -109,11 +109,14 @@ fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
 /// runtime's process environment, not the host's.
 #[op]
 fn console_colors_enabled(ctx: Ctx<'_>) -> values::Result<bool> {
+    // A worker's stdout is a pipe to the parent thread, never a terminal.
+    let terminal = tuki_core::stdio::redirected(ctx).is_none() && io::stdout().is_terminal();
+
     state::with_state(ctx, |state| {
         let config = state.get::<ProcessConfig>().ok();
         let variable = |name: &str| config.as_ref().and_then(|config| config.variable(name));
 
-        Ok(console_colors(variable, io::stdout().is_terminal()))
+        Ok(console_colors(variable, terminal))
     })
 }
 

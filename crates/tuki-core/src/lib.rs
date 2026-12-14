@@ -20,6 +20,7 @@ pub mod repl;
 pub mod runtime;
 pub mod scheduling;
 pub mod state;
+pub mod stdio;
 pub mod structured_data;
 pub mod termination;
 pub mod types;

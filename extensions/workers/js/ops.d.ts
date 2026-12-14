@@ -13,7 +13,14 @@ declare module 'tuki:workers/ops' {
         held: { name: string; mode: 'exclusive' | 'shared'; clientId: string }[];
         pending: { name: string; mode: 'exclusive' | 'shared'; clientId: string }[];
     };
-    export function workerInfo(): { id: number; name: string; parent?: number; data: any };
+    export function workerInfo(): {
+        id: number;
+        name: string;
+        parent?: number;
+        data: any;
+        /** Node's requested `resourceLimits`, in `kResourceLimitNames` order. */
+        resourceLimits?: number[];
+    };
     export function workerChannel(): [number, number];
     export function workerBroadcast(name: string): number;
     export function workerSend(id: number, value: unknown): void;

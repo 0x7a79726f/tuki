@@ -12,6 +12,7 @@ pub fn worker_mark_uncloneable(object: Object<'_>) -> Result<()> {
 }
 
 #[op]
+#[allow(clippy::too_many_arguments)] // Mirrors the Worker constructor options.
 pub fn worker_spawn<'js>(
     ctx: Ctx<'js>,
     entry: String,
@@ -19,6 +20,9 @@ pub fn worker_spawn<'js>(
     name: String,
     data: Value<'js>,
     argv: Vec<String>,
+    env: Vec<String>,
+    exec_argv: Option<Vec<String>>,
+    resource_limits: Option<Vec<f64>>,
 ) -> Result<Vec<u32>> {
     let mut config = state::with_state(ctx, |state| {
         Ok(state
@@ -34,6 +38,19 @@ pub fn worker_spawn<'js>(
         }))
         .chain(argv)
         .collect();
+
+    // `env` holds alternating names and values from the parent's `process.env`.
+    config.env = env
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[name, value]| (name.clone(), value.clone()))
+        .collect();
+
+    if let Some(exec_argv) = exec_argv {
+        config.exec_argv = exec_argv;
+    }
+
     spawn_worker(
         ctx,
         WorkerLaunch {
@@ -42,6 +59,7 @@ pub fn worker_spawn<'js>(
             name,
             web: false,
             classic: false,
+            resource_limits,
         },
         data,
         Some(Box::new(config)),

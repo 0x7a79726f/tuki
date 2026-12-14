@@ -541,8 +541,18 @@ fn send_signal(_: i32, _: i32) -> std::io::Result<()> {
 }
 
 #[tuki_core::op]
-pub fn process_print_warning(message: String) {
+pub fn process_print_warning(ctx: Ctx<'_>, message: String) {
     use std::io::Write;
+
+    if let Some(redirect) = tuki_core::stdio::redirected(ctx) {
+        redirect.write(
+            tuki_core::stdio::StdioStream::Stderr,
+            format!("{message}\n").as_bytes(),
+        );
+
+        return;
+    }
+
     let mut stderr = std::io::stderr().lock();
     let _ = stderr.write_all(message.as_bytes());
     let _ = stderr.write_all(b"\n");

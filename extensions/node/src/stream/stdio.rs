@@ -8,6 +8,7 @@ use tuki_core::{
     bytes::Bytes,
     op, ops,
     scheduling::TaskId,
+    stdio::{self, StdioStream},
     values::{Ctx, IntoJs, NativeObject, Result, Value},
 };
 
@@ -17,7 +18,11 @@ pub struct IoHandle {
 }
 
 #[op]
-pub fn stdio_is_terminal(fd: u32) -> bool {
+pub fn stdio_is_terminal(ctx: Ctx<'_>, fd: u32) -> bool {
+    if StdioStream::from_fd(fd).is_some() && stdio::redirected(ctx).is_some() {
+        return false;
+    }
+
     match fd {
         0 => io::stdin().is_terminal(),
         1 => io::stdout().is_terminal(),
@@ -39,6 +44,14 @@ impl<'js> IntoJs<'js> for WriteResult {
 
 #[op]
 pub fn stdio_write<'js>(ctx: Ctx<'js>, fd: u32, bytes: Bytes) -> Result<Value<'js>> {
+    if let Some(stream) = StdioStream::from_fd(fd)
+        && let Some(redirect) = stdio::redirected(ctx)
+    {
+        redirect.write(stream, &bytes.0);
+
+        return ().into_js(ctx);
+    }
+
     let write = || -> io::Result<Option<(File, usize)>> {
         let mut output = platform::duplicate_output(fd)?;
         if platform::synchronous(&output)? {

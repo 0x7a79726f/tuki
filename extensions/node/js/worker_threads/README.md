@@ -7,7 +7,7 @@ Workers, message channels and broadcast channels use OS-thread-owned Tuki runtim
 including cyclic graphs and typed arrays, are sent as VM-independent records.
 
 Currently unsupported: transfer lists, transferable ports, SharedArrayBuffer across
-VMs, platform objects, worker environment/stdio/resource options, cross-thread
-profiling. The shared lock manager supports the documented locks API. The eval entry is evaluated as an ES module, not Node's
+VMs, platform objects, worker `stdin`, `SHARE_ENV`, enforced resource limits,
+cross-thread profiling. The shared lock manager supports the documented locks API. The eval entry is evaluated as an ES module, not Node's
 CommonJS eval wrapper. The standard runtime provides a worker factory; embedders
 must opt in explicitly. This is not yet full Node compatibility.

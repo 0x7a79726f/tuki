@@ -2,13 +2,26 @@ use std::io::{self, BufRead, Write};
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use tuki_core::values::Result;
+use tuki_core::stdio::{self, StdioStream};
+use tuki_core::values::{Ctx, Result};
 use tuki_core::{extension, op};
 
 /// Writes one console line. Like Node's console, write failures such as a closed pipe
 /// are ignored, so `tuki script.js | head -1` does not abort the runtime.
 #[op]
-fn print(value: String, error: bool) {
+fn print(ctx: Ctx<'_>, value: String, error: bool) {
+    if let Some(redirect) = stdio::redirected(ctx) {
+        let stream = if error {
+            StdioStream::Stderr
+        } else {
+            StdioStream::Stdout
+        };
+
+        redirect.write(stream, format!("{value}\n").as_bytes());
+
+        return;
+    }
+
     let _ = if error {
         write_line(io::stderr().lock(), &value)
     } else {
