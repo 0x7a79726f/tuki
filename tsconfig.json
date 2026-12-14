@@ -117,6 +117,8 @@
       "node:trace_events": ["./extensions/node/js/trace_events/mod.ts"],
       "trace_events": ["./extensions/node/js/trace_events/mod.ts"],
       "node:worker_threads": ["./extensions/node/js/worker_threads/mod.ts"],
+      "node:v8": ["./extensions/node/js/v8.ts"],
+      "v8": ["./extensions/node/js/v8.ts"],
       "worker_threads": ["./extensions/node/js/worker_threads/mod.ts"],
       "node:zlib": ["./extensions/node/js/zlib/mod.ts"],
       "zlib": ["./extensions/node/js/zlib/mod.ts"],

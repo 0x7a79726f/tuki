@@ -334,6 +334,7 @@ extension! {
             "process" => ts("process/mod.ts"),
             "util" => ts("util/mod.ts"),
             "util/types" => ts("util/types.ts"),
+            "v8" => ts("v8.ts"),
             "events" => ts("events.ts"),
             "domain" => ts("domain.ts"),
             "vm" => ts("vm/mod.ts"),
