@@ -69,3 +69,6 @@ failures at the beginning of the pinned upstream `test/common/index.js` are
 reported as blocked helper initialization, rather than a test assertion failure.
 They remain in the applicable inventory and are not treated as passes. The Node
 helper is unmodified; its assertions and completion checks are still required.
+Before each Node execution shard, both runtimes must pass an isolated smoke test
+loading the upstream common helper and exiting normally. A shared bootstrap or
+exit-hook failure stops the shard before it can produce misleading measurements.

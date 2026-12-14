@@ -12,12 +12,15 @@ for (let i = 0; i < args.length; i++) {
         path = StringPrototypeSlice(args[i], '--localstorage-file='.length);
     else if (args[i] === '--localstorage-file' && i + 1 < args.length) path = args[++i];
 }
-function install(name: string, factory: () => unknown, enumerable: boolean): void {
+// Keep lazy storage access out of ordinary global enumeration. Reading the
+// unconfigured localStorage getter intentionally throws, but enumerating the
+// global object must not force that getter or initialize a database.
+function install(name: string, factory: () => unknown): void {
     let initialized = false;
     let value: unknown;
     ObjectDefineProperty(globalThis, name, {
         configurable: true,
-        enumerable,
+        enumerable: false,
         get() {
             if (!initialized) {
                 value = factory();
@@ -31,8 +34,8 @@ function install(name: string, factory: () => unknown, enumerable: boolean): voi
         },
     });
 }
-install('Storage', () => load().Storage, false);
-install('sessionStorage', () => load().createStorage(':memory:'), true);
+install('Storage', () => load().Storage);
+install('sessionStorage', () => load().createStorage(':memory:'));
 install(
     'localStorage',
     () => {
@@ -41,5 +44,4 @@ install(
         }
         return load().createStorage(path);
     },
-    true,
 );

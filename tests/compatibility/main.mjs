@@ -129,6 +129,36 @@ async function metadata(runtime, options) {
     }
 }
 
+// Verify the unmodified upstream common helper before running thousands of tests.
+// Its exit-time checks are part of the smoke test: printing a marker alone is
+// insufficient if the process exits unsuccessfully.
+async function checkNodeCommon(directory, node, runtime) {
+    const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-common-'));
+    try {
+        const probe = path.join(temporary, 'probe.cjs');
+        const common = path.resolve(directory, 'test/common/index.js');
+        await fs.writeFile(probe, `require(${JSON.stringify(common)});\n`);
+        for (const [name, executable] of [
+            ['Node reference', node],
+            ['Tuki', runtime.executable],
+        ]) {
+            const output = await execute(executable, [probe], {
+                cwd: temporary,
+                env: controlledEnvironment(temporary),
+                timeout: 10000,
+            });
+            if (output.code !== 0 || output.signal || output.failure) {
+                throw new Error(
+                    `${name} failed the upstream Node common helper preflight (${output.failure ?? output.signal ?? output.code}):\n${output.stderr}\n${output.stdout}`,
+                );
+            }
+        }
+        console.error('Node common helper preflight passed on both runtimes');
+    } finally {
+        await fs.rm(temporary, { recursive: true, force: true });
+    }
+}
+
 function initialResult(entry) {
     return {
         id: entry.id,
@@ -323,6 +353,7 @@ export async function main(arguments_) {
         const version = await command(node, ['--version']);
         if (version !== pinnedNode)
             throw new Error(`Reference requires ${pinnedNode}, received ${version}`);
+        await checkNodeCommon(sourceDirectory(upstream.source), node, runtime);
     }
     const controller = new AbortController();
     const cancel = () => controller.abort();

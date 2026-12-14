@@ -5,6 +5,23 @@ import {
     assertEquals,
     assertThrows,
 } from '../../harness/mod.mjs';
+test('lazy storage globals do not participate in global enumeration', () => {
+    for (const name of ['Storage', 'sessionStorage', 'localStorage']) {
+        equal(name in globalThis, true);
+        const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+        equal(descriptor.enumerable, false);
+        equal(descriptor.configurable, true);
+        equal(Object.keys(globalThis).includes(name), false);
+    }
+    // Node's upstream common helper checks enumerable global values on exit.
+    // Do not force either storage getter while scanning these values.
+    for (const name in globalThis) {
+        if (name === 'localStorage' || name === 'sessionStorage')
+            throw new Error('Storage getter unexpectedly participates in global enumeration');
+    }
+    assertThrows(() => localStorage, { name: 'SecurityError' });
+});
+
 test('sessionStorage methods, named properties and UTF-16', () => {
     const storage = sessionStorage;
     storage.clear();

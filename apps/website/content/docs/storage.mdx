@@ -48,5 +48,7 @@ localStorage.setItem('theme', 'dark');
 console.log(localStorage.getItem('theme'));
 ```
 
-Accessing localStorage without a configured file throws SecurityError. Storage is limited
+The storage globals are non-enumerable, so enumerating global properties does not
+initialize storage or invoke an unconfigured localStorage getter. Accessing
+localStorage without a configured file directly throws SecurityError. Storage is limited
 to 10 MiB of UTF-16 key/value data. Data is unencrypted and storage events are not implemented.
