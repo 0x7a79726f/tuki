@@ -295,6 +295,11 @@ const config = require('./config.json');
 `createRequire` accepts an absolute path, a file URL string, or a URL object. Its `require`
 has `resolve`, `resolve.paths`, `cache`, and `main`.
 
+Tuki does not apply source maps to stack traces. `getSourceMapsSupport()` reports support as
+disabled, and `findSourceMap()` returns `undefined`, which is what Node does without
+`--enable-source-maps`. `setSourceMapsSupport()` and the `SourceMap` class are not
+implemented.
+
 Errors carry Node's codes: `MODULE_NOT_FOUND` with a require stack, `ERR_INVALID_ARG_TYPE`,
 `ERR_INVALID_ARG_VALUE`, `ERR_REQUIRE_ASYNC_MODULE`, `ERR_REQUIRE_CYCLE_MODULE`,
 `ERR_UNKNOWN_FILE_EXTENSION` for JSX, TSX, and declaration files. Native addon loading requires the Node-API extension.

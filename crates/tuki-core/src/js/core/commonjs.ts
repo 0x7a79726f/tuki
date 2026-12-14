@@ -223,6 +223,8 @@ class Module {
     declare static builtinModules: readonly string[];
     declare static createRequire: typeof createRequire;
     declare static isBuiltin: typeof isBuiltin;
+    declare static findSourceMap: (path: unknown) => undefined;
+    declare static getSourceMapsSupport: () => object;
     declare static Module: typeof Module;
     declare static _cache: Record<string, Module>;
     declare static _extensions: Record<string, ExtensionHandler>;
