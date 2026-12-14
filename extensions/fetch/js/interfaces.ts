@@ -984,6 +984,8 @@ function defaultRequestState(url: string): RequestState {
         historyNavigation: false,
         priority: 'auto',
         signal: undefined as unknown as AbortSignal,
+        lazyHeaders: undefined,
+        lazySignal: undefined,
     };
 }
 
@@ -1028,6 +1030,8 @@ function copyRequestState(state: RequestState): RequestState {
         historyNavigation: state.historyNavigation,
         priority: state.priority,
         signal: requestSignal(state),
+        lazyHeaders: undefined,
+        lazySignal: undefined,
     };
 }
 

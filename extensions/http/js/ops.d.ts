@@ -47,7 +47,10 @@ declare module 'tuki:http/ops' {
           ]
     >;
     type FetchExchange = [unknown, string, string, unknown];
-    export function serverNextBatch(handle: unknown): FetchExchange[] | Promise<FetchExchange[]>;
+    export function serverNextBatch(
+        handle: unknown,
+        yieldToHost: boolean,
+    ): FetchExchange[] | Promise<FetchExchange[]>;
     export function requestHeaders(ticket: unknown): [string[], string[]];
     export function requestPeer(ticket: unknown): [string, number, 'IPv4' | 'IPv6'];
     export function serverStop(handle: unknown, force: boolean): void;

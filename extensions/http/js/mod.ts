@@ -294,8 +294,11 @@ export class Server {
     }
 
     async #dispatch(handle: unknown): Promise<void> {
+        let batches = 0;
         while (this.#handle === handle) {
-            const batch = await serverNextBatch(handle);
+            // A continuously full queue must not starve timers and other host
+            // completions by keeping the VM's microtask checkpoint busy forever.
+            const batch = await serverNextBatch(handle, ++batches % 4 === 0);
             if (batch.length === 0) return;
             if (this.#handle !== handle) {
                 for (let i = 0; i < batch.length; i++) requestFail(batch[i][0]);

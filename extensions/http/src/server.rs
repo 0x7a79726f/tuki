@@ -437,10 +437,7 @@ impl<'js> IntoJs<'js> for FetchExchange {
 }
 
 #[op]
-pub fn request_headers<'js>(
-    ctx: Ctx<'js>,
-    ticket: NativeObject<'js, Ticket>,
-) -> Result<Value<'js>> {
+pub fn request_headers<'js>(ctx: Ctx<'js>, ticket: NativeObject<'js, Ticket>) -> Result<Value<'js>> {
     let mut ticket = ticket.borrow_mut()?;
     let metadata = ticket
         .metadata
@@ -454,10 +451,7 @@ pub fn request_headers<'js>(
 }
 
 #[op]
-pub fn request_peer<'js>(
-    ctx: Ctx<'js>,
-    ticket: NativeObject<'js, Ticket>,
-) -> Result<Value<'js>> {
+pub fn request_peer<'js>(ctx: Ctx<'js>, ticket: NativeObject<'js, Ticket>) -> Result<Value<'js>> {
     let peer = ticket
         .borrow()?
         .metadata
@@ -499,13 +493,14 @@ pub fn server_next<'js>(
 pub fn server_next_batch<'js>(
     ctx: Ctx<'js>,
     handle: NativeObject<'js, ServerHandle>,
+    yield_to_host: bool,
 ) -> Result<Value<'js>> {
     const LIMIT: usize = 16;
     let (rx, referenced) = {
         let handle = handle.borrow()?;
         (handle.rx.clone(), handle.referenced)
     };
-    if let Ok(mut queue) = rx.try_lock() {
+    if !yield_to_host && let Ok(mut queue) = rx.try_lock() {
         let mut exchanges = Vec::new();
         let mut closed = false;
         while exchanges.len() < LIMIT {
