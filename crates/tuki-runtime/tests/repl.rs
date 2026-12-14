@@ -10,6 +10,7 @@ async fn repl_does_not_require_optional_console_or_url_extensions() {
         .extension(tuki_events::init())
         .extension(tuki_encoding::init())
         .extension(tuki_streams::init())
+        .extension(tuki_streams::encoding::init())
         .extension(tuki_blob::init())
         .extension(tuki_workers::init())
         .extension(tuki_node::init())

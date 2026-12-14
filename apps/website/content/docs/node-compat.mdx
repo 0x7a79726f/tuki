@@ -374,6 +374,14 @@ asynchronous stream constructor before releasing resources.
 `node:stream/consumers` provides `blob`, `arrayBuffer`, `buffer`, `text` and `json`.
 `stream.promises` shares identity with `node:stream/promises`.
 
+`node:stream/web` (also `stream/web`, through `import` and `require()`) exports the same
+Web Streams classes as the globals, including `TextEncoderStream`, `TextDecoderStream`,
+`CompressionStream` and `DecompressionStream`, plus Node's `ReadableStreamTee(stream,
+cloneForBranch2)` helper. `CompressionStream` and `DecompressionStream` support the
+`deflate`, `deflate-raw`, `gzip` and `brotli` formats on top of `node:zlib`, and report
+codec failures as a `TypeError` with Node's error codes. `util.inspect()` does not yet show
+the state of Web Streams objects the way Node does.
+
 The stream constructors and `fs.ReadStream`/`fs.WriteStream` are callable like Node's, so
 older subclasses that use `util.inherits()` and `Readable.call(this, options)` work. File
 streams also honor a replaced `open()` method, as graceful-fs uses.

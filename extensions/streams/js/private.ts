@@ -122,9 +122,15 @@ export function pipeThroughTransform(
     return internal().pipeThroughTransform(stream, transform);
 }
 
-/** Tee a stream for another specification, cloning the chunks of the second branch. */
-export function teeReadableStream(stream: ReadableStream): [ReadableStream, ReadableStream] {
-    return internal().teeReadableStream(stream);
+/**
+ * Tee a stream. Other specifications clone the chunks of the second branch, which is the
+ * default here.
+ */
+export function teeReadableStream(
+    stream: ReadableStream,
+    cloneForBranch2 = true,
+): [ReadableStream, ReadableStream] {
+    return internal().teeReadableStream(stream, cloneForBranch2);
 }
 
 /**

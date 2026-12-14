@@ -5345,8 +5345,11 @@ function pipeThroughTransform(stream: ReadableStream, transform: TransformStream
 }
 
 // https://streams.spec.whatwg.org/#readablestream-tee
-function teeReadableStream(stream: ReadableStream): [ReadableStream, ReadableStream] {
-    const branches = readableStreamTee(readableStreamRecord(stream), true);
+function teeReadableStream(
+    stream: ReadableStream,
+    cloneForBranch2: boolean,
+): [ReadableStream, ReadableStream] {
+    const branches = readableStreamTee(readableStreamRecord(stream), cloneForBranch2);
 
     return [branches[0].object, branches[1].object];
 }

@@ -9,6 +9,7 @@ use tuki_core::extension;
 extension! {
     name = "encoding-streams",
     dependencies = ["webidl", "encoding", "streams"],
+    grants = ["node-stream"],
     modules = {
         tuki {
             Private "encoding-streams/bootstrap" => ts("text_streams.ts"),
