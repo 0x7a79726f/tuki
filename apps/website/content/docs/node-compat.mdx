@@ -549,6 +549,16 @@ V8's serialization format (`serialize`, `deserialize` and the serializer classes
 snapshots, coverage, promise hooks, startup snapshots, `queryObjects` and `GCProfiler`
 throw `ERR_NOT_IMPLEMENTED`.
 
+## `node:inspector`
+
+Tuki has no inspector backend, so no debugger can listen or attach. `node:inspector` and
+`node:inspector/promises` behave like Node with no active inspector: `url()` returns
+`undefined`, `close()` does nothing and `waitForDebugger()` throws
+`ERR_INSPECTOR_NOT_ACTIVE`. `open()` and `Session#connect()` throw
+`ERR_INSPECTOR_NOT_AVAILABLE`, and posting to an unconnected session throws
+`ERR_INSPECTOR_NOT_CONNECTED`. `inspector.console`, `Network`, `NetworkResources` and
+`DOMStorage` only report to an attached frontend, so they have no effect.
+
 ## HTTP server connections
 
 `node:http` servers reuse HTTP/1.1 connections unless the request or response asks to

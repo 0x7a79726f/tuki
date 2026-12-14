@@ -335,6 +335,8 @@ extension! {
             "util" => ts("util/mod.ts"),
             "util/types" => ts("util/types.ts"),
             "v8" => ts("v8.ts"),
+            "inspector" => ts("inspector/mod.ts"),
+            "inspector/promises" => ts("inspector/promises.ts"),
             "events" => ts("events.ts"),
             "domain" => ts("domain.ts"),
             "vm" => ts("vm/mod.ts"),
