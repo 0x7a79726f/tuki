@@ -1244,6 +1244,56 @@ fn child_process_delivers_signal_and_reports_exit() {
     assert!(output.status.success(), "{output:?}");
 }
 
+#[cfg(unix)]
+#[test]
+fn process_umask_changes_real_file_creation_permissions() {
+    let script = Script::new(
+        r#"
+        import process, { umask } from 'node:process';
+        import { writeFileSync, statSync, unlinkSync } from 'node:fs';
+        const initial = umask();
+        if (process.umask !== umask || typeof initial !== 'number')
+            throw new Error('umask identity');
+        const file = new URL('./umask-probe', import.meta.url);
+        try {
+            if (umask('077') !== initial || umask() !== 0o077)
+                throw new Error('umask read/write');
+            writeFileSync(file, 'probe', { mode: 0o666 });
+            if ((statSync(file).mode & 0o777) !== 0o600)
+                throw new Error('umask did not affect permissions');
+            unlinkSync(file);
+        } finally {
+            umask(initial);
+        }
+        if (umask() !== initial) throw new Error('umask restore');
+    "#,
+    );
+    let result = script.run();
+    assert!(result.status.success(), "{result:?}");
+}
+
+#[test]
+fn net_address_attempt_timeout_defaults_are_mutable_and_validated() {
+    let script = Script::new(
+        r#"
+        import net, { getDefaultAutoSelectFamilyAttemptTimeout as getTimeout,
+            setDefaultAutoSelectFamilyAttemptTimeout as setTimeout } from 'node:net';
+        import assert from 'node:assert/strict';
+        assert.equal(net.getDefaultAutoSelectFamilyAttemptTimeout, getTimeout);
+        assert.equal(getTimeout(), 250);
+        setTimeout(1);
+        assert.equal(getTimeout(), 10);
+        setTimeout(750);
+        assert.equal(getTimeout(), 750);
+        assert.throws(() => setTimeout(0), { code: 'ERR_OUT_OF_RANGE' });
+        assert.throws(() => setTimeout('10'), { code: 'ERR_INVALID_ARG_TYPE' });
+        assert.equal(getTimeout(), 750);
+    "#,
+    );
+    let result = script.run();
+    assert!(result.status.success(), "{result:?}");
+}
+
 #[test]
 fn process_metadata_kill_and_warning() {
     let script = Script::new(

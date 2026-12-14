@@ -60,3 +60,12 @@ runner displays file progress on stderr. Node fixtures can still consume substan
 CPU and filesystem activity. The dedicated workflow applies container resource limits.
 
 The full guide is [compatibility reporting](../../apps/website/content/docs/compatibility-reporting.mdx).
+
+### Node helper initialization and version metadata
+
+Reports read the actual release version from `process.versions.tuki`, not the
+Node compatibility value `process.version`. Recognized TypeError or ReferenceError
+failures at the beginning of the pinned upstream `test/common/index.js` are
+reported as blocked helper initialization, rather than a test assertion failure.
+They remain in the applicable inventory and are not treated as passes. The Node
+helper is unmodified; its assertions and completion checks are still required.

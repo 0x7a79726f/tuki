@@ -154,8 +154,12 @@ pub fn process_dlopen<'js>(ctx: Ctx<'js>, module: Object<'js>, filename: String)
 
 #[tuki_core::op]
 pub fn process_umask(ctx: Ctx<'_>, mask: Option<u32>) -> Result<u32> {
-    if mask.is_some() && !state::with_state(ctx, |state| Ok(state.get::<ProcessUmask>().is_ok()))? {
-        return Err(tuki_core::values::Error::message("Changing the host umask is unavailable"));
+    if mask.is_some()
+        && !state::with_state(ctx, |state| Ok(state.get::<ProcessUmask>().is_ok()))?
+    {
+        return Err(tuki_core::values::Error::message(
+            "Changing the host umask is unavailable",
+        ));
     }
     #[cfg(unix)]
     {
@@ -183,7 +187,9 @@ pub fn process_umask(ctx: Ctx<'_>, mask: Option<u32>) -> Result<u32> {
     {
         // Unix creation masks have no equivalent effect on Windows ACLs.
         if mask.is_some() {
-            return Err(tuki_core::values::Error::message("Changing umask is not supported on this platform"));
+            return Err(tuki_core::values::Error::message(
+                "Changing umask is not supported on this platform",
+            ));
         }
         Ok(0)
     }

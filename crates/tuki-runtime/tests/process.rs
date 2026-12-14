@@ -175,6 +175,10 @@ async fn process_config_describes_tuki_build() {
         equal(Object.isFrozen(config), true);
         equal(Object.isFrozen(config.variables), true);
         equal(Object.isFrozen(config.target_defaults), true);
+        equal(typeof process.umask(), 'number');
+        let rejected = false;
+        try { process.umask(0o022); } catch (error) { rejected = error.code === 'ERR_WORKER_UNSUPPORTED_OPERATION'; }
+        equal(rejected, true);
     "#)
     .await;
 }

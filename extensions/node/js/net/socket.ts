@@ -8,7 +8,16 @@ import { codedError, invalidArgType } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 import * as tcp from 'tuki:tcp/private';
 import type { PreparedTLS } from 'tuki:tls/private';
-import { addressObject, isIP, options, port, systemError, unsupported, getDefaultAutoSelectFamilyAttemptTimeout, normalizeAttemptTimeout } from 'tuki:node-net/common';
+import {
+    addressObject,
+    isIP,
+    options,
+    port,
+    systemError,
+    unsupported,
+    getDefaultAutoSelectFamilyAttemptTimeout,
+    normalizeAttemptTimeout,
+} from 'tuki:node-net/common';
 
 const {
     Error,
@@ -186,7 +195,12 @@ export class Socket extends Duplex {
         const attemptTimeout = opts.autoSelectFamilyAttemptTimeout === undefined
             ? getDefaultAutoSelectFamilyAttemptTimeout()
             : normalizeAttemptTimeout(opts.autoSelectFamilyAttemptTimeout);
-        const selectFamily = opts.autoSelectFamily !== false && family === 0 && local === '' && opts.lookup === undefined && !isIP(host);
+        const selectFamily =
+            opts.autoSelectFamily !== false &&
+            family === 0 &&
+            local === '' &&
+            opts.lookup === undefined &&
+            !isIP(host);
         if (opts.onread !== undefined) unsupported('Socket onread');
         if (opts.noDelay !== undefined) this.setNoDelay(opts.noDelay);
         if (opts.keepAlive !== undefined)
@@ -198,7 +212,15 @@ export class Socket extends Duplex {
         this.#context = capture();
         this.#touch();
         PromisePrototypeThen(
-            this.#connect(host, targetPort, local, localPort, family, opts.lookup, selectFamily ? attemptTimeout : 0),
+            this.#connect(
+                host,
+                targetPort,
+                local,
+                localPort,
+                family,
+                opts.lookup,
+                selectFamily ? attemptTimeout : 0,
+            ),
             noop,
             (error) => {
                 if (!this.destroyed) this.destroy(systemError(error, 'connect', host, targetPort));

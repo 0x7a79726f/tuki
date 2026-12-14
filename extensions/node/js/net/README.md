@@ -7,7 +7,13 @@ Supported in this first pass: createServer, createConnection/connect, TCP
 listen/connect overloads, host and family selection, custom single-address
 lookup, local bind options, pre-connect writes, stream backpressure, FIN and
 half-open connections, server close and connection counts, timeout, ref/unref,
-TCP_NODELAY, keepalive, address information and IP predicates.
+TCP_NODELAY, keepalive, address information and IP predicates. The default
+address-attempt timeout is 250 ms and can be read or changed with
+getDefaultAutoSelectFamilyAttemptTimeout and setDefaultAutoSelectFamilyAttemptTimeout.
+For ordinary system DNS connections without an explicit family, local address,
+or custom lookup, the transport alternates address families and applies the
+configured timeout to each attempt except the last. A per-connect option can
+override the timeout. This is not full Node autoSelectFamily parity.
 
 Not yet supported: Unix sockets, Windows named pipes, inherited handles,
 BlockList, SocketAddress, reconnecting the same Socket, onread, reusePort,

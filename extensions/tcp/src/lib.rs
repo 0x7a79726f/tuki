@@ -259,7 +259,10 @@ async fn connect_with_options(
     attempt_timeout_ms: u32,
 ) -> io::Result<Connected> {
     let mut last = None;
-    let mut addresses: Vec<_> = cache.resolve(&host, port).await?.into_iter()
+    let mut addresses: Vec<_> = cache
+        .resolve(&host, port)
+        .await?
+        .into_iter()
         .filter(|address| (family != 4 || address.is_ipv4()) && (family != 6 || address.is_ipv6()))
         .collect();
     if attempt_timeout_ms != 0 && addresses.len() > 1 {
@@ -267,10 +270,16 @@ async fn connect_with_options(
         // with the family of the first resolved address.
         let ipv4_first = addresses[0].is_ipv4();
         let (mut first, mut second): (std::collections::VecDeque<_>, std::collections::VecDeque<_>) =
-            addresses.drain(..).partition(|address| address.is_ipv4() == ipv4_first);
+            addresses
+                .drain(..)
+                .partition(|address| address.is_ipv4() == ipv4_first);
         while !first.is_empty() || !second.is_empty() {
-            if let Some(address) = first.pop_front() { addresses.push(address); }
-            if let Some(address) = second.pop_front() { addresses.push(address); }
+            if let Some(address) = first.pop_front() {
+                addresses.push(address);
+            }
+            if let Some(address) = second.pop_front() {
+                addresses.push(address);
+            }
         }
     }
     let count = addresses.len();
@@ -298,9 +307,17 @@ async fn connect_with_options(
             socket.connect(address).await.and_then(Connected::new)
         };
         let result = if attempt_timeout_ms != 0 && index + 1 < count {
-            match tokio::time::timeout(Duration::from_millis(u64::from(attempt_timeout_ms)), connect).await {
+            match tokio::time::timeout(
+                Duration::from_millis(u64::from(attempt_timeout_ms)),
+                connect,
+            )
+            .await
+            {
                 Ok(result) => result,
-                Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "Address connection attempt timed out")),
+                Err(_) => Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "Address connection attempt timed out",
+                )),
             }
         } else {
             connect.await

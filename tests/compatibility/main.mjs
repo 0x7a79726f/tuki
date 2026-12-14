@@ -75,7 +75,10 @@ export function selectedForShard(id, index, count) {
 // process.version is a Node compatibility field, not the Tuki release version.
 export function tukiReleaseVersion(versions) {
     const version = versions?.tuki;
-    if (typeof version !== 'string' || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version)) {
+    if (
+        typeof version !== 'string' ||
+        !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version)
+    ) {
         throw new Error('Cannot verify the binary Tuki release version');
     }
     return version;

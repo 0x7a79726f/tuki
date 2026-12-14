@@ -104,8 +104,10 @@ export function classifyNodeProcess(output) {
     const helper = frame?.match(/[\\/]test[\\/]common[\\/]index\.js:(\d+):\d+/);
     if (!helper || Number(helper[1]) > 200) return outcome;
     const error = lines[0] ?? '';
-    if (/^(?:TypeError|ReferenceError):/.test(error) &&
-        /process\.config|process\.umask|(?:get|set)DefaultAutoSelectFamilyAttemptTimeout|not a function|is not defined|Cannot access property|Cannot read properties/.test(error)) {
+    if (
+        /^(?:TypeError|ReferenceError):/.test(error) &&
+        /process\.config|process\.umask|(?:get|set)DefaultAutoSelectFamilyAttemptTimeout|not a function|is not defined|Cannot access property|Cannot read properties/.test(error)
+    ) {
         return { status: 'blocked', reason: 'Upstream Node common helper could not initialize' };
     }
     return outcome;
