@@ -41,6 +41,20 @@ fn format_syntax_reports_typescript_commonjs_and_invalid_sources() {
 }
 
 #[test]
+fn format_syntax_reports_top_level_return() {
+    let script = format_syntax(
+        "const fs = require('fs');\nif (fs) return;",
+        Language::JavaScript,
+    );
+    let nested = format_syntax("function run() { return; }", Language::JavaScript);
+
+    assert!(script.top_level_return);
+    assert!(!script.module_syntax);
+    assert!(!script.invalid);
+    assert!(!nested.top_level_return);
+}
+
+#[test]
 fn module_facts_find_top_level_await_and_value_requests() {
     let source = r#"
         import type { Shape } from './types.ts';

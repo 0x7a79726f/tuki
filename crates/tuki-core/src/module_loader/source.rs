@@ -123,8 +123,8 @@ pub(crate) fn analyze(
 ///
 /// Import or export syntax, `import.meta`, and top-level await select ESM. Otherwise
 /// dependencies under `node_modules` are CommonJS, following Node. Other files are
-/// CommonJS only when they refer to a CommonJS wrapper variable or use TypeScript
-/// CommonJS syntax. Plain scripts stay standalone ES modules.
+/// CommonJS only when they refer to a CommonJS wrapper variable, return at top level,
+/// or use TypeScript CommonJS syntax. Plain scripts stay standalone ES modules.
 pub(crate) fn detect_format(identity: &str, analysis: ModuleAnalysis, text: &str) -> ModuleFormat {
     if analysis.format != ModuleFormat::Ambiguous {
         return analysis.format;
@@ -163,6 +163,11 @@ pub(crate) fn detect_format(identity: &str, analysis: ModuleAnalysis, text: &str
 
     if syntax.module_syntax {
         return ModuleFormat::Esm;
+    }
+
+    // Like Node, a source that only parses with a top-level return is CommonJS.
+    if syntax.top_level_return {
+        return ModuleFormat::CommonJs;
     }
 
     if dependency || syntax.wrapper_reference {

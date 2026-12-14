@@ -11,12 +11,12 @@ use oxc_ast::ast::{
     AwaitExpression, BindingPattern, CallExpression, Declaration, ExportDefaultDeclarationKind,
     Expression, ForOfStatement, Function, IdentifierReference, ImportDeclarationSpecifier,
     MemberExpression, ModuleDeclaration, ObjectExpression, ObjectMethodKind, ObjectProperty,
-    ObjectPropertyKind, Program, PropertyDefinition, PropertyKey, Statement, StaticBlock,
-    TSExportAssignment, TSImportEqualsDeclaration, TSModuleReference, VariableDeclaration,
-    VariableDeclarationKind,
+    ObjectPropertyKind, Program, PropertyDefinition, PropertyKey, ReturnStatement, Statement,
+    StaticBlock, TSExportAssignment, TSImportEqualsDeclaration, TSModuleReference,
+    VariableDeclaration, VariableDeclarationKind,
 };
 use oxc_ast_visit::{Visit, walk};
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser};
 use oxc_span::SourceType;
 use oxc_syntax::scope::ScopeFlags;
 
@@ -47,13 +47,22 @@ pub struct FormatSyntax {
     pub wrapper_reference: bool,
     /// TypeScript `export =` or `import x = require()` declarations.
     pub typescript_commonjs: bool,
+    /// A `return` statement outside any function, which only CommonJS accepts.
+    pub top_level_return: bool,
     /// The parser rejected the source. LibJS reports the final diagnostic.
     pub invalid: bool,
 }
 
 pub fn format_syntax(source: &str, language: Language) -> FormatSyntax {
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, language.source_type()).parse();
+    // A top-level return is valid in CommonJS. Accept it here and let it select that format.
+    let options = ParseOptions {
+        allow_return_outside_function: true,
+        ..ParseOptions::default()
+    };
+    let parsed = Parser::new(&allocator, source, language.source_type())
+        .with_options(options)
+        .parse();
 
     if parsed.fatal_error || !parsed.diagnostics.is_empty() {
         return FormatSyntax {
@@ -90,6 +99,7 @@ pub fn format_syntax(source: &str, language: Language) -> FormatSyntax {
             || conflicting_declaration,
         wrapper_reference: visitor.wrapper_reference,
         typescript_commonjs: visitor.typescript_commonjs,
+        top_level_return: visitor.top_level_return,
         invalid: false,
     }
 }
@@ -186,9 +196,18 @@ struct SyntaxVisitor {
     wrapper_reference: bool,
     require_reference: bool,
     typescript_commonjs: bool,
+    top_level_return: bool,
 }
 
 impl<'a> Visit<'a> for SyntaxVisitor {
+    fn visit_return_statement(&mut self, statement: &ReturnStatement<'a>) {
+        if self.function_depth == 0 {
+            self.top_level_return = true;
+        }
+
+        walk::walk_return_statement(self, statement);
+    }
+
     fn visit_function(&mut self, function: &Function<'a>, flags: ScopeFlags) {
         self.function_depth += 1;
         walk::walk_function(self, function, flags);

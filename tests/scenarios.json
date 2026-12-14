@@ -243,6 +243,16 @@
     "expectedAssertions": 10
   },
   {
+    "id": "modules/commonjs/untyped-commonjs-may-return-at-top-level",
+    "suite": "modules",
+    "fixture": "tests/modules/commonjs/fixtures/untyped-commonjs-may-return-at-top-level",
+    "entry": "main.js",
+    "file": "tests/modules/commonjs/fixtures/untyped-commonjs-may-return-at-top-level/main.js",
+    "complete": true,
+    "runtimes": ["tuki"],
+    "expectedAssertions": 1
+  },
+  {
     "id": "modules/commonjs/require-caches-modules-and-releases-failed-entries",
     "suite": "modules",
     "fixture": "tests/modules/commonjs/fixtures/require-caches-modules-and-releases-failed-entries",
