@@ -285,6 +285,39 @@ POSIX platforms, as in Node.
 
 Callable assertions support equality, deep equality, exception and rejection matching, `match()`, `doesNotMatch()` and `ifError()`. The strict module aliases loose equality methods to strict versions. `util.isDeepStrictEqual()` shares the comparison algorithm. Deep comparison handles cycles, arrays, ordinary objects, enumerable symbol keys, maps, sets, dates, regular expressions, boxed primitives and binary views. Exact Node diagnostics and engine-opaque object checks remain incomplete.
 
+## `node:test`
+
+`node:test` is available only with the `node:` prefix. Running a file that calls `test()`,
+`it()`, `describe()` or `suite()` runs those tests in the same process and prints a report in
+Node's spec reporter format when the event loop empties. The process exits with code 1 if any
+test fails.
+
+```js
+import { describe, it, mock } from 'node:test';
+import assert from 'node:assert';
+
+describe('cart', () => {
+    it('adds items', (t) => {
+        const save = t.mock.fn();
+
+        save('apple');
+        assert.strictEqual(save.mock.callCount(), 1);
+    });
+});
+```
+
+Tests support `skip`, `todo`, `timeout`, `concurrency`, `plan` and `signal` options, done
+callbacks, subtests through `t.test()`, the `before`, `after`, `beforeEach` and `afterEach`
+hooks, `t.plan()`, `t.waitFor()`, `t.assert` with `assert.register()`, and
+`getTestContext()`. An uncaught exception or unhandled rejection fails the test that caused
+it. `mock` provides `fn()`, `method()`, `getter()`, `setter()`, `property()` and
+`mock.timers`, which fakes `setTimeout`, `setInterval`, `setImmediate`, `Date`,
+`scheduler.wait` and `AbortSignal.timeout`. Context mocks are restored when the test ends.
+
+The `--test` command-line runner, `run()`, `node:test/reporters`, other reporters, snapshot
+assertions, module mocking, coverage, tags and test name filtering are not supported. `only`
+leaves a warning and runs every test, as Node does without `--test-only`.
+
 ## Performance timing
 
 The independent `performance` extension installs the global `performance` object and the

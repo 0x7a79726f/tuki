@@ -93,6 +93,9 @@ pub fn builder() -> RuntimeBuilder {
     #[cfg(all(feature = "url", feature = "node"))]
     let builder = builder.extension(tuki_node::url::init());
 
+    #[cfg(all(feature = "timers", feature = "node"))]
+    let builder = builder.extension(tuki_node::test_runner::init());
+
     builder
 }
 

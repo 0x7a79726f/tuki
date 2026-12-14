@@ -23,6 +23,7 @@ pub mod http;
 pub mod net;
 pub mod sqlite;
 pub mod stream;
+pub mod test_runner;
 pub mod tls;
 pub mod url;
 pub mod uv;
@@ -223,7 +224,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding", "webidl", "blob", "events", "workers"],
-    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-sqlite", "node-tls", "node-http", "node-zlib"],
+    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-sqlite", "node-test", "node-tls", "node-http", "node-zlib"],
     ops = [
         console_colors_enabled,
         util_type_brand,
