@@ -836,12 +836,12 @@ function finishWritable(stream) {
     if (
         !stream._constructed ||
         stream.destroyed ||
+        stream.errored ||
         !s.ending ||
         s.finished ||
         s.finalizing ||
         s.active ||
-        s.queue.length ||
-        s.pendingCallbacks
+        s.queue.length
     )
         return;
     s.finalizing = true;
@@ -852,30 +852,30 @@ function finishWritable(stream) {
             return;
         }
         s.finished = true;
-        stream.emit('prefinish');
         const callbacks = s.endCallbacks;
         s.endCallbacks = [];
         for (let i = 0; i < callbacks.length; i++) callbacks[i]();
         stream.emit('finish');
         autoDestroy(stream);
     };
-    schedule(() => {
+    let done = false;
+    const callback = (error) => {
+        if (done) return;
+        done = true;
         if (stream.destroyed) return;
-        let done = false;
-        const callback = (error) => {
-            if (!done) {
-                done = true;
-                schedule(() => complete(error));
-            }
-        };
-        try {
-            stream._final(callback);
-        } catch (error) {
-            callback(error);
-        }
-    });
+        if (!error) stream.emit('prefinish');
+        // Earlier synchronous write callbacks are already queued. Finalization
+        // itself runs now; finish and end callbacks stay on the next tick.
+        schedule(() => complete(error));
+    };
+    try {
+        stream._final(callback);
+    } catch (error) {
+        if (done) throw error;
+        callback(error);
+    }
 }
-function writeNext(stream) {
+function writeNext(stream, deferFinal = false) {
     const s = stream._writableState;
     if (
         !stream._constructed ||
@@ -924,7 +924,9 @@ function writeNext(stream) {
 
                 if (synchronous) schedule(complete);
                 else {
-                    writeNext(stream);
+                    // Start queued writes before the callback, but let the
+                    // current asynchronous write callback precede _final.
+                    writeNext(stream, true);
                     complete();
                 }
             };
@@ -940,7 +942,7 @@ function writeNext(stream) {
     } finally {
         s.processing = false;
     }
-    finishWritable(stream);
+    if (!deferFinal) finishWritable(stream);
 }
 export class Writable extends Stream {
     constructor(options: any = {}) {
