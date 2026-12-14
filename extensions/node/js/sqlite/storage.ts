@@ -1,11 +1,31 @@
 import { DatabaseSync } from 'node:sqlite';
 import { primordials } from 'tuki:core/primordials';
 
-const { ObjectCreate, ObjectDefineProperty, ObjectFreeze, ObjectGetOwnPropertyDescriptor,
-    ObjectPrototypeHasOwnProperty, ReflectGet, ReflectHas, ReflectOwnKeys, ReflectDefineProperty,
-    ReflectDeleteProperty, WeakMap, WeakMapPrototypeGet, WeakMapPrototypeSet, Proxy, String,
-    TypeError, DOMException, JSONStringify, JSONParse, SymbolToStringTag, Number,
-    ArrayPrototypePush, ArrayPrototypeIncludes } = primordials;
+const {
+    ObjectCreate,
+    ObjectDefineProperty,
+    ObjectFreeze,
+    ObjectGetOwnPropertyDescriptor,
+    ObjectPrototypeHasOwnProperty,
+    ReflectGet,
+    ReflectHas,
+    ReflectOwnKeys,
+    ReflectDefineProperty,
+    ReflectDeleteProperty,
+    WeakMap,
+    WeakMapPrototypeGet,
+    WeakMapPrototypeSet,
+    Proxy,
+    String,
+    TypeError,
+    DOMException,
+    JSONStringify,
+    JSONParse,
+    SymbolToStringTag,
+    Number,
+    ArrayPrototypePush,
+    ArrayPrototypeIncludes,
+} = primordials;
 const token = ObjectFreeze({});
 const stores = new WeakMap<object, DatabaseSync>();
 const quota = 10 * 1024 * 1024;
@@ -23,11 +43,19 @@ function text(value: unknown): string {
 }
 function get(db: DatabaseSync, sql: string, ...args: any[]): any {
     const stmt = db.prepare(sql);
-    try { return stmt.get(...args); } finally { stmt.close(); }
+    try {
+        return stmt.get(...args);
+    } finally {
+        stmt.close();
+    }
 }
 function run(db: DatabaseSync, sql: string, ...args: any[]): void {
     const stmt = db.prepare(sql);
-    try { stmt.run(...args); } finally { stmt.close(); }
+    try {
+        stmt.run(...args);
+    } finally {
+        stmt.close();
+    }
 }
 function read(db: DatabaseSync, key: string): string | null {
     const row = get(db, 'SELECT value FROM tuki_web_storage WHERE key = ?', JSONStringify(key));
@@ -38,9 +66,20 @@ function write(db: DatabaseSync, key: string, value: string): void {
     const size = (key.length + value.length) * 2;
     db.exec('BEGIN IMMEDIATE');
     try {
-        const row = get(db, 'SELECT COALESCE(SUM(size),0) AS total FROM tuki_web_storage WHERE key != ?', encoded);
-        if (row.total + size > quota) throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
-        run(db, 'INSERT INTO tuki_web_storage (key,value,size) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,size=excluded.size', encoded, JSONStringify(value), size);
+        const row = get(
+            db,
+            'SELECT COALESCE(SUM(size),0) AS total FROM tuki_web_storage WHERE key != ?',
+            encoded,
+        );
+        if (row.total + size > quota)
+            throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
+        run(
+            db,
+            'INSERT INTO tuki_web_storage (key,value,size) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,size=excluded.size',
+            encoded,
+            JSONStringify(value),
+            size,
+        );
         db.exec('COMMIT');
     } catch (error) {
         db.exec('ROLLBACK');
@@ -57,7 +96,9 @@ function keys(db: DatabaseSync): string[] {
         const names: string[] = [];
         for (let i = 0; i < rows.length; i++) ArrayPrototypePush(names, JSONParse(rows[i].key));
         return names;
-    } finally { stmt.close(); }
+    } finally {
+        stmt.close();
+    }
 }
 
 export class Storage {
@@ -74,7 +115,11 @@ export class Storage {
     key(index: number): string | null {
         const db = dbFor(this);
         required(arguments.length, 1);
-        const row = get(db, 'SELECT key FROM tuki_web_storage ORDER BY rowid LIMIT 1 OFFSET ?', Number(index) >>> 0);
+        const row = get(
+            db,
+            'SELECT key FROM tuki_web_storage ORDER BY rowid LIMIT 1 OFFSET ?',
+            Number(index) >>> 0,
+        );
         return row === undefined ? null : JSONParse(row.key);
     }
     getItem(key: string): string | null {
@@ -97,25 +142,41 @@ export class Storage {
     }
 }
 const members = ['length', 'key', 'getItem', 'setItem', 'removeItem', 'clear'];
-for (let i = 0; i < members.length; i++) ObjectDefineProperty(Storage.prototype, members[i], { enumerable: true });
-ObjectDefineProperty(Storage.prototype, SymbolToStringTag, { value: 'Storage', configurable: true });
+for (let i = 0; i < members.length; i++)
+    ObjectDefineProperty(Storage.prototype, members[i], { enumerable: true });
+ObjectDefineProperty(Storage.prototype, SymbolToStringTag, {
+    value: 'Storage',
+    configurable: true,
+});
 
 export function createStorage(path: string): Storage {
     const db = new DatabaseSync(path, { timeout: 5000 });
-    db.exec('CREATE TABLE IF NOT EXISTS tuki_web_storage (key TEXT UNIQUE NOT NULL, value TEXT NOT NULL, size INTEGER NOT NULL)');
+    db.exec(
+        'CREATE TABLE IF NOT EXISTS tuki_web_storage (key TEXT UNIQUE NOT NULL, value TEXT NOT NULL, size INTEGER NOT NULL)',
+    );
     const target = new Storage(token);
     const proxy = new Proxy(target, {
         get(target, property, receiver) {
-            if (typeof property !== 'string' || ReflectHas(target, property)) return ReflectGet(target, property, receiver);
+            if (typeof property !== 'string' || ReflectHas(target, property))
+                return ReflectGet(target, property, receiver);
             return read(db, property) ?? undefined;
         },
         set(_target, property, value) {
-            if (typeof property !== 'string') return ReflectDefineProperty(target, property, { value, writable: true, configurable: true, enumerable: true });
+            if (typeof property !== 'string')
+                return ReflectDefineProperty(target, property, {
+                    value,
+                    writable: true,
+                    configurable: true,
+                    enumerable: true,
+                });
             write(db, property, text(value));
             return true;
         },
         has(target, property) {
-            return ReflectHas(target, property) || (typeof property === 'string' && read(db, property) !== null);
+            return (
+                ReflectHas(target, property) ||
+                (typeof property === 'string' && read(db, property) !== null)
+            );
         },
         deleteProperty(target, property) {
             if (typeof property !== 'string') return ReflectDeleteProperty(target, property);
@@ -132,17 +193,29 @@ export function createStorage(path: string): Storage {
         },
         getOwnPropertyDescriptor(target, property) {
             const own = ObjectGetOwnPropertyDescriptor(target, property);
-            if (own !== undefined || typeof property !== 'string' || ReflectHas(target, property)) return own;
+            if (own !== undefined || typeof property !== 'string' || ReflectHas(target, property))
+                return own;
             const value = read(db, property);
-            return value === null ? undefined : { value, writable: true, enumerable: true, configurable: true };
+            return value === null
+                ? undefined
+                : { value, writable: true, enumerable: true, configurable: true };
         },
         defineProperty(target, property, descriptor) {
-            if (typeof property !== 'string') return ReflectDefineProperty(target, property, descriptor);
-            if (descriptor.configurable === false || descriptor.get || descriptor.set || !ObjectPrototypeHasOwnProperty(descriptor, 'value')) return false;
+            if (typeof property !== 'string')
+                return ReflectDefineProperty(target, property, descriptor);
+            if (
+                descriptor.configurable === false ||
+                descriptor.get ||
+                descriptor.set ||
+                !ObjectPrototypeHasOwnProperty(descriptor, 'value')
+            )
+                return false;
             write(db, property, text(descriptor.value));
             return true;
         },
-        preventExtensions() { return false; },
+        preventExtensions() {
+            return false;
+        },
     });
     WeakMapPrototypeSet(stores, target, db);
     WeakMapPrototypeSet(stores, proxy, db);

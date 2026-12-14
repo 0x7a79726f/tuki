@@ -246,7 +246,11 @@ pub(crate) fn resolve_extensions(
 ) -> Result<(String, String)> {
     let resolution = host::resolution(ctx)?;
     let identity = resolution.resolve_with_extensions(
-        base, specifier, ResolveMode::Require, false, Some(extensions),
+        base,
+        specifier,
+        ResolveMode::Require,
+        false,
+        Some(extensions),
     )?;
     let filename = filename(&identity);
     Ok((identity, filename))

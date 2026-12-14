@@ -168,7 +168,9 @@ prototype.emit = function emit(name, ...args) {
                 error.domainEmitter = this;
                 error.domain = domain;
                 error.domainThrown = false;
-            } catch { /* Preserve frozen errors. */ }
+            } catch {
+                /* Preserve frozen errors. */
+            }
         }
         if (events(this)[errorMonitor] !== undefined) this.emit(errorMonitor, ...args);
         return domain.emit('error', error);

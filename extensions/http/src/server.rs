@@ -527,7 +527,10 @@ pub fn server_respond<'js>(
     }
     let (body, sink) = if has_body && !head && !matches!(status.as_u16(), 204 | 205 | 304) {
         if let Some(bytes) = fixed {
-            (OutgoingBody::full(tuki_streams::native::Bytes::from(bytes.0)), None)
+            (
+                OutgoingBody::full(tuki_streams::native::Bytes::from(bytes.0)),
+                None,
+            )
         } else {
             let (body, sink) = OutgoingBody::channel();
             (body, Some(sink))

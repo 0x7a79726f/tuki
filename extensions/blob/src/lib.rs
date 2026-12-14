@@ -39,13 +39,22 @@ fn initialize(ctx: Ctx<'_>) -> Result<()> {
 /// not have a fragment.
 pub fn resolve_object_url(ctx: Ctx<'_>, url: &str) -> Result<Option<BlobHandle>> {
     state::with_state(ctx, |state| {
-        Ok(state.get::<ObjectUrls>()?.0.get(url).map(|(data, _)| data.clone()))
+        Ok(state
+            .get::<ObjectUrls>()?
+            .0
+            .get(url)
+            .map(|(data, _)| data.clone()))
     })
 }
 
 /// Resolve the immutable data and MIME type together for a Fetch response.
-pub fn resolve_object_url_with_type(ctx: Ctx<'_>, url: &str) -> Result<Option<(BlobHandle, String)>> {
-    state::with_state(ctx, |state| Ok(state.get::<ObjectUrls>()?.0.get(url).cloned()))
+pub fn resolve_object_url_with_type(
+    ctx: Ctx<'_>,
+    url: &str,
+) -> Result<Option<(BlobHandle, String)>> {
+    state::with_state(ctx, |state| {
+        Ok(state.get::<ObjectUrls>()?.0.get(url).cloned())
+    })
 }
 
 /// The contents of a `Blob` handle from `tuki:blob/private`.
@@ -150,7 +159,11 @@ fn blob_mark_serializable(object: Object<'_>, identifier: u32) -> Result<()> {
 
 /// https://w3c.github.io/FileAPI/#unicodeBlobURL
 #[op]
-fn object_url_create(ctx: Ctx<'_>, blob: NativeObject<'_, BlobHandle>, mime_type: String) -> Result<String> {
+fn object_url_create(
+    ctx: Ctx<'_>,
+    blob: NativeObject<'_, BlobHandle>,
+    mime_type: String,
+) -> Result<String> {
     let mut random = [0u8; 16];
 
     getrandom::fill(&mut random)
@@ -163,7 +176,10 @@ fn object_url_create(ctx: Ctx<'_>, blob: NativeObject<'_, BlobHandle>, mime_type
     let data = blob_data(&blob)?;
 
     state::with_state(ctx, |state| {
-        state.get_mut::<ObjectUrls>()?.0.insert(url.clone(), (data, mime_type));
+        state
+            .get_mut::<ObjectUrls>()?
+            .0
+            .insert(url.clone(), (data, mime_type));
 
         Ok(())
     })?;

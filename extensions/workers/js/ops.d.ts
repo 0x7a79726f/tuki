@@ -1,10 +1,18 @@
 declare module 'tuki:workers/ops' {
-    export function locksEnqueue(name: string, shared: boolean, ifAvailable: boolean, steal: boolean): number;
+    export function locksEnqueue(
+        name: string,
+        shared: boolean,
+        ifAvailable: boolean,
+        steal: boolean,
+    ): number;
     export function locksWait(id: number, held: boolean): Promise<number>;
     export function locksCancel(id: number): boolean;
     export function locksRelease(id: number): void;
     export function locksStatus(id: number): number;
-    export function locksQuery(): { held: { name: string; mode: 'exclusive' | 'shared'; clientId: string }[]; pending: { name: string; mode: 'exclusive' | 'shared'; clientId: string }[] };
+    export function locksQuery(): {
+        held: { name: string; mode: 'exclusive' | 'shared'; clientId: string }[];
+        pending: { name: string; mode: 'exclusive' | 'shared'; clientId: string }[];
+    };
     export function workerInfo(): { id: number; name: string; parent?: number; data: any };
     export function workerChannel(): [number, number];
     export function workerBroadcast(name: string): number;

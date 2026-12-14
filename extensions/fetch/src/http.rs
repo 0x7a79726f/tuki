@@ -16,7 +16,10 @@ use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue},
     redirect::Policy,
 };
-use tokio::{io::{AsyncRead, AsyncSeekExt, ReadBuf}, sync::Notify};
+use tokio::{
+    io::{AsyncRead, AsyncSeekExt, ReadBuf},
+    sync::Notify,
+};
 use tuki_core::{
     bytes::Bytes as JsBytes,
     op, ops, state,
@@ -112,7 +115,9 @@ impl ByteSource for FileSource {
         if self.remaining == 0 {
             return Poll::Ready(Ok(None));
         }
-        let size = max.clamp(1, 64 * 1024).min(self.remaining.min(usize::MAX as u64) as usize);
+        let size = max
+            .clamp(1, 64 * 1024)
+            .min(self.remaining.min(usize::MAX as u64) as usize);
         let mut bytes = vec![0; size];
         let mut buffer = ReadBuf::new(&mut bytes);
         match Pin::new(&mut self.file).poll_read(cx, &mut buffer) {
@@ -121,7 +126,10 @@ impl ByteSource for FileSource {
             Poll::Ready(Ok(())) => {
                 let length = buffer.filled().len();
                 if length == 0 {
-                    return Poll::Ready(Err(io::Error::new(io::ErrorKind::UnexpectedEof, "File changed during fetch")));
+                    return Poll::Ready(Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "File changed during fetch",
+                    )));
                 }
                 self.remaining -= length as u64;
                 bytes.truncate(length);
@@ -174,13 +182,16 @@ impl<'js> IntoJs<'js> for LocalResponse {
             names.into_js(ctx)?,
             values.into_js(ctx)?,
             body,
-        ].into_js(ctx)
+        ]
+        .into_js(ctx)
     }
 }
 
 // One inclusive HTTP byte range, represented internally as a half-open interval.
 fn local_range(headers: &HeaderMap, size: u64) -> std::result::Result<Option<(u64, u64)>, String> {
-    let Some(value) = headers.get("range") else { return Ok(None); };
+    let Some(value) = headers.get("range") else {
+        return Ok(None);
+    };
     if headers.get_all("range").iter().count() != 1 || size == 0 {
         return Err("Invalid or unsatisfiable byte range".into());
     }
@@ -196,18 +207,31 @@ fn local_range(headers: &HeaderMap, size: u64) -> std::result::Result<Option<(u6
     };
     let (start, end) = if start.is_empty() {
         let suffix = parse(end)?;
-        if suffix == 0 { return Err(invalid()); }
+        if suffix == 0 {
+            return Err(invalid());
+        }
         (size.saturating_sub(suffix), size)
     } else {
         let start = parse(start)?;
-        let end = if end.is_empty() { size } else { parse(end)?.saturating_add(1).min(size) };
+        let end = if end.is_empty() {
+            size
+        } else {
+            parse(end)?.saturating_add(1).min(size)
+        };
         (start, end)
     };
-    if start >= end || start >= size { return Err(invalid()); }
+    if start >= end || start >= size {
+        return Err(invalid());
+    }
     Ok(Some((start, end)))
 }
 
-fn blob_response(ctx: Ctx<'_>, mut url: Url, method: &Method, headers: &HeaderMap) -> Result<LocalResponse> {
+fn blob_response(
+    ctx: Ctx<'_>,
+    mut url: Url,
+    method: &Method,
+    headers: &HeaderMap,
+) -> Result<LocalResponse> {
     if method != Method::GET {
         return Err(Error::type_error("Blob URLs require GET"));
     }
@@ -226,29 +250,55 @@ fn blob_response(ctx: Ctx<'_>, mut url: Url, method: &Method, headers: &HeaderMa
     })
 }
 
-async fn file_response(mut url: Url, method: Method, headers: HeaderMap) -> std::result::Result<LocalResponse, String> {
+async fn file_response(
+    mut url: Url,
+    method: Method,
+    headers: HeaderMap,
+) -> std::result::Result<LocalResponse, String> {
     if method != Method::GET && method != Method::HEAD {
         return Err("File URLs require GET or HEAD".into());
     }
-    if url.host_str().is_some_and(|host| !host.is_empty() && host != "localhost") {
+    if url
+        .host_str()
+        .is_some_and(|host| !host.is_empty() && host != "localhost")
+    {
         return Err("Only local file URLs are supported".into());
     }
     url.set_fragment(None);
-    let path = tuki_core::module_loader::identity::file_path(url.as_str()).map_err(|e| e.to_string())?;
+    let path =
+        tuki_core::module_loader::identity::file_path(url.as_str()).map_err(|e| e.to_string())?;
     // Avoid opening directories, devices or FIFOs as ordinary response bodies.
-    if !tokio::fs::metadata(&path).await.map_err(|e| e.to_string())?.is_file() {
+    if !tokio::fs::metadata(&path)
+        .await
+        .map_err(|e| e.to_string())?
+        .is_file()
+    {
         return Err("Expected a regular file".into());
     }
-    let mut file = tokio::fs::File::open(&path).await.map_err(|e| e.to_string())?;
+    let mut file = tokio::fs::File::open(&path)
+        .await
+        .map_err(|e| e.to_string())?;
     let metadata = file.metadata().await.map_err(|e| e.to_string())?;
-    if !metadata.is_file() { return Err("Expected a regular file".into()); }
+    if !metadata.is_file() {
+        return Err("Expected a regular file".into());
+    }
     let size = metadata.len();
-    let range = if method == Method::HEAD { None } else { local_range(&headers, size)? };
+    let range = if method == Method::HEAD {
+        None
+    } else {
+        local_range(&headers, size)?
+    };
     let (start, end) = range.unwrap_or((0, size));
     if start != 0 {
-        file.seek(std::io::SeekFrom::Start(start)).await.map_err(|e| e.to_string())?;
+        file.seek(std::io::SeekFrom::Start(start))
+            .await
+            .map_err(|e| e.to_string())?;
     }
-    let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let mime_type = match extension.as_str() {
         "html" | "htm" => "text/html",
         "txt" | "log" => "text/plain",
@@ -263,7 +313,8 @@ async fn file_response(mut url: Url, method: Method, headers: HeaderMap) -> std:
         "pdf" => "application/pdf",
         "wasm" => "application/wasm",
         _ => "application/octet-stream",
-    }.to_owned();
+    }
+    .to_owned();
     Ok(LocalResponse {
         url: url.to_string(),
         mime_type,
@@ -272,7 +323,10 @@ async fn file_response(mut url: Url, method: Method, headers: HeaderMap) -> std:
         body: if method == Method::HEAD {
             LocalBody::Empty
         } else {
-            LocalBody::File(FileSource { file, remaining: end - start })
+            LocalBody::File(FileSource {
+                file,
+                remaining: end - start,
+            })
         },
     })
 }
@@ -478,12 +532,18 @@ pub fn fetch_send<'js>(
         // already-started fetch. The response retains shared immutable blob chunks.
         let response = blob_response(ctx, url, &method, &headers)?;
         return ops::spawn(ctx, async move {
-            if abort.aborted.load(Ordering::Acquire) { Err("Fetch aborted".to_owned()) } else { Ok(response) }
+            if abort.aborted.load(Ordering::Acquire) {
+                Err("Fetch aborted".to_owned())
+            } else {
+                Ok(response)
+            }
         });
     }
     if url.scheme() == "file" {
         return ops::spawn(ctx, async move {
-            if abort.aborted.load(Ordering::Acquire) { return Err("Fetch aborted".to_owned()); }
+            if abort.aborted.load(Ordering::Acquire) {
+                return Err("Fetch aborted".to_owned());
+            }
             tokio::select! {
                 biased;
                 _ = abort.notify.notified() => Err("Fetch aborted".to_owned()),

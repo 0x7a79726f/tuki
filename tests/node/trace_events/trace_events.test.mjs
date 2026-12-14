@@ -25,6 +25,10 @@ test('trace category accounting and overlapping owners', () => {
         second.disable();
     }
     equal(tracing.getEnabledCategories(), undefined);
-    assertThrows(() => tracing.createTracing({ categories: [] }), { code: 'ERR_TRACE_EVENTS_CATEGORY_REQUIRED' });
-    assertThrows(() => tracing.createTracing({ categories: [1] }), { code: 'ERR_INVALID_ARG_TYPE' });
+    assertThrows(() => tracing.createTracing({ categories: [] }), {
+        code: 'ERR_TRACE_EVENTS_CATEGORY_REQUIRED',
+    });
+    assertThrows(() => tracing.createTracing({ categories: [1] }), {
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
 });

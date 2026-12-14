@@ -28,8 +28,13 @@ test('primary creates workers, forwards messages and disconnects cleanly', async
         first.send('a');
         second.send('b');
         assertEquals((await a)[0], {
-            message: 'a', id: first.id, isWorker: true, isPrimary: false,
-            env: 'first', hiddenId: true, sameProcess: true,
+            message: 'a',
+            id: first.id,
+            isWorker: true,
+            isPrimary: false,
+            env: 'first',
+            hiddenId: true,
+            sameProcess: true,
         });
         equal((await b)[0].env, 'second');
         await new Promise((resolve) => cluster.disconnect(resolve));

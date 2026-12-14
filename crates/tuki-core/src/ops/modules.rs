@@ -32,7 +32,9 @@ pub fn commonjs_compile<'js>(
     source: String,
 ) -> Result<Function<'js>> {
     if !identity.starts_with("file:") {
-        return Err(Error::type_error("CommonJS compilation requires a file identity"));
+        return Err(Error::type_error(
+            "CommonJS compilation requires a file identity",
+        ));
     }
     commonjs::compile_wrapper(ctx, &identity, source)
 }

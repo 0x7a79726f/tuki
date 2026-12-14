@@ -1,13 +1,29 @@
 import { primordials } from 'tuki:core/primordials';
 import process, { installProcessIpc, closeProcessIpc } from 'tuki:node/process-core';
 import { bufferFrom, bufferToString, fromBytes } from 'tuki:node/buffer';
-import { ipcRead, ipcSend, ipcClose, ipcRef, ipcSerialize, ipcDeserialize } from 'tuki:node-stream/ops';
+import {
+    ipcRead,
+    ipcSend,
+    ipcClose,
+    ipcRef,
+    ipcSerialize,
+    ipcDeserialize,
+} from 'tuki:node-stream/ops';
 import { initializeClusterWorker } from 'tuki:node-stream/cluster-worker';
 import { queueNextTick } from 'tuki:node/ops';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 
-const { JSONStringify, JSONParse, PromiseResolve, PromisePrototypeThen, Error, TypeError, StringPrototypeStartsWith, ReflectApply, TypedArrayByteLength } =
-    primordials;
+const {
+    JSONStringify,
+    JSONParse,
+    PromiseResolve,
+    PromisePrototypeThen,
+    Error,
+    TypeError,
+    StringPrototypeStartsWith,
+    ReflectApply,
+    TypedArrayByteLength,
+} = primordials;
 function noop() {}
 function closedError() {
     return codedError(Error, 'ERR_IPC_CHANNEL_CLOSED', 'Channel closed');
@@ -72,8 +88,11 @@ export class Channel {
                 : JSONParse(ReflectApply(bufferToString, fromBytes(message), ['utf8']));
             if (!this.#closed) {
                 try {
-                    const internal = value !== null && typeof value === 'object' &&
-                        typeof value.cmd === 'string' && value.cmd.length > 5 &&
+                    const internal =
+                        value !== null &&
+                        typeof value === 'object' &&
+                        typeof value.cmd === 'string' &&
+                        value.cmd.length > 5 &&
                         StringPrototypeStartsWith(value.cmd, 'NODE_');
                     this.#owner.emit(internal ? 'internalMessage' : 'message', value, undefined);
                 } catch (error) {

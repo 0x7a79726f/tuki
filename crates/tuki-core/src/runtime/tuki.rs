@@ -101,9 +101,8 @@ impl Tuki {
         loader::install(engine.vm());
 
         // From here on, Drop releases whatever a failed initialization retained.
-        let interrupt = InterruptHandle(Arc::new(Mutex::new(Some(
-            engine.vm() as *const _ as usize,
-        ))));
+        let interrupt =
+            InterruptHandle(Arc::new(Mutex::new(Some(engine.vm() as *const _ as usize))));
         let runtime = Self {
             state,
             resolution,
@@ -203,10 +202,20 @@ impl Tuki {
     pub async fn load_main_module(&mut self, path: &str) -> Result<()> {
         self.ensure_usable()?;
         if self.fetch_handler.is_some() {
-            return Err(TukiError::Exception("A fetch entrypoint is already loaded".into()));
+            return Err(TukiError::Exception(
+                "A fetch entrypoint is already loaded".into(),
+            ));
         }
-        if !self.resolution.registry.extensions.iter().any(|extension| extension.name == "fetch") {
-            return Err(TukiError::Exception("Fetch extension is not enabled".into()));
+        if !self
+            .resolution
+            .registry
+            .extensions
+            .iter()
+            .any(|extension| extension.name == "fetch")
+        {
+            return Err(TukiError::Exception(
+                "Fetch extension is not enabled".into(),
+            ));
         }
         let identity = self
             .resolution
@@ -218,12 +227,15 @@ impl Tuki {
             )
             .map_err(TukiError::from)?;
         if source::entry_format(&self.resolution, &identity)? != ModuleFormat::Esm {
-            return Err(TukiError::Exception("Fetch entrypoint must be an ES module".into()));
+            return Err(TukiError::Exception(
+                "Fetch entrypoint must be an ES module".into(),
+            ));
         }
 
         let (evaluation, namespace, dispatch) = self.engine.with(|ctx| {
             let result = (|| -> values::Result<_> {
-                let interfaces = evaluation::evaluate_sync(ctx, "tuki:fetch/interfaces", SyncLoad::Internal)?;
+                let interfaces =
+                    evaluation::evaluate_sync(ctx, "tuki:fetch/interfaces", SyncLoad::Internal)?;
                 let dispatch: Function = interfaces.get("dispatchEmbeddedFetch")?;
                 let module = loader::load_module(ctx, "tuki:main", &identity, &[], None)?;
                 let promise = evaluation::evaluate(ctx, module)?;
@@ -236,7 +248,9 @@ impl Tuki {
             })();
             result.map_err(|error| event_loop::exception(ctx, error))
         })?;
-        self.event_loop.run_embedded(&self.engine, &evaluation).await?;
+        self.event_loop
+            .run_embedded(&self.engine, &evaluation)
+            .await?;
 
         self.fetch_handler = Some(self.engine.with(|ctx| {
             let result = (|| -> values::Result<_> {
@@ -271,12 +285,27 @@ impl Tuki {
             TukiError::Exception("Call load_main_module before dispatch_fetch".into())
         })?;
         let (parts, body) = request.into_parts();
-        if !matches!(parts.uri.scheme_str(), Some("http" | "https")) || parts.uri.authority().is_none() {
-            return Err(TukiError::Exception("Fetch request requires an absolute HTTP(S) URI".into()));
+        if !matches!(parts.uri.scheme_str(), Some("http" | "https"))
+            || parts.uri.authority().is_none()
+        {
+            return Err(TukiError::Exception(
+                "Fetch request requires an absolute HTTP(S) URI".into(),
+            ));
         }
-        let (names, values): (Vec<_>, Vec<_>) = parts.headers.iter().map(|(name, value)| {
-            (name.as_str().to_owned(), value.as_bytes().iter().map(|&byte| char::from(byte)).collect::<String>())
-        }).unzip();
+        let (names, values): (Vec<_>, Vec<_>) = parts
+            .headers
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.as_str().to_owned(),
+                    value
+                        .as_bytes()
+                        .iter()
+                        .map(|&byte| char::from(byte))
+                        .collect::<String>(),
+                )
+            })
+            .unzip();
         let evaluation = self.engine.with(|ctx| {
             let result = (|| -> values::Result<_> {
                 let dispatch: Function = handler.dispatch.restore(ctx)?;
@@ -285,24 +314,32 @@ impl Tuki {
                 } else {
                     Uint8Array::new(ctx, body.as_ref())?.as_value()
                 };
-                let promise = dispatch.call(ctx.undefined(), &[
-                    handler.receiver.value(ctx)?,
-                    handler.function.value(ctx)?,
-                    ctx.string(&parts.uri.to_string()),
-                    ctx.string(parts.method.as_str()),
-                    names.into_js(ctx)?,
-                    values.into_js(ctx)?,
-                    body,
-                ])?;
+                let promise = dispatch.call(
+                    ctx.undefined(),
+                    &[
+                        handler.receiver.value(ctx)?,
+                        handler.function.value(ctx)?,
+                        ctx.string(&parts.uri.to_string()),
+                        ctx.string(parts.method.as_str()),
+                        names.into_js(ctx)?,
+                        values.into_js(ctx)?,
+                        body,
+                    ],
+                )?;
                 Ok(Persistent::save(promise))
             })();
             result.map_err(|error| event_loop::exception(ctx, error))
         })?;
-        self.event_loop.run_embedded(&self.engine, &evaluation).await?;
+        self.event_loop
+            .run_embedded(&self.engine, &evaluation)
+            .await?;
         let (status, names, values, body) = self.engine.with(|ctx| {
             let result = (|| -> values::Result<_> {
                 let promise: Promise = evaluation.restore(ctx)?;
-                let result = promise.result().as_object().ok_or_else(|| values::Error::type_error("Invalid embedded fetch result"))?;
+                let result = promise
+                    .result()
+                    .as_object()
+                    .ok_or_else(|| values::Error::type_error("Invalid embedded fetch result"))?;
                 let status: u32 = result.get("status")?;
                 let names: Vec<String> = result.get("names")?;
                 let values: Vec<String> = result.get("values")?;
@@ -312,13 +349,16 @@ impl Tuki {
             result.map_err(|error| event_loop::exception(ctx, error))
         })?;
         let mut response = http::Response::new(body);
-        *response.status_mut() = u16::try_from(status).ok()
+        *response.status_mut() = u16::try_from(status)
+            .ok()
             .and_then(|status| http::StatusCode::from_u16(status).ok())
             .ok_or_else(|| TukiError::Exception("Invalid fetch response status".into()))?;
         for (name, value) in names.into_iter().zip(values) {
             let name = http::HeaderName::from_bytes(name.as_bytes())
                 .map_err(|error| TukiError::Exception(error.to_string()))?;
-            let bytes = value.chars().map(|character| u8::try_from(character as u32))
+            let bytes = value
+                .chars()
+                .map(|character| u8::try_from(character as u32))
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|_| TukiError::Exception("Invalid fetch response header value".into()))?;
             let value = http::HeaderValue::from_bytes(&bytes)
@@ -370,10 +410,21 @@ impl Tuki {
         let code = std::fs::read_to_string(crate::module_loader::identity::file_path(&identity)?)?;
         let evaluation = self.engine.with(|ctx| -> Result<Persistent> {
             let source = ak::Utf16String::from_utf8(&code);
-            let script = libjs_rust::api::Script::parse_with_filename(ctx.vm(), &source, ctx.realm()?, &identity)
-                .map_err(|errors| event_loop::exception(ctx, evaluation::parse_error(&identity, &errors)))?;
+            let script = libjs_rust::api::Script::parse_with_filename(
+                ctx.vm(),
+                &source,
+                ctx.realm()?,
+                &identity,
+            )
+            .map_err(|errors| {
+                event_loop::exception(ctx, evaluation::parse_error(&identity, &errors))
+            })?;
             if let Err(error) = ctx.vm().run_script(script, None) {
-                event_loop::handle_exception(ctx, values::Error::from_throw(ctx, error), "uncaughtException")?;
+                event_loop::handle_exception(
+                    ctx,
+                    values::Error::from_throw(ctx, error),
+                    "uncaughtException",
+                )?;
             }
             let promise = Promise::new(ctx)?;
             promise.resolve(ctx.undefined())?;
@@ -523,7 +574,11 @@ impl Tuki {
 
 impl Drop for Tuki {
     fn drop(&mut self) {
-        *self.interrupt.0.lock().unwrap_or_else(|error| error.into_inner()) = None;
+        *self
+            .interrupt
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
         let vm = self.engine.vm();
 
         // Abort native futures first so none completes into a VM that is going away.
@@ -588,6 +643,12 @@ impl RuntimeBuilder {
     }
 
     pub fn build(self) -> Result<Tuki> {
-        Tuki::construct(self.extensions, self.state, self.package_resolution, self.random_seed, self.expose_gc)
+        Tuki::construct(
+            self.extensions,
+            self.state,
+            self.package_resolution,
+            self.random_seed,
+            self.expose_gc,
+        )
     }
 }

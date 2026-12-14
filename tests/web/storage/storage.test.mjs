@@ -1,5 +1,10 @@
 // META: {"runtimes":["tuki"]}
-import { test, assertStrictEquals as equal, assertEquals, assertThrows } from '../../harness/mod.mjs';
+import {
+    test,
+    assertStrictEquals as equal,
+    assertEquals,
+    assertThrows,
+} from '../../harness/mod.mjs';
 test('sessionStorage methods, named properties and UTF-16', () => {
     const storage = sessionStorage;
     storage.clear();

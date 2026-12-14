@@ -1,12 +1,11 @@
 //! Shared native worker transport and the Web Worker API.
-mod transport;
 mod locks;
-use locks::{locks_enqueue, locks_wait, locks_cancel, locks_release, locks_status, locks_query};
+mod transport;
+use locks::{locks_cancel, locks_enqueue, locks_query, locks_release, locks_status, locks_wait};
 pub use transport::{WorkerContext, WorkerFactory, WorkerInitialState, WorkerLaunch, spawn_worker};
 use transport::{
-    worker_info, worker_send, worker_wait, worker_take, worker_ref, worker_close,
-    worker_terminate, worker_channel, worker_broadcast, worker_scope_port,
-    worker_scope_close, worker_spawn_web,
+    worker_broadcast, worker_channel, worker_close, worker_info, worker_ref, worker_scope_close,
+    worker_scope_port, worker_send, worker_spawn_web, worker_take, worker_terminate, worker_wait,
 };
 use tuki_core::extension;
 

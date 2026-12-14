@@ -73,7 +73,11 @@ export class Worker extends Emitter {
     }
 
     isDead(): boolean {
-        return this.process.exitCode != null || this.process.signalCode != null || this.state === 'dead';
+        return (
+            this.process.exitCode != null ||
+            this.process.signalCode != null ||
+            this.state === 'dead'
+        );
     }
 
     send(...args: any[]): boolean {
@@ -142,8 +146,14 @@ export function initializeClusterWorker(): void {
     });
     process.once('disconnect', () => {
         const iterator = MapPrototypeEntries(pendingRequests);
-        for (let entry = MapIteratorPrototypeNext(iterator); !entry.done; entry = MapIteratorPrototypeNext(iterator)) {
-            entry.value[1].reject?.(codedError(Error, 'ERR_IPC_DISCONNECTED', 'Cluster primary disconnected'));
+        for (
+            let entry = MapIteratorPrototypeNext(iterator);
+            !entry.done;
+            entry = MapIteratorPrototypeNext(iterator)
+        ) {
+            entry.value[1].reject?.(
+                codedError(Error, 'ERR_IPC_DISCONNECTED', 'Cluster primary disconnected'),
+            );
             MapPrototypeDelete(pendingRequests, entry.value[0]);
         }
         worker.state = 'disconnected';
@@ -160,7 +170,11 @@ function disconnectWorker(): void {
     worker.state = 'disconnecting';
     const closing: any[] = [];
     const iterator = SetPrototypeValues(servers);
-    for (let entry = SetIteratorPrototypeNext(iterator); !entry.done; entry = SetIteratorPrototypeNext(iterator)) {
+    for (
+        let entry = SetIteratorPrototypeNext(iterator);
+        !entry.done;
+        entry = SetIteratorPrototypeNext(iterator)
+    ) {
         ArrayPrototypePush(closing, entry.value);
     }
     let pending = closing.length + 1;
@@ -212,7 +226,12 @@ export function requestSharedEndpoint(
 export function clusterServerBound(server: any, address: [string, number, string]): void {
     const request = MapPrototypeGet(requests, server);
     if (request?.leader) {
-        sendControl(process, 'bound', { key: request.key, id: request.id, host: address[0], port: address[1] });
+        sendControl(process, 'bound', {
+            key: request.key,
+            id: request.id,
+            host: address[0],
+            port: address[1],
+        });
     }
 }
 
@@ -220,7 +239,9 @@ export function clusterServerListening(address: [string, number, string]): void 
     if (!currentWorker) return;
     currentWorker.state = 'listening';
     sendControl(process, 'listening', {
-        address: address[0], port: address[1], addressType: address[2] === 'IPv6' ? 6 : 4,
+        address: address[0],
+        port: address[1],
+        addressType: address[2] === 'IPv6' ? 6 : 4,
     });
 }
 
@@ -239,6 +260,9 @@ export function releaseClusterEndpoint(server: any, error?: any): void {
     const indexSet = MapPrototypeGet(indexes, request.base);
     if (indexSet && --indexSet.active === 0) MapPrototypeDelete(indexes, request.base);
     sendControl(process, 'releaseServer', {
-        key: request.key, id: request.id, error: error?.message, code: error?.code,
+        key: request.key,
+        id: request.id,
+        error: error?.message,
+        code: error?.code,
     });
 }

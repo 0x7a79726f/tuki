@@ -12,8 +12,18 @@ type ContextHooks = {
     error: (error: unknown) => boolean;
 };
 let hooks: ContextHooks | undefined;
-export function installDomainHooks(value: ContextHooks): void { hooks = value; }
-export function domainsEnabled(): boolean { return hooks !== undefined; }
-export function activeDomain(): DomainLike | null { return hooks?.get() ?? null; }
-export function setActiveDomain(value: DomainLike | null): void { hooks?.set(value); }
-export function dispatchDomainError(error: unknown): boolean { return hooks?.error(error) ?? false; }
+export function installDomainHooks(value: ContextHooks): void {
+    hooks = value;
+}
+export function domainsEnabled(): boolean {
+    return hooks !== undefined;
+}
+export function activeDomain(): DomainLike | null {
+    return hooks?.get() ?? null;
+}
+export function setActiveDomain(value: DomainLike | null): void {
+    hooks?.set(value);
+}
+export function dispatchDomainError(error: unknown): boolean {
+    return hooks?.error(error) ?? false;
+}

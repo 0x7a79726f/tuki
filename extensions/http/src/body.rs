@@ -129,7 +129,11 @@ impl Body for OutgoingBody {
             }
             return Poll::Ready(Some(Ok(Frame::data(bytes))));
         }
-        if self.failed.as_ref().is_some_and(|failed| failed.load(Ordering::Acquire)) {
+        if self
+            .failed
+            .as_ref()
+            .is_some_and(|failed| failed.load(Ordering::Acquire))
+        {
             self.receiver = None;
             self.lifetime = None;
             return Poll::Ready(Some(Err(io::Error::other("Response stream aborted"))));

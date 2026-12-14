@@ -1,13 +1,26 @@
 import { EventEmitter } from 'node:events';
 import { primordials } from 'tuki:core/primordials';
 import { codedError } from 'tuki:node/errors';
-import { workerInfo, workerChannel, workerBroadcast, workerSend, workerWait, workerTake,
-    workerRef, workerClose, workerTerminate } from 'tuki:workers/ops';
+import {
+    workerInfo,
+    workerChannel,
+    workerBroadcast,
+    workerSend,
+    workerWait,
+    workerTake,
+    workerRef,
+    workerClose,
+    workerTerminate,
+} from 'tuki:workers/ops';
 import { workerSpawn, queueNextTick } from 'tuki:node/ops';
 const { Error, Symbol, PromiseResolve, PromisePrototypeThen } = primordials;
 const Emitter = EventEmitter as any;
 function unsupported(feature: string): Error {
-    return codedError(Error, 'ERR_NOT_IMPLEMENTED', 'node:worker_threads: ' + feature + ' is not implemented');
+    return codedError(
+        Error,
+        'ERR_NOT_IMPLEMENTED',
+        'node:worker_threads: ' + feature + ' is not implemented',
+    );
 }
 const info = workerInfo();
 export const isMainThread = info.id === 0;
@@ -38,17 +51,25 @@ export class MessagePort extends Emitter {
         handles.set(this, id);
         workerRef(id, referenced);
         this.on('newListener', (name: string) => {
-            if (name === 'message') { this.ref(); this.start(); }
+            if (name === 'message') {
+                this.ref();
+                this.start();
+            }
         });
         this.on('removeListener', (name: string) => {
-            if (name === 'message' && !this.listenerCount('message') && !this.#onmessage) this.unref();
+            if (name === 'message' && !this.listenerCount('message') && !this.#onmessage)
+                this.unref();
         });
     }
-    get onmessage() { return this.#onmessage; }
+    get onmessage() {
+        return this.#onmessage;
+    }
     set onmessage(listener: Function | null) {
         this.#onmessage = typeof listener === 'function' ? listener : null;
-        if (this.#onmessage) { this.ref(); this.start(); }
-        else if (!this.listenerCount('message')) this.unref();
+        if (this.#onmessage) {
+            this.ref();
+            this.start();
+        } else if (!this.listenerCount('message')) this.unref();
     }
     postMessage(value: unknown, transferList?: unknown): void {
         if (this.#closed) return;
@@ -59,11 +80,14 @@ export class MessagePort extends Emitter {
         if (this.#closed || this.#started) return;
         this.#started = true;
         PromisePrototypeThen(this.#pump(), undefined, (error: unknown) => {
-            if (!this.#closed) queueNextTick(() => { throw error; });
+            if (!this.#closed)
+                queueNextTick(() => {
+                    throw error;
+                });
         });
     }
     async #pump(): Promise<void> {
-        while (!this.#closed && await workerWait(this.#id)) {
+        while (!this.#closed && (await workerWait(this.#id))) {
             if (this.#closed) return;
             const packet = workerTake(this.#id);
             if (packet?.kind !== 'message') continue;
@@ -81,7 +105,10 @@ export class MessagePort extends Emitter {
         queueNextTick(() => this.emit('close'));
     }
     ref(): this {
-        if (!this.#closed) { this.#referenced = true; workerRef(this.#id, true); }
+        if (!this.#closed) {
+            this.#referenced = true;
+            workerRef(this.#id, true);
+        }
         return this;
     }
     unref(): this {
@@ -89,17 +116,23 @@ export class MessagePort extends Emitter {
         if (!this.#closed) workerRef(this.#id, false);
         return this;
     }
-    hasRef(): boolean { return this.#referenced; }
+    hasRef(): boolean {
+        return this.#referenced;
+    }
     #listeners = new Map<Function, Function>();
     addEventListener(name: string, listener: Function): void {
         if (typeof listener !== 'function' || this.#listeners.has(listener)) return;
-        const wrapped = (value: unknown) => listener.call(this, { type: name, data: value, target: this });
+        const wrapped = (value: unknown) =>
+            listener.call(this, { type: name, data: value, target: this });
         this.#listeners.set(listener, wrapped);
         this.on(name, wrapped);
     }
     removeEventListener(name: string, listener: Function): void {
         const wrapped = this.#listeners.get(listener);
-        if (wrapped) { this.#listeners.delete(listener); this.removeListener(name, wrapped); }
+        if (wrapped) {
+            this.#listeners.delete(listener);
+            this.removeListener(name, wrapped);
+        }
     }
 }
 export const parentPort = info.parent === undefined ? null : new MessagePort(token, info.parent);
@@ -134,28 +167,57 @@ export class Worker extends Emitter {
     readonly resourceLimits = {};
     constructor(filename: unknown, options: any = {}) {
         super();
-        const entry = typeof filename === 'string' ? filename : filename instanceof URL && filename.protocol === 'file:' ? filename.href : null;
+        const entry =
+            typeof filename === 'string'
+                ? filename
+                : filename instanceof URL && filename.protocol === 'file:'
+                  ? filename.href
+                  : null;
         if (entry === null) throw new TypeError('Worker filename must be a string or file URL');
         if (options.transferList?.length) throw unsupported('transfer lists');
-        if (options.env !== undefined || options.execArgv !== undefined || options.resourceLimits !== undefined ||
-            options.stdin || options.stdout || options.stderr) throw unsupported('worker options');
+        if (
+            options.env !== undefined ||
+            options.execArgv !== undefined ||
+            options.resourceLimits !== undefined ||
+            options.stdin ||
+            options.stdout ||
+            options.stderr
+        )
+            throw unsupported('worker options');
         this.threadName = String(options.name ?? '');
-        const [id, thread] = workerSpawn(entry, !!options.eval, this.threadName, options.workerData, options.argv ?? []);
+        const [id, thread] = workerSpawn(
+            entry,
+            !!options.eval,
+            this.threadName,
+            options.workerData,
+            options.argv ?? [],
+        );
         this.#id = id;
         this.#threadId = thread;
         PromisePrototypeThen(this.#pump(), undefined, (error: unknown) => {
-            if (!this.#exited) queueNextTick(() => { throw error; });
+            if (!this.#exited)
+                queueNextTick(() => {
+                    throw error;
+                });
         });
     }
-    get threadId(): number { return this.#exited ? -1 : this.#threadId; }
+    get threadId(): number {
+        return this.#exited ? -1 : this.#threadId;
+    }
     async #pump(): Promise<void> {
-        while (!this.#exited && await workerWait(this.#id)) {
+        while (!this.#exited && (await workerWait(this.#id))) {
             const packet = workerTake(this.#id);
             if (!packet) continue;
             switch (packet.kind) {
-                case 'online': this.emit('online'); break;
-                case 'message': this.emit('message', packet.value); break;
-                case 'error': this.emit('error', new Error(packet.value)); break;
+                case 'online':
+                    this.emit('online');
+                    break;
+                case 'message':
+                    this.emit('message', packet.value);
+                    break;
+                case 'error':
+                    this.emit('error', new Error(packet.value));
+                    break;
                 case 'exit':
                     this.#exitCode = packet.value;
                     this.#exited = true;
@@ -171,8 +233,18 @@ export class Worker extends Emitter {
         validateTransfer(transferList);
         workerSend(this.#id, value);
     }
-    ref(): this { if (!this.#exited) { this.#referenced = true; workerRef(this.#id, true); } return this; }
-    unref(): this { this.#referenced = false; if (!this.#exited) workerRef(this.#id, false); return this; }
+    ref(): this {
+        if (!this.#exited) {
+            this.#referenced = true;
+            workerRef(this.#id, true);
+        }
+        return this;
+    }
+    unref(): this {
+        this.#referenced = false;
+        if (!this.#exited) workerRef(this.#id, false);
+        return this;
+    }
     terminate(): Promise<number> {
         if (this.#exited) return PromiseResolve(this.#exitCode);
         this.ref();
@@ -198,11 +270,21 @@ export class Worker extends Emitter {
     readonly performance = { eventLoopUtilization: () => ({ idle: 0, active: 0, utilization: 0 }) };
 }
 
-export function markAsUncloneable(_object: unknown): void { throw unsupported('markAsUncloneable'); }
-export function markAsUntransferable(_object: unknown): void { throw unsupported('markAsUntransferable'); }
-export function isMarkedAsUntransferable(_object: unknown): boolean { return false; }
-export function moveMessagePortToContext(_port: MessagePort, _context: unknown): MessagePort { throw unsupported('moveMessagePortToContext'); }
-export function receiveMessageOnPort(port: MessagePort | BroadcastChannel): {message: unknown} | undefined {
+export function markAsUncloneable(_object: unknown): void {
+    throw unsupported('markAsUncloneable');
+}
+export function markAsUntransferable(_object: unknown): void {
+    throw unsupported('markAsUntransferable');
+}
+export function isMarkedAsUntransferable(_object: unknown): boolean {
+    return false;
+}
+export function moveMessagePortToContext(_port: MessagePort, _context: unknown): MessagePort {
+    throw unsupported('moveMessagePortToContext');
+}
+export function receiveMessageOnPort(
+    port: MessagePort | BroadcastChannel,
+): { message: unknown } | undefined {
     const id = handles.get(port);
     if (id === undefined) return undefined;
     const packet = workerTake(id);

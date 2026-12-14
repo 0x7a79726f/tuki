@@ -152,7 +152,12 @@ function optionsFor(file, args, options) {
     for (let i = 0; i < keys.length; i++) {
         const key = text(keys[i], 'env key');
         const upper = StringPrototypeToUpperCase(key);
-        if (upper === 'TUKI_IPC_PORT' || upper === 'TUKI_IPC_TOKEN' || upper === 'TUKI_IPC_SERIALIZATION') continue;
+        if (
+            upper === 'TUKI_IPC_PORT' ||
+            upper === 'TUKI_IPC_TOKEN' ||
+            upper === 'TUKI_IPC_SERIALIZATION'
+        )
+            continue;
         if (StringPrototypeIncludes(key, '='))
             throw invalidArgValue('env key', key, 'must not contain =');
         if (source[key] !== undefined) {
@@ -185,7 +190,12 @@ function optionsFor(file, args, options) {
     }
     const modes = stdio(options.stdio);
     const ipc = ArrayIsArray(options.stdio) && options.stdio[3] === 'ipc';
-    if (ipc && options.serialization !== undefined && options.serialization !== 'json' && options.serialization !== 'advanced')
+    if (
+        ipc &&
+        options.serialization !== undefined &&
+        options.serialization !== 'json' &&
+        options.serialization !== 'advanced'
+    )
         throw invalidArgValue('serialization', options.serialization, 'must be json or advanced');
     const timeout = uint(options.timeout ?? 0, 'timeout');
     const killSignal = signalNumber(options.killSignal);
@@ -300,8 +310,15 @@ export class ChildProcess extends Emitter {
             if (config.ipc) {
                 const [handle, port, token] = ipcListen();
                 ipcHandle = handle;
-                ArrayPrototypePush(config.env, 'TUKI_IPC_PORT', port, 'TUKI_IPC_TOKEN', token,
-                    'TUKI_IPC_SERIALIZATION', config.options.serialization ?? 'json');
+                ArrayPrototypePush(
+                    config.env,
+                    'TUKI_IPC_PORT',
+                    port,
+                    'TUKI_IPC_TOKEN',
+                    token,
+                    'TUKI_IPC_SERIALIZATION',
+                    config.options.serialization ?? 'json',
+                );
             }
             const result = childSpawn(config);
             this.#handle = result[0];
@@ -335,10 +352,16 @@ export class ChildProcess extends Emitter {
         if (ipcHandle !== undefined) {
             this.stdio[3] = null;
             this.#pipes++;
-            this.#ipc = new Channel(ipcHandle, this, () => {
-                this.#pipes--;
-                this.#finish();
-            }, undefined, config.options.serialization === 'advanced');
+            this.#ipc = new Channel(
+                ipcHandle,
+                this,
+                () => {
+                    this.#pipes--;
+                    this.#finish();
+                },
+                undefined,
+                config.options.serialization === 'advanced',
+            );
             this.#ipc.start();
         }
         queueNextTick(() => this.emit('spawn'));

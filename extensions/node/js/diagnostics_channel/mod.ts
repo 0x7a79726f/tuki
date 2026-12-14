@@ -124,7 +124,12 @@ export class Channel {
         return true;
     }
 
-    runStores<T>(context: unknown, fn: (...args: any[]) => T, thisArg?: unknown, ...args: any[]): T {
+    runStores<T>(
+        context: unknown,
+        fn: (...args: any[]) => T,
+        thisArg?: unknown,
+        ...args: any[]
+    ): T {
         if (!this.hasSubscribers) return ReflectApply(fn, thisArg, args);
         let run = () => {
             this.publish(context);
@@ -132,14 +137,19 @@ export class Channel {
         };
         if (this.#stores) {
             const entries = MapPrototypeEntries(this.#stores);
-            for (let entry = MapIteratorPrototypeNext(entries); !entry.done; entry = MapIteratorPrototypeNext(entries)) {
+            for (
+                let entry = MapIteratorPrototypeNext(entries);
+                !entry.done;
+                entry = MapIteratorPrototypeNext(entries)
+            ) {
                 const store = entry.value[0];
                 const transform = entry.value[1];
                 const next = run;
                 run = () => {
                     let value = context;
                     try {
-                        if (transform !== undefined) value = ReflectApply(transform, undefined, [context]);
+                        if (transform !== undefined)
+                            value = ReflectApply(transform, undefined, [context]);
                     } catch (error) {
                         report(error);
                         return next();
@@ -195,15 +205,22 @@ class TracingChannel {
         }
         for (let i = 0; i < phases.length; i++) {
             const phase = phases[i];
-            const ch = typeof name === 'string' ? channel('tracing:' + name + ':' + phase) : name[phase];
-            if (!(ch instanceof Channel)) throw invalidArgType('nameOrChannels.' + phase, 'an instance of Channel', ch);
+            const ch =
+                typeof name === 'string' ? channel('tracing:' + name + ':' + phase) : name[phase];
+            if (!(ch instanceof Channel))
+                throw invalidArgType('nameOrChannels.' + phase, 'an instance of Channel', ch);
             ObjectDefineProperty(this, phase, { __proto__: null, value: ch });
         }
     }
 
     get hasSubscribers(): boolean {
-        return this.start.hasSubscribers || this.end.hasSubscribers || this.asyncStart.hasSubscribers ||
-            this.asyncEnd.hasSubscribers || this.error.hasSubscribers;
+        return (
+            this.start.hasSubscribers ||
+            this.end.hasSubscribers ||
+            this.asyncStart.hasSubscribers ||
+            this.asyncEnd.hasSubscribers ||
+            this.error.hasSubscribers
+        );
     }
 
     subscribe(handlers: Handlers): void {

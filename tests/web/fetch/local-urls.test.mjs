@@ -35,7 +35,9 @@ test('file URLs support streaming GET, HEAD, ranges and abort', async () => {
     const range = await fetch(url, { headers: { range: 'bytes=0-4' } });
     equal(range.status, 206);
     equal(await range.text(), 'hello');
-    await assertRejects(() => fetch(new URL('./not-present.txt', import.meta.url)), { name: 'TypeError' });
+    await assertRejects(() => fetch(new URL('./not-present.txt', import.meta.url)), {
+        name: 'TypeError',
+    });
     const controller = new AbortController();
     controller.abort();
     await assertRejects(() => fetch(url, { signal: controller.signal }), { name: 'AbortError' });

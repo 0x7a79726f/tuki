@@ -40,7 +40,9 @@ pub fn ipc_serialize(value: Value<'_>) -> Result<Bytes> {
 #[op]
 pub fn ipc_deserialize<'js>(ctx: Ctx<'js>, bytes: Bytes) -> Result<Value<'js>> {
     if bytes.0.len() > MAX_FRAME || bytes.0.first() != Some(&RECORD_VERSION) {
-        return Err(Error::message("Invalid or unsupported IPC serialization record"));
+        return Err(Error::message(
+            "Invalid or unsupported IPC serialization record",
+        ));
     }
     tuki_core::structured_data::deserialize_message(ctx, &bytes.0[1..])
 }

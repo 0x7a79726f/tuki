@@ -22,7 +22,7 @@ test('domain catches emitter errors and supports intercept', async () => {
     d.add(emitter);
     const error = new Error('marker');
     const errors = [];
-    d.on('error', value => errors.push(value));
+    d.on('error', (value) => errors.push(value));
     emitter.emit('error', error);
     equal(errors[0], error);
     equal(error.domainEmitter, emitter);
@@ -36,7 +36,11 @@ test('domain catches emitter errors and supports intercept', async () => {
 
 test('domain routes asynchronous timer errors', async () => {
     const d = domain.create();
-    const caught = new Promise(resolve => d.once('error', resolve));
-    d.run(() => setTimeout(() => { throw new Error('timer'); }, 1));
+    const caught = new Promise((resolve) => d.once('error', resolve));
+    d.run(() =>
+        setTimeout(() => {
+            throw new Error('timer');
+        }, 1),
+    );
     equal((await caught).message, 'timer');
 });

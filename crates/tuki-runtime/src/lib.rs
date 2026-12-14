@@ -103,7 +103,8 @@ fn build_worker(
     let builder = builder().state(context);
     #[cfg(feature = "node")]
     let builder = if let Some(initial) = initial {
-        let config = initial.downcast::<ProcessConfig>()
+        let config = initial
+            .downcast::<ProcessConfig>()
             .map_err(|_| error::TukiError::Engine("Invalid worker initial state".into()))?;
         builder.state(*config)
     } else {
@@ -111,7 +112,9 @@ fn build_worker(
     };
     #[cfg(not(feature = "node"))]
     if initial.is_some() {
-        return Err(error::TukiError::Engine("Unsupported worker initial state".into()));
+        return Err(error::TukiError::Engine(
+            "Unsupported worker initial state".into(),
+        ));
     }
     builder.build()
 }

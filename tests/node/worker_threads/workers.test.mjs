@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { Worker, MessageChannel, BroadcastChannel, receiveMessageOnPort, isMainThread } from 'node:worker_threads';
+import {
+    Worker,
+    MessageChannel,
+    BroadcastChannel,
+    receiveMessageOnPort,
+    isMainThread,
+} from 'node:worker_threads';
 
 assert.equal(isMainThread, true);
 const { port1, port2 } = new MessageChannel();
@@ -19,19 +25,24 @@ port2.close();
 
 const first = new BroadcastChannel('worker-test');
 const second = new BroadcastChannel('worker-test');
-const broadcast = new Promise(resolve => { second.onmessage = event => resolve(event.data); });
+const broadcast = new Promise((resolve) => {
+    second.onmessage = (event) => resolve(event.data);
+});
 first.postMessage({ ok: true });
 assert.deepEqual(await broadcast, { ok: true });
 first.close();
 second.close();
 
-const worker = new Worker(`
+const worker = new Worker(
+    `
     import { parentPort, workerData, isMainThread, threadId } from 'node:worker_threads';
     parentPort.on('message', n => {
         parentPort.postMessage({ n: n + workerData, isMainThread, threadId });
         parentPort.close();
     });
-`, { eval: true, workerData: 5 });
+`,
+    { eval: true, workerData: 5 },
+);
 const result = once(worker, 'message');
 const exit = once(worker, 'exit');
 worker.postMessage(37);

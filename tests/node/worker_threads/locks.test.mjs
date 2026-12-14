@@ -8,7 +8,7 @@ test('worker threads share the navigator lock manager and release locks on termi
     const worker = new Worker(new URL('./fixtures/locks.mjs', import.meta.url));
     try {
         equal((await once(worker, 'message'))[0], 'held');
-        equal(await locks.request('worker-lock', { ifAvailable: true }, lock => lock), null);
+        equal(await locks.request('worker-lock', { ifAvailable: true }, (lock) => lock), null);
         const pending = locks.request('worker-lock', () => 'acquired');
         await worker.terminate();
         equal(await pending, 'acquired');

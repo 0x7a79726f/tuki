@@ -307,9 +307,14 @@ export class Server {
             }
             // Do not materialize streams for finite bodies that have never been exposed.
             // Keep the old cancellation path for HEAD and body-forbidden responses.
-            const fixed = state.body !== null && method !== 'HEAD' &&
-                state.status !== 204 && state.status !== 205 && state.status !== 304
-                ? takeFixedBody(state.body) : undefined;
+            const fixed =
+                state.body !== null &&
+                method !== 'HEAD' &&
+                state.status !== 204 &&
+                state.status !== 205 &&
+                state.status !== 304
+                    ? takeFixedBody(state.body)
+                    : undefined;
             if (fixed !== undefined) {
                 serverRespond(ticket, state.status, pairs, true, fixed);
                 return;

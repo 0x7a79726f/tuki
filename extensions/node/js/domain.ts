@@ -4,12 +4,22 @@ import { primordials } from 'tuki:core/primordials';
 import { invalidArgType } from 'tuki:node/errors';
 import { installDomainHooks } from 'tuki:node/domain-context';
 
-const { ArrayPrototypePush, ArrayPrototypeSlice, ArrayPrototypeIndexOf, ArrayPrototypeSplice,
-    ReflectApply, ObjectDefineProperty, Error, TypeError } = primordials;
+const {
+    ArrayPrototypePush,
+    ArrayPrototypeSlice,
+    ArrayPrototypeIndexOf,
+    ArrayPrototypeSplice,
+    ReflectApply,
+    ObjectDefineProperty,
+    Error,
+    TypeError,
+} = primordials;
 const Emitter = EventEmitter as any;
 type Stack = Domain[];
 const context = new AsyncLocalStorage<Stack>();
-function stack(): Stack { return context.getStore() ?? []; }
+function stack(): Stack {
+    return context.getStore() ?? [];
+}
 function current(): Domain | null {
     const domains = stack();
     return domains.length ? domains[domains.length - 1] : null;
@@ -19,7 +29,8 @@ function setStack(value: Stack): void {
     active = value.length ? value[value.length - 1] : null;
 }
 function validate(callback: unknown): asserts callback is Function {
-    if (typeof callback !== 'function') throw invalidArgType('callback', 'of type function', callback);
+    if (typeof callback !== 'function')
+        throw invalidArgType('callback', 'of type function', callback);
 }
 function annotate(error: unknown, domain: Domain, source?: any, bound?: Function): void {
     if (error !== null && (typeof error === 'object' || typeof error === 'function')) {
@@ -29,7 +40,9 @@ function annotate(error: unknown, domain: Domain, source?: any, bound?: Function
             value.domainThrown = source === undefined && bound === undefined;
             if (source !== undefined) value.domainEmitter = source;
             if (bound !== undefined) value.domainBound = bound;
-        } catch { /* Frozen errors are still delivered. */ }
+        } catch {
+            /* Frozen errors are still delivered. */
+        }
     }
 }
 export class Domain extends Emitter {
@@ -116,12 +129,26 @@ function dispatchError(error: unknown): boolean {
 }
 installDomainHooks({
     get: current,
-    set(value) { setStack(value === null ? [] : [value as Domain]); },
+    set(value) {
+        setStack(value === null ? [] : [value as Domain]);
+    },
     error: dispatchError,
 });
-export function create(): Domain { return new Domain(); }
+export function create(): Domain {
+    return new Domain();
+}
 export const createDomain = create;
 // Node exposes active dynamically through its CommonJS export object.
 export let active: Domain | null = null;
-const domain = { Domain, create, createDomain, get active() { return current(); }, get _stack() { return stack(); } };
+const domain = {
+    Domain,
+    create,
+    createDomain,
+    get active() {
+        return current();
+    },
+    get _stack() {
+        return stack();
+    },
+};
 export default domain;

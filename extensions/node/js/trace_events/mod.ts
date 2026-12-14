@@ -47,7 +47,9 @@ class Tracing {
             MapPrototypeSet(enabledCategories, category, count + 1);
         }
         if (++enabledObjects > 10) {
-            emitWarning('Possible trace_events memory leak detected. There are more than 10 enabled Tracing objects.');
+            emitWarning(
+                'Possible trace_events memory leak detected. There are more than 10 enabled Tracing objects.',
+            );
         }
     }
 
@@ -75,7 +77,11 @@ export function createTracing(options: { categories: string[] }): Tracing {
         throw invalidArgType('options.categories', 'an instance of Array', categories);
     }
     if (categories.length === 0) {
-        throw codedError(Error, 'ERR_TRACE_EVENTS_CATEGORY_REQUIRED', 'At least one category is required');
+        throw codedError(
+            Error,
+            'ERR_TRACE_EVENTS_CATEGORY_REQUIRED',
+            'At least one category is required',
+        );
     }
     const copy: string[] = [];
     for (let i = 0; i < categories.length; i++) {
@@ -90,7 +96,11 @@ export function getEnabledCategories(): string | undefined {
     if (!MapPrototypeGetSize(enabledCategories)) return undefined;
     const names: string[] = [];
     const entries = MapPrototypeEntries(enabledCategories);
-    for (let entry = MapIteratorPrototypeNext(entries); !entry.done; entry = MapIteratorPrototypeNext(entries)) {
+    for (
+        let entry = MapIteratorPrototypeNext(entries);
+        !entry.done;
+        entry = MapIteratorPrototypeNext(entries)
+    ) {
         ArrayPrototypePush(names, entry.value[0]);
     }
     ArrayPrototypeSort(names);

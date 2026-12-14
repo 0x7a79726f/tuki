@@ -135,7 +135,14 @@ class Navigator {
     }
 }
 
-const navigatorMembers = ['hardwareConcurrency', 'language', 'languages', 'userAgent', 'platform', 'locks'];
+const navigatorMembers = [
+    'hardwareConcurrency',
+    'language',
+    'languages',
+    'userAgent',
+    'platform',
+    'locks',
+];
 
 for (let index = 0; index < navigatorMembers.length; index++) {
     ObjectDefineProperty(Navigator.prototype, navigatorMembers[index], { enumerable: true });

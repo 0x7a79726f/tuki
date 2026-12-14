@@ -6,7 +6,15 @@ import { codedError, invalidArgType } from 'tuki:node/errors';
 import { Worker, getWorker, isControl } from 'tuki:node-stream/cluster-worker';
 import { handleServerMessage, releaseWorkerServers } from 'tuki:node-stream/cluster-shared';
 
-const { Error, ObjectValues, ObjectCreate, ObjectDefineProperty, ArrayPrototypeSlice, ArrayPrototypePush, String } = primordials;
+const {
+    Error,
+    ObjectValues,
+    ObjectCreate,
+    ObjectDefineProperty,
+    ArrayPrototypeSlice,
+    ArrayPrototypePush,
+    String,
+} = primordials;
 const Emitter = EventEmitter as any;
 const cluster: any = new Emitter();
 
@@ -17,13 +25,14 @@ export const isPrimary = !isWorker;
 export const isMaster = isPrimary;
 export const SCHED_NONE = 1;
 export const SCHED_RR = 2;
-export let schedulingPolicy = process.env.NODE_CLUSTER_SCHED_POLICY === 'none'
-    ? SCHED_NONE
-    : process.env.NODE_CLUSTER_SCHED_POLICY === 'rr'
-      ? SCHED_RR
-      : process.platform === 'win32'
+export let schedulingPolicy =
+    process.env.NODE_CLUSTER_SCHED_POLICY === 'none'
         ? SCHED_NONE
-        : SCHED_RR;
+        : process.env.NODE_CLUSTER_SCHED_POLICY === 'rr'
+          ? SCHED_RR
+          : process.platform === 'win32'
+            ? SCHED_NONE
+            : SCHED_RR;
 
 export type ClusterSettings = {
     exec?: string;
@@ -40,18 +49,29 @@ export type ClusterSettings = {
 };
 
 export let settings: ClusterSettings = {};
-export const workers: Record<number, Worker> | undefined = isPrimary ? ObjectCreate(null) : undefined;
+export const workers: Record<number, Worker> | undefined = isPrimary
+    ? ObjectCreate(null)
+    : undefined;
 let nextId = 0;
 let initialized = false;
 
 function requirePrimary(): void {
-    if (!isPrimary) throw codedError(Error, 'ERR_NOT_IMPLEMENTED', 'Cluster primary API is unavailable in a worker');
+    if (!isPrimary)
+        throw codedError(
+            Error,
+            'ERR_NOT_IMPLEMENTED',
+            'Cluster primary API is unavailable in a worker',
+        );
 }
 
 export function setupPrimary(options?: ClusterSettings): void {
     requirePrimary();
     if (!initialized && schedulingPolicy !== SCHED_NONE && schedulingPolicy !== SCHED_RR) {
-        throw codedError(Error, 'ERR_ASSERTION', 'Bad cluster.schedulingPolicy: ' + schedulingPolicy);
+        throw codedError(
+            Error,
+            'ERR_ASSERTION',
+            'Bad cluster.schedulingPolicy: ' + schedulingPolicy,
+        );
     }
     settings = {
         args: ArrayPrototypeSlice(process.argv, 2),
@@ -186,12 +206,16 @@ if (isWorker) {
     ObjectDefineProperty(cluster, 'settings', {
         enumerable: true,
         get: () => settings,
-        set: (value: ClusterSettings) => { settings = value; },
+        set: (value: ClusterSettings) => {
+            settings = value;
+        },
     });
     ObjectDefineProperty(cluster, 'schedulingPolicy', {
         enumerable: true,
         get: () => schedulingPolicy,
-        set: (value: number) => { schedulingPolicy = value; },
+        set: (value: number) => {
+            schedulingPolicy = value;
+        },
     });
 }
 

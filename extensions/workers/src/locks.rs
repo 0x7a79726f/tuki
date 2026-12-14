@@ -4,7 +4,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tokio::sync::watch;
-use tuki_core::{op, ops, state, values::{Ctx, Error, Object, Promise, Result}};
+use tuki_core::{
+    op, ops, state,
+    values::{Ctx, Error, Object, Promise, Result},
+};
 
 const PENDING: u32 = 0;
 const GRANTED: u32 = 1;
@@ -48,7 +51,11 @@ impl Resource {
 
     fn remove(&mut self, id: u32, pending_only: bool) -> bool {
         if let Some(index) = self.pending.iter().position(|entry| entry.id == id) {
-            self.pending.remove(index).unwrap().status.send_replace(ABORTED);
+            self.pending
+                .remove(index)
+                .unwrap()
+                .status
+                .send_replace(ABORTED);
         } else if !pending_only {
             let Some(index) = self.held.iter().position(|entry| entry.id == id) else {
                 return false;
@@ -78,7 +85,11 @@ pub(crate) struct LockClient {
 
 impl LockClient {
     pub(crate) fn new(group: LockGroup, client: u32) -> Self {
-        Self { group, client, tickets: HashMap::new() }
+        Self {
+            group,
+            client,
+            tickets: HashMap::new(),
+        }
     }
 
     pub(crate) fn group(&self) -> LockGroup {
@@ -86,9 +97,14 @@ impl LockClient {
     }
 
     fn remove(&mut self, id: u32, pending_only: bool) -> bool {
-        let Some((name, _)) = self.tickets.get(&id) else { return false; };
+        let Some((name, _)) = self.tickets.get(&id) else {
+            return false;
+        };
         let mut registry = self.group.lock().unwrap();
-        let removed = registry.resources.get_mut(name).is_some_and(|resource| resource.remove(id, pending_only));
+        let removed = registry
+            .resources
+            .get_mut(name)
+            .is_some_and(|resource| resource.remove(id, pending_only));
         if registry.resources.get(name).is_some_and(Resource::empty) {
             registry.resources.remove(name);
         }
@@ -109,23 +125,38 @@ impl Drop for LockClient {
 }
 
 #[op]
-pub fn locks_enqueue(ctx: Ctx<'_>, name: String, shared: bool, if_available: bool, steal: bool) -> Result<u32> {
+pub fn locks_enqueue(
+    ctx: Ctx<'_>,
+    name: String,
+    shared: bool,
+    if_available: bool,
+    steal: bool,
+) -> Result<u32> {
     state::with_state(ctx, |state| {
         let mut client = state.get_mut::<LockClient>()?;
         let (id, receiver) = {
             let mut registry = client.group.lock().unwrap();
-            registry.next = registry.next.checked_add(1).ok_or_else(|| Error::message("Lock request ID exhausted"))?;
+            registry.next = registry
+                .next
+                .checked_add(1)
+                .ok_or_else(|| Error::message("Lock request ID exhausted"))?;
             let id = registry.next;
             let resource = registry.resources.entry(name.clone()).or_default();
             let (status, receiver) = watch::channel(PENDING);
-            let entry = Entry { id, client: client.client, shared, status };
+            let entry = Entry {
+                id,
+                client: client.client,
+                shared,
+                status,
+            };
             if steal {
                 for held in resource.held.drain(..) {
                     held.status.send_replace(STOLEN);
                 }
                 resource.pending.push_front(entry);
                 resource.advance();
-            } else if if_available && (!resource.pending.is_empty() || !resource.can_grant(shared)) {
+            } else if if_available && (!resource.pending.is_empty() || !resource.can_grant(shared))
+            {
                 entry.status.send_replace(UNAVAILABLE);
             } else {
                 resource.pending.push_back(entry);
@@ -144,27 +175,37 @@ pub fn locks_enqueue(ctx: Ctx<'_>, name: String, shared: bool, if_available: boo
 #[op]
 pub fn locks_wait<'js>(ctx: Ctx<'js>, id: u32, held: bool) -> Result<Promise<'js>> {
     let mut receiver = state::with_state(ctx, |state| {
-        state.get::<LockClient>()?.tickets.get(&id).map(|(_, receiver)| receiver.clone())
+        state
+            .get::<LockClient>()?
+            .tickets
+            .get(&id)
+            .map(|(_, receiver)| receiver.clone())
             .ok_or_else(|| Error::message("Unknown lock request"))
     })?;
-    let (promise, _) = ops::spawn_tracked(ctx, async move {
-        let expected = if held { GRANTED } else { PENDING };
-        loop {
-            let status = *receiver.borrow_and_update();
-            if status != expected {
-                return Ok::<u32, String>(status);
+    let (promise, _) = ops::spawn_tracked(
+        ctx,
+        async move {
+            let expected = if held { GRANTED } else { PENDING };
+            loop {
+                let status = *receiver.borrow_and_update();
+                if status != expected {
+                    return Ok::<u32, String>(status);
+                }
+                if receiver.changed().await.is_err() {
+                    return Ok(RELEASED);
+                }
             }
-            if receiver.changed().await.is_err() {
-                return Ok(RELEASED);
-            }
-        }
-    }, !held)?;
+        },
+        !held,
+    )?;
     Ok(promise)
 }
 
 #[op]
 pub fn locks_cancel(ctx: Ctx<'_>, id: u32) -> Result<bool> {
-    state::with_state(ctx, |state| Ok(state.get_mut::<LockClient>()?.remove(id, true)))
+    state::with_state(ctx, |state| {
+        Ok(state.get_mut::<LockClient>()?.remove(id, true))
+    })
 }
 
 #[op]
@@ -178,7 +219,12 @@ pub fn locks_release(ctx: Ctx<'_>, id: u32) -> Result<()> {
 #[op]
 pub fn locks_status(ctx: Ctx<'_>, id: u32) -> Result<u32> {
     state::with_state(ctx, |state| {
-        Ok(state.get::<LockClient>()?.tickets.get(&id).map(|(_, receiver)| *receiver.borrow()).unwrap_or(ABORTED))
+        Ok(state
+            .get::<LockClient>()?
+            .tickets
+            .get(&id)
+            .map(|(_, receiver)| *receiver.borrow())
+            .unwrap_or(ABORTED))
     })
 }
 
@@ -200,13 +246,16 @@ pub fn locks_query<'js>(ctx: Ctx<'js>) -> Result<Object<'js>> {
         Ok((held, pending))
     })?;
     let convert = |entries: Vec<(String, bool, u32)>| -> Result<Vec<Object<'js>>> {
-        entries.into_iter().map(|(name, shared, client)| {
-            let item = Object::new(ctx)?;
-            item.set("name", name)?;
-            item.set("mode", if shared { "shared" } else { "exclusive" })?;
-            item.set("clientId", client.to_string())?;
-            Ok(item)
-        }).collect()
+        entries
+            .into_iter()
+            .map(|(name, shared, client)| {
+                let item = Object::new(ctx)?;
+                item.set("name", name)?;
+                item.set("mode", if shared { "shared" } else { "exclusive" })?;
+                item.set("clientId", client.to_string())?;
+                Ok(item)
+            })
+            .collect()
     };
     let result = Object::new(ctx)?;
     result.set("held", convert(held)?)?;

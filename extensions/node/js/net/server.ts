@@ -73,7 +73,8 @@ export class Server extends Emitter {
         const [opts, callback] = options(args, true);
         if (opts.path !== undefined || opts.fd !== undefined || opts.handle !== undefined)
             unsupported('IPC and inherited server handles');
-        const shared = getWorker() !== undefined && opts.exclusive !== true && opts.reusePort !== true;
+        const shared =
+            getWorker() !== undefined && opts.exclusive !== true && opts.reusePort !== true;
         const reusePort = shared || opts.reusePort === true;
         if (reusePort && platform !== 'linux' && platform !== 'darwin') {
             unsupported('Server reusePort on this platform');
@@ -92,7 +93,15 @@ export class Server extends Emitter {
         this.#starting = true;
         this.#acceptDone = false;
         PromisePrototypeThen(
-            this.#listen(host, p, backlog, opts.ipv6Only === true, opts.host === undefined, shared, reusePort),
+            this.#listen(
+                host,
+                p,
+                backlog,
+                opts.ipv6Only === true,
+                opts.host === undefined,
+                shared,
+                reusePort,
+            ),
             noop,
             (error) => {
                 this.#starting = false;

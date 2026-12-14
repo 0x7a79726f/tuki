@@ -136,7 +136,10 @@ async fn concurrent_http_requests_keep_async_contexts_isolated() {
 async fn http_server_fixed_bodies_and_stream_fallback() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
     Fixture::new()
-        .run_entry(&mut runtime, "fixed.mjs", r#"
+        .run_entry(
+            &mut runtime,
+            "fixed.mjs",
+            r#"
         import { serve } from 'tuki:http';
         let sent, clone;
         const server = serve({
@@ -181,7 +184,8 @@ async fn http_server_fixed_bodies_and_stream_fallback() {
         } finally {
             await server.stop(true);
         }
-    "#)
+    "#,
+        )
         .await
         .unwrap();
 }
