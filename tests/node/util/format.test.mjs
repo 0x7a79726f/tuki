@@ -43,3 +43,14 @@ test('util.formatWithOptions validates its options', () => {
         code: 'ERR_INVALID_ARG_TYPE',
     });
 });
+
+test('util.inspect starts errors with their heading and ends at the last frame', () => {
+    function createError() {
+        return new TypeError('broken');
+    }
+
+    const output = util.inspect(createError());
+
+    equal(output.startsWith('TypeError: broken\n    at createError'), true);
+    equal(output.endsWith('\n'), false);
+});

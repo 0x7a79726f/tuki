@@ -68,6 +68,7 @@ const {
     ObjectGetPrototypeOf,
     StringPrototypeCharCodeAt,
     StringPrototypeSlice,
+    StringPrototypeEndsWith,
     SymbolToPrimitive,
 } = primordials;
 
@@ -271,10 +272,15 @@ function inspect(
         }
         if (isError(value)) {
             const message = ErrorPrototypeToString(value);
-            const stack = value.stack;
+            let stack = value.stack;
 
             if (typeof stack !== 'string' || !stack) {
                 return message;
+            }
+
+            // Tuki's default stacks end each frame with a newline; V8's do not.
+            if (StringPrototypeEndsWith(stack, '\n')) {
+                stack = StringPrototypeSlice(stack, 0, -1);
             }
 
             return StringPrototypeStartsWith(stack, message) ? stack : `${message}\n${stack}`;
