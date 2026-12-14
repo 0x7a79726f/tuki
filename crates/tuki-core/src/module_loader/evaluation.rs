@@ -337,7 +337,12 @@ mod tests {
     use super::{Status, evaluate, parse_status, status};
     use crate::{
         module_loader::synthetic,
-        runtime::{engine::Engine, event_loop::EventLoop, host::HostState},
+        runtime::{
+            engine::Engine,
+            event_loop::EventLoop,
+            host::{HostState, Services},
+        },
+        state::State,
         values::{Ctx, Error, Function, Object, PromiseStatus, Value, utf16},
     };
 
@@ -392,6 +397,17 @@ mod tests {
     #[test]
     fn synchronous_module_evaluation_does_not_drain_unrelated_jobs() {
         let engine = Engine::new().unwrap();
+        // Draining jobs reads native state at the end of the checkpoint.
+        let state = std::rc::Rc::new(State::default());
+
+        HostState::set_services(
+            engine.vm(),
+            Services {
+                state: std::rc::Rc::downgrade(&state),
+                ..Services::default()
+            },
+        )
+        .unwrap();
 
         engine.with(|ctx| {
             run_script(

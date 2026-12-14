@@ -472,10 +472,10 @@ impl EventLoop {
         let handle = spawn_timer(tx, id, generation, delay)?;
         let previous = state.0.borrow_mut().remove(id);
         let was_pending = previous.is_some();
-        if let Some(previous) = previous {
-            if let Some(handle) = previous.handle {
-                handle.abort();
-            }
+        if let Some(previous) = previous
+            && let Some(handle) = previous.handle
+        {
+            handle.abort();
         }
         host.timers.borrow_mut(ctx.vm()).insert(id, callback.raw());
         if !was_pending {
@@ -1124,6 +1124,7 @@ mod tests {
     use crate::{
         module_loader::{evaluation, synthetic},
         runtime::host::Services,
+        state::State,
         values::{Persistent, utf16},
     };
 
@@ -1179,14 +1180,17 @@ mod tests {
         finish_loading_imported_module(vm, referrer, request, payload, module);
     }
 
-    fn setup() -> (Engine, EventLoop) {
+    // Microtask checkpoints read native state, so it must live as long as the engine.
+    fn setup() -> (Engine, EventLoop, Rc<State>) {
         let engine = Engine::new().unwrap();
         let event_loop = EventLoop::new();
+        let state = Rc::new(State::default());
 
         HostState::set_services(
             engine.vm(),
             Services {
                 event_loop: Rc::downgrade(event_loop.state()),
+                state: Rc::downgrade(&state),
                 ..Services::default()
             },
         )
@@ -1205,7 +1209,7 @@ mod tests {
                 .insert("test:ops".into(), module);
         });
 
-        (engine, event_loop)
+        (engine, event_loop, state)
     }
 
     fn evaluate(engine: &Engine, identity: &str, source: &str) -> Persistent {
@@ -1231,7 +1235,7 @@ mod tests {
 
     #[tokio::test]
     async fn macro_generated_async_operations_resolve_reject_and_convert() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
         let evaluation = evaluate(
             &engine,
             "file:///main.mjs",
@@ -1281,7 +1285,7 @@ mod tests {
 
     #[tokio::test]
     async fn panicking_native_tasks_reject_instead_of_hanging() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
         let evaluation = evaluate(
             &engine,
             "file:///main.mjs",
@@ -1318,7 +1322,7 @@ mod tests {
 
     #[tokio::test]
     async fn cancelling_execution_aborts_native_futures_and_ignores_their_completions() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
         let dropped = Arc::new(AtomicBool::new(false));
         let guard = Dropped(dropped.clone());
 
@@ -1365,7 +1369,7 @@ mod tests {
 
     #[tokio::test]
     async fn unhandled_native_failure_is_tracked_without_an_await() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
         let evaluation = evaluate(
             &engine,
             "file:///main.mjs",
@@ -1389,7 +1393,7 @@ mod tests {
 
     #[tokio::test]
     async fn promise_callback_context_survives_gc_after_resolution_in_another_frame() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
         let called = Arc::new(AtomicBool::new(false));
         engine.with(|ctx| {
             let frame = Object::new(ctx).unwrap();
@@ -1441,7 +1445,7 @@ mod tests {
 
     #[tokio::test]
     async fn pending_timer_context_is_traced_and_released() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
         let id = engine.with(|ctx| {
             let host = HostState::get(ctx.vm()).unwrap();
             let frame = Object::new(ctx).unwrap();
@@ -1487,7 +1491,7 @@ mod tests {
 
     #[tokio::test]
     async fn recurring_timers_do_not_accumulate_completions_before_dispatch() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
         let id = engine.with(|ctx| {
             let callback = Function::new(ctx, "callback", 0, |arguments| {
                 Ok(arguments.ctx().undefined())
@@ -1515,7 +1519,7 @@ mod tests {
 
     #[tokio::test]
     async fn refresh_discards_an_already_queued_completion() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
         let id = engine.with(|ctx| {
             schedule_callback(ctx, "stale", TimerKind::Timeout(Duration::from_millis(1)))
         });
@@ -1582,7 +1586,7 @@ mod tests {
 
     #[tokio::test]
     async fn unreferenced_timers_do_not_keep_the_event_loop_alive() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
 
         engine.with(|ctx| {
             let id = schedule_callback(ctx, "late", TimerKind::Timeout(Duration::from_secs(60)));
@@ -1613,7 +1617,7 @@ mod tests {
 
     #[tokio::test]
     async fn unreferenced_timers_fire_while_other_work_is_pending() {
-        let (engine, mut event_loop) = setup();
+        let (engine, mut event_loop, _state) = setup();
 
         engine.with(|ctx| {
             let interval = schedule_callback(
@@ -1651,7 +1655,7 @@ mod tests {
 
     #[tokio::test]
     async fn timers_can_be_referenced_again() {
-        let (engine, event_loop) = setup();
+        let (engine, event_loop, _state) = setup();
 
         engine.with(|ctx| {
             let id = schedule_callback(ctx, "timer", TimerKind::Timeout(Duration::from_secs(60)));
