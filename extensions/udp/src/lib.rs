@@ -148,6 +148,8 @@ fn udp_resolve<'js>(ctx: Ctx<'js>, host: String, family: u32) -> Result<Promise<
     })
 }
 
+// The parameters mirror the private JavaScript call, which avoids reading an options object.
+#[allow(clippy::too_many_arguments)]
 #[op]
 fn udp_bind<'js>(
     ctx: Ctx<'js>,
@@ -378,12 +380,30 @@ fn disconnect(socket: &UdpSocket) -> io::Result<()> {
     {
         addr.sa_len = std::mem::size_of_val(&addr) as u8;
     }
-    let result =
-        unsafe { libc::connect(socket.as_raw_fd(), &addr, std::mem::size_of_val(&addr) as _) };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
+    loop {
+        // SAFETY: addr is initialized and outlives the call.
+        let result =
+            unsafe { libc::connect(socket.as_raw_fd(), &addr, std::mem::size_of_val(&addr) as _) };
+        if result == 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(libc::EINTR) => continue,
+            // Like libuv, treat these as success: the kernel dissolves the association
+            // before rejecting AF_UNSPEC (macOS and the BSDs report EAFNOSUPPORT or EINVAL).
+            Some(libc::EAFNOSUPPORT) => return Ok(()),
+            #[cfg(any(
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "freebsd",
+                target_os = "openbsd",
+                target_os = "netbsd",
+                target_os = "dragonfly"
+            ))]
+            Some(libc::EINVAL) => return Ok(()),
+            _ => return Err(error),
+        }
     }
 }
 

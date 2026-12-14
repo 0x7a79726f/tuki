@@ -314,7 +314,19 @@ fn birth_time(metadata: &Metadata) -> (f64, f64) {
 fn read_dir(path: &Path) -> FsResult<Output> {
     let mut found = Vec::new();
 
-    for entry in fs::read_dir(path).syscall("scandir", path)? {
+    let entries = fs::read_dir(path);
+    // libuv's Windows scandir reports UV_ENOTDIR for a non-directory, while
+    // FindFirstFileW fails with codes libuv otherwise translates to ENOENT.
+    #[cfg(windows)]
+    let entries = entries.map_err(|error| {
+        if fs::metadata(path).is_ok_and(|metadata| !metadata.is_dir()) {
+            io::Error::from(io::ErrorKind::NotADirectory)
+        } else {
+            error
+        }
+    });
+
+    for entry in entries.syscall("scandir", path)? {
         let entry = entry.syscall("scandir", path)?;
         let kind = entry.file_type().map_or(DIRENT_UNKNOWN, dirent_type);
 
@@ -430,12 +442,17 @@ fn realpath_component_error(path: &Path, error: io::Error) -> FsError {
     for component in absolute.components() {
         resolved.push(component);
 
-        if let Err(error) = fs::symlink_metadata(&resolved) {
-            return FsError::new(error, "lstat", &resolved);
-        }
-
-        if let Ok(canonical) = fs::canonicalize(&resolved) {
-            resolved = canonical;
+        match fs::symlink_metadata(&resolved) {
+            Err(error) => return FsError::new(error, "lstat", &resolved),
+            // Like Node, keep the caller's spelling of ordinary components and only
+            // follow links. Canonicalizing every component would expand Windows short
+            // names and add the `\\?\` prefix to the reported path.
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                if let Ok(canonical) = fs::canonicalize(&resolved) {
+                    resolved = PathBuf::from(real_path_text(canonical));
+                }
+            }
+            Ok(_) => {}
         }
     }
 

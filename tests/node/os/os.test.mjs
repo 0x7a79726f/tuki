@@ -186,7 +186,9 @@ test('os.homedir uses a set home variable even when it is empty', () => {
 
     try {
         process.env[key] = '';
-        equal(os.homedir(), '');
+        // On Windows, Node's libuv treats an empty USERPROFILE as unset and then fails
+        // with ENOENT, so only POSIX has a defined result for an empty variable.
+        if (process.platform !== 'win32') equal(os.homedir(), '');
         process.env[key] = '/custom/home';
         equal(os.homedir(), '/custom/home');
         delete process.env[key];

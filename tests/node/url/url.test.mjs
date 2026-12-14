@@ -29,7 +29,10 @@ test('URL constructors share identities across globals, imports and require', ()
 });
 
 test('file URL buffer conversion preserves bytes and accepts platform overrides', () => {
-    equal(url.fileURLToPathBuffer('file:///a%FF%2Fb').toString('hex'), '2f61ff2f62');
+    equal(
+        url.fileURLToPathBuffer('file:///a%FF%2Fb', { windows: false }).toString('hex'),
+        '2f61ff2f62',
+    );
     equal(url.fileURLToPathBuffer('file:///C:/a%5Cb', { windows: true }).toString(), 'C:\\a\\b');
     equal(
         url.fileURLToPath('file://xn--9ca.test/share/a', { windows: true }),

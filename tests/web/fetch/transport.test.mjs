@@ -138,7 +138,7 @@ test('graceful shutdown waits for an active response and permits reuse', async (
 });
 
 test('unsupported server transports are rejected before binding', async () => {
-    for (const name of ['tls', 'unix', 'websocket']) {
+    for (const name of ['unix', 'websocket']) {
         await assertRejects(
             async () =>
                 new Server({

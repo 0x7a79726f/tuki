@@ -241,8 +241,10 @@ test('realpath reports lstat from JavaScript forms and realpath from native form
             target,
         );
         equal(fs.realpathSync.native.name, '');
-        equal(fs.realpathSync(root), root);
-        equal(await fsp.realpath(root), root);
+        // The temporary directory may contain Windows 8.3 short names, which realpath expands.
+        const real = fs.realpathSync.native(root);
+        equal(fs.realpathSync(root), real);
+        equal(await fsp.realpath(root), real);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
@@ -491,9 +493,14 @@ test('Stats and Dirent have Node shapes', () => {
         assert(big.isFile());
         equal(fs.statSync(missing, { throwIfNoEntry: false }), undefined);
         equal(fs.statSync(path.join(file, 'x'), { throwIfNoEntry: false }), undefined);
-        assertThrows(() => fs.lstatSync(path.join(file, 'x'), { throwIfNoEntry: false }), {
-            code: 'ENOTDIR',
-        });
+        if (process.platform === 'win32') {
+            // libuv translates ERROR_PATH_NOT_FOUND below a file to ENOENT on Windows.
+            equal(fs.lstatSync(path.join(file, 'x'), { throwIfNoEntry: false }), undefined);
+        } else {
+            assertThrows(() => fs.lstatSync(path.join(file, 'x'), { throwIfNoEntry: false }), {
+                code: 'ENOTDIR',
+            });
+        }
 
         const [entry] = fs.readdirSync(directory, { withFileTypes: true });
 

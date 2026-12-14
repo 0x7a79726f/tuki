@@ -29,7 +29,7 @@ test('first Node URL and querystring use ignores changed intrinsics and Buffer m
         const url = require('node:url');
         const qs = require('node:querystring');
 
-        path = url.pathToFileURL('/a b').href;
+        path = url.pathToFileURL('/a b', { windows: false }).href;
         legacy = url.parse('https://example.test/a?x=1', true).query.x;
         query = qs.stringify(qs.parse('x=%FF&name=a+b'));
         buffer = url.fileURLToPathBuffer('file:///C:/a%FF', { windows: true });
