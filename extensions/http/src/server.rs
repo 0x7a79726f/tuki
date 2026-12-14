@@ -29,7 +29,7 @@ use tokio::{
 use tuki_core::{
     op, ops,
     scheduling::TaskId,
-    values::{Ctx, Error, IntoJs, NativeObject, Promise, Result, Value},
+    values::{Ctx, Error, FromJs, IntoJs, NativeObject, Promise, Result, Value},
 };
 use tuki_streams::native::{readable_handle, writable_handle};
 
@@ -633,8 +633,20 @@ pub fn server_respond<'js>(
     status: u32,
     headers: Vec<String>,
     has_body: bool,
-    fixed: Option<tuki_core::bytes::Bytes>,
+    fixed: Option<Value<'js>>,
 ) -> Result<Value<'js>> {
+    // Encode text once in Rust. Returning an encoded JS array first would copy
+    // the same bytes back across the native boundary before Hyper can own them.
+    let fixed = fixed
+        .map(|value| {
+            if let Some(text) = value.as_string() {
+                Ok(tuki_streams::native::Bytes::from(text.into_bytes()))
+            } else {
+                tuki_core::bytes::Bytes::from_js(ctx, value)
+                    .map(|bytes| tuki_streams::native::Bytes::from(bytes.0))
+            }
+        })
+        .transpose()?;
     let status = u16::try_from(status)
         .ok()
         .and_then(|status| StatusCode::from_u16(status).ok())
@@ -661,10 +673,7 @@ pub fn server_respond<'js>(
     }
     let (body, sink) = if has_body && !head && !matches!(status.as_u16(), 204 | 205 | 304) {
         if let Some(bytes) = fixed {
-            (
-                OutgoingBody::full(tuki_streams::native::Bytes::from(bytes.0)),
-                None,
-            )
+            (OutgoingBody::full(bytes), None)
         } else {
             let (body, sink) = OutgoingBody::channel();
             (body, Some(sink))

@@ -1,6 +1,13 @@
 // HTTP/1 message framing over an existing Node socket. Head parsing is native.
 import { Buffer } from 'node:buffer';
-import { parseHead } from 'tuki:http/ops';
+import { primordials } from 'tuki:core/primordials';
+import { parseHead, serializeHead } from 'tuki:http/ops';
+
+const { RegExpPrototypeExec } = primordials;
+const headerNamePattern = /^[!#$%&'*+\-.^_\x60|~0-9A-Za-z]+$/;
+const invalidHeaderValuePattern = /[^\t\x20-\x7e\x80-\xff]/;
+const decimalPattern = /^[0-9]+$/;
+const hexPattern = /^[0-9a-fA-F]+$/;
 
 export const maxHeaderSize = 16 * 1024;
 export function httpError(code: string, message: string): Error {
@@ -9,13 +16,13 @@ export function httpError(code: string, message: string): Error {
     return error;
 }
 export function validateHeaderName(name: string): void {
-    if (typeof name !== 'string' || !/^[!#$%&'*+\-.^_\x60|~0-9A-Za-z]+$/.test(name))
+    if (typeof name !== 'string' || RegExpPrototypeExec(headerNamePattern, name) === null)
         throw httpError('ERR_INVALID_HTTP_TOKEN', 'Invalid HTTP header name: ' + name);
 }
 export function validateHeaderValue(name: string, value: any): void {
     if (value === undefined)
         throw httpError('ERR_HTTP_INVALID_HEADER_VALUE', 'Invalid value for header ' + name);
-    if (/[^\t\x20-\x7e\x80-\xff]/.test(String(value)))
+    if (RegExpPrototypeExec(invalidHeaderValuePattern, String(value)) !== null)
         throw httpError('ERR_INVALID_CHAR', 'Invalid character in header ' + name);
 }
 export function headerObject(pairs: string[]): any {
@@ -53,6 +60,7 @@ export function headerObject(pairs: string[]): any {
     return result;
 }
 export function tokens(value: any): string[] {
+    if (value === undefined || value === null || value === '') return [];
     return String(value ?? '')
         .toLowerCase()
         .split(',')
@@ -67,7 +75,7 @@ export function framing(pairs: string[]): { chunked: boolean; length: number | u
         if (name === 'content-length') {
             if (
                 length !== undefined ||
-                !/^[0-9]+$/.test(value) ||
+                RegExpPrototypeExec(decimalPattern, value) === null ||
                 !Number.isSafeInteger(Number(value))
             )
                 throw httpError(
@@ -236,7 +244,7 @@ export class Parser {
                         .toString('latin1');
                     const size = line.split(';', 1)[0];
                     const n = Number.parseInt(size, 16);
-                    if (!/^[0-9a-fA-F]+$/.test(size) || !Number.isSafeInteger(n))
+                    if (RegExpPrototypeExec(hexPattern, size) === null || !Number.isSafeInteger(n))
                         throw httpError('HPE_INVALID_CHUNK_SIZE', 'Invalid chunk size');
                     this.remaining = n;
                     this.mode = n === 0 ? 'trailers' : 'chunk-data';
@@ -305,11 +313,5 @@ export class Parser {
     }
 }
 export function headBytes(line: string, pairs: string[]): any {
-    let out = line + '\r\n';
-    for (let i = 0; i < pairs.length; i += 2) {
-        validateHeaderName(pairs[i]);
-        validateHeaderValue(pairs[i], pairs[i + 1]);
-        out += pairs[i] + ': ' + pairs[i + 1] + '\r\n';
-    }
-    return Buffer.from(out + '\r\n', 'latin1');
+    return serializeHead(line, pairs);
 }

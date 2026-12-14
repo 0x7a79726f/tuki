@@ -12,10 +12,10 @@ use tokio::{
     sync::{Mutex, mpsc, oneshot, watch},
 };
 use tuki_core::{
-    bytes::Bytes,
+    bytes::{Bytes, with_bytes},
     extension, op, ops,
     scheduling::TaskId,
-    values::{Ctx, Error, IntoJs, NativeObject, Promise, Result, Value},
+    values::{Ctx, Error, FromJs, IntoJs, NativeObject, Promise, Result, Uint8Array, Value},
 };
 
 // Preserve OS error metadata for the public API and future Node adapter.
@@ -269,10 +269,12 @@ async fn connect_with_options(
         // Preserve DNS order within each family and alternate families, starting
         // with the family of the first resolved address.
         let ipv4_first = addresses[0].is_ipv4();
-        let (mut first, mut second): (std::collections::VecDeque<_>, std::collections::VecDeque<_>) =
-            addresses
-                .drain(..)
-                .partition(|address| address.is_ipv4() == ipv4_first);
+        let (mut first, mut second): (
+            std::collections::VecDeque<_>,
+            std::collections::VecDeque<_>,
+        ) = addresses
+            .drain(..)
+            .partition(|address| address.is_ipv4() == ipv4_first);
         while !first.is_empty() || !second.is_empty() {
             if let Some(address) = first.pop_front() {
                 addresses.push(address);
@@ -623,14 +625,17 @@ fn tcp_read<'js>(
 fn tcp_write<'js>(
     ctx: Ctx<'js>,
     handle: NativeObject<'js, SocketHandle>,
-    bytes: Bytes,
+    bytes: Uint8Array<'js>,
 ) -> Result<Value<'js>> {
     let h = handle.borrow()?;
     if let Some(secure) = &h.secure {
-        return Io(secure.write(bytes.0)).into_js(ctx);
+        let snapshot = Bytes::from_js(ctx, bytes.as_value())?;
+        return Io(secure.write(snapshot.0)).into_js(ctx);
     }
     let stream = h.stream()?;
-    let result = match stream.try_write(&bytes.0) {
+    // SAFETY: private transport callers snapshot shared inputs with nativeBytes.
+    // try_write neither enters JS nor retains the rooted view after the syscall.
+    let result = match unsafe { with_bytes(&bytes, |bytes| stream.try_write(bytes)) }? {
         Ok(n) => Ok(n as u32),
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(0),
         Err(e) => Err(e),

@@ -86,6 +86,12 @@ export type ConsumeKind = 'arrayBuffer' | 'blob' | 'bytes' | 'formData' | 'json'
 export function toBodyInit(value: unknown, context: string): unknown {
     const convert = conversions();
 
+    // Primitive bodies select USVString directly. Probing ArrayBuffer getters
+    // on text would allocate caught exceptions for every ordinary Response.
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+        return convert.toUSVString(value, context);
+    }
+
     if (isReadableStream(value) || isBlob(value) || isFormData(value)) {
         return value;
     }
@@ -276,13 +282,12 @@ export function isBodyUsed(body: BodyRecord | null): boolean {
 /** Consume an unmaterialized, finite body for an owned native transport snapshot.
  * Existing streams (including exposed or teed streams) and Blobs use the streaming path.
  */
-export function takeFixedBody(body: BodyRecord): Uint8Array | undefined {
+export function takeFixedBody(body: BodyRecord): string | Uint8Array | undefined {
     if (body.stream !== null || body.disturbed) return undefined;
     const source = body.source;
     if (source === null || isBlob(source)) return undefined;
-    const bytes = typeof source === 'string' ? encodeUtf8(source) : source;
     body.disturbed = true;
-    return bytes;
+    return source;
 }
 
 /** The stream of a body, created from its source on first use. */

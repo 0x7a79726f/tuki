@@ -5,6 +5,7 @@ import { Readable, Writable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { URL } from 'node:url';
 import { nextTick } from 'node:process';
+import { primordials } from 'tuki:core/primordials';
 import { statusCodes } from 'tuki:http/ops';
 import {
     Parser,
@@ -19,6 +20,22 @@ import {
 } from 'tuki:node-http/wire';
 import type { Head } from 'tuki:node-http/wire';
 export { validateHeaderName, validateHeaderValue, maxHeaderSize };
+
+const {
+    TypedArrayByteLength,
+    TypedArrayTag,
+    Date,
+    DateNow,
+    DatePrototypeToUTCString,
+    MathFloor,
+    Map,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    MapPrototypeHas,
+    MapPrototypeDelete,
+    MapPrototypeEntries,
+    MapIteratorPrototypeNext,
+} = primordials;
 
 export const STATUS_CODES: Record<string, string> = {};
 const codes = statusCodes();
@@ -67,10 +84,10 @@ const noop = () => {};
 let dateSecond = -1;
 let dateValue = '';
 function responseDate(): string {
-    const second = Math.floor(Date.now() / 1000);
+    const second = MathFloor(DateNow() / 1000);
     if (second !== dateSecond) {
         dateSecond = second;
-        dateValue = new Date(second * 1000).toUTCString();
+        dateValue = DatePrototypeToUTCString(new Date(second * 1000));
     }
     return dateValue;
 }
@@ -159,7 +176,7 @@ export class OutgoingMessage extends Writable {
             throw httpError('ERR_HTTP_HEADERS_SENT', 'Cannot set headers after they are sent');
         validateHeaderName(name);
         for (const item of Array.isArray(value) ? value : [value]) validateHeaderValue(name, item);
-        this.headers.set(name.toLowerCase(), [name, value]);
+        MapPrototypeSet(this.headers, name.toLowerCase(), [name, value]);
         return this;
     }
     appendHeader(name: string, value: any): this {
@@ -175,26 +192,51 @@ export class OutgoingMessage extends Writable {
         );
     }
     getHeader(name: string): any {
-        return this.headers.get(name.toLowerCase())?.[1];
+        return MapPrototypeGet(this.headers, name.toLowerCase())?.[1];
     }
     hasHeader(name: string): boolean {
-        return this.headers.has(name.toLowerCase());
+        return MapPrototypeHas(this.headers, name.toLowerCase());
     }
     getHeaderNames(): string[] {
-        return [...this.headers.keys()];
+        const names: string[] = [];
+        const entries = MapPrototypeEntries(this.headers);
+        for (
+            let entry = MapIteratorPrototypeNext(entries);
+            !entry.done;
+            entry = MapIteratorPrototypeNext(entries)
+        ) {
+            names[names.length] = entry.value[0];
+        }
+        return names;
     }
     getRawHeaderNames(): string[] {
-        return [...this.headers.values()].map((pair) => pair[0]);
+        const names: string[] = [];
+        const entries = MapPrototypeEntries(this.headers);
+        for (
+            let entry = MapIteratorPrototypeNext(entries);
+            !entry.done;
+            entry = MapIteratorPrototypeNext(entries)
+        ) {
+            names[names.length] = entry.value[1][0];
+        }
+        return names;
     }
     getHeaders(): any {
         const result = Object.create(null);
-        for (const [key, pair] of this.headers) result[key] = pair[1];
+        const entries = MapPrototypeEntries(this.headers);
+        for (
+            let entry = MapIteratorPrototypeNext(entries);
+            !entry.done;
+            entry = MapIteratorPrototypeNext(entries)
+        ) {
+            result[entry.value[0]] = entry.value[1][1];
+        }
         return result;
     }
     removeHeader(name: string): void {
         if (this.headersSent)
             throw httpError('ERR_HTTP_HEADERS_SENT', 'Cannot remove headers after they are sent');
-        this.headers.delete(name.toLowerCase());
+        MapPrototypeDelete(this.headers, name.toLowerCase());
     }
     protected applyHeaders(headers: any): void {
         if (headers == null) return;
@@ -207,7 +249,13 @@ export class OutgoingMessage extends Writable {
     }
     protected pairs(): string[] {
         const pairs: string[] = [];
-        for (const [name, value] of this.headers.values()) {
+        const entries = MapPrototypeEntries(this.headers);
+        for (
+            let entry = MapIteratorPrototypeNext(entries);
+            !entry.done;
+            entry = MapIteratorPrototypeNext(entries)
+        ) {
+            const [name, value] = entry.value[1];
             const values = Array.isArray(value) ? value : [value];
             for (const item of values) pairs.push(name, String(item));
         }
@@ -330,6 +378,26 @@ export class ServerResponse extends OutgoingMessage {
         const head = this.takeHead(true);
         if (head !== undefined) this.socket.write(head);
     }
+    end(chunk?: any, encoding?: any, callback?: any): this {
+        if (
+            !this.headersSent &&
+            !this.writableEnded &&
+            this.writableLength === 0 &&
+            !this.hasHeader('content-length') &&
+            !this.hasHeader('transfer-encoding') &&
+            this.statusCode !== 204 &&
+            this.statusCode !== 304 &&
+            (typeof chunk === 'string' || TypedArrayTag(chunk) === 'Uint8Array')
+        ) {
+            // A complete response needs neither chunk framing nor a terminal
+            // write. Encode strings once and pass those bytes to Writable.end.
+            if (typeof chunk === 'string') {
+                chunk = Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined);
+            }
+            this.setHeader('Content-Length', String(TypedArrayByteLength(chunk)));
+        }
+        return super.end(chunk, encoding, callback);
+    }
     _write(chunk: any, encoding: any, callback: any) {
         try {
             const first = this.takeHead(true);
@@ -375,7 +443,7 @@ export class ServerResponse extends OutgoingMessage {
         this.socket.write('HTTP/1.1 102 Processing\r\n\r\n');
     }
     _destroy(error: any, callback: Function) {
-        if (error) this.socket?.destroy();
+        this.socket?.destroy();
         callback(error);
     }
 }

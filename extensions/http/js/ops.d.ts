@@ -12,6 +12,7 @@ declare module 'tuki:http/ops' {
         response: boolean,
     ): undefined | [number, number, string, string, string[]];
     export function statusCodes(): string[];
+    export function serializeHead(line: string, pairs: string[]): Uint8Array;
     export function h2Connect(
         host: string,
         port: number,
@@ -63,7 +64,7 @@ declare module 'tuki:http/ops' {
         status: number,
         headers: string[],
         hasBody: boolean,
-        fixed?: Uint8Array,
+        fixed?: string | Uint8Array,
     ): unknown;
     export function requestFail(ticket: unknown): void;
 }
