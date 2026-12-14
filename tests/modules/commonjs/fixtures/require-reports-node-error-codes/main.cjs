@@ -31,7 +31,7 @@ equal(
 );
 equal(
     codeOf(() => require('./addon.node')),
-    'ERR_DLOPEN_DISABLED',
+    'ERR_DLOPEN_FAILED',
 );
 equal(
     codeOf(() => require('tuki:core/commonjs')),

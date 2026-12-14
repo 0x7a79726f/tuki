@@ -213,16 +213,16 @@
           "includes": "null is not a constructor"
         },
         "MessagePort": {
-          "reason": "Tuki does not implement MessageChannel",
-          "includes": "'MessageChannel' is not defined"
+          "reason": "Tuki's structuredClone() cannot transfer MessagePort objects",
+          "includes": "Only ArrayBuffer objects can be transferred"
         },
         "A detached platform object cannot be transferred": {
-          "reason": "Tuki does not implement MessageChannel",
-          "includes": "'MessageChannel' is not defined"
+          "reason": "Tuki's structuredClone() cannot transfer MessagePort objects",
+          "includes": "Only ArrayBuffer objects can be transferred"
         },
         "An object whose interface is deleted from the global object must still be received": {
-          "reason": "Tuki does not implement MessageChannel",
-          "includes": "'MessageChannel' is not defined"
+          "reason": "Tuki's structuredClone() cannot transfer MessagePort objects",
+          "includes": "Only ArrayBuffer objects can be transferred"
         },
         "ImageBitmap": {
           "reason": "Tuki does not implement OffscreenCanvas",

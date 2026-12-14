@@ -771,7 +771,7 @@
     "file": "tests/differential/fixtures/crypto/main.mjs",
     "fixture": "tests/differential/fixtures/crypto",
     "entry": "main.mjs",
-    "lines": 130
+    "lines": 160
   },
   {
     "id": "differential/filesystem",

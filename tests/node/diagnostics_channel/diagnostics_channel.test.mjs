@@ -148,7 +148,7 @@ test('callback tracing preserves receiver, arguments, result and bound stores', 
         ),
         9,
     );
-    equal(callback.call(receiver, null, 5, 7), 11);
+    equal(callback.call(receiver, null, 5, 7), undefined);
     equal(context.result, 5);
     assertEquals(phases, ['start', 'end', 'asyncStart', 'asyncEnd']);
     trace.asyncStart.unbindStore(storage);

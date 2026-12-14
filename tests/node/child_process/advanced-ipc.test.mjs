@@ -7,7 +7,8 @@ test('advanced IPC preserves cyclic graphs, BigInt, maps, sets and typed arrays'
         serialization: 'advanced',
         silent: true,
     });
-    const closed = once(child, 'close');
+    // Node 24 does not emit 'close' after the parent calls disconnect(), so wait for 'exit'.
+    const exited = once(child, 'exit');
     try {
         const value = {
             big: 12345678901234567890n,
@@ -41,7 +42,7 @@ test('advanced IPC preserves cyclic graphs, BigInt, maps, sets and typed arrays'
         assert(copy.error instanceof TypeError);
         equal(copy.error.message, 'marker');
         child.disconnect();
-        equal((await closed)[0], 0);
+        equal((await exited)[0], 0);
     } finally {
         if (child.connected) child.disconnect();
         if (child.exitCode === null && child.signalCode === null) child.kill();

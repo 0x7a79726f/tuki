@@ -316,7 +316,8 @@ class TracingChannel {
             } else {
                 context.result = callbackArgs[1];
             }
-            return trace.asyncStart.runStores(context, () => {
+            // Like Node, the wrapper discards the callback's return value.
+            trace.asyncStart.runStores(context, () => {
                 try {
                     return ReflectApply(callback, this, callbackArgs);
                 } finally {
