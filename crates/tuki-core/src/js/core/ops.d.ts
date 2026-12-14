@@ -21,6 +21,12 @@ declare module 'tuki:core/ops' {
     export function commonjsBuiltin(name: string): Record<string, unknown>;
     export function commonjsIdentity(input: string): [string, string];
     export function commonjsLookupPaths(directory: string): string[];
+    export function stripTypescriptTypes(
+        code: string,
+        transform: boolean,
+        sourceMap: boolean,
+        sourceUrl: string,
+    ): string[];
     export function builtinModules(): string[];
     export function isBuiltinModule(name: unknown): boolean;
 

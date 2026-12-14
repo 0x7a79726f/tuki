@@ -303,6 +303,16 @@ behave as in Node. `globalPaths` lists the same directories as Node (`NODE_PATH`
 `~/.node_modules`, `~/.node_libraries`, and `<prefix>/lib/node`), but Tuki does not search
 them.
 
+`stripTypeScriptTypes()` uses Oxc. In the default `strip` mode, Tuki walks Oxc's syntax
+tree and replaces types with whitespace, so line and column positions match the input, as
+in Node. Syntax with runtime behavior, such as enums, namespaces with values, and parameter
+properties, throws `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. `transform` mode compiles that
+syntax with Oxc's transformer and keeps imports unless they are marked `type`, as Node does.
+Strip output matches Node exactly. Error messages come from Oxc rather than SWC, Oxc does
+not report some semantic errors that SWC reports (such as `override` in a class without
+`extends`), and `transform` output is formatted by Oxc. Builds without TypeScript support
+throw `ERR_NOT_IMPLEMENTED`.
+
 Some exports exist so that code written for Node loads, but they do not have Node's effect:
 
 - Tuki does not apply source maps to stack traces. `getSourceMapsSupport()` reports support
@@ -315,7 +325,6 @@ Some exports exist so that code written for Node loads, but they do not have Nod
 - `wrap()` and `wrapper` exist, but replacing them does not change how Tuki compiles
   CommonJS.
 - `syncBuiltinESMExports()` does nothing.
-- `stripTypeScriptTypes()` throws `ERR_NOT_IMPLEMENTED`.
 
 Errors carry Node's codes: `MODULE_NOT_FOUND` with a require stack, `ERR_INVALID_ARG_TYPE`,
 `ERR_INVALID_ARG_VALUE`, `ERR_REQUIRE_ASYNC_MODULE`, `ERR_REQUIRE_CYCLE_MODULE`,

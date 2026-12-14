@@ -35,6 +35,9 @@ pub struct TranspileOptions {
     /// Transform TypeScript CommonJS syntax (`export =` and `import x = require()`).
     /// Import and export declarations are not converted to CommonJS.
     pub commonjs: bool,
+    /// Keep imports whose bindings are only used as types, removing only `import type`
+    /// declarations and `type` specifiers, as Node's `stripTypeScriptTypes()` does.
+    pub only_remove_type_imports: bool,
 }
 
 pub struct TranspiledSource {
@@ -193,6 +196,8 @@ pub fn transpile(
         ..TransformOptions::default()
     };
 
+    transform_options.typescript.only_remove_type_imports = options.only_remove_type_imports;
+
     if options.commonjs {
         transform_options.env.module = Module::CommonJS;
     }
@@ -253,3 +258,4 @@ pub fn transpile(
 }
 
 pub mod build;
+pub mod strip;

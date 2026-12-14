@@ -61,7 +61,7 @@ fn jsx_never_chooses_a_runtime_implicitly() {
         let options = TranspileOptions {
             language,
             jsx: None,
-            commonjs: false,
+            ..TranspileOptions::default()
         };
         let error = transpile("export const view = <View />;", "view.tsx", &options)
             .err()
@@ -167,7 +167,7 @@ fn explicit_classic_jsx_options_can_use_a_non_react_factory() {
             pragma_frag: Some("Fragment".into()),
             ..Default::default()
         }),
-        commonjs: false,
+        ..TranspileOptions::default()
     };
     let output = transpile("export const view = <View />;", "view.tsx", &options).unwrap();
 

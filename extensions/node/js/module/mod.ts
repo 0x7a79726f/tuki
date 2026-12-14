@@ -1,9 +1,10 @@
 import { builtinModules, createRequire, isBuiltin, Module, runMainFile } from 'tuki:core/commonjs';
-import { commonjsBuiltin } from 'tuki:core/ops';
+import { commonjsBuiltin, stripTypescriptTypes } from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
 import {
     codedError,
     invalidArgType,
+    invalidArgValue,
     validateBoolean,
     validateFunction,
     validateObject,
@@ -15,6 +16,7 @@ import process from 'node:process';
 
 const {
     Error,
+    SyntaxError,
     TypeError,
     ArrayIsArray,
     ArrayPrototypePush,
@@ -48,17 +50,18 @@ function fs(): typeof import('node:fs') {
 
 const emittedWarnings = ObjectCreate(null);
 
-function warnOnce(code: string, message: string): void {
-    if (emittedWarnings[code]) {
+function warnOnce(key: string, message: string, type = 'Warning', code: string = key): void {
+    if (emittedWarnings[key]) {
         return;
     }
 
-    emittedWarnings[code] = true;
-    process.emitWarning(message, 'Warning', code);
-}
+    emittedWarnings[key] = true;
 
-function notImplemented(name: string) {
-    return codedError(Error, 'ERR_NOT_IMPLEMENTED', `module.${name} is not implemented`);
+    if (type === 'ExperimentalWarning') {
+        process.emitWarning(message, type);
+    } else {
+        process.emitWarning(message, type, code);
+    }
 }
 
 // Tuki does not map stack traces through source maps, so support stays disabled, which
@@ -158,10 +161,66 @@ export function registerHooks(hooks: unknown): ModuleHooks {
     return new ModuleHooks();
 }
 
-export function stripTypeScriptTypes(code: unknown, _options?: unknown): string {
-    validateString(code, 'code');
+function typeScriptSyntaxError(code: string, message: string) {
+    return codedError(SyntaxError, code, message);
+}
 
-    throw notImplemented('stripTypeScriptTypes');
+/**
+ * Remove TypeScript types. `strip` mode blanks them out so positions stay the same, and
+ * `transform` mode also compiles syntax such as enums.
+ */
+export function stripTypeScriptTypes(code: unknown, options: unknown = {}): string {
+    validateString(code, 'code');
+    validateObject(options, 'options');
+
+    const {
+        mode = 'strip',
+        sourceMap = false,
+        sourceUrl = '',
+    } = options as { mode?: unknown; sourceMap?: unknown; sourceUrl?: unknown };
+
+    if (mode !== 'strip' && mode !== 'transform') {
+        throw invalidArgValue('options.mode', mode, "must be one of: 'strip', 'transform'");
+    }
+
+    if (mode === 'strip' && sourceMap !== false && sourceMap !== undefined) {
+        throw invalidArgValue('options.sourceMap', sourceMap, 'must be one of: false, undefined');
+    }
+
+    validateBoolean(sourceMap, 'options.sourceMap');
+    validateString(sourceUrl, 'options.sourceUrl');
+    warnOnce(
+        'stripTypeScriptTypes',
+        'stripTypeScriptTypes is an experimental feature and might change at any time',
+        'ExperimentalWarning',
+    );
+
+    const result = stripTypescriptTypes(code, mode === 'transform', sourceMap, sourceUrl);
+
+    if (result[0] === 'invalid') {
+        throw typeScriptSyntaxError('ERR_INVALID_TYPESCRIPT_SYNTAX', result[1]);
+    }
+
+    if (result[0] === 'unsupported') {
+        throw typeScriptSyntaxError('ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX', result[1]);
+    }
+
+    if (result[0] !== 'ok') {
+        throw codedError(
+            Error,
+            'ERR_NOT_IMPLEMENTED',
+            'module.stripTypeScriptTypes requires TypeScript support in this Tuki build',
+        );
+    }
+
+    const output = result[1];
+
+    // A source map names the source itself, so Node adds no sourceURL comment with one.
+    if (sourceMap) {
+        return `${output}\n\n//# sourceMappingURL=${result[2]}`;
+    }
+
+    return sourceUrl === '' ? output : `${output}\n\n//# sourceURL=${sourceUrl}`;
 }
 
 /**

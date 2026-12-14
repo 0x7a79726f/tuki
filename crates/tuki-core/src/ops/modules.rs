@@ -86,3 +86,60 @@ pub fn is_builtin_module(ctx: Ctx<'_>, name: Value<'_>) -> Result<bool> {
 
     Ok(host::resolution(ctx)?.registry.is_node_builtin(&name))
 }
+
+/// `module.stripTypeScriptTypes()`. Returns `["ok", code, sourceMapDataUrl]`,
+/// `["invalid", message]` for a syntax error, `["unsupported", message]` for syntax that
+/// strip mode cannot erase, or `["unavailable"]` without TypeScript support.
+#[op]
+pub fn strip_typescript_types(
+    code: String,
+    transform: bool,
+    source_map: bool,
+    source_url: String,
+) -> Vec<String> {
+    #[cfg(feature = "typescript")]
+    {
+        use tuki_transpiler::strip::{self, StripError};
+
+        let failure = |error: StripError| match error {
+            StripError::Invalid(message) => vec!["invalid".to_owned(), message],
+            StripError::Unsupported(message) => vec!["unsupported".to_owned(), message],
+        };
+
+        if !transform {
+            return match strip::strip_types(&code) {
+                Ok(output) => vec!["ok".to_owned(), output, String::new()],
+                Err(error) => failure(error),
+            };
+        }
+
+        if let Err(error) = strip::check_syntax(&code) {
+            return failure(error);
+        }
+
+        let options = tuki_transpiler::TranspileOptions {
+            only_remove_type_imports: true,
+            ..Default::default()
+        };
+
+        match tuki_transpiler::transpile(&code, &source_url, &options) {
+            Ok(output) => {
+                let map = if source_map {
+                    output.source_map.to_data_url()
+                } else {
+                    String::new()
+                };
+
+                vec!["ok".to_owned(), output.javascript, map]
+            }
+            Err(error) => vec!["invalid".to_owned(), error.to_string()],
+        }
+    }
+
+    #[cfg(not(feature = "typescript"))]
+    {
+        let _ = (code, transform, source_map, source_url);
+
+        vec!["unavailable".to_owned()]
+    }
+}
