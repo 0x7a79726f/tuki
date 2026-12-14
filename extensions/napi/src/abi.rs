@@ -1070,6 +1070,7 @@ fn retain_symbols() {
         napi_adjust_external_memory as *const (),
         napi_get_uv_event_loop as *const (),
         napi_fatal_error as *const (),
+        napi_fatal_exception as *const (),
         napi_define_class as *const (),
         napi_get_new_target as *const (),
         napi_new_instance as *const (),

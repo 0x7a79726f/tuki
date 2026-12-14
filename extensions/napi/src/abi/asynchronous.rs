@@ -115,14 +115,21 @@ fn finish<'js>(
         if let Err(error) = result {
             // A completion exception is an uncaught exception, not an
             // unobserved internal promise reaction.
-            let error = Persistent::save(error.into_value(ctx));
-            let throw = Function::new(ctx, "nativeCompletionError", 0, move |args| {
-                Err(Error::throw(error.value(args.ctx())?))
-            })?;
-            scheduling::queue_tick(ctx, throw, None)?;
+            queue_uncaught_exception(ctx, error.into_value(ctx))?;
         }
     }
     Ok(ctx.undefined())
+}
+
+/// Report `error` through the runtime's uncaught exception handling on the next tick, so
+/// `process.on('uncaughtException')` observes it and an unhandled error ends the process.
+pub(super) fn queue_uncaught_exception<'js>(ctx: Ctx<'js>, error: Value<'js>) -> Result<()> {
+    let error = Persistent::save(error);
+    let throw = Function::new(ctx, "nativeUncaughtException", 0, move |args| {
+        Err(Error::throw(error.value(args.ctx())?))
+    })?;
+
+    scheduling::queue_tick(ctx, throw, None)
 }
 
 #[unsafe(no_mangle)]

@@ -192,6 +192,22 @@ pub unsafe extern "C" fn napi_get_uv_event_loop(env: Handle, result: *mut Handle
     })
 }
 
+/// Node triggers `uncaughtException` for the error. Tuki reports it on the next tick through
+/// the same path as other uncaught exceptions, because native code cannot unwind the event
+/// loop from inside this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn napi_fatal_exception(env: Handle, error: Handle) -> Status {
+    active(env, false, |e, ctx| {
+        if error.is_null() {
+            return Err(INVALID);
+        }
+
+        let error = e.value(ctx, error)?;
+
+        e.js(super::asynchronous::queue_uncaught_exception(ctx, error))
+    })
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_fatal_error(
     location: *const c_char,

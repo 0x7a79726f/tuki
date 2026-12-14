@@ -82,6 +82,10 @@ async function runAsync() {
         results.every((value) => value === 42),
         'concurrent native async work',
     );
+    const fatal = new Error('reported by native code');
+    const reported = new Promise((resolve) => process.once('uncaughtException', resolve));
+    addon.fatalException(fatal);
+    check((await reported) === fatal, 'napi_fatal_exception emits uncaughtException');
     console.log('Node-API smoke passed');
 }
 runAsync().catch((error) => {

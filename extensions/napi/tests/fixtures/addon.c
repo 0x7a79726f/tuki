@@ -196,6 +196,16 @@ fail:
     return NULL;
 }
 
+static napi_value fatal_exception(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value error;
+    if (napi_get_cb_info(env, info, &argc, &error, NULL, NULL) != napi_ok || argc < 1) {
+        return NULL;
+    }
+    napi_fatal_exception(env, error);
+    return NULL;
+}
+
 NAPI_MODULE_INIT() {
     napi_value fn;
     CHECK(napi_create_function(env, "add", NAPI_AUTO_LENGTH, add, NULL, &fn));
@@ -216,6 +226,8 @@ NAPI_MODULE_INIT() {
     CHECK(napi_set_named_property(env, exports, "makeBigInt", fn));
     CHECK(napi_create_function(env, "asyncRoundtrip", NAPI_AUTO_LENGTH, async_roundtrip, NULL, &fn));
     CHECK(napi_set_named_property(env, exports, "asyncRoundtrip", fn));
+    CHECK(napi_create_function(env, "fatalException", NAPI_AUTO_LENGTH, fatal_exception, NULL, &fn));
+    CHECK(napi_set_named_property(env, exports, "fatalException", fn));
     napi_property_descriptor method = { "get", NULL, class_get, NULL, NULL, NULL, napi_default_method, NULL };
     CHECK(napi_define_class(env, "NativeClass", NAPI_AUTO_LENGTH, class_constructor, NULL, 1, &method, &fn));
     CHECK(napi_set_named_property(env, exports, "NativeClass", fn));
