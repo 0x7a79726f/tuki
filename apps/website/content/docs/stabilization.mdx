@@ -41,6 +41,54 @@ Short local diagnostics check these paths with verified response bytes. They are
 the published HTTP benchmark and do not establish the 100,000 requests per second target.
 Use the [published measurements](/docs/benchmarks) for the controlled runtime comparison.
 
+## Fast native calls
+
+Ordinary `#[op]` functions already benefit from LibJS's `CallNative` optimization.
+They use a capturing native entry with a lightweight interpreter frame rather than
+constructing a full JavaScript execution context on every optimized call. Tuki still
+retrieves host state, creates argument wrappers, checks VM ownership and runs `FromJs`
+conversions. Primitive arguments do not allocate Rust heap storage in the measured loop.
+
+The tracked Rust engine overlay adds typed leaf metadata to the existing native registry
+and `CallNative` lowering. Guards precede the direct ABI call; failures use the ordinary
+native entry. Fast calls retain the original function class, diagnostics and GC layout.
+The assembly interpreter keeps its existing raw native call path and receives a specialized
+primitive entry. No separate evaluator, scheduler or C++ binding is involved.
+
+The console clock and FFI type probes now use `#[op(fast)]`. The renamed-dependency
+extension fixture verifies the same macro path. Context-dependent HTTP operations keep
+ordinary registration. Strings, typed arrays and runtime state are outside the initial
+fast signature support. See [primitive fast operations](/docs/extensions#primitive-fast-operations)
+for the leaf contract and supported types.
+
+A release diagnostic on an Apple M5 used nine rounds of one million loop iterations,
+with 100,000 warmup iterations and a fresh runtime for each round. Paired median times
+in nanoseconds per iteration were:
+
+| Operation       | Ordinary, JIT | Fast, JIT | Ordinary, JIT off | Fast, JIT off |
+| --------------- | ------------: | --------: | ----------------: | ------------: |
+| Add two numbers |         15.70 |      5.21 |             27.94 |          8.26 |
+| Increment int32 |         11.32 |      1.62 |             23.76 |          6.75 |
+| Negate boolean  |         10.42 |      1.62 |             22.56 |          6.66 |
+| Void            |          7.29 |      1.16 |             21.32 |          6.11 |
+| Monotonic clock |         29.63 |     24.18 |             39.54 |         29.91 |
+
+The primitive cases recorded zero Rust allocations on the VM thread in both paths.
+The 16-character string and 16-byte buffer probes each recorded two per iteration.
+These counters exclude the native GC allocator and background compiler threads.
+Times include JavaScript loop overhead, guards, conversions and return boxing.
+They do not measure only the machine call instruction or establish HTTP throughput.
+
+The source probe is `crates/tuki-core/examples/native_calls.rs`. Raw baseline and paired
+samples, source identities and measurement limits are retained under
+`docs/benchmarks/native-calls/2026-12-14-apple-m5`. Reproduce the paired measurement with:
+
+```sh
+cargo build -p tuki-core --example native_calls --release --locked
+./target/release/examples/native_calls 1000000 9
+LIBJS_JIT=off ./target/release/examples/native_calls 1000000 9
+```
+
 ## Validation limits
 
 Local validation uses focused regressions, native ownership tests, formatting, type
@@ -48,10 +96,18 @@ checking and release builds with and without runtime TypeScript. It does not run
 upstream Node or WPT suites, the npm compatibility suite or the long HTTP benchmark.
 Those remain CI responsibilities and publish through the compatibility branch.
 
-The strict workspace Clippy check initially fails on existing diagnostics in
-`event_loop.rs` and `values/mod.rs`, including the public descriptor method's argument
-count. The pass does not suppress those diagnostics or change that public API to satisfy a lint.
+The strict workspace Clippy check now passes with and without TypeScript support. To
+preserve the public API, `Object::define_descriptor` keeps its signature with an
+argument-count allowance. Other allowances are limited to private operations whose
+parameters mirror their JavaScript call and to Windows-only casts.
 
-Linux, Windows, cross-architecture behavior, prolonged stress, allocator analysis and
+The Windows fixes for `readdir()` on a file and JavaScript-form `realpath()` errors follow
+libuv and Node's observed CI results but were not run locally. Known divergences remain:
+`structuredClone()` cannot transfer a `MessagePort`, and on Windows an empty
+`USERPROFILE` makes `os.homedir()` return an empty string where Node throws `ENOENT`.
+
+Both AArch64 and x86-64 fast-call lowering compile in the focused JIT regression.
+Native execution is checked locally on macOS ARM64. Linux, Windows, native x86-64
+execution, prolonged stress, native allocator analysis and
 sanitizer coverage require separate validation. HTTP timeout options, diagnostics
 instrumentation and Node-API support retain their documented partial scope.
