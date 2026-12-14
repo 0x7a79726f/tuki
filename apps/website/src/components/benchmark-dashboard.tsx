@@ -15,7 +15,7 @@ export function BenchmarkDashboard() {
     useEffect(() => {
         const controller = new AbortController();
         async function load() {
-            const response = await fetch('/benchmark-data/catalog.json', {
+            const response = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/benchmark-data/catalog.json`, {
                 signal: controller.signal,
             });
             if (!response.ok)
