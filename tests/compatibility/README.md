@@ -9,7 +9,10 @@ regression suites remain independent and strict.
 node tests/compatibility/acquire.mjs node wpt
 ```
 
-Git downloads shallow checkouts into `target/compatibility/sources`. The pins come
+Git caches pinned sources in `artifacts/compatibility/sources`, outside Cargo output.
+Node uses a shallow partial clone and sparse checkout of `test/`, `tools/`,
+`src/node_version.h`, and `LICENSE`; WPT retains a full shallow checkout for official
+manifest discovery. The complete Node Git index remains available for counts. The pins come
 from the existing Node URL and WPT manifests. Acquisition verifies the origin,
 commit, tracked contents, license, and Node source version. Upstream source and
 license files remain together. Do not commit these checkouts.
@@ -47,7 +50,9 @@ COMPATIBILITY_DATA_DIR=/path/to/data pnpm --dir apps/website build
 ```
 
 Use `--inventory-only`, `--filter`, `--limit`, and `--shard 1/N` for partial runs.
-Start with one worker on a workstation. Node fixture copies cause substantial CPU
-and filesystem activity. The dedicated workflow applies container resource limits.
+Start with one worker on a workstation. Native recursive copies use copy-on-write
+where supported and release the reference tree before copying the Tuki tree. The
+runner displays file progress on stderr. Node fixtures can still consume substantial
+CPU and filesystem activity. The dedicated workflow applies container resource limits.
 
 The full guide is [compatibility reporting](../../apps/website/content/docs/compatibility-reporting.mdx).

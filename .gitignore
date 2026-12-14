@@ -19,3 +19,6 @@ tools/*-probe
 # Measured report snapshots and private logs are retained outside Cargo output.
 /artifacts/reports/
 /apps/website/public/benchmark-data/
+
+# Verified upstream compatibility sources survive cargo clean.
+/artifacts/compatibility/

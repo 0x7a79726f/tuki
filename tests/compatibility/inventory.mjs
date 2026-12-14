@@ -114,7 +114,7 @@ async function nodeInventory(directory) {
         await command('python3', [
             path.join(root, 'tests/compatibility/node-inventory.py'),
             directory,
-        ]),
+        ], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } }),
     );
     if (listing.errors.length) {
         throw new Error(`Official Node inventory failed: ${JSON.stringify(listing.errors)}`);

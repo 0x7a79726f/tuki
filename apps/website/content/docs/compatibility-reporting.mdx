@@ -11,8 +11,11 @@ implementation gaps, infrastructure barriers, and work that has not run.
 
 Node.js uses the version pinned in `tests/runner/runtimes.mjs`, currently 24.22.1, and the
 source commit in `tests/node/url/manifest.json`. WPT uses the initial revision in
-`tests/wpt/manifest.json`. Full shallow Git checkouts are cached under
-`target/compatibility/sources`; they are not committed to Tuki.
+`tests/wpt/manifest.json`. Pinned Git checkouts are cached under `artifacts/compatibility/sources`, outside Cargo
+output. Node uses a shallow partial clone with sparse checkout of tests, discovery
+tools, the version header, and the license. Its full Git index remains available for
+inventory counts. WPT uses a full shallow checkout for manifest discovery. Neither
+checkout is committed to Tuki.
 
 ```sh
 node tests/compatibility/acquire.mjs node wpt
@@ -66,8 +69,10 @@ pnpm test:compatibility --suite wpt \
     --logs target/compatibility/logs/wpt
 ```
 
-Start with one worker on a workstation. Full Node fixture copies cause substantial CPU,
-filesystem activity, and temporary disk usage. CI limits CPU, memory, and process counts
+Start with one worker on a workstation. Node fixture copies use native recursive
+copy-on-write where supported; the reference copy is deleted before the runtime copy.
+They can still cause substantial CPU, filesystem activity, and temporary disk usage.
+The runner displays classified-file progress on stderr. CI limits CPU, memory, and process counts
 inside a disposable container. Fixture preparation and cleanup are included in the reported
 file duration. The process timeout applies to each reference or runtime invocation.
 

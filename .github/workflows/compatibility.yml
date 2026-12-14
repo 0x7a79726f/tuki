@@ -86,8 +86,8 @@ jobs:
       - run: chmod +x target/release/tuki
       - uses: actions/cache@v4
         with:
-          path: target/compatibility/sources
-          key: compatibility-sources-${{ runner.os }}-${{ matrix.suite }}-${{ hashFiles('tests/node/url/manifest.json', 'tests/wpt/manifest.json', 'tests/compatibility/wpt-tools.json') }}
+          path: artifacts/compatibility/sources
+          key: compatibility-sources-v2-${{ runner.os }}-${{ matrix.suite }}-${{ hashFiles('tests/node/url/manifest.json', 'tests/wpt/manifest.json', 'tests/compatibility/wpt-tools.json') }}
       - name: Acquire and verify pinned upstream sources
         env:
           SUITE: ${{ matrix.suite }}
@@ -109,7 +109,7 @@ jobs:
             --pids-limit 256 --memory 4g --cpus 2 \
             --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,size=2g,mode=1777 \
             --mount "type=bind,src=$PWD,dst=/work,readonly" \
-            --mount "type=bind,src=$PWD/target/compatibility/sources,dst=/work/target/compatibility/sources" \
+            --mount "type=bind,src=$PWD/artifacts/compatibility/sources,dst=/work/artifacts/compatibility/sources" \
             --mount "type=bind,src=$PWD/compatibility-results,dst=/reports" \
             tuki-compatibility node tests/runner/main.mjs --mode compatibility \
             --suite "$SUITE" --shard "$SHARD" --runtime /work/target/release/tuki \

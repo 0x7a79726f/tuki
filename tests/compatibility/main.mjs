@@ -7,6 +7,7 @@ import { executeUpstream, executionBarrier, controlledEnvironment } from './exec
 import { finishReport, writeJson } from './report.mjs';
 import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
+import { progress } from '../runner/progress.mjs';
 import { executableSha256, pinnedNode, root, runtimeAdapter } from '../runner/runtimes.mjs';
 
 function optionsFrom(arguments_) {
@@ -138,6 +139,7 @@ function initialResult(entry) {
 export async function main(arguments_) {
     const options = optionsFrom(arguments_);
     const started = performance.now();
+    console.error(`Inventorying pinned ${options.suite} sources`);
     const upstream = await inventory(options.suite);
     const runtime = await runtimeAdapter(options);
     const build = await metadata(runtime, options);
@@ -211,6 +213,7 @@ export async function main(arguments_) {
     // Write an inventory checkpoint before running any untrusted test. If the job
     // is killed hard, this report and the completed journal records still exist.
     await writeJson(options.report, report());
+    const meter = progress(`${options.suite} files classified`, selected.length);
     let completed = 0;
     let checkpointAt = performance.now();
     try {
@@ -244,7 +247,7 @@ export async function main(arguments_) {
                             ? 'WPT requires an unavailable resource loader or execution environment'
                             : 'Compatibility orchestration failed; inspect private artifact logs',
                     };
-                    console.error(`BLOCKED ${entry.id}: ${error.message}`);
+                    meter.message(`BLOCKED ${entry.id}: ${error.message}`);
                 }
                 results[index] = {
                     ...results[index],
@@ -258,17 +261,16 @@ export async function main(arguments_) {
                 );
                 await journalWrites;
                 completed++;
-                if (completed % 100 === 0) {
-                    console.log(`${completed}/${selected.length} selected files classified`);
-                    if (performance.now() - checkpointAt > 30000) {
-                        checkpointAt = performance.now();
-                        await writeJson(options.report, report());
-                    }
+                meter.advance();
+                if (completed % 100 === 0 && performance.now() - checkpointAt > 30000) {
+                    checkpointAt = performance.now();
+                    await writeJson(options.report, report());
                 }
             },
             controller.signal,
         );
     } finally {
+        meter.finish();
         await journalWrites;
         await journal.close();
         process.off('SIGINT', cancel);
