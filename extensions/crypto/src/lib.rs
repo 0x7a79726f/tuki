@@ -8,15 +8,16 @@ pub mod gcm;
 mod jobs;
 pub mod kdf;
 mod ops;
+pub mod prime;
 pub mod random;
 
 use ops::{
     aes_gcm_decrypt, aes_gcm_encrypt, create_hash, create_hmac, digest_async, digest_copy,
     digest_final, digest_length, digest_update, hmac_sign, hmac_verify, key_byte_length,
     key_derive_hkdf, key_derive_pbkdf2, key_export_jwk, key_export_raw, key_from_bytes,
-    key_from_jwk, key_generate, pbkdf2_async, pbkdf2_sync, random_bytes, random_bytes_async,
-    random_fill, random_int, random_uuid, scrypt_async, scrypt_check, scrypt_sync,
-    timing_safe_equal,
+    key_from_jwk, key_generate, pbkdf2_async, pbkdf2_sync, prime_check_async, prime_check_sync,
+    prime_generate_async, prime_generate_sync, random_bytes, random_bytes_async, random_fill,
+    random_int, random_uuid, scrypt_async, scrypt_check, scrypt_sync, timing_safe_equal,
 };
 use tuki_core::values::{self, Ctx};
 use tuki_core::{extension, state};
@@ -65,6 +66,10 @@ extension! {
         hmac_verify,
         aes_gcm_encrypt,
         aes_gcm_decrypt,
+        prime_generate_sync,
+        prime_generate_async,
+        prime_check_sync,
+        prime_check_async,
     ],
     modules = {
         tuki {

@@ -7,6 +7,10 @@ import {
     digestUpdate,
     pbkdf2Async,
     pbkdf2Sync as derivePbkdf2,
+    primeCheckAsync,
+    primeCheckSync,
+    primeGenerateAsync,
+    primeGenerateSync,
     randomBytes as nativeRandomBytes,
     randomBytesAsync,
     randomFill as fillRandom,
@@ -44,6 +48,7 @@ import { byteView, isArrayBuffer, nativeBytes } from 'tuki:encoding/bytes';
 import { primordials } from 'tuki:core/primordials';
 
 const {
+    BigInt,
     Error,
     RangeError,
     String,
@@ -51,12 +56,15 @@ const {
     Uint8Array,
     ArrayBufferIsView,
     ArrayBufferByteLength,
+    BigIntPrototypeToString,
+    MathClz32,
     MathMin,
     NumberIsNaN,
     NumberIsSafeInteger,
     ObjectFreeze,
     PromisePrototypeThen,
     ReflectApply,
+    StringPrototypePadStart,
     StringPrototypeToLowerCase,
     StringPrototypeToWellFormed,
     TypedArrayBuffer,
@@ -879,14 +887,213 @@ export function scrypt(
     );
 }
 
+const PRIME_INPUT = 'of type bigint or an instance of ArrayBuffer, TypedArray, Buffer, or DataView';
+
+// Node passes bigints to OpenSSL as minimal big-endian bytes.
+function unsignedBigIntBytes(value: bigint, name: string): Uint8Array {
+    if (value < 0n) {
+        throw outOfRange(name, '>= 0', value);
+    }
+
+    const hex = BigIntPrototypeToString(value, 16);
+    const padded = StringPrototypePadStart(hex, hex.length + (hex.length % 2), '0');
+
+    return bufferFrom(padded, 'hex');
+}
+
+function primeInput(value: unknown, name: string): Uint8Array {
+    if (typeof value === 'bigint') {
+        return unsignedBigIntBytes(value, name);
+    }
+
+    if (!ArrayBufferIsView(value) && !isArrayBuffer(value)) {
+        throw invalidArgType(name, PRIME_INPUT, value);
+    }
+
+    return nativeBytes(value);
+}
+
+function unsignedBigIntFromBytes(buffer: ArrayBuffer): bigint {
+    return BigInt(`0x${bufferToHex(new Uint8Array(buffer))}`);
+}
+
+function bufferToHex(bytes: Uint8Array): string {
+    return ReflectApply(bufferToString, fromBytes(bytes), ['hex']);
+}
+
+function firstNonZero(bytes: Uint8Array): number {
+    let index = 0;
+
+    while (index < bytes.length && bytes[index] === 0) {
+        index++;
+    }
+
+    return index;
+}
+
+// Compares big-endian unsigned integers that may have leading zero bytes.
+function compareUnsigned(left: Uint8Array, right: Uint8Array): number {
+    const leftStart = firstNonZero(left);
+    const rightStart = firstNonZero(right);
+    const lengthDifference = left.length - leftStart - (right.length - rightStart);
+
+    if (lengthDifference !== 0) {
+        return lengthDifference;
+    }
+
+    for (let offset = 0; leftStart + offset < left.length; offset++) {
+        const difference = left[leftStart + offset] - right[rightStart + offset];
+
+        if (difference !== 0) {
+            return difference;
+        }
+    }
+
+    return 0;
+}
+
+function bitLength(bytes: Uint8Array): number {
+    const start = firstNonZero(bytes);
+
+    if (start === bytes.length) {
+        return 0;
+    }
+
+    return (bytes.length - start - 1) * 8 + (32 - MathClz32(bytes[start]));
+}
+
+interface PrimeJob {
+    size: number;
+    safe: boolean;
+    add: Uint8Array | undefined;
+    rem: Uint8Array | undefined;
+    bigint: boolean;
+}
+
+function createPrimeJob(size: number, options: unknown): PrimeJob {
+    validateObject(options, 'options');
+
+    const { safe = false, bigint = false } = options as {
+        safe?: unknown;
+        bigint?: unknown;
+    };
+    let { add, rem } = options as { add?: unknown; rem?: unknown };
+
+    validateBoolean(safe, 'options.safe');
+    validateBoolean(bigint, 'options.bigint');
+
+    if (add !== undefined) {
+        add = primeInput(add, 'options.add');
+    }
+
+    if (rem !== undefined) {
+        rem = primeInput(rem, 'options.rem');
+    }
+
+    const addBytes = add as Uint8Array | undefined;
+    const remBytes = rem as Uint8Array | undefined;
+
+    // OpenSSL would loop forever or return a fixed value for these, so Node rejects them.
+    if (addBytes !== undefined) {
+        if (bitLength(addBytes) > size) {
+            throw codedError(RangeError, 'ERR_OUT_OF_RANGE', 'invalid options.add');
+        }
+
+        if (remBytes !== undefined && compareUnsigned(addBytes, remBytes) <= 0) {
+            throw codedError(RangeError, 'ERR_OUT_OF_RANGE', 'invalid options.rem');
+        }
+    }
+
+    return { size, safe, add: addBytes, rem: remBytes, bigint };
+}
+
+function primeResult(job: PrimeJob, prime: ArrayBuffer): ArrayBuffer | bigint {
+    return job.bigint ? unsignedBigIntFromBytes(prime) : prime;
+}
+
+export function generatePrime(size: unknown, options: unknown, callback?: unknown): void {
+    validateInt32(size, 'size', 1);
+
+    if (typeof options === 'function') {
+        callback = options;
+        options = {};
+    }
+
+    validateFunction(callback, 'callback');
+
+    const job = createPrimeJob(size, options);
+
+    PromisePrototypeThen(
+        primeGenerateAsync(job.size, job.safe, job.add, job.rem),
+        (prime) => {
+            callback(undefined, primeResult(job, prime));
+        },
+        (error) => {
+            callback(error);
+        },
+    );
+}
+
+export function generatePrimeSync(size: unknown, options: unknown = {}): ArrayBuffer | bigint {
+    validateInt32(size, 'size', 1);
+
+    const job = createPrimeJob(size, options);
+
+    return primeResult(job, primeGenerateSync(job.size, job.safe, job.add, job.rem));
+}
+
+function primeChecks(options: unknown): number {
+    validateObject(options, 'options');
+
+    const { checks = 0 } = options as { checks?: unknown };
+
+    // OpenSSL takes the round count as a signed int.
+    validateInt32(checks, 'options.checks', 0);
+
+    return checks;
+}
+
+export function checkPrime(candidate: unknown, options: unknown = {}, callback?: unknown): void {
+    const bytes = primeInput(candidate, 'candidate');
+
+    if (typeof options === 'function') {
+        callback = options;
+        options = {};
+    }
+
+    validateFunction(callback, 'callback');
+
+    const checks = primeChecks(options);
+
+    PromisePrototypeThen(
+        primeCheckAsync(bytes, checks),
+        (result) => {
+            callback(undefined, result);
+        },
+        (error) => {
+            callback(error);
+        },
+    );
+}
+
+export function checkPrimeSync(candidate: unknown, options: unknown = {}): boolean {
+    const bytes = primeInput(candidate, 'candidate');
+
+    return primeCheckSync(bytes, primeChecks(options));
+}
+
 export { webcrypto, subtle, getRandomValues };
 
 export default {
     Hash,
     Hmac,
+    checkPrime,
+    checkPrimeSync,
     createHash,
     createHmac,
     getHashes,
+    generatePrime,
+    generatePrimeSync,
     getRandomValues,
     pbkdf2,
     pbkdf2Sync,

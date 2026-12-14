@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use num_bigint::BigUint;
 use tuki_core::bytes::{with_bytes, with_bytes_mut};
 use tuki_core::op;
 use tuki_core::values::{
@@ -13,6 +14,7 @@ use crate::digest::{self, Algorithm, Digest};
 use crate::gcm;
 use crate::jobs::{self, BufferResult, INLINE_BYTES};
 use crate::kdf::{self, ScryptError};
+use crate::prime;
 use crate::random;
 
 fn algorithm(name: &str) -> Result<Algorithm> {
@@ -527,4 +529,86 @@ pub fn aes_gcm_decrypt<'js>(
     jobs::blocking(ctx, move || {
         gcm::decrypt(&key, &iv, &additional_data, &data, tag_bytes).map(BufferResult)
     })
+}
+
+struct PrimeRequest {
+    bits: u32,
+    safe: bool,
+    add: Option<BigUint>,
+    rem: Option<BigUint>,
+}
+
+impl PrimeRequest {
+    fn new(
+        bits: u32,
+        safe: bool,
+        add: Option<Uint8Array<'_>>,
+        rem: Option<Uint8Array<'_>>,
+    ) -> Result<Self> {
+        let integer = |array: Option<Uint8Array<'_>>| {
+            array
+                .map(|array| copy(&array).map(|bytes| BigUint::from_bytes_be(&bytes)))
+                .transpose()
+        };
+
+        Ok(Self {
+            bits,
+            safe,
+            add: integer(add)?,
+            rem: integer(rem)?,
+        })
+    }
+
+    fn generate(&self) -> std::result::Result<BufferResult, String> {
+        prime::generate(self.bits, self.safe, self.add.as_ref(), self.rem.as_ref())
+            .map(|prime| BufferResult(prime.to_bytes_be()))
+    }
+}
+
+/// `crypto.generatePrimeSync()`. The wrapper has validated `add` against `bits` and
+/// `rem` against `add`, so generation errors are the ones OpenSSL would report.
+#[op]
+pub fn prime_generate_sync(
+    bits: u32,
+    safe: bool,
+    add: Option<Uint8Array<'_>>,
+    rem: Option<Uint8Array<'_>>,
+) -> Result<BufferResult> {
+    PrimeRequest::new(bits, safe, add, rem)?
+        .generate()
+        .map_err(Error::message)
+}
+
+#[op]
+pub fn prime_generate_async<'js>(
+    ctx: Ctx<'js>,
+    bits: u32,
+    safe: bool,
+    add: Option<Uint8Array<'js>>,
+    rem: Option<Uint8Array<'js>>,
+) -> Result<Promise<'js>> {
+    let request = PrimeRequest::new(bits, safe, add, rem)?;
+
+    jobs::blocking(ctx, move || request.generate())
+}
+
+fn big_endian(candidate: &Uint8Array<'_>) -> Result<BigUint> {
+    copy(candidate).map(|bytes| BigUint::from_bytes_be(&bytes))
+}
+
+/// `crypto.checkPrimeSync()`. `checks` of zero selects OpenSSL's default round count.
+#[op]
+pub fn prime_check_sync(candidate: Uint8Array<'_>, checks: u32) -> Result<bool> {
+    prime::is_prime(&big_endian(&candidate)?, checks).map_err(Error::message)
+}
+
+#[op]
+pub fn prime_check_async<'js>(
+    ctx: Ctx<'js>,
+    candidate: Uint8Array<'js>,
+    checks: u32,
+) -> Result<Promise<'js>> {
+    let candidate = big_endian(&candidate)?;
+
+    jobs::blocking(ctx, move || prime::is_prime(&candidate, checks))
 }

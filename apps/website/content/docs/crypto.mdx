@@ -143,6 +143,8 @@ that works without a receiver.
 | `timingSafeEqual(a, b)`                         | Constant-time comparison                            |
 | `pbkdf2(...)`, `pbkdf2Sync(...)`                | HMAC with any supported digest                      |
 | `scrypt(...)`, `scryptSync(...)`                | Node's defaults, option aliases, and `maxmem` check |
+| `generatePrime(...)`, `generatePrimeSync(...)`  | `safe`, `add`, `rem`, and `bigint` options          |
+| `checkPrime(...)`, `checkPrimeSync(...)`        | Miller-Rabin with `checks` rounds                   |
 | `webcrypto`, `subtle`, `getRandomValues`        | The Web Crypto objects                              |
 
 The supported digests are MD5, SHA-1, SHA-256, SHA-384, and SHA-512. Names are matched
@@ -163,6 +165,15 @@ Strings passed to `update()` use their encoding argument. Unknown encodings fall
 UTF-8, and lone surrogates become U+FFFD, as in Node. `digest()` returns a `Buffer`
 unless it is given a known encoding. As in Node, a second `Hmac#digest()` returns an empty
 result, and a second `Hash#digest()` throws.
+
+Prime generation follows OpenSSL's `BN_generate_prime_ex2`, which Node uses. Generated
+primes have their top two bits set, safe primes are primes `p` where `(p - 1) / 2` is also
+prime, and candidates pass trial division and then 64 Miller-Rabin rounds (128 above 2048
+bits). `checkPrime()` uses the same default when `checks` is 0. As in Node, `add` and
+`rem` combinations that no prime of the requested size satisfies, such as `add: 4n` with
+`rem: 2n`, never finish. The arithmetic uses `num-bigint` rather than OpenSSL's tuned
+routines, so generating a 2048-bit prime takes roughly two to three times as long as in
+Node.
 
 ## Asynchronous work
 
@@ -221,6 +232,7 @@ or retain any value passed to these APIs.
 | `md-5`, `sha1`, `sha2`     | Digests                                        |
 | `hmac`, `pbkdf2`, `scrypt` | HMAC and key derivation                        |
 | `aes`, `ghash`             | AES-GCM                                        |
+| `num-bigint`               | Prime generation and testing                   |
 | `subtle`                   | Constant-time comparison                       |
 | `zeroize`                  | Clearing native secret buffers                 |
 | `uuid`                     | UUID formatting, without its RNG features      |
@@ -238,7 +250,7 @@ and format text, because `Uuid::new_v4()` panics when the RNG fails.
 - Extendable-output digests and `outputLength` values other than the digest size.
 - SHA-224, SHA-3, BLAKE2, RIPEMD, and other OpenSSL digests.
 - Ciphers, RSA, ECDSA, ECDH, Ed25519, X25519, HKDF, AES, key pairs, `KeyObject`,
-  `X509Certificate`, `Sign`, `Verify`, `Cipheriv`, Diffie-Hellman, primes, and
+  `X509Certificate`, `Sign`, `Verify`, `Cipheriv`, Diffie-Hellman, and
   `crypto.constants`.
 - Web Crypto algorithms other than those listed above, including AES-CBC, AES-CTR, AES-KW,
   RSA and elliptic curves, and `wrapKey` and `unwrapKey`. These validate arguments and

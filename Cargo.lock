@@ -3182,6 +3182,7 @@ dependencies = [
  "hkdf",
  "hmac",
  "md-5",
+ "num-bigint",
  "pbkdf2",
  "scrypt",
  "sha1",

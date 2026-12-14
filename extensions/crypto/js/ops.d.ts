@@ -98,4 +98,21 @@ declare module 'tuki:crypto/ops' {
         data: Uint8Array,
         tagBytes: number,
     ): Promise<ArrayBuffer>;
+
+    /** Big-endian prime bytes. `add` and `rem` are big-endian unsigned integers. */
+    export function primeGenerateSync(
+        bits: number,
+        safe: boolean,
+        add: Uint8Array | undefined,
+        rem: Uint8Array | undefined,
+    ): ArrayBuffer;
+    export function primeGenerateAsync(
+        bits: number,
+        safe: boolean,
+        add: Uint8Array | undefined,
+        rem: Uint8Array | undefined,
+    ): Promise<ArrayBuffer>;
+    /** `checks` of zero uses the default number of Miller-Rabin rounds. */
+    export function primeCheckSync(candidate: Uint8Array, checks: number): boolean;
+    export function primeCheckAsync(candidate: Uint8Array, checks: number): Promise<boolean>;
 }
