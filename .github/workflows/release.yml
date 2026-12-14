@@ -49,7 +49,7 @@ jobs:
           REUSE: ${{ inputs.reuse }}
           REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
         run: bash scripts/reuse-release.sh
-      - run: python3 -m unittest discover -s scripts -p 'test_release.py'
+      - run: python3 -m unittest discover -s scripts -p 'test_release*.py'
       - name: Validate release version and check existing release
         id: release
         env:
@@ -159,7 +159,7 @@ jobs:
         run: bash scripts/release-state.sh draft release-assets
 
   docker:
-    if: inputs.publish
+    if: ${{ !cancelled() && inputs.publish && needs.prepare.result == 'success' && needs.draft.result == 'success' }}
     needs: [prepare, draft]
     runs-on: ubuntu-24.04
     permissions:
@@ -207,7 +207,7 @@ jobs:
           docker buildx build --platform linux/amd64,linux/arm64 --push "${tags[@]}" .
 
   publish:
-    if: inputs.publish
+    if: ${{ !cancelled() && inputs.publish && needs.prepare.result == 'success' && needs.draft.result == 'success' && needs.docker.result == 'success' }}
     needs: [prepare, draft, docker]
     runs-on: ubuntu-24.04
     permissions:

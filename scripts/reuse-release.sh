@@ -10,10 +10,20 @@ set -euo pipefail
 
 required='["binary-aarch64-apple-darwin","binary-aarch64-unknown-linux-gnu","binary-x86_64-apple-darwin","binary-x86_64-pc-windows-msvc","binary-x86_64-unknown-linux-gnu"]'
 
+# Ignore only the new job-level reuse guard when comparing build definitions.
+build_definition() {
+    git show "$1:.github/workflows/release.yml" |
+        sed -n '/^  build:$/,/^  [a-z_]*:$/p' |
+        sed '/^    if: needs.prepare.outputs.reused != '\''true'\''$/d'
+}
+
 compatible() {
-    local sha=$1 changed
+    local sha=$1 old_build new_build
     [[ "$sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || return 1
     git merge-base --is-ancestor "$sha" "$GITHUB_SHA" || return 1
+    old_build=$(build_definition "$sha") || return 1
+    new_build=$(build_definition "$GITHUB_SHA") || return 1
+    [[ -n "$old_build" && "$old_build" == "$new_build" ]] || return 1
     # These files do not affect the compiled binaries or the archive contents.
     # In particular, release.py, Cargo manifests, licenses, and build actions
     # are intentionally NOT excluded.
