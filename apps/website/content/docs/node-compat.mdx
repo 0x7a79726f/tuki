@@ -331,8 +331,12 @@ asynchronous stream constructor before releasing resources.
 `node:stream/consumers` provides `blob`, `arrayBuffer`, `buffer`, `text` and `json`.
 `stream.promises` shares identity with `node:stream/promises`.
 
-Legacy callable constructors, writev batching, compose, experimental operators, exact
-lifecycle ordering and full cancellation parity remain incomplete.
+The stream constructors and `fs.ReadStream`/`fs.WriteStream` are callable like Node's, so
+older subclasses that use `util.inherits()` and `Readable.call(this, options)` work. File
+streams also honor a replaced `open()` method, as graceful-fs uses.
+
+Writev batching, compose, experimental operators, exact lifecycle ordering and full
+cancellation parity remain incomplete.
 
 ## Process standard streams
 

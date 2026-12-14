@@ -40,7 +40,13 @@ const {
     ObjectDefineProperty,
     ObjectGetOwnPropertyDescriptor,
     ObjectGetOwnPropertyNames,
+    ObjectSetPrototypeOf,
+    FunctionPrototypeSymbolHasInstance,
     ReflectApply,
+    ReflectConstruct,
+    ReflectOwnKeys,
+    Symbol,
+    SymbolHasInstance,
     Promise: PromiseCtor,
     PromisePrototypeThen,
     PromiseResolve,
@@ -104,50 +110,59 @@ function schedule(callback) {
     queueNextTick(callback);
 }
 
-export class Stream extends Emitter {
-    destroyed = false;
-    closed = false;
-    errored: any = null;
-    _readableState: any;
-    _writableState: any;
-    _emitClose = true;
-    _autoDestroy = true;
-    _constructed = true;
-    _destroyAfterConstruct: (() => void) | undefined;
+function initStream(stream, options) {
+    stream.destroyed = false;
+    stream.closed = false;
+    stream.errored = null;
+    stream._emitClose = options.emitClose !== false;
+    stream._autoDestroy = options.autoDestroy !== false;
+    stream._constructed = true;
+    stream._destroyAfterConstruct = undefined;
+    if (typeof options.destroy === 'function') stream._destroy = options.destroy;
+    if (typeof options.construct === 'function') stream._construct = options.construct;
+    if (typeof stream._construct === 'function') {
+        stream._constructed = false;
+        schedule(() => {
+            let done = false;
+            const callback = (error) => {
+                if (done) return;
+                done = true;
+                stream._constructed = true;
+                if (stream.destroyed) {
+                    if (error != null && stream.errored == null) stream.errored = error;
+                    const destroy = stream._destroyAfterConstruct;
+                    stream._destroyAfterConstruct = undefined;
+                    destroy?.();
+                } else if (error) stream.destroy(error);
+                else {
+                    stream._readableState && scheduleRead(stream);
+                    stream._writableState && writeNext(stream);
+                }
+            };
+            try {
+                stream._construct(callback);
+            } catch (error) {
+                callback(error);
+            }
+        });
+    }
+    if (options.signal) attachAbort(options.signal, stream);
+}
+
+class StreamImpl extends Emitter {
+    declare destroyed: boolean;
+    declare closed: boolean;
+    declare errored: any;
+    declare _readableState: any;
+    declare _writableState: any;
+    declare _emitClose: boolean;
+    declare _autoDestroy: boolean;
+    declare _constructed: boolean;
+    declare _destroyAfterConstruct: (() => void) | undefined;
 
     constructor(options: any = {}) {
         super();
-        this._emitClose = options.emitClose !== false;
-        this._autoDestroy = options.autoDestroy !== false;
-        if (typeof options.destroy === 'function') this._destroy = options.destroy;
-        if (typeof options.construct === 'function') this._construct = options.construct;
-        if (typeof this._construct === 'function') {
-            this._constructed = false;
-            schedule(() => {
-                let done = false;
-                const callback = (error) => {
-                    if (done) return;
-                    done = true;
-                    this._constructed = true;
-                    if (this.destroyed) {
-                        if (error != null && this.errored == null) this.errored = error;
-                        const destroy = this._destroyAfterConstruct;
-                        this._destroyAfterConstruct = undefined;
-                        destroy?.();
-                    } else if (error) this.destroy(error);
-                    else {
-                        this._readableState && scheduleRead(this);
-                        this._writableState && writeNext(this);
-                    }
-                };
-                try {
-                    this._construct(callback);
-                } catch (error) {
-                    callback(error);
-                }
-            });
-        }
-        if (options.signal) attachAbort(options.signal, this);
+        initStream(this, options);
     }
     _construct?(callback: (error?: unknown) => void): void;
     _destroy(error, callback) {
@@ -422,7 +437,7 @@ function enqueue(stream, chunk, encoding, front) {
     return !s.ended && (s.length < s.highWaterMark || s.length === 0);
 }
 
-export class Readable extends Stream {
+class ReadableImpl extends StreamImpl {
     constructor(options: any = {}) {
         super(options);
         initReadable(this, options);
@@ -944,7 +959,7 @@ function writeNext(stream, deferFinal = false) {
     }
     if (!deferFinal) finishWritable(stream);
 }
-export class Writable extends Stream {
+class WritableImpl extends StreamImpl {
     constructor(options: any = {}) {
         super(options);
         initWritable(this, options);
@@ -1148,16 +1163,20 @@ function webWriterOptions(stream: WritableStream) {
     };
 }
 
-export class Duplex extends Readable {
-    allowHalfOpen: boolean;
+function initDuplex(stream, options) {
+    initWritable(stream, options);
+    stream.allowHalfOpen = options.allowHalfOpen !== false;
+    if (!stream.allowHalfOpen)
+        stream.once('end', () => {
+            if (!stream.writableEnded) stream.end();
+        });
+}
+
+class DuplexImpl extends ReadableImpl {
+    declare allowHalfOpen: boolean;
     constructor(options: any = {}) {
         super(options);
-        initWritable(this, options);
-        this.allowHalfOpen = options.allowHalfOpen !== false;
-        if (!this.allowHalfOpen)
-            this.once('end', () => {
-                if (!this.writableEnded) this.end();
-            });
+        initDuplex(this, options);
     }
     static fromWeb(pair, options: any = {}): Duplex {
         if (!isReadableStream(pair?.readable) || !isWritableStream(pair?.writable)) {
@@ -1213,24 +1232,31 @@ export class Duplex extends Readable {
         return { readable: Readable.toWeb(stream), writable: Writable.toWeb(stream) };
     }
 }
-export interface Duplex extends Writable {}
-const writableKeys = ObjectGetOwnPropertyNames(Writable.prototype);
+interface DuplexImpl extends WritableImpl {}
+const writableKeys = ObjectGetOwnPropertyNames(WritableImpl.prototype);
 for (let i = 0; i < writableKeys.length; i++) {
     const key = writableKeys[i];
     if (key !== 'constructor')
         ObjectDefineProperty(
-            Duplex.prototype,
+            DuplexImpl.prototype,
             key,
-            ObjectGetOwnPropertyDescriptor(Writable.prototype, key)!,
+            ObjectGetOwnPropertyDescriptor(WritableImpl.prototype, key)!,
         );
 }
 
-export class Transform extends Duplex {
-    #pendingWrite: Function | null = null;
+// A symbol rather than a private field, so legacy `Transform.call(this)` instances work.
+const kPendingWrite = Symbol('kPendingWrite');
+
+function initTransform(stream, options) {
+    stream[kPendingWrite] = null;
+    if (typeof options.transform === 'function') stream._transform = options.transform;
+    if (typeof options.flush === 'function') stream._flush = options.flush;
+}
+
+class TransformImpl extends DuplexImpl {
     constructor(options: any = {}) {
         super(options);
-        if (typeof options.transform === 'function') this._transform = options.transform;
-        if (typeof options.flush === 'function') this._flush = options.flush;
+        initTransform(this, options);
     }
     _transform(chunk, encoding, callback) {
         callback(streamError('ERR_METHOD_NOT_IMPLEMENTED', '_transform() is not implemented'));
@@ -1239,8 +1265,8 @@ export class Transform extends Duplex {
         callback();
     }
     _read(size) {
-        const callback = this.#pendingWrite;
-        this.#pendingWrite = null;
+        const callback = this[kPendingWrite];
+        this[kPendingWrite] = null;
         if (callback) callback();
     }
     _write(chunk, encoding, callback) {
@@ -1253,7 +1279,7 @@ export class Transform extends Duplex {
                 return;
             }
             if (value !== undefined && value !== null && !this.push(value))
-                this.#pendingWrite = callback;
+                this[kPendingWrite] = callback;
             else callback();
         };
         try {
@@ -1282,11 +1308,126 @@ export class Transform extends Duplex {
         }
     }
 }
-export class PassThrough extends Transform {
+class PassThroughImpl extends TransformImpl {
     _transform(chunk, encoding, callback) {
         callback(null, chunk);
     }
 }
+/**
+ * Node's stream constructors are functions, so legacy subclasses can initialize an
+ * existing object with `Readable.call(this, options)`. The returned constructor shares the
+ * class prototype. `new` and class `extends` construct the class itself.
+ */
+export function legacyCallable<T extends Function>(
+    name: string,
+    Class: T,
+    Parent: Function,
+    initialize: (self: any, args: any[]) => void,
+): T {
+    const Constructor = function (this: any, ...args: any[]) {
+        if (new.target !== undefined) return ReflectConstruct(Class, args, new.target);
+        if (this instanceof Constructor) {
+            initialize(this, args);
+            return undefined;
+        }
+        return ReflectConstruct(Class, args, Constructor);
+    };
+    const keys = ReflectOwnKeys(Class);
+    for (let index = 0; index < keys.length; index++) {
+        const key = keys[index];
+        if (key === 'prototype') continue;
+        ObjectDefineProperty(Constructor, key, ObjectGetOwnPropertyDescriptor(Class, key)!);
+    }
+    ObjectDefineProperty(Constructor, 'name', { value: name, configurable: true });
+    ObjectDefineProperty(Constructor, 'prototype', {
+        value: Class.prototype,
+        writable: false,
+        enumerable: false,
+        configurable: false,
+    });
+    ObjectDefineProperty(Class.prototype, 'constructor', {
+        value: Constructor,
+        writable: true,
+        enumerable: false,
+        configurable: true,
+    });
+    ObjectSetPrototypeOf(Constructor, Parent);
+    return Constructor as unknown as T;
+}
+
+function initLegacyStream(stream, options) {
+    ReflectApply(Emitter, stream, []);
+    initStream(stream, options);
+}
+
+function initLegacyReadable(stream, options) {
+    initLegacyStream(stream, options);
+    initReadable(stream, options);
+}
+
+function initLegacyDuplex(stream, options) {
+    initLegacyReadable(stream, options);
+    initDuplex(stream, options);
+}
+
+function initLegacyTransform(stream, options) {
+    initLegacyDuplex(stream, options);
+    initTransform(stream, options);
+}
+
+// Constructors default a missing options argument to an empty object.
+function withOptions(initialize: (stream: any, options: any) => void) {
+    return (stream: any, args: any[]) => initialize(stream, args[0] ?? {});
+}
+
+export const Stream = legacyCallable('Stream', StreamImpl, Emitter, withOptions(initLegacyStream));
+export type Stream = StreamImpl;
+export const Readable = legacyCallable(
+    'Readable',
+    ReadableImpl,
+    Stream,
+    withOptions(initLegacyReadable),
+);
+export type Readable = ReadableImpl;
+export const Writable = legacyCallable(
+    'Writable',
+    WritableImpl,
+    Stream,
+    withOptions((stream, options) => {
+        initLegacyStream(stream, options);
+        initWritable(stream, options);
+    }),
+);
+export type Writable = WritableImpl;
+export const Duplex = legacyCallable('Duplex', DuplexImpl, Readable, withOptions(initLegacyDuplex));
+export type Duplex = DuplexImpl;
+export const Transform = legacyCallable(
+    'Transform',
+    TransformImpl,
+    Duplex,
+    withOptions(initLegacyTransform),
+);
+export type Transform = TransformImpl;
+export const PassThrough = legacyCallable(
+    'PassThrough',
+    PassThroughImpl,
+    Transform,
+    withOptions(initLegacyTransform),
+);
+export type PassThrough = PassThroughImpl;
+
+// Duplex streams are Writable instances too, as in Node.
+ObjectDefineProperty(Writable, SymbolHasInstance, {
+    value: function (this: Function, object: unknown): boolean {
+        if (FunctionPrototypeSymbolHasInstance(this, object)) return true;
+        if (this !== Writable) return false;
+        return FunctionPrototypeSymbolHasInstance(Duplex, object);
+    },
+    writable: false,
+    enumerable: false,
+    configurable: true,
+});
+
 export function isDisturbed(stream) {
     return isReadableStream(stream)
         ? isReadableStreamDisturbed(stream)

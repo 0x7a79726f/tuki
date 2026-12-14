@@ -11,6 +11,8 @@ import {
 } from 'tuki:fs/helpers';
 import { codedError, invalidArgType, outOfRange } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
+import { emitWarning } from 'tuki:node/process-core';
+import { legacyCallable } from 'tuki:node-stream/core';
 
 const {
     Uint8Array,
@@ -20,6 +22,10 @@ const {
     PromiseResolve,
     PromiseWithResolvers,
     PromisePrototypeThen,
+    ObjectDefineProperties,
+    ObjectDefineProperty,
+    ReflectApply,
+    Symbol,
     Error,
 } = primordials;
 const noop = () => {};
@@ -37,6 +43,9 @@ class Resource {
     path: string | undefined;
     flags: number;
     mode: number;
+    // The values as given, which Node exposes on the stream.
+    flagsOption: string | number;
+    modeOption: number;
     autoClose: boolean;
     handle: any;
     #opening: Promise<number> | undefined;
@@ -46,8 +55,10 @@ class Resource {
     #closing: Promise<void> | undefined;
 
     constructor(path: any, options: any, defaultFlags: string) {
-        this.flags = stringToFlags(options.flags ?? defaultFlags);
+        this.flagsOption = options.flags ?? defaultFlags;
+        this.flags = stringToFlags(this.flagsOption);
         this.mode = parseFileMode(options.mode, 'mode', 0o666);
+        this.modeOption = options.mode ?? 0o666;
         this.autoClose = options.autoClose !== false;
         if (options.fd !== undefined && options.fd !== null) {
             if (typeof options.fd === 'object' && typeof options.fd.close === 'function') {
@@ -142,56 +153,209 @@ function finish(promise: Promise<unknown>, callback: Function, error?: unknown) 
     );
 }
 
-export class ReadStream extends Readable {
-    #resource: Resource;
-    #position: number | null;
-    #end: number;
-    #limitPosition: number;
-    #forceClose = false;
-    bytesRead = 0;
+// Symbol-keyed state rather than private fields, so legacy `ReadStream.call(this)`
+// instances work too.
+const kState = Symbol('kState');
 
-    constructor(path: any, options?: any) {
-        options = getOptions(options, {});
-        const resource = new Resource(path, options, 'r');
-        const start = offset(options.start, 'start');
-        const end = options.end === Infinity ? Infinity : (offset(options.end, 'end') ?? Infinity);
-        if (start !== undefined && start > end) throw outOfRange('start', '<= end', start);
-        super({
+interface FileStreamState {
+    resource: Resource;
+    position: number | null;
+    forceClose: boolean;
+    end: number;
+    limitPosition: number;
+    flush: boolean;
+}
+
+function state(stream: any): FileStreamState {
+    return stream[kState];
+}
+
+// Node exposes these as plain properties. Patched open() methods from graceful-fs and
+// older Node versions read the path, flags and mode and assign the descriptor.
+function defineResourceProperties(stream: any, resource: Resource): void {
+    ObjectDefineProperties(stream, {
+        fd: {
+            get: () => resource.fd,
+            set: (value) => {
+                resource.fd = value;
+            },
+            enumerable: true,
+            configurable: true,
+        },
+        path: {
+            get: () => resource.path,
+            set: (value) => {
+                resource.path = value;
+            },
+            enumerable: true,
+            configurable: true,
+        },
+        flags: {
+            get: () => resource.flagsOption,
+            set: (value) => {
+                resource.flags = stringToFlags(value);
+                resource.flagsOption = value;
+            },
+            enumerable: true,
+            configurable: true,
+        },
+        mode: {
+            get: () => resource.modeOption,
+            set: (value) => {
+                resource.mode = parseFileMode(value, 'mode', 0o666);
+                resource.modeOption = value;
+            },
+            enumerable: true,
+            configurable: true,
+        },
+        autoClose: {
+            get: () => resource.autoClose,
+            set: (value) => {
+                resource.autoClose = value;
+            },
+            enumerable: true,
+            configurable: true,
+        },
+    });
+}
+
+function readStreamSetup(path: any, options: any) {
+    options = getOptions(options, {});
+    const resource = new Resource(path, options, 'r');
+    const start = offset(options.start, 'start');
+    const end = options.end === Infinity ? Infinity : (offset(options.end, 'end') ?? Infinity);
+    if (start !== undefined && start > end) throw outOfRange('start', '<= end', start);
+
+    return {
+        resource,
+        start,
+        end,
+        streamOptions: {
             highWaterMark: options.highWaterMark ?? 64 * 1024,
             encoding: options.encoding,
             autoDestroy: resource.autoClose,
             emitClose: options.emitClose !== false,
             signal: options.signal,
-        });
-        this.#resource = resource;
-        this.#position = start ?? null;
-        this.#limitPosition = start ?? 0;
-        this.#end = end;
+        },
+    };
+}
+
+function initReadStream(stream: any, setup: ReturnType<typeof readStreamSetup>): void {
+    stream[kState] = {
+        resource: setup.resource,
+        position: setup.start ?? null,
+        forceClose: false,
+        end: setup.end,
+        limitPosition: setup.start ?? 0,
+        flush: false,
+    };
+    defineResourceProperties(stream, setup.resource);
+    stream.bytesRead = 0;
+}
+
+function writeStreamSetup(path: any, options: any) {
+    options = getOptions(options, {});
+    const resource = new Resource(path, options, 'w');
+
+    return {
+        resource,
+        start: offset(options.start, 'start'),
+        flush: options.flush === true,
+        streamOptions: {
+            highWaterMark: options.highWaterMark ?? 16 * 1024,
+            decodeStrings: true,
+            defaultEncoding: options.encoding ?? 'utf8',
+            autoDestroy: resource.autoClose,
+            emitClose: options.emitClose !== false,
+            signal: options.signal,
+        },
+    };
+}
+
+function initWriteStream(stream: any, setup: ReturnType<typeof writeStreamSetup>): void {
+    stream[kState] = {
+        resource: setup.resource,
+        position: setup.start ?? null,
+        forceClose: false,
+        end: Infinity,
+        limitPosition: 0,
+        flush: setup.flush,
+    };
+    defineResourceProperties(stream, setup.resource);
+    stream.bytesWritten = 0;
+}
+
+let warnedReadOpen = false;
+let warnedWriteOpen = false;
+
+// The default open() methods do nothing, as in Node. A replaced method opens the file
+// itself and reports through 'open' or 'error' events.
+function openReadFs(): void {
+    if (warnedReadOpen) return;
+    warnedReadOpen = true;
+    emitWarning('ReadStream.prototype.open() is deprecated', 'DeprecationWarning', 'DEP0135');
+}
+
+function openWriteFs(): void {
+    if (warnedWriteOpen) return;
+    warnedWriteOpen = true;
+    emitWarning('WriteStream.prototype.open() is deprecated', 'DeprecationWarning', 'DEP0135');
+}
+
+function construct(stream: any, callback: Function): void {
+    if (stream.open !== openReadFs && stream.open !== openWriteFs) {
+        // Wait for the replaced open() method to emit 'open' or 'error'.
+        const emit = stream.emit;
+        stream.emit = function (this: any, ...args: any[]) {
+            if (args[0] === 'open') {
+                this.emit = emit;
+                callback();
+                ReflectApply(emit, this, args);
+            } else if (args[0] === 'error') {
+                this.emit = emit;
+                callback(args[1]);
+            } else {
+                ReflectApply(emit, this, args);
+            }
+        };
+        stream.open();
+        return;
+    }
+    finish(state(stream).resource.open(stream), callback);
+}
+
+class ReadStreamImpl extends Readable {
+    declare bytesRead: number;
+    declare readonly fd: number | null;
+    declare readonly path: string | undefined;
+
+    constructor(path: any, options?: any) {
+        const setup = readStreamSetup(path, options);
+        super(setup.streamOptions);
+        initReadStream(this, setup);
     }
 
-    get fd(): number | null {
-        return this.#resource.fd;
-    }
-    get path(): string | undefined {
-        return this.#resource.path;
-    }
     get pending(): boolean {
         return this.fd === null && !this.destroyed;
     }
 
     _construct(callback: Function): void {
-        finish(this.#resource.open(this), callback);
+        construct(this, callback);
     }
 
     _read(size: number): void {
-        const count = MathMin(size || 1, 64 * 1024, this.#end - this.#limitPosition + 1);
+        const count = MathMin(
+            size || 1,
+            64 * 1024,
+            state(this).end - state(this).limitPosition + 1,
+        );
         if (count <= 0) {
             this.push(null);
             return;
         }
         const bytes = new Uint8Array(count);
         PromisePrototypeThen(
-            this.#resource.read(bytes, count, this.#position),
+            state(this).resource.read(bytes, count, state(this).position),
             (n) => {
                 if (this.destroyed) return;
                 if (n === 0) {
@@ -199,8 +363,8 @@ export class ReadStream extends Readable {
                     return;
                 }
                 this.bytesRead += n;
-                this.#limitPosition += n;
-                if (this.#position !== null) this.#position += n;
+                state(this).limitPosition += n;
+                if (state(this).position !== null) state(this).position += n;
                 this.push(primordials.TypedArraySubarray(bytes, 0, n));
             },
             (error) => this.destroy(error),
@@ -208,60 +372,41 @@ export class ReadStream extends Readable {
     }
 
     _destroy(error: unknown, callback: Function): void {
-        finish(this.#resource.close(this.#forceClose), callback, error);
+        finish(state(this).resource.close(state(this).forceClose), callback, error);
     }
 
     close(callback?: Function): void {
         if (callback !== undefined) validateCallback(callback);
-        this.#forceClose = true;
+        state(this).forceClose = true;
         if (this.destroyed) {
-            finish(this.#resource.close(true), callback ?? noop);
+            finish(state(this).resource.close(true), callback ?? noop);
             return;
         }
         if (callback !== undefined) {
             if (this._emitClose) this.once('close', callback);
-            else finish(this.#resource.close(true), callback);
+            else finish(state(this).resource.close(true), callback);
         }
         this.destroy();
     }
 }
 
-export class WriteStream extends Writable {
-    #resource: Resource;
-    #position: number | null;
-    #flush: boolean;
-    #forceClose = false;
-    bytesWritten = 0;
+class WriteStreamImpl extends Writable {
+    declare bytesWritten: number;
+    declare readonly fd: number | null;
+    declare readonly path: string | undefined;
 
     constructor(path: any, options?: any) {
-        options = getOptions(options, {});
-        const resource = new Resource(path, options, 'w');
-        const start = offset(options.start, 'start');
-        super({
-            highWaterMark: options.highWaterMark ?? 16 * 1024,
-            decodeStrings: true,
-            defaultEncoding: options.encoding ?? 'utf8',
-            autoDestroy: resource.autoClose,
-            emitClose: options.emitClose !== false,
-            signal: options.signal,
-        });
-        this.#resource = resource;
-        this.#position = start ?? null;
-        this.#flush = options.flush === true;
+        const setup = writeStreamSetup(path, options);
+        super(setup.streamOptions);
+        initWriteStream(this, setup);
     }
 
-    get fd(): number | null {
-        return this.#resource.fd;
-    }
-    get path(): string | undefined {
-        return this.#resource.path;
-    }
     get pending(): boolean {
         return this.fd === null && !this.destroyed;
     }
 
     _construct(callback: Function): void {
-        finish(this.#resource.open(this), callback);
+        construct(this, callback);
     }
 
     _write(chunk: Uint8Array, _encoding: string, callback: Function): void {
@@ -270,41 +415,41 @@ export class WriteStream extends Writable {
             const size = TypedArrayByteLength(chunk);
             let start = 0;
             while (start < size && !stream.destroyed) {
-                const count = await stream.#resource.write(
+                const count = await state(stream).resource.write(
                     chunk,
                     start,
                     size - start,
-                    stream.#position,
+                    state(stream).position,
                 );
                 if (count <= 0) throw codedError(Error, 'EIO', 'File write made no progress');
                 start += count;
                 stream.bytesWritten += count;
-                if (stream.#position !== null) stream.#position += count;
+                if (state(stream).position !== null) state(stream).position += count;
             }
         }
         finish(writeAll(), callback);
     }
 
     _final(callback: Function): void {
-        if (this.#flush) finish(this.#resource.sync(), callback);
+        if (state(this).flush) finish(state(this).resource.sync(), callback);
         else callback();
     }
 
     _destroy(error: unknown, callback: Function): void {
-        finish(this.#resource.close(this.#forceClose), callback, error);
+        finish(state(this).resource.close(state(this).forceClose), callback, error);
     }
 
     close(callback?: Function): void {
         if (callback !== undefined) validateCallback(callback);
-        this.#forceClose = true;
+        state(this).forceClose = true;
         if (this.destroyed) {
-            finish(this.#resource.close(true), callback ?? noop);
+            finish(state(this).resource.close(true), callback ?? noop);
             return;
         }
         if (callback !== undefined && this._emitClose) this.once('close', callback);
         const done = () => {
             if (callback !== undefined && !this._emitClose)
-                finish(this.#resource.close(true), callback);
+                finish(state(this).resource.close(true), callback);
             this.destroy();
         };
         if (this.writableFinished) done();
@@ -314,6 +459,40 @@ export class WriteStream extends Writable {
         }
     }
 }
+
+ObjectDefineProperty(ReadStreamImpl.prototype, 'open', {
+    value: openReadFs,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+});
+ObjectDefineProperty(WriteStreamImpl.prototype, 'open', {
+    value: openWriteFs,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+});
+
+// Node's file stream constructors are functions, so graceful-fs and similar libraries
+// can call `fs.ReadStream.apply(this, arguments)` on their own subclass instances.
+export const ReadStream = legacyCallable('ReadStream', ReadStreamImpl, Readable, (stream, args) => {
+    const setup = readStreamSetup(args[0], args[1]);
+    ReflectApply(Readable, stream, [setup.streamOptions]);
+    initReadStream(stream, setup);
+});
+export type ReadStream = ReadStreamImpl;
+
+export const WriteStream = legacyCallable(
+    'WriteStream',
+    WriteStreamImpl,
+    Writable,
+    (stream, args) => {
+        const setup = writeStreamSetup(args[0], args[1]);
+        ReflectApply(Writable, stream, [setup.streamOptions]);
+        initWriteStream(stream, setup);
+    },
+);
+export type WriteStream = WriteStreamImpl;
 
 export function createReadStream(path: any, options?: any): ReadStream {
     return new ReadStream(path, options);
