@@ -1,4 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
+import { capture, inContext } from 'tuki:core/async_context';
+import type { Context } from 'tuki:core/async_context';
 import { Event, EventTarget, registerGlobalEventTarget } from 'tuki:events/interfaces';
 import {
     fireTrustedEvent,
@@ -110,9 +112,11 @@ class Receiver {
     #receive: (packet: Packet) => void;
     #started = false;
     #closed = false;
+    #context: Context;
     constructor(id: number, receive: (packet: Packet) => void) {
         this.#id = id;
         this.#receive = receive;
+        this.#context = capture();
     }
     get closed() {
         return this.#closed;
@@ -130,10 +134,12 @@ class Receiver {
             try {
                 packet = workerTake(this.#id);
             } catch (error) {
-                this.#receive({ kind: 'messageerror', value: error });
+                inContext(this.#context, this.#receive, undefined, [
+                    { kind: 'messageerror', value: error },
+                ]);
                 continue;
             }
-            if (packet) this.#receive(packet);
+            if (packet) inContext(this.#context, this.#receive, undefined, [packet]);
         }
         if (!this.#closed) this.close();
     }
@@ -148,6 +154,7 @@ class Receiver {
     close() {
         if (this.#closed) return;
         this.#closed = true;
+        this.#context = undefined;
         workerClose(this.#id);
     }
 }

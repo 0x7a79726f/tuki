@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { primordials } from 'tuki:core/primordials';
+import { capture, inContext } from 'tuki:core/async_context';
+import type { Context } from 'tuki:core/async_context';
 import { codedError } from 'tuki:node/errors';
 import {
     workerInfo,
@@ -13,7 +15,24 @@ import {
     workerTerminate,
 } from 'tuki:workers/ops';
 import { workerSpawn, queueNextTick } from 'tuki:node/ops';
-const { Error, Symbol, PromiseResolve, PromisePrototypeThen } = primordials;
+const {
+    Error,
+    TypeError,
+    Symbol,
+    WeakMap,
+    WeakMapPrototypeSet,
+    WeakMapPrototypeDelete,
+    WeakMapPrototypeGet,
+    Map,
+    MapPrototypeHas,
+    MapPrototypeSet,
+    MapPrototypeGet,
+    MapPrototypeDelete,
+    ArrayIsArray,
+    ReflectApply,
+    PromiseResolve,
+    PromisePrototypeThen,
+} = primordials;
 const Emitter = EventEmitter as any;
 function unsupported(feature: string): Error {
     return codedError(
@@ -33,7 +52,7 @@ export const SHARE_ENV = Symbol('nodejs.worker_threads.SHARE_ENV');
 const token = Symbol('MessagePort');
 const handles = new WeakMap<object, number>();
 function validateTransfer(list?: unknown) {
-    if (list !== undefined && (!Array.isArray(list) || list.length !== 0))
+    if (list !== undefined && (!ArrayIsArray(list) || list.length !== 0))
         throw unsupported('transfer lists');
 }
 export class MessagePort extends Emitter {
@@ -41,6 +60,7 @@ export class MessagePort extends Emitter {
     #closed = false;
     #started = false;
     #referenced: boolean;
+    #context: Context;
     #onmessage: Function | null = null;
     onmessageerror: Function | null = null;
     constructor(key: symbol, id: number, referenced = false) {
@@ -48,7 +68,8 @@ export class MessagePort extends Emitter {
         if (key !== token) throw new TypeError('Illegal constructor');
         this.#id = id;
         this.#referenced = referenced;
-        handles.set(this, id);
+        this.#context = capture();
+        WeakMapPrototypeSet(handles, this, id);
         workerRef(id, referenced);
         this.on('newListener', (name: string) => {
             if (name === 'message') {
@@ -91,16 +112,24 @@ export class MessagePort extends Emitter {
             if (this.#closed) return;
             const packet = workerTake(this.#id);
             if (packet?.kind !== 'message') continue;
-            this.emit('message', packet.value);
-            this.#onmessage?.call(this, { type: 'message', data: packet.value, target: this });
+            // Listener changes to the current context belong to this delivery.
+            // The next native message must enter the port's original context.
+            inContext(this.#context, this.#dispatchMessage, this, [packet.value]);
         }
         if (!this.#closed) this.close();
+    }
+    #dispatchMessage(value: unknown): void {
+        this.emit('message', value);
+        if (this.#onmessage !== null) {
+            ReflectApply(this.#onmessage, this, [{ type: 'message', data: value, target: this }]);
+        }
     }
     close(): void {
         if (this.#closed) return;
         this.#closed = true;
         this.#referenced = false;
-        handles.delete(this);
+        WeakMapPrototypeDelete(handles, this);
+        this.#context = undefined;
         workerClose(this.#id);
         queueNextTick(() => this.emit('close'));
     }
@@ -121,16 +150,16 @@ export class MessagePort extends Emitter {
     }
     #listeners = new Map<Function, Function>();
     addEventListener(name: string, listener: Function): void {
-        if (typeof listener !== 'function' || this.#listeners.has(listener)) return;
+        if (typeof listener !== 'function' || MapPrototypeHas(this.#listeners, listener)) return;
         const wrapped = (value: unknown) =>
-            listener.call(this, { type: name, data: value, target: this });
-        this.#listeners.set(listener, wrapped);
+            ReflectApply(listener, this, [{ type: name, data: value, target: this }]);
+        MapPrototypeSet(this.#listeners, listener, wrapped);
         this.on(name, wrapped);
     }
     removeEventListener(name: string, listener: Function): void {
-        const wrapped = this.#listeners.get(listener);
+        const wrapped = MapPrototypeGet(this.#listeners, listener);
         if (wrapped) {
-            this.#listeners.delete(listener);
+            MapPrototypeDelete(this.#listeners, listener);
             this.removeListener(name, wrapped);
         }
     }
@@ -160,6 +189,7 @@ export class Worker extends Emitter {
     #exited = false;
     #exitCode = 0;
     #referenced = true;
+    #context: Context;
     readonly threadName: string;
     readonly stdin = null;
     readonly stdout = null;
@@ -167,6 +197,7 @@ export class Worker extends Emitter {
     readonly resourceLimits = {};
     constructor(filename: unknown, options: any = {}) {
         super();
+        this.#context = capture();
         const entry =
             typeof filename === 'string'
                 ? filename
@@ -208,24 +239,28 @@ export class Worker extends Emitter {
         while (!this.#exited && (await workerWait(this.#id))) {
             const packet = workerTake(this.#id);
             if (!packet) continue;
-            switch (packet.kind) {
-                case 'online':
-                    this.emit('online');
-                    break;
-                case 'message':
-                    this.emit('message', packet.value);
-                    break;
-                case 'error':
-                    this.emit('error', new Error(packet.value));
-                    break;
-                case 'exit':
-                    this.#exitCode = packet.value;
-                    this.#exited = true;
-                    this.#referenced = false;
-                    workerClose(this.#id);
-                    this.emit('exit', packet.value);
-                    return;
-            }
+            inContext(this.#context, this.#dispatchPacket, this, [packet]);
+        }
+    }
+    #dispatchPacket(packet: { kind: string; value?: any }): void {
+        switch (packet.kind) {
+            case 'online':
+                this.emit('online');
+                break;
+            case 'message':
+                this.emit('message', packet.value);
+                break;
+            case 'error':
+                this.emit('error', new Error(packet.value));
+                break;
+            case 'exit':
+                this.#exitCode = packet.value;
+                this.#exited = true;
+                this.#referenced = false;
+                workerClose(this.#id);
+                this.emit('exit', packet.value);
+                this.#context = undefined;
+                return;
         }
     }
     postMessage(value: unknown, transferList?: unknown): void {
@@ -285,7 +320,7 @@ export function moveMessagePortToContext(_port: MessagePort, _context: unknown):
 export function receiveMessageOnPort(
     port: MessagePort | BroadcastChannel,
 ): { message: unknown } | undefined {
-    const id = handles.get(port);
+    const id = WeakMapPrototypeGet(handles, port);
     if (id === undefined) return undefined;
     const packet = workerTake(id);
     if (packet?.kind === 'message') return { message: packet.value };

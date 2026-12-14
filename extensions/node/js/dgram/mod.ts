@@ -154,7 +154,6 @@ export class Socket extends Emitter {
     }
     #ensureBound(p = 0, host = this.#defaultHost()): Promise<void> {
         if (this.#bound !== undefined) return this.#bound;
-        this.#context = capture();
         const promise = this.#bind(p, host);
         this.#bound = promise;
         PromisePrototypeThen(promise, noop, () => {
@@ -200,11 +199,11 @@ export class Socket extends Emitter {
             if (packet === undefined || this.#closing || this.#closed) return;
             const bytes = packet[0];
             const info = { ...address(packet[1]), size: udp.length(bytes) };
-            this.emit(
+            inContext(this.#context, this.emit, this, [
                 'message',
                 Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
                 info,
-            );
+            ]);
         }
     }
     bind(...args: any[]): this {

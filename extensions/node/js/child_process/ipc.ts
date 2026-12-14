@@ -1,4 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
+import { capture, inContext } from 'tuki:core/async_context';
+import type { Context } from 'tuki:core/async_context';
 import process, { installProcessIpc, closeProcessIpc } from 'tuki:node/process-core';
 import { bufferFrom, bufferToString, fromBytes } from 'tuki:node/buffer';
 import {
@@ -39,6 +41,7 @@ export class Channel {
     #closed = false;
     #queued = 0;
     #advanced: boolean;
+    #context: Context;
 
     constructor(
         handle: unknown,
@@ -52,6 +55,7 @@ export class Channel {
         this.#onClose = onClose;
         this.#beforeDisconnect = beforeDisconnect;
         this.#advanced = advanced;
+        this.#context = capture();
     }
 
     get connected(): boolean {
@@ -94,7 +98,11 @@ export class Channel {
                         typeof value.cmd === 'string' &&
                         value.cmd.length > 5 &&
                         StringPrototypeStartsWith(value.cmd, 'NODE_');
-                    this.#owner.emit(internal ? 'internalMessage' : 'message', value, undefined);
+                    inContext(this.#context, this.#owner.emit, this.#owner, [
+                        internal ? 'internalMessage' : 'message',
+                        value,
+                        undefined,
+                    ]);
                 } catch (error) {
                     queueNextTick(() => {
                         throw error;
@@ -186,6 +194,7 @@ export class Channel {
     #finish(): void {
         if (this.#closed) return;
         this.#closed = true;
+        this.#context = undefined;
         this.#connected = false;
         ipcClose(this.#handle);
         this.#beforeDisconnect();
