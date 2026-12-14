@@ -2,7 +2,13 @@
 import { primordials } from 'tuki:core/primordials';
 import { prepare } from 'tuki:tls/private';
 import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
-import { Request, Response, createIncomingRequest, isResponse, responseForHttp } from 'tuki:fetch/interfaces';
+import {
+    Request,
+    Response,
+    createIncomingRequest,
+    isResponse,
+    responseForHttp,
+} from 'tuki:fetch/interfaces';
 import { headersRecord } from 'tuki:fetch/headers';
 import { bodyStream, isBodyUnusable, takeFixedBody } from 'tuki:fetch/body';
 import { createAbortSignal, signalAbort } from 'tuki:events/algorithms';
@@ -247,8 +253,7 @@ export class Server {
 
     #validateResponse(result: unknown): Response {
         const state = responseForHttp(result);
-        if (state.status < 200 || state.status > 599)
-            throw new TypeError('Invalid HTTP response');
+        if (state.status < 200 || state.status > 599) throw new TypeError('Invalid HTTP response');
         if (isBodyUnusable(state.body)) throw new TypeError('Response body is unusable');
         return result as Response;
     }
@@ -299,9 +304,13 @@ export class Server {
             const ready = PromiseResolve(undefined);
             for (let i = 0; i < batch.length; i++) {
                 const incoming = batch[i];
-                PromisePrototypeThen(ready, () => {
-                    PromisePrototypeThen(this.#respond(incoming), noop, noop);
-                }, noop);
+                PromisePrototypeThen(
+                    ready,
+                    () => {
+                        PromisePrototypeThen(this.#respond(incoming), noop, noop);
+                    },
+                    noop,
+                );
             }
         }
     }
@@ -362,7 +371,11 @@ export class Server {
             const sink = serverRespond(ticket, state.status, pairs, body !== null, undefined);
             if (body !== null) {
                 if (sink !== null) {
-                    await pipeReadableToWritable(body, createNativeWritableStream(sink), getSignal());
+                    await pipeReadableToWritable(
+                        body,
+                        createNativeWritableStream(sink),
+                        getSignal(),
+                    );
                 } else {
                     await cancelReadableStream(body, undefined);
                 }

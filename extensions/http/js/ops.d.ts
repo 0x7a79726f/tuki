@@ -46,7 +46,9 @@ declare module 'tuki:http/ops' {
               number,
           ]
     >;
-    export function serverNextBatch(handle: unknown): Promise<NonNullable<Awaited<ReturnType<typeof serverNext>>>[]>;
+    export function serverNextBatch(
+        handle: unknown,
+    ): Promise<NonNullable<Awaited<ReturnType<typeof serverNext>>>[]>;
     export function serverStop(handle: unknown, force: boolean): void;
     export function serverRef(handle: unknown, referenced: boolean): void;
     export function serverPending(handle: unknown): number;
