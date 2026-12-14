@@ -317,6 +317,7 @@ extension! {
             Private "node/util-brands" => ts("util/brands.ts"),
             Private "node/inspect" => ts("util/inspect.ts"),
             Private "node/domain-context" => ts("internal/domain_context.ts"),
+            Private "node/source-map" => ts("module/source_map.ts"),
             Private "node/errors" => ts("internal/errors.ts"),
             Private "node/comparisons" => ts("internal/comparisons.ts"),
             Private "node/querystring-encoding" => ts("querystring/encoding.ts"),
@@ -325,7 +326,7 @@ extension! {
         }
         node {
             "buffer" => ts("buffer/mod.ts"),
-            "module" => ts("module.ts"),
+            "module" => ts("module/mod.ts"),
             "punycode" => ts("punycode.ts"),
             "os" => ts("os.ts"),
             "path" => ts("path/mod.ts"),

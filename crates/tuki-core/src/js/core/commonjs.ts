@@ -228,6 +228,11 @@ class Module {
     declare static Module: typeof Module;
     declare static _cache: Record<string, Module>;
     declare static _extensions: Record<string, ExtensionHandler>;
+    declare static _load: typeof originalLoad;
+    declare static _resolveFilename: typeof originalResolveFilename;
+    declare static _nodeModulePaths: (from: string) => string[];
+    declare static wrapper: readonly string[];
+    declare static wrap: (script: string) => string;
 
     constructor(id = '', parent?: Module | null) {
         this.id = id;
@@ -271,6 +276,10 @@ class Module {
             );
         }
 
+        if (Module._load !== originalLoad) {
+            return Module._load(id, this, false);
+        }
+
         return requireModule(this, id);
     }
 }
@@ -291,6 +300,20 @@ function loadBuiltin(name: string) {
 }
 
 function requireModule(parent: Module, request: string) {
+    // Tools such as Next.js replace Module._resolveFilename to alias requests. Their
+    // result is resolved again, so it may name a built-in or an absolute path.
+    if (Module._resolveFilename !== originalResolveFilename) {
+        const filename = Module._resolveFilename(request, parent, false);
+
+        validateString(filename, 'filename');
+
+        return requireResolved(
+            parent,
+            resolveFrom(identityOf(parent), filename, parent),
+            undefined,
+        );
+    }
+
     const base = identityOf(parent);
     const key = `${base}\0${request}`;
     const known = MapPrototypeGet(resolutions, key);
@@ -307,7 +330,11 @@ function requireModule(parent: Module, request: string) {
         MapPrototypeDelete(resolutions, key);
     }
 
-    const resolved = resolveFrom(base, request, parent);
+    return requireResolved(parent, resolveFrom(base, request, parent), key);
+}
+
+/** Load a resolved module. `key` caches the resolution unless a hook produced it. */
+function requireResolved(parent: Module, resolved: [string, string], key: string | undefined) {
     const identity = resolved[0];
     const filename = resolved[1];
 
@@ -318,7 +345,10 @@ function requireModule(parent: Module, request: string) {
     const cached = cache[filename];
 
     if (cached !== undefined) {
-        MapPrototypeSet(resolutions, key, resolved);
+        if (key !== undefined) {
+            MapPrototypeSet(resolutions, key, resolved);
+        }
+
         updateChildren(parent, cached, true);
 
         // A module that is still loading exposes its partial exports, as in Node.
@@ -328,7 +358,10 @@ function requireModule(parent: Module, request: string) {
     const module = new Module(filename, parent);
 
     loadModule(module, identity, filename);
-    MapPrototypeSet(resolutions, key, resolved);
+
+    if (key !== undefined) {
+        MapPrototypeSet(resolutions, key, resolved);
+    }
 
     return module.exports;
 }
@@ -425,7 +458,7 @@ function loadDefault(module: Module, identity: string, filename: string): void {
     module.loaded = true;
 }
 
-function resolveFilename(request: string, module: Module, options) {
+function resolveFilename(request: string, module: Module | null | undefined, options) {
     if (isBuiltinModule(request)) {
         return request;
     }
@@ -461,6 +494,23 @@ function resolveFilename(request: string, module: Module, options) {
     }
 
     throw notFound(request, module);
+}
+
+function originalResolveFilename(
+    request: string,
+    parent: Module | null | undefined,
+    _isMain?: boolean,
+    options?: { paths?: string[] },
+): string {
+    validateString(request, 'request');
+
+    return resolveFilename(request, parent, options);
+}
+
+function originalLoad(request: string, parent: Module | null | undefined, _isMain?: boolean) {
+    validateString(request, 'request');
+
+    return requireModule(parent ?? new Module('', null), request);
 }
 
 function lookupPaths(request: string, module: Module): string[] | null {
@@ -595,6 +645,24 @@ export function createRequire(filename: string | URL) {
     return moduleRequire(resolved[0], resolved[1]);
 }
 
+function nodeModulePaths(from: string): string[] {
+    validateString(from, 'from');
+
+    return commonjsLookupPaths(from);
+}
+
+// Tuki compiles CommonJS with its own wrapper, so replacing these has no effect.
+function wrap(script: string): string {
+    return Module.wrapper[0] + script + Module.wrapper[1];
+}
+
+/** Run `filename`, an absolute path, as the main module, as `Module.runMain()` does. */
+export function runMainFile(filename: string): void {
+    const resolved = commonjsIdentity(filename);
+
+    runMain(resolved[0], resolved[1]);
+}
+
 export function isBuiltin(moduleName: string): boolean {
     return isBuiltinModule(moduleName);
 }
@@ -610,5 +678,10 @@ extensions['.js'] = defaultExtension;
 extensions['.json'] = defaultExtension;
 extensions['.node'] = defaultExtension;
 Module._extensions = extensions;
+Module._load = originalLoad;
+Module._resolveFilename = originalResolveFilename;
+Module._nodeModulePaths = nodeModulePaths;
+Module.wrapper = ['(function (exports, require, module, __filename, __dirname) { ', '\n});'];
+Module.wrap = wrap;
 
 export { Module };

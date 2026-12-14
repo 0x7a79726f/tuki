@@ -291,14 +291,31 @@ const config = require('./config.json');
 
 ### `node:module`
 
-`node:module` provides `createRequire`, `builtinModules`, `isBuiltin`, and `Module`.
-`createRequire` accepts an absolute path, a file URL string, or a URL object. Its `require`
-has `resolve`, `resolve.paths`, `cache`, and `main`.
+`node:module` has every export Node 24 has. `createRequire` accepts an absolute path, a file
+URL string, or a URL object. Its `require` has `resolve`, `resolve.paths`, `cache`, and
+`main`.
 
-Tuki does not apply source maps to stack traces. `getSourceMapsSupport()` reports support as
-disabled, and `findSourceMap()` returns `undefined`, which is what Node does without
-`--enable-source-maps`. `setSourceMapsSupport()` and the `SourceMap` class are not
-implemented.
+`require()` goes through `Module.prototype.require`, `Module._load`, and
+`Module._resolveFilename` as in Node, so tools that replace these functions to alias or
+intercept requests work. `_nodeModulePaths`, `_resolveLookupPaths`, `_findPath`, `_stat`,
+`_readPackage`, `_preloadModules`, `runMain`, `findPackageJSON`, and the `SourceMap` class
+behave as in Node. `globalPaths` lists the same directories as Node (`NODE_PATH`,
+`~/.node_modules`, `~/.node_libraries`, and `<prefix>/lib/node`), but Tuki does not search
+them.
+
+Some exports exist so that code written for Node loads, but they do not have Node's effect:
+
+- Tuki does not apply source maps to stack traces. `getSourceMapsSupport()` reports support
+  as disabled, `setSourceMapsSupport()` validates its arguments and changes nothing, and
+  `findSourceMap()` returns `undefined`, as Node does without `--enable-source-maps`.
+- `register()` and `registerHooks()` validate their arguments, warn once, and install no
+  hooks.
+- There is no compile cache. `enableCompileCache()` returns the `FAILED` status,
+  `getCompileCacheDir()` returns `undefined`, and `flushCompileCache()` does nothing.
+- `wrap()` and `wrapper` exist, but replacing them does not change how Tuki compiles
+  CommonJS.
+- `syncBuiltinESMExports()` does nothing.
+- `stripTypeScriptTypes()` throws `ERR_NOT_IMPLEMENTED`.
 
 Errors carry Node's codes: `MODULE_NOT_FOUND` with a require stack, `ERR_INVALID_ARG_TYPE`,
 `ERR_INVALID_ARG_VALUE`, `ERR_REQUIRE_ASYNC_MODULE`, `ERR_REQUIRE_CYCLE_MODULE`,

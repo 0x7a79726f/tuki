@@ -174,6 +174,7 @@ const primordials = Object.freeze({
     StringPrototypeStartsWith: uncurryThis(String.prototype.startsWith),
     StringPrototypeEndsWith: uncurryThis(String.prototype.endsWith),
     StringPrototypeLastIndexOf: uncurryThis(String.prototype.lastIndexOf),
+    StringPrototypeCharAt: uncurryThis(String.prototype.charAt),
     StringPrototypeCharCodeAt: uncurryThis(String.prototype.charCodeAt),
     StringPrototypeIndexOf: uncurryThis(String.prototype.indexOf),
     StringPrototypeCodePointAt: uncurryThis(String.prototype.codePointAt),
