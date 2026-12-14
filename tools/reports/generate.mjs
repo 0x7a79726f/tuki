@@ -157,20 +157,6 @@ await exportBenchmarks(
             title: 'URL and startup, measured release',
             historical: false,
         },
-        {
-            file: path.join(root, 'docs/benchmarks/url.json'),
-            sourceFile: 'docs/benchmarks/url.json',
-            id: 'url-historical',
-            title: 'URL, historical Rust pattern backend',
-            historical: true,
-        },
-        {
-            file: path.join(root, 'docs/benchmarks/url-ada.json'),
-            sourceFile: 'docs/benchmarks/url-ada.json',
-            id: 'url-ada-historical',
-            title: 'URL, historical Ada consolidation',
-            historical: true,
-        },
     ],
     path.join(artifacts, 'benchmarks/public/catalog.json'),
 );

@@ -3,17 +3,22 @@ import path from 'node:path';
 import { root } from '../runner/runtimes.mjs';
 import { hash } from './inventory.mjs';
 import { finishReport, writeJson } from './report.mjs';
+import { metadata } from './main.mjs';
 
 const started = performance.now();
 const [input, measurement, output] = process.argv.slice(2);
 if (!input || !measurement || !output) {
-    throw new Error('Usage: import-npm.mjs NPM_RUNNER_REPORT COMPANION_MEASUREMENT OUTPUT');
+    throw new Error('Usage: import-npm.mjs NPM_RUNNER_REPORT COMPANION_MEASUREMENT|--runtime OUTPUT');
 }
 const raw = JSON.parse(await fs.readFile(input, 'utf8'));
-const companion = JSON.parse(await fs.readFile(measurement, 'utf8'));
-if (raw.options?.mode !== 'npm' || raw.runtime?.name !== 'tuki' || companion.schemaVersion !== 1) {
-    throw new Error('Expected an npm runner report and a schema version 1 measurement');
+if (raw.options?.mode !== 'npm' || raw.runtime?.name !== 'tuki') {
+    throw new Error('Expected an npm runner report for Tuki');
 }
+const companion =
+    measurement === '--runtime'
+        ? { schemaVersion: 1, metadata: await metadata(raw.runtime, { buildConfig: 'release-default' }) }
+        : JSON.parse(await fs.readFile(measurement, 'utf8'));
+if (companion.schemaVersion !== 1) throw new Error('Expected a schema version 1 measurement');
 if (
     !raw.runtime.binarySha256 ||
     raw.runtime.binarySha256 !== companion.metadata.build.binarySha256

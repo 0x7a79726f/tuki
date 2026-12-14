@@ -4,15 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: Upstream suite
+        description: Measurement suite (all includes Node, WPT, npm and benchmarks)
         type: choice
-        options: [all, node, wpt]
+        options: [all, node, wpt, benchmark, npm]
         default: all
       shard:
-        description: 'One shard (1/4 through 4/4), or all'
+        description: 'Node/WPT only: one shard (1/4 through 4/4), or all'
         default: all
       filter:
-        description: Optional upstream identifier filter (produces a partial report)
+        description: Optional Node/WPT identifier filter (produces a partial report)
         default: ''
   schedule:
     - cron: '19 3 * * 1'
@@ -49,12 +49,15 @@ jobs:
           import fs from 'node:fs';
           const suite = process.env.SUITE;
           const shard = process.env.SHARD;
-          if (!['all', 'node', 'wpt'].includes(suite)) throw new Error('Invalid suite');
+          if (!['all', 'node', 'wpt', 'benchmark', 'npm'].includes(suite)) throw new Error('Invalid suite');
           if (shard !== 'all' && !/^[1-4]\/4$/.test(shard)) throw new Error('Invalid shard');
-          const matrix = {
-            suite: suite === 'all' ? ['node', 'wpt'] : [suite],
-            shard: shard === 'all' ? ['1/4', '2/4', '3/4', '4/4'] : [shard],
-          };
+          const suites = suite === 'all' ? ['node', 'wpt', 'benchmark', 'npm'] : [suite];
+          const shards = shard === 'all' ? ['1/4', '2/4', '3/4', '4/4'] : [shard];
+          const matrix = { include: suites.flatMap(suite =>
+            ['node', 'wpt'].includes(suite)
+              ? shards.map(shard => ({ suite, shard }))
+              : [{ suite, shard: 'all' }]) };
+
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `value=${JSON.stringify(matrix)}\n`);
           JS
       - name: Build one binary shared by all shards
@@ -85,16 +88,20 @@ jobs:
           path: target/release
       - run: chmod +x target/release/tuki
       - uses: actions/cache@v4
+        if: matrix.suite == 'node' || matrix.suite == 'wpt'
         with:
           path: artifacts/compatibility/sources
           key: compatibility-sources-v2-${{ runner.os }}-${{ matrix.suite }}-${{ hashFiles('tests/node/url/manifest.json', 'tests/wpt/manifest.json', 'tests/compatibility/wpt-tools.json') }}
       - name: Acquire and verify pinned upstream sources
+        if: matrix.suite == 'node' || matrix.suite == 'wpt'
         env:
           SUITE: ${{ matrix.suite }}
         run: node tests/compatibility/acquire.mjs "$SUITE"
       - name: Prepare isolated execution image
+        if: matrix.suite == 'node' || matrix.suite == 'wpt'
         run: docker build -t tuki-compatibility -f tests/compatibility/Dockerfile tests/compatibility
       - name: Classify and execute the complete shard offline
+        if: matrix.suite == 'node' || matrix.suite == 'wpt'
         env:
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
@@ -116,6 +123,58 @@ jobs:
             --build-config release-default --jobs 2 --timeout 10000 \
             --report "/reports/$SUITE-$shard_name.json" \
             --logs "/reports/logs/$SUITE-$shard_name" "${filter_args[@]}"
+      - uses: pnpm/action-setup@v4
+        if: matrix.suite == 'npm'
+      - name: Run selected npm package smoke fixtures
+        if: matrix.suite == 'npm'
+        run: |
+          mkdir -p compatibility-results npm-diagnostics
+          pnpm test:npm:install
+          status=0
+          node tests/runner/main.mjs --mode npm --runtime ./target/release/tuki \
+            --jobs 2 --report npm-diagnostics/npm-raw.json || status=$?
+          if [[ "$status" != 0 && "$status" != 1 ]]; then exit "$status"; fi
+          node tests/compatibility/import-npm.mjs npm-diagnostics/npm-raw.json --runtime compatibility-results/npm.json
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.suite == 'benchmark'
+      - uses: denoland/setup-deno@v2
+        if: matrix.suite == 'benchmark'
+        with:
+          deno-version: v2.x
+      - uses: taiki-e/install-action@v2
+        if: matrix.suite == 'benchmark'
+        with:
+          tool: oha
+      - name: Install HTTP load generator
+        if: matrix.suite == 'benchmark'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wrk
+      - name: Measure current release binary
+        if: matrix.suite == 'benchmark'
+        run: |
+          mkdir -p compatibility-results benchmark-diagnostics
+          python3 examples/bench/url.py --tuki target/release/tuki \
+            --node "$(command -v node)" --bun "$(command -v bun)" --deno "$(command -v deno)" \
+            --rounds 7 --output benchmark-diagnostics/url.json
+          status=0
+          python3 examples/bench/http_server.py --tuki target/release/tuki \
+            --workloads native --modes default --connections 10,100,256,512,1024 \
+            --output benchmark-diagnostics/http || status=$?
+          if [[ "$status" != 0 && "$status" != 1 ]]; then exit "$status"; fi
+          node tools/reports/ci-benchmarks.mjs target/release/tuki \
+            benchmark-diagnostics/url.json benchmark-diagnostics/http/results.json \
+            compatibility-results/benchmark-catalog.json
+      - name: Upload benchmark or npm diagnostics
+        if: always() && (matrix.suite == 'benchmark' || matrix.suite == 'npm')
+        uses: actions/upload-artifact@v4
+        with:
+          name: measurement-diagnostics-${{ matrix.suite }}
+          path: |
+            benchmark-diagnostics
+            npm-diagnostics
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Upload reports and journals even after a failed or cancelled run
         if: always()
         uses: actions/upload-artifact@v4
@@ -126,7 +185,7 @@ jobs:
             compatibility-results/*.jsonl
           retention-days: 90
       - name: Upload diagnostic logs separately (not included in published report data)
-        if: always()
+        if: always() && (matrix.suite == 'node' || matrix.suite == 'wpt')
         uses: actions/upload-artifact@v4
         with:
           name: compatibility-logs-${{ matrix.suite }}-${{ strategy.job-index }}
@@ -138,8 +197,8 @@ jobs:
     permissions:
       contents: write
       actions: read
-    needs: measure
-    if: always() && !cancelled()
+    needs: [prepare, measure]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -184,7 +243,7 @@ jobs:
           if git -C "$publish" diff --cached --quiet; then exit 0; fi
           git -C "$publish" -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m "Publish compatibility data for $GITHUB_SHA"
+            commit -m "Publish compatibility data for $GITHUB_SHA [skip ci]"
           git -C "$publish" push origin HEAD:refs/heads/compatibility
       - uses: actions/upload-artifact@v4
         if: always()

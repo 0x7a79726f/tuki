@@ -171,3 +171,21 @@ wrongAggregate.summary[0].statistics.successfulRps = {
 };
 assert.throws(() => httpBenchmarkDatasets(wrongAggregate, options), /does not match/);
 console.log('PASS HTTP units, raw trial accounting, screening labels, failures and provenance');
+
+const { currentBenchmarkCatalog } = await import('./current-benchmarks.mjs');
+const current = {
+    ...summary,
+    historical: false,
+    recordedAt: '2026-12-14T00:00:00Z',
+    tukiCommit: 'a'.repeat(40),
+    binaries: { ...summary.binaries, 'tuki-old': summary.binaries.tuki, quickjs: summary.binaries.tuki },
+    operations: summary.operations.map((operation) => ({
+        ...operation,
+        values: [...operation.values, { ...operation.values[0], runtime: 'tuki-old' }, { ...operation.values[0], runtime: 'quickjs' }],
+    })),
+};
+const published = currentBenchmarkCatalog({ schemaVersion: 1, datasets: [summary, current] });
+assert.equal(published.datasets.length, 1);
+assert.deepEqual(Object.keys(published.datasets[0].binaries).sort(), ['node', 'tuki']);
+assert(published.datasets[0].operations.every((operation) => operation.values.length === 2));
+console.log('PASS current benchmark catalog excludes historical data and obsolete runtimes');

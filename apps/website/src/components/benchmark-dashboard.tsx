@@ -37,7 +37,8 @@ export function BenchmarkDashboard() {
 
     if (error) return <p role="alert">{error}</p>;
     if (!catalog) return <p role="status">Loading measured benchmark data...</p>;
-    if (!catalog.datasets.length) return <p>No benchmark dataset is available.</p>;
+    if (!catalog.datasets.length)
+        return <p>No published benchmarks yet. Run the Benchmark suite in Comprehensive compatibility to collect current measurements.</p>;
     const dataset = catalog.datasets.find((entry) => entry.id === datasetId) ?? catalog.datasets[0];
     const http = dataset.kind === 'http';
     const metrics = [

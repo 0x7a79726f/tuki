@@ -84,7 +84,7 @@ export function tukiReleaseVersion(versions) {
     return version;
 }
 
-async function metadata(runtime, options) {
+export async function metadata(runtime, options) {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-metadata-'));
     try {
         const probe = path.join(temporary, 'metadata.mjs');

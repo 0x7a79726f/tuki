@@ -72,3 +72,20 @@ helper is unmodified; its assertions and completion checks are still required.
 Before each Node execution shard, both runtimes must pass an isolated smoke test
 loading the upstream common helper and exiting normally. A shared bootstrap or
 exit-hook failure stops the shard before it can produce misleading measurements.
+
+## CI measurement selection
+
+The `Comprehensive compatibility` workflow supports `node`, `wpt`, `npm`,
+`benchmark`, and `all`. All runs all four suites. Shard and filter affect only
+Node and WPT. The npm job uses the pinned smoke suite and independently verifies
+binary metadata. The benchmark job uses one dedicated runner for URL/startup and
+native HTTP comparisons against Node, Bun, and Deno (actual executable versions
+and hashes are recorded). HTTP uses three trials at 10, 100, 256, 512 and 1024
+connections; it is a same-host comparison, not a server capacity claim.
+
+The aggregate job publishes snapshots and the latest benchmark catalog to the
+`compatibility` branch under `data/`. Selecting a different suite preserves
+previous benchmark data. The documentation workflow copies this directory into
+its static build. Historical checked-in benchmark reports are retained as research
+records, not used as dashboard fallbacks. A benchmark-only run can initialize an
+empty compatibility catalog. No numbers are shown until a measurement is published.

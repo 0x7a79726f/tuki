@@ -8,8 +8,9 @@ export default function BenchmarksPage() {
         <main className="site-content">
             <h1>Benchmarks</h1>
             <p>
-                Measurements record specific workloads, revisions, build settings, and machines.
-                They do not establish general performance relative to another runtime.
+                Latest published CI measurements for Tuki, Node.js, Bun, and Deno. Each report
+                identifies its tested revision, runtime versions, and runner. Results describe
+                specific workloads, not general runtime performance.
             </p>
             <p>
                 Use optimized executables directly. Keep startup time, delivered work, and peak

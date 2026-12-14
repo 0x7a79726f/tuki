@@ -253,8 +253,10 @@ are marked because more tests or a new pin can lower progress without a runtime 
 Partial runs stay visible in history and never replace a completed run's latest pointer.
 A completed run can still have partial execution coverage, which the dashboard displays.
 
-The dedicated `compatibility.yml` workflow supports manual suite, shard, and filter
-selection, and weekly measurements. It builds one binary for all shards, verifies cached
+The dedicated `compatibility.yml` workflow supports `node`, `wpt`, `npm`, `benchmark`,
+and `all` selections, plus weekly all-suite measurements. Shard and filter apply only to
+Node and WPT. The benchmark job runs URL/startup and native HTTP comparisons against
+Node, Bun, and Deno on its own runner; executable versions and hashes are recorded. It builds one binary for all shards, verifies cached
 sources, and runs tests offline in containers without network access or publishing
 credentials. No compatibility test receives the checkout token, host home, proxies,
 `NODE_OPTIONS`, or registry credentials. Local execution uses controlled environments and
@@ -262,9 +264,9 @@ temporary directories; these are not an operating-system security sandbox.
 
 Compatibility failures become report data. Orchestration failures still fail the job.
 Reports and journals upload even after a failed step. Raw logs are separate artifacts with
-14-day retention; reports use 90-day retention. Aggregation restores a previous successful
-run's static-data artifact when available and retains up to 52 recent snapshots per series,
-plus the latest completed snapshot. Missing historical artifacts start a new history.
+14-day retention; reports use 90-day retention. Aggregation restores data from the `compatibility` branch and retains up to 52 recent
+snapshots per series, plus the latest completed snapshot. A completed benchmark suite
+replaces `data/benchmarks/catalog.json`; other suites preserve it.
 
 For longer retention, maintain the exported directory in a separate data branch or external
 static storage and supply it through `COMPATIBILITY_DATA_DIR`. Generated data is ignored in
