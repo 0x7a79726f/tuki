@@ -1,0 +1,186 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release and GHCR image (otherwise refresh a draft)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tuki-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      latest: ${{ steps.release.outputs.latest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate release version and check existing release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF" == "refs/heads/${{ github.event.repository.default_branch }}" ]] || {
+            echo "Release must be dispatched from the default branch." >&2
+            exit 1
+          }
+          version=$(python3 scripts/release.py version)
+          export TAG="v$version"
+          bash scripts/release-state.sh check
+          # Compare against all published stable versions, not creation order.
+          latest=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | python3 -c '
+          import json, re, sys
+          version = tuple(map(int, sys.argv[1].split(".")))
+          releases = [r for page in json.load(sys.stdin) for r in page]
+          versions = [tuple(map(int, r["tag_name"][1:].split("."))) for r in releases
+                      if not r["draft"] and not r["prerelease"] and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", r["tag_name"])]
+          print("true" if not versions or version > max(versions) else "false")
+          ' "$version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            target: aarch64-apple-darwin
+          - runner: macos-26-intel
+            target: x86_64-apple-darwin
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    env:
+      CARGO_INCREMENTAL: '0'
+      TUKI_COMMIT_HASH: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.98.0
+      - uses: ./.github/actions/libjs
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+      - name: Build and test updater
+        shell: bash
+        run: |
+          cargo test --locked --release -p tuki-cli --bin tuki upgrade::tests
+          cargo build --locked --release -p tuki-cli
+      - name: Smoke test and package
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          binary=target/release/tuki
+          if [[ "$RUNNER_OS" == Windows ]]; then binary="$binary.exe"; fi
+          "$binary" --version
+          "$binary" -e 'if (process.versions.tuki !== "${{ needs.prepare.outputs.version }}") throw new Error("version mismatch"); console.log("Tuki release smoke test")'
+          if [[ "$RUNNER_OS" == Linux ]]; then ldd "$binary"; fi
+          python scripts/release.py package "$TARGET" "$binary" release-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.target }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  draft:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: release-assets
+      - run: python3 scripts/release.py checksums release-assets
+      - name: Create or replace draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: bash scripts/release-state.sh draft release-assets
+
+  docker:
+    if: inputs.publish
+    needs: [prepare, draft]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*linux-gnu
+          merge-multiple: true
+          path: release-assets
+      - name: Stage the same Linux binaries
+        run: |
+          mkdir -p dist/linux-amd64 dist/linux-arm64
+          tar -xzf release-assets/tuki-x86_64-unknown-linux-gnu.tar.gz -C dist/linux-amd64
+          tar -xzf release-assets/tuki-aarch64-unknown-linux-gnu.tar.gz -C dist/linux-arm64
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build, smoke test and publish images
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          LATEST: ${{ needs.prepare.outputs.latest }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" --load -t "tuki-smoke:$arch" .
+            [[ "$(docker run --rm --platform "linux/$arch" "tuki-smoke:$arch" --version)" == "tuki $VERSION" ]]
+          done
+          tags=(-t "$image:$VERSION" -t "$image:sha-$GITHUB_SHA")
+          if [[ "$LATEST" == true ]]; then
+            tags+=(-t "$image:latest" -t "$image:${VERSION%.*}")
+          fi
+          docker buildx build --platform linux/amd64,linux/arm64 --push "${tags[@]}" .
+
+  publish:
+    if: inputs.publish
+    needs: [prepare, draft, docker]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish verified draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          LATEST: ${{ needs.prepare.outputs.latest }}
+        run: bash scripts/release-state.sh publish
