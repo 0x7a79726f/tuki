@@ -110,7 +110,7 @@ export class Parser {
     private onData = (bytes: any) => {
         if (this.stopped) return;
         this.buffer =
-            this.buffer.length === 0 ? Buffer.from(bytes) : Buffer.concat([this.buffer, bytes]);
+            this.buffer.length === 0 ? bytes : Buffer.concat([this.buffer, bytes]);
         this.pump();
     };
     private onEnd = () => {
@@ -176,7 +176,9 @@ export class Parser {
                     if (this.buffer.length === 0) break;
                     // Limit bytes passed to the native parser, including on partial heads.
                     const parsed = parseHead(
-                        this.buffer.subarray(0, this.limit + 1),
+                        this.buffer.length <= this.limit + 1
+                            ? this.buffer
+                            : this.buffer.subarray(0, this.limit + 1),
                         this.response,
                     );
                     if (parsed === undefined) {

@@ -72,3 +72,32 @@ test('HTTP/1 server close releases idle persistent connections', async () => {
         await client.close();
     }
 });
+
+test('HTTP/1 keeps concurrent persistent sockets alive across response writes', async () => {
+    let connections = 0;
+    const server = createServer((request, response) => {
+        response.writeHead(200, { 'Content-Length': '2' });
+        equal(response.headersSent, true);
+        if (request.url === '/flush') response.flushHeaders();
+        response.end('ok');
+    });
+    server.on('connection', () => connections++);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const clients = [];
+    try {
+        await Promise.all(Array.from({ length: 32 }, async () => {
+            const client = await httpConnection(server.address().port);
+            clients.push(client);
+            for (let i = 0; i < 30; i++) {
+                const result = await client.request(i % 2 ? '/flush' : '/');
+                equal(result.status, 200);
+                equal(result.body.toString(), 'ok');
+                assert(result.headers.date);
+            }
+        }));
+        equal(connections, 32);
+    } finally {
+        await Promise.all(clients.map((client) => client.close()));
+        await new Promise((resolve) => server.close(resolve));
+    }
+});

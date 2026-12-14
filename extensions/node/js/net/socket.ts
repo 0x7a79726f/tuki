@@ -475,7 +475,7 @@ export class Socket extends Duplex {
         );
     }
     async #readSocket(size: number) {
-        const handle = await this.#getHandle();
+        const handle = this.#handle ?? (await this.#getHandle());
         if (this.destroyed || this.#upgradeTarget !== undefined) return;
         const data = await tcp.read(handle, MathMin(size || 65536, 65536));
         if (this.destroyed) return;
@@ -493,36 +493,62 @@ export class Socket extends Duplex {
         this.push(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
     }
     _write(chunk: any, encoding: any, callback: Function) {
-        PromisePrototypeThen(
-            this.#writeSocket(chunk, encoding),
-            () => {
-                try {
-                    callback();
-                } finally {
-                    this.#settleUpgradeWrites();
-                }
-            },
-            (error) => {
-                try {
-                    callback(systemError(error));
-                } finally {
-                    this.#settleUpgradeWrites(error);
-                }
-            },
-        );
+        const complete = () => {
+            try {
+                callback();
+            } finally {
+                this.#settleUpgradeWrites();
+            }
+        };
+        const fail = (error: unknown) => {
+            try {
+                callback(systemError(error));
+            } finally {
+                this.#settleUpgradeWrites(error);
+            }
+        };
+        let pending: void | Promise<void>;
+        try {
+            const data = typeof chunk === 'string' ? Buffer.from(chunk, encoding) : tcp.bytes(chunk);
+            const handle = this.#handle;
+            pending = handle === null
+                ? this.#writeAfterConnect(data)
+                : this.#writeReady(handle, data);
+        } catch (error) {
+            fail(error);
+            return;
+        }
+        // Most connected socket writes fit in the kernel send buffer. Let the
+        // Writable implementation defer callbacks, not a redundant Promise.
+        if (pending === undefined) complete();
+        else PromisePrototypeThen(pending, complete, fail);
     }
-    async #writeSocket(chunk: any, encoding: any) {
+    async #writeAfterConnect(data: Uint8Array): Promise<void> {
         const handle = await this.#getHandle();
-        const data = typeof chunk === 'string' ? Buffer.from(chunk, encoding) : tcp.bytes(chunk);
+        await this.#writeReady(handle, data);
+    }
+    #writeReady(handle: unknown, data: Uint8Array): void | Promise<void> {
+        if (this.destroyed) throw closedError();
         const size = tcp.length(data);
-        let offset = 0;
+        const count = size === 0 ? 0 : tcp.write(handle, data);
+        this.#activeWritten = count;
+        if (count > 0) this.#touch();
+        if (count < size) return this.#continueWrite(handle, data, count, size);
+        this.#writtenBytes += size;
+        this.#activeWritten = 0;
+    }
+    async #continueWrite(
+        handle: unknown,
+        data: Uint8Array,
+        offset: number,
+        size: number,
+    ): Promise<void> {
         while (offset < size) {
-            if (this.destroyed) throw closedError();
+            if (!(await tcp.writable(handle)) || this.destroyed) throw closedError();
             const count = tcp.write(handle, tcp.slice(data, offset, size));
             offset += count;
             this.#activeWritten = offset;
             if (count > 0) this.#touch();
-            if (offset < size && !(await tcp.writable(handle))) throw closedError();
         }
         this.#writtenBytes += size;
         this.#activeWritten = 0;

@@ -64,6 +64,16 @@ export const METHODS = [
 ];
 const Emitter = EventEmitter as any;
 const noop = () => {};
+let dateSecond = -1;
+let dateValue = '';
+function responseDate(): string {
+    const second = Math.floor(Date.now() / 1000);
+    if (second !== dateSecond) {
+        dateSecond = second;
+        dateValue = new Date(second * 1000).toUTCString();
+    }
+    return dateValue;
+}
 const asError = (error: any) => (error instanceof Error ? error : new Error(String(error)));
 
 export class IncomingMessage extends Readable {
@@ -205,7 +215,7 @@ export class OutgoingMessage extends Writable {
     }
     protected start(line: string, body: boolean): any {
         if (this.sendDate && !this.hasHeader('date'))
-            this.setHeader('Date', new Date().toUTCString());
+            this.setHeader('Date', responseDate());
         if (!this.hasHeader('connection'))
             this.setHeader('Connection', this.shouldKeepAlive ? 'keep-alive' : 'close');
         if (tokens(this.getHeader('connection')).includes('close')) this.shouldKeepAlive = false;
@@ -275,6 +285,7 @@ export class ServerResponse extends OutgoingMessage {
     req: IncomingMessage;
     sendDate = true;
     private done: () => void = noop;
+    private pendingHead: any = undefined;
     constructor(req: IncomingMessage) {
         super();
         this.req = req;
@@ -296,7 +307,9 @@ export class ServerResponse extends OutgoingMessage {
         if (typeof message === 'string') this.statusMessage = message;
         else headers = message;
         this.applyHeaders(headers);
-        this.flushHeaders();
+        // Commit the headers now, but coalesce them with the first body write.
+        // Explicit flushHeaders() still sends them immediately.
+        this.pendingHead = this.head(true);
         return this;
     }
     private head(body: boolean): any {
@@ -308,14 +321,24 @@ export class ServerResponse extends OutgoingMessage {
         validateHeaderValue('statusMessage', reason);
         return this.start('HTTP/1.1 ' + this.statusCode + ' ' + reason, body);
     }
+    private takeHead(body: boolean): any {
+        if (!this.headersSent) return this.head(body);
+        const head = this.pendingHead;
+        this.pendingHead = undefined;
+        return head;
+    }
     flushHeaders(): void {
-        if (!this.headersSent) this.socket.write(this.head(true));
+        const head = this.takeHead(true);
+        if (head !== undefined) this.socket.write(head);
     }
     _write(chunk: any, encoding: any, callback: any) {
         try {
-            const first = this.headersSent ? Buffer.alloc(0) : this.head(true);
+            const first = this.takeHead(true);
             const bytes = this.frame(chunk);
-            this.socket.write(Buffer.concat([first, bytes]), callback);
+            if (first === undefined && bytes.length === 0) callback();
+            else if (first === undefined) this.socket.write(bytes, callback);
+            else if (bytes.length === 0) this.socket.write(first, callback);
+            else this.socket.write(Buffer.concat([first, bytes]), callback);
         } catch (error) {
             callback(error);
         }
@@ -330,12 +353,18 @@ export class ServerResponse extends OutgoingMessage {
                 this.statusCode !== 304
             )
                 this.setHeader('Content-Length', '0');
-            const first = this.headersSent ? Buffer.alloc(0) : this.head(false);
+            const first = this.takeHead(false);
             const last = this.finishBytes();
-            this.socket.write(Buffer.concat([first, last]), (error: any) => {
+            const complete = (error?: any) => {
                 callback(error);
                 if (!error) this.done();
-            });
+            };
+            // _final runs after earlier writes have completed. Fixed-length
+            // responses need no terminal frame or empty socket write.
+            if (first === undefined && last.length === 0) complete();
+            else if (first === undefined) this.socket.write(last, complete);
+            else if (last.length === 0) this.socket.write(first, complete);
+            else this.socket.write(Buffer.concat([first, last]), complete);
         } catch (error) {
             callback(error);
         }
@@ -384,6 +413,8 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
     };
     server.on(secure ? 'secureConnection' : 'connection', (socket: any) => {
         sockets.add(socket);
+        // Match Node HTTP's default (net.Socket alone need not use TCP_NODELAY).
+        socket.setNoDelay(opts.noDelay !== false);
         socket.once('close', () => {
             sockets.delete(socket);
             idleSockets.delete(socket);
@@ -399,7 +430,7 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
         let parser: Parser;
         const finishExchange = () => {
             if (!current?.complete || !responseComplete || activeResponse === undefined) return;
-            if (!activeResponse.shouldKeepAlive || closing) {
+            if (!activeResponse.shouldKeepAlive || closing || socket.readableEnded) {
                 parser.detach();
                 socket.resume();
                 socket.end();
@@ -432,16 +463,19 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                 if (current)
                     throw httpError('HPE_INVALID_CONSTANT', 'HTTP pipelining is not supported');
                 const frame = framing(head.pairs);
-                if (
-                    head.pairs.filter((value, i) => i % 2 === 0 && value.toLowerCase() === 'host')
-                        .length > 1
-                )
-                    throw httpError('HPE_INVALID_HEADER_TOKEN', 'Duplicate Host header');
+                let hostSeen = false;
+                for (let i = 0; i < head.pairs.length; i += 2) {
+                    if (head.pairs[i].toLowerCase() !== 'host') continue;
+                    if (hostSeen) throw httpError('HPE_INVALID_HEADER_TOKEN', 'Duplicate Host header');
+                    hostSeen = true;
+                }
                 const req = incoming(socket, head, false, opts.IncomingMessage ?? IncomingMessage);
                 idleSockets.delete(socket);
                 socket.setTimeout(server.timeout);
                 current = req;
-                req._resume = () => p.resume();
+                req._resume = () => {
+                    if (current === req && !req.complete) p.resume();
+                };
                 const upgrade =
                     tokens(head.headers.connection).includes('upgrade') && !!head.headers.upgrade;
                 if (req.method === 'CONNECT' || (upgrade && server.listenerCount('upgrade') > 0)) {
@@ -490,6 +524,14 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
             fail,
             opts.maxHeaderSize ?? maxHeaderSize,
         );
+        // HTTP sockets are half-open while sending a response, not forever
+        // after an idle peer has disconnected.
+        socket.once('end', () => {
+            if (current === undefined) {
+                parser.detach();
+                socket.end();
+            }
+        });
         socket.once('close', () => {
             parser.detach();
             if (current && !current.complete) current.destroy();
