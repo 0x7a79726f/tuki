@@ -39,6 +39,65 @@ compiled object. The JavaScript engines retain their normal JIT and GC settings.
 Process startup is excluded from operation timings. It is measured separately with
 21 empty-module launches per runtime.
 
+## URL binding overhead
+
+A local investigation on December 14, 2026 used the same workload on macOS 27.0.1
+ARM64. Both Tuki executables used Ada 4.0.0 and the same LibJS revision. The baseline
+was saved before the URL changes; the candidate included changes on top of `5687767`.
+The [raw comparison](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/url-wrapper.json)
+records executable hashes, source hashes, embedded build metadata and all samples.
+These results do not replace the published Linux CI measurements.
+
+The `construct` case includes reading `.href`. Tuki previously crossed the native
+boundary separately to mark the object as uncloneable, parse the URL, and create an
+eight-element component snapshot for that first read. Native state handles and snapshot
+arrays add allocations around Ada. A short
+[sampling profile](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/url-wrapper-profile.txt.gz)
+at one-millisecond intervals covered one million construction and `.href` operations.
+It showed time in these wrappers, snapshot creation and native state allocation, as
+well as the parser. The profile includes initialization and JIT warmup, so it is used
+to locate work rather than assign precise percentages.
+
+[Node's binding](https://github.com/nodejs/node/blob/v24.22.1/src/node_url.cc) parses ASCII
+input without a UTF-8 copy and returns the serialized URL while updating a reusable
+component buffer. Tuki's binding now borrows ASCII input, combines parsing with the
+clone restriction mark, creates result strings without an intermediate Rust string,
+and avoids a component snapshot when only serialization is needed. Component snapshots
+also use the existing GC-rooted value list directly instead of an intermediate vector.
+
+Seven rounds rotated the three executables. Inputs, warmups, iteration counts, checksums,
+JIT settings and GC settings stayed the same. Median nanoseconds per operation:
+
+| Operation      | Tuki before | Tuki after | Node 24.22.1 |
+| -------------- | ----------: | ---------: | -----------: |
+| construct      |       1,417 |      1,206 |          329 |
+| construct-base |       1,766 |      1,638 |          504 |
+| get-component  |         117 |        117 |           15 |
+| set-component  |       1,097 |      1,045 |          333 |
+| get-all        |       1,311 |      1,311 |          126 |
+| serialize      |          58 |         58 |            4 |
+
+Construction time fell by about 15%, and construction with a base by about 7%.
+The remaining gap includes JavaScript getter and method dispatch, native-call overhead,
+conversion and object allocation. Repeated `serialize` and `get-component` calls use
+cached data without calling Ada, yet they still differ substantially from Node. Sharing
+a parser does not give the runtimes the same costs around it.
+
+Other workloads remain in the raw results. For example, the unchanged `idna-ascii`
+workload measured 656 ns/op in the candidate versus 629 ns/op in the baseline. The
+comparison does not establish a general speedup or a new memory-consumption bound.
+
+To compare another saved baseline:
+
+```sh
+python3 examples/bench/url.py \
+    --tuki target/release/tuki \
+    --baseline /path/to/saved/tuki \
+    --baseline-name tuki-before \
+    --node /path/to/node-24.22.1 \
+    --rounds 7 --output results.json
+```
+
 ## API timings
 
 Median nanoseconds per operation. Lower is better. Component writes include a read

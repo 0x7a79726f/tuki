@@ -191,6 +191,20 @@ impl<'js> JsString<'js> {
         self.value.raw.as_string().to_utf8()
     }
 
+    /// Visit UTF-8 text without copying ASCII strings. Other representations
+    /// use a temporary conversion, replacing lone surrogates with U+FFFD.
+    pub fn with_utf8<R>(&self, visit: impl FnOnce(&str) -> R) -> R {
+        self.with_view(|view| {
+            if let Utf16View::Ascii(bytes) = view
+                && let Ok(text) = std::str::from_utf8(bytes)
+            {
+                return visit(text);
+            }
+
+            visit(&self.to_utf8())
+        })
+    }
+
     /// The UTF-8 length of the string, with lone surrogates counted as U+FFFD.
     pub fn utf8_len(&self) -> usize {
         self.with_view(|view| match view {

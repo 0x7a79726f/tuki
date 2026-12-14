@@ -1,5 +1,7 @@
 use tuki_core::op;
-use tuki_core::values::{Array, Ctx, Error, NativeObject, Object, Result, Uint8Array};
+use tuki_core::values::{
+    Array, Ctx, Error, JsString, NativeObject, Object, Result, Uint8Array, Value, Values,
+};
 use tuki_url_native::{Url, UrlSearchParams};
 
 /// The same native handle is retained by a URL and its associated search parameters.
@@ -68,43 +70,70 @@ impl UrlState {
 #[op]
 pub fn url_parse<'js>(
     ctx: Ctx<'js>,
-    input: String,
-    base: Option<String>,
+    input: JsString<'js>,
+    base: Option<JsString<'js>>,
+    target: Option<Object<'js>>,
 ) -> Result<Option<NativeObject<'js, UrlState>>> {
-    let Ok(url) = Url::parse(&input, base.as_deref()) else {
+    let parsed = with_url_input(&input, base.as_ref(), |input, base| {
+        Url::parse(input, base).ok()
+    });
+    let Some(url) = parsed else {
         return Ok(None);
     };
+
+    if let Some(target) = target {
+        tuki_core::structured_data::mark_uncloneable(target)?;
+    }
 
     NativeObject::new(ctx, UrlState::new(Some(url), None)).map(Some)
 }
 
-#[op]
-pub fn url_can_parse(input: String, base: Option<String>) -> bool {
-    Url::can_parse(&input, base.as_deref())
+fn with_url_input<R>(
+    input: &JsString<'_>,
+    base: Option<&JsString<'_>>,
+    operation: impl FnOnce(&str, Option<&str>) -> R,
+) -> R {
+    input.with_utf8(|input| match base {
+        Some(base) => base.with_utf8(|base| operation(input, Some(base))),
+        None => operation(input, None),
+    })
 }
 
 #[op]
-pub fn url_get(state: NativeObject<'_, UrlState>, component: String) -> Result<String> {
+pub fn url_can_parse(input: JsString<'_>, base: Option<JsString<'_>>) -> bool {
+    with_url_input(&input, base.as_ref(), |input, base| {
+        Url::can_parse(input, base)
+    })
+}
+
+#[op]
+pub fn url_get<'js>(
+    ctx: Ctx<'js>,
+    state: NativeObject<'js, UrlState>,
+    component: String,
+) -> Result<Value<'js>> {
     let state = state.borrow()?;
     let url = state
         .url
         .as_ref()
         .ok_or_else(|| Error::type_error("Expected a URL"))?;
 
-    Ok(match component.as_str() {
-        "href" => url.href().into(),
-        "origin" => url.origin(),
-        "protocol" => url.protocol().into(),
-        "username" => url.username().into(),
-        "password" => url.password().into(),
-        "host" => url.host().into(),
-        "hostname" => url.hostname().into(),
-        "port" => url.port().into(),
-        "pathname" => url.pathname().into(),
-        "search" => url.search().into(),
-        "hash" => url.hash().into(),
+    let value = match component.as_str() {
+        "href" => url.href(),
+        "origin" => return Ok(ctx.string(&url.origin())),
+        "protocol" => url.protocol(),
+        "username" => url.username(),
+        "password" => url.password(),
+        "host" => url.host(),
+        "hostname" => url.hostname(),
+        "port" => url.port(),
+        "pathname" => url.pathname(),
+        "search" => url.search(),
+        "hash" => url.hash(),
         _ => return Err(Error::type_error("Unknown URL component")),
-    })
+    };
+
+    Ok(ctx.string(value))
 }
 
 #[op]
@@ -127,9 +156,9 @@ pub fn url_snapshot<'js>(ctx: Ctx<'js>, state: NativeObject<'js, UrlState>) -> R
         components.hash_start.unwrap_or(end),
     ];
     let ascii = href.is_ascii();
-    let mut values = Vec::with_capacity(8);
+    let values = Values::new(ctx);
 
-    values.push(ctx.string(href));
+    values.push(ctx.string(href))?;
 
     for offset in offsets {
         // Ada reports byte offsets. WHATWG serialization is ASCII, but keep
@@ -143,10 +172,10 @@ pub fn url_snapshot<'js>(ctx: Ctx<'js>, state: NativeObject<'js, UrlState>) -> R
                 .count()
         };
 
-        values.push(ctx.number(offset as f64));
+        values.push(ctx.number(offset as f64))?;
     }
 
-    Array::from_iter(ctx, values)
+    Array::from_values(ctx, &values)
 }
 
 #[op]

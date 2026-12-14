@@ -10,7 +10,7 @@ declare module 'tuki:url/ops' {
         readonly [patternBrand]: true;
     }
 
-    export function urlParse(input: string, base?: string): NativeURL | null;
+    export function urlParse(input: string, base?: string, target?: object): NativeURL | null;
     export function urlCanParse(input: string, base?: string): boolean;
     export type URLSnapshot = [string, number, number, number, number, number, number, number];
     export function urlSnapshot(state: NativeURL): URLSnapshot;

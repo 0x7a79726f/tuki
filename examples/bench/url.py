@@ -21,7 +21,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--tuki', required=True)
     parser.add_argument('--before')
-    parser.add_argument('--baseline', help='Also time the previous URL backend')
+    parser.add_argument('--baseline', help='Also time a baseline URL implementation')
+    parser.add_argument('--baseline-name', default='tuki-rust-patterns')
     parser.add_argument('--node', required=True)
     parser.add_argument('--bun')
     parser.add_argument('--deno')
@@ -35,7 +36,12 @@ def main():
         'node': [str(pathlib.Path(arguments.node).resolve())],
     }
     if arguments.baseline:
-        runtimes['tuki-rust-patterns'] = [str(pathlib.Path(arguments.baseline).resolve())]
+        if (
+            arguments.baseline_name in runtimes
+            or arguments.baseline_name in ('bun', 'deno')
+        ):
+            parser.error('--baseline-name must differ from the other runtime names')
+        runtimes[arguments.baseline_name] = [str(pathlib.Path(arguments.baseline).resolve())]
     if arguments.bun:
         runtimes['bun'] = [str(pathlib.Path(arguments.bun).resolve())]
     if arguments.deno:

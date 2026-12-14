@@ -55,6 +55,7 @@ function prepare(): void {
 interface State {
     handle: NativeURL;
     snapshot: URLSnapshot | null;
+    href: string | undefined;
     origin: string | undefined;
     // Iteration crosses the native boundary once per mutation, while every next()
     // observes the current list. The cache is private and never returned to callers.
@@ -73,8 +74,19 @@ function snapshot(state: State): URLSnapshot {
     return state.snapshot;
 }
 
+function href(state: State): string {
+    if (state.snapshot !== null) {
+        return state.snapshot[0];
+    }
+
+    state.href ??= urlGet(state.handle, 'href');
+
+    return state.href;
+}
+
 function invalidate(state: State): void {
     state.snapshot = null;
+    state.href = undefined;
     state.origin = undefined;
 }
 
@@ -89,11 +101,12 @@ export class URL {
     #params: URLSearchParams | undefined;
 
     constructor(url: unknown, base: unknown = undefined) {
-        urlMark(this);
         if (url === internal) {
+            urlMark(this);
             this.#state = {
                 handle: base as NativeURL,
                 snapshot: null,
+                href: undefined,
                 origin: undefined,
                 entries: null,
             };
@@ -105,13 +118,13 @@ export class URL {
 
         const input = conversion(url, 'URL input');
         const baseURL = base === undefined ? undefined : conversion(base, 'URL base');
-        const handle = urlParse(input, baseURL);
+        const handle = urlParse(input, baseURL, this);
 
         if (handle == null) {
             throw invalidURL(input, baseURL);
         }
 
-        this.#state = { handle, snapshot: null, origin: undefined, entries: null };
+        this.#state = { handle, snapshot: null, href: undefined, origin: undefined, entries: null };
     }
 
     static {
@@ -163,15 +176,15 @@ export class URL {
     }
 
     toString(): string {
-        return snapshot(urlState(this))[0];
+        return href(urlState(this));
     }
 
     toJSON(): string {
-        return snapshot(urlState(this))[0];
+        return href(urlState(this));
     }
 
     get href(): string {
-        return snapshot(urlState(this))[0];
+        return href(urlState(this));
     }
 
     set href(value: unknown) {
@@ -368,6 +381,7 @@ export class URLSearchParams {
         this.#state = {
             handle: constructParams(init),
             snapshot: null,
+            href: undefined,
             origin: undefined,
             entries: null,
         };

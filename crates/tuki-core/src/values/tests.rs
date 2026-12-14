@@ -7,6 +7,23 @@ use super::{
 use crate::runtime::engine::Engine;
 
 #[test]
+fn string_utf8_views_preserve_scalars_and_replace_lone_surrogates() {
+    let engine = Engine::new().unwrap();
+
+    engine.with(|ctx| {
+        for text in ["ascii", "\u{ff}", "\u{1f4a9}"] {
+            let string = JsString::from_js(ctx, ctx.string(text)).unwrap();
+
+            assert_eq!(string.with_utf8(str::to_owned), text);
+        }
+
+        let string = JsString::from_js(ctx, ctx.string_from_utf16(&[0xd800, 0x61])).unwrap();
+
+        assert_eq!(string.with_utf8(str::to_owned), "\u{fffd}a");
+    });
+}
+
+#[test]
 fn escaped_roots_are_revoked_before_vm_destruction() {
     let (persistent, exception) = {
         let engine = Engine::new().unwrap();
