@@ -15,9 +15,12 @@ export function BenchmarkDashboard() {
     useEffect(() => {
         const controller = new AbortController();
         async function load() {
-            const response = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/benchmark-data/catalog.json`, {
-                signal: controller.signal,
-            });
+            const response = await fetch(
+                `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/benchmark-data/catalog.json`,
+                {
+                    signal: controller.signal,
+                },
+            );
             if (!response.ok)
                 throw new Error(`Benchmark data could not be loaded (${response.status})`);
             const value: BenchmarkCatalog = await response.json();

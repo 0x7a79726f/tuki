@@ -82,7 +82,11 @@ export async function verifySource(pin) {
     };
     const revision = await command('git', ['rev-parse', 'HEAD'], offline);
     const origin = await command('git', ['remote', 'get-url', 'origin'], offline);
-    const changes = await command('git', ['status', '--porcelain', '--untracked-files=no'], offline);
+    const changes = await command(
+        'git',
+        ['status', '--porcelain', '--untracked-files=no'],
+        offline,
+    );
 
     if (revision !== pin.revision || origin !== pin.repository || changes) {
         throw new Error(`Source identity or tracked contents differ for ${pin.suite}`);

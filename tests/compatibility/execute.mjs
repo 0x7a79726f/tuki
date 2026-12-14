@@ -271,7 +271,10 @@ export async function executeUpstream(entry, context) {
             async function prepareTree(name) {
                 const work = path.join(temporary, name);
                 await fs.mkdir(work);
-                await copyFixtureTree(path.join(context.directory, 'test'), path.join(work, 'test'));
+                await copyFixtureTree(
+                    path.join(context.directory, 'test'),
+                    path.join(work, 'test'),
+                );
                 const file = path.join(work, entry.file);
                 if (hash(await fs.readFile(file)) !== entry.sha256) {
                     throw new Error('Source changed after inventory');
