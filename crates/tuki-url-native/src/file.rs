@@ -13,11 +13,9 @@ fn encode_component(output: &mut String, bytes: &[u8], windows: bool) {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
     for &byte in bytes {
+        // The same characters that Node's pathToFileURL() escapes.
         let encode = !(0x21..=0x7e).contains(&byte)
-            || matches!(
-                byte,
-                b'"' | b'#' | b'<' | b'>' | b'?' | b'^' | b'`' | b'{' | b'}' | b'/' | b'%'
-            )
+            || br##""#%<>?[]^`{|}~/"##.contains(&byte)
             || (!windows && byte == b'\\');
 
         if encode {
@@ -210,6 +208,15 @@ mod tests {
         assert_eq!(url.as_str(), "file:///tmp/a%20%3F%23%25%5C%FF");
         assert_eq!(file_path(&url).unwrap(), path);
         assert!(file_url(Path::new("relative/file")).is_err());
+    }
+
+    #[test]
+    fn unix_file_urls_escape_the_characters_that_node_escapes() {
+        let path = Path::new("/tmp/RUNNER~1/[id]|name");
+        let url = file_url(path).unwrap();
+
+        assert_eq!(url.as_str(), "file:///tmp/RUNNER%7E1/%5Bid%5D%7Cname");
+        assert_eq!(file_path(&url).unwrap(), path);
     }
 
     #[test]

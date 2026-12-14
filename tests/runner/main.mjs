@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -244,7 +245,8 @@ async function runEntry(entry, runtime, options) {
         if (runtime.name === 'tuki') {
             result = applyExpectation(
                 result,
-                failureSnapshot(result, await fs.realpath(prepared.temporary)),
+                // Module URLs keep Windows short names, which only the non-native form does.
+                failureSnapshot(result, realpathSync(prepared.temporary)),
                 libjsExpectation(entry.id),
             );
         }

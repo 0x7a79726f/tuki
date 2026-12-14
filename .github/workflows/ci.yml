@@ -96,22 +96,19 @@ jobs:
       # A standalone engine build has no native archive to provide AK's math symbols. Compile them
       # from the LLVM libc headers that the engine pins. Run outside the repository because its
       # Cargo config sets LADYBIRD_LINKS_AK, which skips that compilation.
+      # Windows would also need the rest of AK's C++ to link. The workspace tests still run
+      # JIT-compiled native calls there.
       - name: Typed native call code generation
+        if: matrix.os != 'windows-2025'
         run: |
           port=third_party/ladybird/Meta/CMake/vcpkg/overlay-ports/llvm-libc
           revision=$(jq -r '."version-string"' "$port/vcpkg.json")
-          llvm="${RUNNER_TEMP//\\//}/llvm"
+          llvm="$RUNNER_TEMP/llvm"
           git init --quiet "$llvm"
-          git -C "$llvm" config core.longpaths true
           git -C "$llvm" remote add origin https://github.com/llvm/llvm-project
           git -C "$llvm" sparse-checkout set libc
           git -C "$llvm" fetch --quiet --depth=1 --filter=blob:none origin "$revision"
           git -C "$llvm" checkout --quiet FETCH_HEAD
-          # Running outside the repository also drops the Windows linker setting.
-          if [[ $RUNNER_OS == Windows ]]; then
-            export CXX=clang-cl
-            export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link
-          fi
           workspace="$PWD"
           cd "$RUNNER_TEMP"
           LLVM_LIBC_INCLUDE_DIR="$llvm/libc" cargo test \
