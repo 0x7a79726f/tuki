@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -229,6 +230,29 @@ function queries(entry) {
     ].sort();
 }
 
+// Native recursive copies avoid a JS filesystem round trip for every fixture.
+// APFS and reflink-capable Linux filesystems can share immutable data blocks;
+// both copies still have independent writable files. Never use hard links.
+export async function copyFixtureTree(source, destination) {
+    const args =
+        process.platform === 'darwin'
+            ? ['-cRP', source, destination]
+            : process.platform === 'linux'
+              ? ['-RP', '--preserve=mode,timestamps', '--reflink=auto', source, destination]
+              : null;
+    if (args) {
+        const result = await execute('cp', args, { timeout: 1200000 });
+        if (!result.failure && !result.signal && result.code === 0) return;
+        // Older/non-GNU cp implementations or unsupported clone operations.
+        await fs.rm(destination, { recursive: true, force: true });
+    }
+    await fs.cp(source, destination, {
+        recursive: true,
+        verbatimSymlinks: true,
+        mode: constants.COPYFILE_FICLONE,
+    });
+}
+
 export async function executeUpstream(entry, context) {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-'));
     const started = performance.now();
@@ -247,9 +271,7 @@ export async function executeUpstream(entry, context) {
             async function prepareTree(name) {
                 const work = path.join(temporary, name);
                 await fs.mkdir(work);
-                await fs.cp(path.join(context.directory, 'test'), path.join(work, 'test'), {
-                    recursive: true,
-                });
+                await copyFixtureTree(path.join(context.directory, 'test'), path.join(work, 'test'));
                 const file = path.join(work, entry.file);
                 if (hash(await fs.readFile(file)) !== entry.sha256) {
                     throw new Error('Source changed after inventory');
@@ -280,6 +302,10 @@ export async function executeUpstream(entry, context) {
                     attempted: false,
                 };
             }
+            // The reference has finished; release its entire fixture tree before
+            // preparing Tuki's independent copy to reduce peak temporary storage.
+            await fs.rm(referenceTree.options.cwd, { recursive: true, force: true });
+            if (context.signal.aborted) return { status: 'not-executed', reason: 'Run cancelled' };
             const runtimeTree = await prepareTree('runtime');
             const output = await execute(
                 context.runtime.executable,

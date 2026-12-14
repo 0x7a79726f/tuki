@@ -5,13 +5,21 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
-import { classifyProcess, controlledEnvironment, executeUpstream, wptOutcome } from './execute.mjs';
+import {
+    classifyProcess,
+    controlledEnvironment,
+    copyFixtureTree,
+    executeUpstream,
+    wptOutcome,
+} from './execute.mjs';
 import { hash, manifestFiles, nodeGroup, wptRelevance } from './inventory.mjs';
 import { selectedForShard } from './main.mjs';
 import { summarize, finishReport, mergeReports, exportSnapshot } from './report.mjs';
 import { prepareWebsite } from './prepare-website.mjs';
 import { publicResult } from './public-data.mjs';
 import { executableSha256, root } from '../runner/runtimes.mjs';
+import { progress } from '../runner/progress.mjs';
+import { checkoutSource, command } from './sources.mjs';
 
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-self-'));
 const result = (id, status, extra = {}) => ({
@@ -157,6 +165,95 @@ try {
         );
     }
 
+    // Exercise the actual sparse acquisition against a local Git remote.
+    const remote = path.join(temporary, 'git-source');
+    const sparse = path.join(temporary, 'git-sparse');
+    await command('git', ['init', remote]);
+    await command('git', ['config', 'uploadpack.allowFilter', 'true'], { cwd: remote });
+    for (const relative of [
+        'test/parallel/test.js',
+        'tools/test.py',
+        'src/node_version.h',
+        'LICENSE',
+        'deps/unused',
+    ]) {
+        const filename = path.join(remote, relative);
+        await fs.mkdir(path.dirname(filename), { recursive: true });
+        await fs.writeFile(filename, relative);
+    }
+    await command('git', ['add', '.'], { cwd: remote });
+    await command(
+        'git',
+        [
+            '-c',
+            'user.name=Fixture',
+            '-c',
+            'user.email=fixture@example.invalid',
+            'commit',
+            '-m',
+            'fixture',
+        ],
+        { cwd: remote },
+    );
+    const revision = await command('git', ['rev-parse', 'HEAD'], { cwd: remote });
+    await checkoutSource(
+        { suite: 'node', repository: pathToFileURL(remote).href, revision },
+        sparse,
+    );
+    assert.equal(
+        await fs.readFile(path.join(sparse, 'test/parallel/test.js'), 'utf8'),
+        'test/parallel/test.js',
+    );
+    await assert.rejects(fs.access(path.join(sparse, 'deps/unused')), { code: 'ENOENT' });
+    assert((await command('git', ['ls-files'], { cwd: sparse })).includes('deps/unused'));
+    assert.equal(
+        await command('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: sparse }),
+        '',
+    );
+
+    let progressOutput = '';
+    const meter = progress('fixtures', 2, {
+        isTTY: true,
+        write(value) {
+            progressOutput += value;
+        },
+    });
+    meter.advance();
+    meter.advance();
+    meter.finish();
+    assert(progressOutput.includes('0/2'));
+    assert(progressOutput.includes('2/2'));
+    assert(progressOutput.endsWith('\n'));
+    let nonTTY = '';
+    const logMeter = progress('fixtures', 2, {
+        write(value) {
+            nonTTY += value;
+        },
+    });
+    logMeter.advance();
+    logMeter.advance();
+    logMeter.finish();
+    assert(nonTTY.startsWith('fixtures: 0/2\n'));
+    assert(nonTTY.endsWith('fixtures: 2/2\n'));
+    assert(!nonTTY.includes('\x1b'));
+
+    // Copy-on-write or regular copies must both preserve fixture independence.
+    const copySource = path.join(temporary, 'copy-source');
+    const copyDestination = path.join(temporary, 'copy-destination');
+    await fs.mkdir(copySource);
+    await fs.writeFile(path.join(copySource, 'data'), 'original');
+    if (process.platform !== 'win32') {
+        await fs.symlink('data', path.join(copySource, 'relative-link'));
+    }
+    await copyFixtureTree(copySource, copyDestination);
+    if (process.platform !== 'win32') {
+        assert.equal(await fs.readlink(path.join(copyDestination, 'relative-link')), 'data');
+        await fs.writeFile(path.join(copyDestination, 'relative-link'), 'changed');
+    } else {
+        await fs.writeFile(path.join(copyDestination, 'data'), 'changed');
+    }
+    assert.equal(await fs.readFile(path.join(copySource, 'data'), 'utf8'), 'original');
+
     const environment = controlledEnvironment(temporary);
     const sourceDirectory = path.join(temporary, 'source');
     await fs.mkdir(path.join(sourceDirectory, 'test/parallel'), { recursive: true });
@@ -190,6 +287,9 @@ try {
         'passed',
         'Reference mutations must not reach the runtime fixture',
     );
+    await assert.rejects(fs.access(path.join(sourceDirectory, 'test/parallel/mutation')), {
+        code: 'ENOENT',
+    });
     assert.equal(
         await executableSha256(path.join(sourceDirectory, fixtureFile)),
         hash(fixtureSource),

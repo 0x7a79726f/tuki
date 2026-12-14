@@ -7,6 +7,7 @@ import { execute, parseProtocol, processFailure } from './execute.mjs';
 import { executableSha256, pinnedNode, root, runtimeAdapter } from './runtimes.mjs';
 import { applyExpectation, failureSnapshot, libjsExpectation } from './expectations.mjs';
 import { runPool } from './pool.mjs';
+import { progress } from './progress.mjs';
 
 function optionsFrom(arguments_) {
     const options = {
@@ -391,6 +392,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
     if (!entries.length) throw new Error('No applicable test files selected');
 
     const results = new Array(entries.length);
+    const meter = progress(`${options.mode} files`, entries.length);
 
     // Drain each parallel batch before entering an exclusive scenario.
     for (let begin = 0; begin < entries.length;) {
@@ -405,6 +407,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
                 };
             }
 
+            meter.advance();
             begin++;
             continue;
         }
@@ -423,9 +426,11 @@ export async function main(arguments_ = process.argv.slice(2)) {
                     failure: error.stack,
                 };
             }
+            meter.advance();
         });
         begin = end;
     }
+    meter.finish();
 
     const reportedResults = results.filter(
         (result) => !options.testName || result.status !== 'pass' || result.records?.length !== 0,
