@@ -283,3 +283,27 @@ test('stdout and stderr complete concurrent writes awaited at module top level',
     equal(result.stdout.toString(), 'x'.repeat(2 * 1024 * 1024) + 'done');
     equal(result.stderr.toString(), 'y'.repeat(2 * 1024 * 1024) + 'done');
 });
+
+test('setBlocking(true) on a piped stdout keeps large writes before an explicit exit', async () => {
+    // The pipe holds less than this, so the write only completes if it blocks.
+    const size = 512 * 1024;
+    const child = spawn(
+        process.execPath,
+        [
+            '-e',
+            `
+            process.stdout._handle.setBlocking(true);
+            process.stdout.write('x'.repeat(${size}));
+            process.exit(0);
+            `,
+        ],
+        { stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    let received = 0;
+    child.stdout.on('data', (chunk) => (received += chunk.length));
+
+    const [code] = await once(child, 'close');
+
+    equal(code, 0);
+    equal(received, size);
+});

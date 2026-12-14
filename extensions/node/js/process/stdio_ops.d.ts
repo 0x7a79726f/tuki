@@ -3,6 +3,7 @@ declare module 'tuki:node-stream/ops' {
     export function stdioWrite(
         fd: number,
         chunk: Uint8Array,
+        blocking: boolean,
     ): [unknown, Promise<void | import('tuki:node/errors').ErrorContext>] | undefined;
     export function stdioRead(
         fd: number,

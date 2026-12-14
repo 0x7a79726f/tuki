@@ -42,8 +42,16 @@ impl<'js> IntoJs<'js> for WriteResult {
     }
 }
 
+/// Writes a chunk to a standard stream. Pipes and sockets complete asynchronously
+/// unless `blocking` is set, which `_handle.setBlocking(true)` does so that output is
+/// not lost when the process exits.
 #[op]
-pub fn stdio_write<'js>(ctx: Ctx<'js>, fd: u32, bytes: Bytes) -> Result<Value<'js>> {
+pub fn stdio_write<'js>(
+    ctx: Ctx<'js>,
+    fd: u32,
+    bytes: Bytes,
+    blocking: bool,
+) -> Result<Value<'js>> {
     if let Some(stream) = StdioStream::from_fd(fd)
         && let Some(redirect) = stdio::redirected(ctx)
     {
@@ -56,6 +64,10 @@ pub fn stdio_write<'js>(ctx: Ctx<'js>, fd: u32, bytes: Bytes) -> Result<Value<'j
         let mut output = platform::duplicate_output(fd)?;
         if platform::synchronous(&output)? {
             output.write_all(&bytes.0).map_err(platform::write_error)?;
+            return Ok(None);
+        }
+        if blocking {
+            platform::write_blocking(output, &bytes.0)?;
             return Ok(None);
         }
         let written = platform::try_write(&output, &bytes.0)?;
@@ -245,6 +257,29 @@ mod platform {
         Ok(())
     }
 
+    /// Write everything, waiting for the reader whenever the pipe is full.
+    pub fn write_blocking(output: File, bytes: &[u8]) -> io::Result<()> {
+        let mut written = try_write(&output, bytes)?;
+        while written < bytes.len() {
+            let mut descriptor = libc::pollfd {
+                fd: output.as_raw_fd(),
+                events: libc::POLLOUT,
+                revents: 0,
+            };
+            // SAFETY: descriptor is initialized and poll only borrows its fd.
+            let ready = unsafe { libc::poll(&mut descriptor, 1, -1) };
+            if ready < 0 {
+                let error = io::Error::last_os_error();
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(error);
+            }
+            written += try_write(&output, &bytes[written..])?;
+        }
+        Ok(())
+    }
+
     pub async fn write_remaining(output: File, bytes: Vec<u8>, written: usize) -> io::Result<()> {
         let (cancel, cancelled) = UnixStream::pair()?;
         let worker =
@@ -368,6 +403,10 @@ mod platform {
     pub fn try_write(_: &File, _: &[u8]) -> io::Result<usize> {
         // Windows terminals write asynchronously; files and pipes write inline.
         Ok(0)
+    }
+
+    pub fn write_blocking(output: File, bytes: &[u8]) -> io::Result<()> {
+        write_console(output, bytes)
     }
 
     pub async fn write_remaining(output: File, bytes: Vec<u8>, written: usize) -> io::Result<()> {
@@ -527,6 +566,10 @@ mod platform {
     }
 
     pub fn try_write(_: &File, _: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    pub fn write_blocking(_: File, _: &[u8]) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 

@@ -99,20 +99,38 @@ export class Stdin extends Readable {
     }
 }
 
+// Node's stdout and stderr are backed by a libuv handle. Tools such as TypeScript call
+// `_handle.setBlocking(true)` so that pipe output is complete when they exit.
+class StdioHandle {
+    readonly fd: number;
+    blocking = false;
+
+    constructor(fd: number) {
+        this.fd = fd;
+    }
+
+    setBlocking(blocking: boolean): number {
+        this.blocking = !!blocking;
+        return 0;
+    }
+}
+
 export class StdioOutput extends Writable {
     #fd: number;
     #pending: unknown = undefined;
+    _handle: StdioHandle;
 
     constructor(fd: number) {
         super({ decodeStrings: true, autoDestroy: false });
         this.#fd = fd;
+        this._handle = new StdioHandle(fd);
         describe(this, fd);
     }
 
     _write(chunk: Uint8Array, _encoding: string, callback: Function): void {
         let pending: ReturnType<typeof stdioWrite>;
         try {
-            pending = stdioWrite(this.#fd, chunk);
+            pending = stdioWrite(this.#fd, chunk, this._handle.blocking);
         } catch (error) {
             callback(isErrorContext(error) ? uvException(error) : error);
             return;
