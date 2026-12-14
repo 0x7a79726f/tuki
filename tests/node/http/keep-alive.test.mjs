@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { Buffer } from 'node:buffer';
+import { Socket } from 'node:net';
 import { httpConnection } from '../../harness/http.mjs';
 import { test, assert, assertStrictEquals as equal } from '../../harness/mod.mjs';
 
@@ -99,5 +100,36 @@ test('HTTP/1 keeps concurrent persistent sockets alive across response writes', 
     } finally {
         await Promise.all(clients.map((client) => client.close()));
         await new Promise((resolve) => server.close(resolve));
+    }
+});
+
+test('HTTP server remains usable if an accepted socket rejects TCP_NODELAY', async () => {
+    const original = Socket.prototype.setNoDelay;
+    const server = createServer((request, response) => {
+        response.writeHead(200, { 'Content-Length': '2' });
+        response.end('ok');
+    });
+    const clients = [];
+    let rejected = 0;
+    try {
+        Socket.prototype.setNoDelay = function (enabled) {
+            if (this.server === server && rejected++ === 0) {
+                const error = new Error('setsockopt EINVAL');
+                error.syscall = 'setsockopt';
+                error.code = 'EINVAL';
+                throw error;
+            }
+            return original.call(this, enabled);
+        };
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        for (let i = 0; i < 2; i++) {
+            const client = await httpConnection(server.address().port);
+            clients.push(client);
+            equal((await client.request()).body.toString(), 'ok');
+        }
+    } finally {
+        Socket.prototype.setNoDelay = original;
+        await Promise.all(clients.map((client) => client.close()));
+        if (server.listening) await new Promise((resolve) => server.close(resolve));
     }
 });

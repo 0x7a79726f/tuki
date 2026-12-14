@@ -413,8 +413,16 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
     };
     server.on(secure ? 'secureConnection' : 'connection', (socket: any) => {
         sockets.add(socket);
-        // Match Node HTTP's default (net.Socket alone need not use TCP_NODELAY).
-        socket.setNoDelay(opts.noDelay !== false);
+        // TCP_NODELAY is an optional transport optimization. An accepted peer
+        // can disconnect before JS receives it; some platforms reject the
+        // socket option in that state. Never let setsockopt failure escape the
+        // HTTP connection listener and terminate the entire accept loop.
+        try {
+            socket.setNoDelay(opts.noDelay !== false);
+        } catch (error) {
+            if (!(error instanceof Error) || !('syscall' in error) ||
+                error.syscall !== 'setsockopt') throw error;
+        }
         socket.once('close', () => {
             sockets.delete(socket);
             idleSockets.delete(socket);
