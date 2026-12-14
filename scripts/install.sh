@@ -63,7 +63,87 @@ chmod 755 "$stage/tuki"
 [ "$("$stage/tuki" --version)" = "tuki $version" ] || fail "Downloaded executable failed the version check"
 mv -f "$stage/tuki" "$prefix/bin/tuki"
 printf 'Installed Tuki %s to %s\n' "$version" "$prefix/bin/tuki"
-case ":$PATH:" in
-    *":$prefix/bin:"*) ;;
-    *) printf 'Add %s to PATH in your shell configuration.\n' "$prefix/bin" ;;
-esac
+
+# Shell startup files are written only after a successful installation.
+# Do not evaluate user-supplied paths as shell code.
+shell_quote() {
+    printf "'"
+    printf '%s' "$1" | sed "s/'/'\\\\''/g"
+    printf "'"
+}
+
+fish_quote() {
+    printf "'"
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
+    printf "'"
+}
+
+append_config() {
+    config=$1
+    line=$2
+    if [ -f "$config" ] && grep -Fqx -- "$line" "$config"; then
+        return 0
+    fi
+    if mkdir -p "$(dirname "$config")" &&
+        printf '\n# Tuki\n%s\n' "$line" >> "$config"; then
+        status "Updated $config"
+        return 0
+    fi
+    status "Could not update $config"
+    return 1
+}
+
+configure_path() {
+    bin=$prefix/bin
+    # Use an absolute directory, even for a relative TUKI_INSTALL override.
+    bin=$(cd "$bin" && pwd -P) || return 1
+    case ":$PATH:" in *":$bin:"*) return 0 ;; esac
+    quoted=$(shell_quote "$bin")
+    if [ "${TUKI_NO_MODIFY_PATH:-0}" = 1 ] || [ "${CI:-}" = true ] || [ "${GITHUB_ACTIONS:-}" = true ]; then
+        status "Add Tuki to PATH with: export PATH=$quoted:\"\$PATH\""
+        return 0
+    fi
+    # Newlines and colons cannot be represented safely as PATH entries.
+    case "$bin" in
+        *:*|*'
+'*) status "Cannot configure PATH automatically for this installation directory."; return 1 ;;
+    esac
+    line="case \":\$PATH:\" in *:$quoted:*) ;; *) export PATH=$quoted:\"\$PATH\" ;; esac"
+    case "${SHELL:-sh}" in
+        bash|*/bash)
+            rc=$HOME/.bashrc
+            append_config "$rc" "$line" || return 1
+            # Bash login shells read the first existing login startup file.
+            if [ -f "$HOME/.bash_profile" ]; then login=$HOME/.bash_profile
+            elif [ -f "$HOME/.bash_login" ]; then login=$HOME/.bash_login
+            else login=$HOME/.profile
+            fi
+            append_config "$login" "$line" || return 1
+            ;;
+        zsh|*/zsh)
+            rc=${ZDOTDIR:-$HOME}/.zshrc
+            append_config "$rc" "$line" || return 1
+            ;;
+        fish|*/fish)
+            rc=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/tuki.fish
+            append_config "$rc" "fish_add_path --path $(fish_quote "$bin")" || return 1
+            status "To use Tuki in this terminal, run:"
+            status "  source $(fish_quote "$rc")"
+            return 0
+            ;;
+        sh|dash|ash|ksh|mksh|*/sh|*/dash|*/ash|*/ksh|*/mksh)
+            rc=$HOME/.profile
+            append_config "$rc" "$line" || return 1
+            ;;
+        *)
+            status "To add Tuki to PATH, configure your shell to include $bin"
+            return 0
+            ;;
+    esac
+    status "Tuki will be available in new terminals. To use it now, run:"
+    status "  . $(shell_quote "$rc")"
+}
+
+if ! configure_path; then
+    status "Tuki is installed. Add $prefix/bin to PATH manually."
+fi
