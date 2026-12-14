@@ -113,6 +113,33 @@ fn heap_stored_values_survive_collection_without_stack_roots() {
 }
 
 #[test]
+fn restored_values_keep_their_root_after_the_persistent_handle_is_dropped() {
+    let engine = Engine::new().unwrap();
+
+    engine.with(|ctx| {
+        let restored = {
+            let object = Object::new(ctx).unwrap();
+            object.define("answer", 42).unwrap();
+            let persistent = Persistent::save(object.as_value());
+
+            Box::new([
+                persistent.value(ctx).unwrap(),
+                persistent.value(ctx).unwrap(),
+            ])
+        };
+
+        // SAFETY: Restored values retain precise roots independently of the
+        // original object and persistent handle, including in heap containers.
+        unsafe { ctx.vm().heap().collect_garbage_without_scanning_the_stack() };
+
+        for value in restored.iter() {
+            assert_eq!(value.as_object().unwrap().get::<i32>("answer").unwrap(), 42);
+        }
+        assert!(restored[0].strict_equals(&restored[1]));
+    });
+}
+
+#[test]
 fn native_callback_reentry_reports_borrow_conflicts() {
     let engine = Engine::new().unwrap();
     let calls = Rc::new(RefCell::new(0));
