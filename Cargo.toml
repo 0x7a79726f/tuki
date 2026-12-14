@@ -27,3 +27,6 @@ opt-level = 3
 
 [profile.release.package.flapc]
 opt-level = 3
+
+[profile.release]
+debug = "line-tables-only"

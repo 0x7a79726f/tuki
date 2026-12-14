@@ -11,8 +11,9 @@ use tuki_runtime::{ProcessConfig, ProcessSignalEvents, error::TukiError};
 #[command(
     name = "tuki",
     version,
+    disable_version_flag = true,
     about = "A lightweight JavaScript and TypeScript runtime",
-    long_about = None
+    long_about = None,
 )]
 struct Cli {
     /// Disable LibJS's optimizing JIT and execute using the interpreter
@@ -99,6 +100,15 @@ struct Cli {
     /// Script path followed by arguments passed to the script
     #[arg(value_name = "FILE_OR_ARG", trailing_var_arg = true)]
     args: Vec<String>,
+
+    /// Print version
+    #[arg(
+        short = 'v',
+        long = "version",
+        short_alias = 'V',
+        action = clap::ArgAction::Version
+    )]
+    version: Option<bool>,
 
     // Split from the first positional after parsing. Inline evaluation and
     // package scripts also use this field for their first forwarded argument.
@@ -327,9 +337,7 @@ fn main() {
     // Installed first so that panics during startup are reported too.
     panic::install();
 
-    let matches = Cli::command()
-        .mut_arg("version", |arg| arg.short('v').short_alias('V'))
-        .get_matches();
+    let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
     if !cli.args.is_empty() {
         cli.file = Some(cli.args.remove(0));

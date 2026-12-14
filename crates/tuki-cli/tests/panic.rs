@@ -75,6 +75,11 @@ fn reports_are_readable_and_contain_build_and_panic_details() {
         message: "index out of bounds",
         location: Some(location),
         backtrace: &"   0: frame",
+        engine: "LibJS",
+        engine_version: "1.2.3",
+        typescript: true,
+        debug: false,
+        dependencies: &[("tuki-core", Some("1.2.3")), ("tuki-runtime", None)],
     };
     let mut output = Vec::new();
 
@@ -120,6 +125,11 @@ fn unknown_commits_and_locations_are_reported_as_unknown() {
         message: "Box<dyn Any>",
         location: None,
         backtrace: &"disabled backtrace",
+        debug: false,
+        typescript: true,
+        engine: "LibJS",
+        engine_version: "1.2.3",
+        dependencies: &[("tuki-core", Some("1.2.3")), ("tuki-runtime", None)],
     };
     let mut output = Vec::new();
 

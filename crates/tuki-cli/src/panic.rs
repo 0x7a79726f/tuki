@@ -27,6 +27,11 @@ pub struct Report<'a> {
     pub message: &'a str,
     pub location: Option<&'a Location<'a>>,
     pub backtrace: &'a dyn Display,
+    pub engine: &'a str,
+    pub engine_version: &'a str,
+    pub typescript: bool,
+    pub debug: bool,
+    pub dependencies: &'a [(&'a str, Option<&'a str>)],
 }
 
 /// Install the hook. It writes the report to stderr and exits, so a panic on a worker
@@ -51,6 +56,11 @@ fn report(info: &PanicHookInfo<'_>) {
         message: payload_message(info.payload()),
         location: info.location(),
         backtrace: &backtrace,
+        engine: tuki_runtime::engine::ENGINE_NAME,
+        engine_version: tuki_runtime::engine::version(),
+        typescript: tuki_runtime::version::typescript_enabled(),
+        debug: tuki_runtime::version::debug_build(),
+        dependencies: tuki_runtime::version::dependency_versions(),
     };
     let mut stderr = io::stderr().lock();
 
@@ -85,6 +95,23 @@ pub fn write_report(output: &mut dyn Write, report: &Report<'_>) -> io::Result<(
     writeln!(output, "Version: {}", report.version)?;
     writeln!(output, "Commit: {}", report.commit.unwrap_or("unknown"))?;
     writeln!(output, "Platform: {} {}", report.os, report.arch)?;
+    writeln!(output, "Engine: {}", report.engine)?;
+    writeln!(output, "Engine revision: {}", report.engine_version)?;
+    writeln!(
+        output,
+        "Build: {}",
+        if report.debug { "debug" } else { "release" }
+    )?;
+    writeln!(
+        output,
+        "TypeScript: {}",
+        if report.typescript {
+            "enabled"
+        } else {
+            "disabled"
+        }
+    )?;
+
     writeln!(output, "Thread: {}", report.thread)?;
     writeln!(output, "Message: {}", report.message)?;
 
@@ -99,6 +126,14 @@ pub fn write_report(output: &mut dyn Write, report: &Report<'_>) -> io::Result<(
         None => writeln!(output, "Location: unknown")?,
     }
 
+    writeln!(output)?;
+    writeln!(output, "Dependencies:")?;
+
+    for (name, version) in report.dependencies {
+        if let Some(version) = version {
+            writeln!(output, "  {name}: {version}")?;
+        }
+    }
     writeln!(output)?;
     writeln!(output, "Backtrace:")?;
     writeln!(output, "{}", report.backtrace)?;
