@@ -10,7 +10,10 @@ let benchmarks;
 for (const artifact of (await fs.readdir(input)).sort()) {
     if (!/^compatibility-results-(node|wpt|npm|benchmark)-\d+$/.test(artifact)) continue;
     for (const name of (await fs.readdir(path.join(input, artifact))).sort()) {
-        if (name === 'benchmark-catalog.json' && artifact.startsWith('compatibility-results-benchmark-')) {
+        if (
+            name === 'benchmark-catalog.json' &&
+            artifact.startsWith('compatibility-results-benchmark-')
+        ) {
             if (benchmarks) throw new Error('Duplicate benchmark catalog');
             benchmarks = currentBenchmarkCatalog(
                 JSON.parse(await fs.readFile(path.join(input, artifact, name), 'utf8')),

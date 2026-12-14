@@ -36,12 +36,9 @@ function install(name: string, factory: () => unknown): void {
 }
 install('Storage', () => load().Storage);
 install('sessionStorage', () => load().createStorage(':memory:'));
-install(
-    'localStorage',
-    () => {
-        if (path === undefined || path === '') {
-            throw new DOMException('localStorage requires --localstorage-file', 'SecurityError');
-        }
-        return load().createStorage(path);
-    },
-);
+install('localStorage', () => {
+    if (path === undefined || path === '') {
+        throw new DOMException('localStorage requires --localstorage-file', 'SecurityError');
+    }
+    return load().createStorage(path);
+});

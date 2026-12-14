@@ -343,7 +343,8 @@ let signalNames: Record<string, number> | undefined;
 export function umask(mask?: number | string): number {
     if (mask === undefined) return processUmask(undefined);
     if (typeof mask === 'string') {
-        if (!/^[0-7]+$/.test(mask)) throw codedError(TypeError, 'ERR_INVALID_ARG_VALUE', 'Invalid octal umask');
+        if (!/^[0-7]+$/.test(mask))
+            throw codedError(TypeError, 'ERR_INVALID_ARG_VALUE', 'Invalid octal umask');
         mask = primordials.NumberParseInt(mask, 8);
     } else if (typeof mask !== 'number') {
         throw invalidType('mask', 'of type number or an octal string', mask);
@@ -351,7 +352,11 @@ export function umask(mask?: number | string): number {
     if (!NumberIsInteger(mask) || mask < 0 || mask > 0xffffffff)
         throw outOfRange('mask', 'an unsigned 32-bit integer', mask);
     if (!nativeConfig.hostUmask)
-        throw codedError(TypeError, 'ERR_WORKER_UNSUPPORTED_OPERATION', 'Changing the host umask is unavailable in this runtime');
+        throw codedError(
+            TypeError,
+            'ERR_WORKER_UNSUPPORTED_OPERATION',
+            'Changing the host umask is unavailable in this runtime',
+        );
     return processUmask(mask);
 }
 
@@ -614,7 +619,11 @@ function stopAllSignals(): void {
     }
 }
 function reconcileSignal(name: unknown): void {
-    if (!nativeConfig.signalEvents || typeof name !== 'string' || !StringPrototypeStartsWith(name, 'SIG'))
+    if (
+        !nativeConfig.signalEvents ||
+        typeof name !== 'string' ||
+        !StringPrototypeStartsWith(name, 'SIG')
+    )
         return;
     const names = (signalNames ??= osConstants().signals);
     if (!ObjectPrototypeHasOwnProperty(names, name)) return;

@@ -106,7 +106,9 @@ export function classifyNodeProcess(output) {
     const error = lines[0] ?? '';
     if (
         /^(?:TypeError|ReferenceError):/.test(error) &&
-        /process\.config|process\.umask|(?:get|set)DefaultAutoSelectFamilyAttemptTimeout|not a function|is not defined|Cannot access property|Cannot read properties/.test(error)
+        /process\.config|process\.umask|(?:get|set)DefaultAutoSelectFamilyAttemptTimeout|not a function|is not defined|Cannot access property|Cannot read properties/.test(
+            error,
+        )
     ) {
         return { status: 'blocked', reason: 'Upstream Node common helper could not initialize' };
     }

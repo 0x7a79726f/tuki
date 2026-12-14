@@ -8,7 +8,9 @@ import { metadata } from './main.mjs';
 const started = performance.now();
 const [input, measurement, output] = process.argv.slice(2);
 if (!input || !measurement || !output) {
-    throw new Error('Usage: import-npm.mjs NPM_RUNNER_REPORT COMPANION_MEASUREMENT|--runtime OUTPUT');
+    throw new Error(
+        'Usage: import-npm.mjs NPM_RUNNER_REPORT COMPANION_MEASUREMENT|--runtime OUTPUT',
+    );
 }
 const raw = JSON.parse(await fs.readFile(input, 'utf8'));
 if (raw.options?.mode !== 'npm' || raw.runtime?.name !== 'tuki') {
@@ -16,7 +18,10 @@ if (raw.options?.mode !== 'npm' || raw.runtime?.name !== 'tuki') {
 }
 const companion =
     measurement === '--runtime'
-        ? { schemaVersion: 1, metadata: await metadata(raw.runtime, { buildConfig: 'release-default' }) }
+        ? {
+              schemaVersion: 1,
+              metadata: await metadata(raw.runtime, { buildConfig: 'release-default' }),
+          }
         : JSON.parse(await fs.readFile(measurement, 'utf8'));
 if (companion.schemaVersion !== 1) throw new Error('Expected a schema version 1 measurement');
 if (

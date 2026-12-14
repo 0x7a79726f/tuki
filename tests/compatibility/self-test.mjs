@@ -411,14 +411,20 @@ try {
         stderr: 'TypeError: Cannot access property "variables" on undefined object "process.config"\n    at file:///tmp/runtime/test/common/index.js:37:33\n    at file:///tmp/runtime/test/parallel/test-example.js:3:23',
     };
     assert.equal(classifyNodeProcess(bootstrapError).status, 'blocked');
-    assert.equal(classifyNodeProcess({
-        ...bootstrapError,
-        stderr: 'AssertionError: API differs\n    at file:///tmp/runtime/test/common/index.js:410:9',
-    }).status, 'failed');
-    assert.equal(classifyNodeProcess({
-        ...bootstrapError,
-        stderr: 'TypeError: process.config is undefined\n    at file:///tmp/runtime/test/parallel/test-example.js:10:1',
-    }).status, 'failed');
+    assert.equal(
+        classifyNodeProcess({
+            ...bootstrapError,
+            stderr: 'AssertionError: API differs\n    at file:///tmp/runtime/test/common/index.js:410:9',
+        }).status,
+        'failed',
+    );
+    assert.equal(
+        classifyNodeProcess({
+            ...bootstrapError,
+            stderr: 'TypeError: process.config is undefined\n    at file:///tmp/runtime/test/parallel/test-example.js:10:1',
+        }).status,
+        'failed',
+    );
     assert.equal(wptOutcome({ code: 0, stdout: '', stderr: '' }).status, 'blocked');
 
     const failure = await execute(process.execPath, [

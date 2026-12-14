@@ -9,7 +9,10 @@ const [runtime, urlFile, httpFile, output] = process.argv.slice(2);
 if (!runtime || !urlFile || !httpFile || !output) {
     throw new Error('Usage: ci-benchmarks.mjs TUKI URL_JSON HTTP_JSON OUTPUT');
 }
-const build = await metadata({ executable: path.resolve(runtime) }, { buildConfig: 'release-default' });
+const build = await metadata(
+    { executable: path.resolve(runtime) },
+    { buildConfig: 'release-default' },
+);
 const url = JSON.parse(await fs.readFile(urlFile, 'utf8'));
 const http = JSON.parse(await fs.readFile(httpFile, 'utf8'));
 if (
@@ -29,9 +32,14 @@ for (const runtime of expectedRuntimes) {
         throw new Error('Missing benchmark runtime: ' + runtime);
     }
     for (const count of connections) {
-        const rows = http.summary.filter((row) =>
-            row.phase === 'primary' && row.workload === 'native' &&
-            row.mode === 'default' && row.runtime === runtime && row.connections === count);
+        const rows = http.summary.filter(
+            (row) =>
+                row.phase === 'primary' &&
+                row.workload === 'native' &&
+                row.mode === 'default' &&
+                row.runtime === runtime &&
+                row.connections === count,
+        );
         if (rows.length !== 1 || rows[0].attemptedRuns !== http.config.repetitions) {
             throw new Error(`Incomplete HTTP measurement: ${runtime}/${count}`);
         }
@@ -48,11 +56,24 @@ url.measurement = {
 };
 await writeJson(urlFile, url);
 const run = process.env.GITHUB_RUN_ID;
-const artifact = run ? `GitHub Actions run ${run}, measurement-diagnostics-benchmark` : 'Local measurement';
+const artifact = run
+    ? `GitHub Actions run ${run}, measurement-diagnostics-benchmark`
+    : 'Local measurement';
 const datasets = await exportBenchmarks(
     [
-        { file: httpFile, sourceFile: `${artifact}/http/results.json`, id: 'http-release', historical: false },
-        { file: urlFile, sourceFile: `${artifact}/url.json`, id: 'url-release', title: 'URL and startup, measured release', historical: false },
+        {
+            file: httpFile,
+            sourceFile: `${artifact}/http/results.json`,
+            id: 'http-release',
+            historical: false,
+        },
+        {
+            file: urlFile,
+            sourceFile: `${artifact}/url.json`,
+            id: 'url-release',
+            title: 'URL and startup, measured release',
+            historical: false,
+        },
     ],
     output,
 );

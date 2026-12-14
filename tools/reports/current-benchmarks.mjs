@@ -19,7 +19,11 @@ export function currentBenchmarkCatalog(catalog) {
                         ...operation,
                         values: operation.values.filter((value) => runtimes.has(value.runtime)),
                         ...(operation.failures
-                            ? { failures: operation.failures.filter((failure) => runtimes.has(failure.runtime)) }
+                            ? {
+                                  failures: operation.failures.filter((failure) =>
+                                      runtimes.has(failure.runtime),
+                                  ),
+                              }
                             : {}),
                     }))
                     .filter((operation) => operation.values.length || operation.failures?.length),

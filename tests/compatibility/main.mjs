@@ -88,10 +88,7 @@ export async function metadata(runtime, options) {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-metadata-'));
     try {
         const probe = path.join(temporary, 'metadata.mjs');
-        await fs.writeFile(
-            probe,
-            'console.log(JSON.stringify(process.versions));\n',
-        );
+        await fs.writeFile(probe, 'console.log(JSON.stringify(process.versions));\n');
         const output = await execute(runtime.executable, [probe], {
             cwd: temporary,
             env: controlledEnvironment(temporary),

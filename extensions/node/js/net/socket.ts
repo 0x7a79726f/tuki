@@ -192,9 +192,10 @@ export class Socket extends Duplex {
             throw invalidArgType('lookup', 'of type function', opts.lookup);
         if (opts.autoSelectFamily !== undefined && typeof opts.autoSelectFamily !== 'boolean')
             throw invalidArgType('autoSelectFamily', 'of type boolean', opts.autoSelectFamily);
-        const attemptTimeout = opts.autoSelectFamilyAttemptTimeout === undefined
-            ? getDefaultAutoSelectFamilyAttemptTimeout()
-            : normalizeAttemptTimeout(opts.autoSelectFamilyAttemptTimeout);
+        const attemptTimeout =
+            opts.autoSelectFamilyAttemptTimeout === undefined
+                ? getDefaultAutoSelectFamilyAttemptTimeout()
+                : normalizeAttemptTimeout(opts.autoSelectFamilyAttemptTimeout);
         const selectFamily =
             opts.autoSelectFamily !== false &&
             family === 0 &&

@@ -178,10 +178,18 @@ const current = {
     historical: false,
     recordedAt: '2026-12-14T00:00:00Z',
     tukiCommit: 'a'.repeat(40),
-    binaries: { ...summary.binaries, 'tuki-old': summary.binaries.tuki, quickjs: summary.binaries.tuki },
+    binaries: {
+        ...summary.binaries,
+        'tuki-old': summary.binaries.tuki,
+        quickjs: summary.binaries.tuki,
+    },
     operations: summary.operations.map((operation) => ({
         ...operation,
-        values: [...operation.values, { ...operation.values[0], runtime: 'tuki-old' }, { ...operation.values[0], runtime: 'quickjs' }],
+        values: [
+            ...operation.values,
+            { ...operation.values[0], runtime: 'tuki-old' },
+            { ...operation.values[0], runtime: 'quickjs' },
+        ],
     })),
 };
 const published = currentBenchmarkCatalog({ schemaVersion: 1, datasets: [summary, current] });

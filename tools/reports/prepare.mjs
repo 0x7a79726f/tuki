@@ -25,7 +25,8 @@ await prepareWebsite(compatibilitySource, path.join(publicDirectory, 'compatibil
 // An explicit override supports local measurements; there are no historical fallbacks.
 const benchmarkSource =
     process.env.BENCHMARK_DATA_FILE ??
-    (compatibilitySource && (await existing(path.join(compatibilitySource, 'benchmarks/catalog.json')))) ??
+    (compatibilitySource &&
+        (await existing(path.join(compatibilitySource, 'benchmarks/catalog.json')))) ??
     (await existing(path.join(reports, 'benchmarks/public/catalog.json')));
 const benchmarkOutput = path.join(publicDirectory, 'benchmark-data/catalog.json');
 const catalog = benchmarkSource
