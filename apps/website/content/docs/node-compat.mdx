@@ -390,6 +390,8 @@ Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
 Path operations include `chown()`, `lchown()`, `utimes()` and `lutimes()` in synchronous, callback and promise forms. `lchmod()` is defined only on macOS, as in Node. On Windows, ownership changes succeed without effect, matching libuv.
 
+`cp()`, `cpSync()` and `fs.promises.cp()` follow Node's copy algorithm, including filters, `force`, `errorOnExist`, `dereference`, `verbatimSymlinks`, `preserveTimestamps` and `mode`. The code is loaded on first use. Node runs parts of `cpSync()` in C++; Tuki runs the same checks in JavaScript and reports the same error codes.
+
 `fs.promises.open()` returns a FileHandle with queued async descriptor operations and explicit close. Use `try/finally` to close the handle. The runtime releases remaining descriptors at teardown.
 
 File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding FileHandle methods) use the Node Streams implementation with asynchronous descriptor operations, ranges, backpressure and auto-close. The `fs` feature includes the Node Streams dependencies. Closing a file stream waits for pending construction and descriptor operations. With

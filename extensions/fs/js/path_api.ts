@@ -20,6 +20,7 @@ import {
     writeFileAsync as nativeWriteFileAsync,
 } from 'tuki:fs/ops';
 import { primordials } from 'tuki:core/primordials';
+import { lazyModule } from 'tuki:core/lazy';
 import {
     invalidArgValue,
     validateBoolean,
@@ -548,6 +549,32 @@ export function lutimesSync(path, atime, mtime) {
 
 export function lutimesAsync(path, atime, mtime) {
     return timesAsync(path, atime, mtime, false);
+}
+
+const loadCp = lazyModule<typeof import('tuki:fs/cp')>('tuki:fs/cp');
+
+function cpArguments(src, dest, options) {
+    const implementation = loadCp();
+    options = implementation.validateCpOptions(options);
+
+    return [
+        implementation,
+        getValidatedPath(src, 'src'),
+        getValidatedPath(dest, 'dest'),
+        options,
+    ] as const;
+}
+
+export function cpSync(src, dest, options) {
+    const [implementation, source, target, validated] = cpArguments(src, dest, options);
+
+    implementation.cpSync(source, target, validated);
+}
+
+export function cpAsync(src, dest, options) {
+    const [implementation, source, target, validated] = cpArguments(src, dest, options);
+
+    return implementation.cpAsync(source, target, validated);
 }
 
 function copyFileArguments(src, dest, mode) {

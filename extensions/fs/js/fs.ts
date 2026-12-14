@@ -160,6 +160,19 @@ export function lchown(path, uid, gid, callback) {
 
 export const lchownSync = api.lchownSync;
 
+export function cp(src, dest, options, callback?) {
+    if (typeof options === 'function') {
+        callback = options;
+        options = undefined;
+    }
+    validateCallback(callback);
+    deliver(api.cpAsync(src, dest, options), callback);
+}
+
+export function cpSync(src, dest, options?) {
+    api.cpSync(src, dest, options);
+}
+
 export function copyFile(src, dest, mode, callback) {
     callback = lastCallback(mode, callback);
     deliver(api.copyFileAsync(src, dest, optionalArgument(mode)), callback);
@@ -383,6 +396,8 @@ const fs = {
     lchownSync,
     copyFile,
     copyFileSync,
+    cp,
+    cpSync,
     exists,
     existsSync,
     link,

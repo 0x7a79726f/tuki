@@ -53,6 +53,10 @@ export async function lutimes(path, atime, mtime) {
     return api.lutimesAsync(path, atime, mtime);
 }
 
+export async function cp(src, dest, options) {
+    return api.cpAsync(src, dest, options);
+}
+
 export async function copyFile(src, dest, mode) {
     return api.copyFileAsync(src, dest, mode);
 }
@@ -134,6 +138,7 @@ export default {
     glob,
     access,
     copyFile,
+    cp,
     rename,
     truncate,
     rm,
