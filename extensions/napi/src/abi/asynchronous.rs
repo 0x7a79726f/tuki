@@ -74,6 +74,7 @@ pub(super) struct AsyncWork {
     worker: Arc<Worker>,
     complete: Option<Complete>,
     queued: Cell<bool>,
+    context: ops::AsyncContextSnapshot,
     // Hold the resource across asynchronous execution.
     _resource: Persistent,
     _name: String,
@@ -97,17 +98,19 @@ fn finish<'js>(
         return Ok(ctx.undefined());
     }
     if let Some(complete) = work.complete {
-        let result = enter(env, ctx, || {
-            // SAFETY: registration guarantees that complete is a valid callback
-            // and the data has not been deleted while the work is queued.
-            unsafe {
-                complete(
-                    env.handle(),
-                    status,
-                    ptr::with_exposed_provenance_mut(work.worker.data),
-                );
-            }
-            Ok(())
+        let result = ops::with_async_context(ctx, &work.context, || {
+            enter(env, ctx, || {
+                // SAFETY: registration guarantees that complete is a valid callback
+                // and the data has not been deleted while the work is queued.
+                unsafe {
+                    complete(
+                        env.handle(),
+                        status,
+                        ptr::with_exposed_provenance_mut(work.worker.data),
+                    );
+                }
+                Ok(())
+            })
         });
         if let Err(error) = result {
             // A completion exception is an uncaught exception, not an
@@ -156,6 +159,7 @@ pub unsafe extern "C" fn napi_create_async_work(
             }),
             complete,
             queued: Cell::new(false),
+            context: e.js(ops::capture_async_context(ctx))?,
             _resource: resource,
             _name: name,
         });

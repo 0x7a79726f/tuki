@@ -39,6 +39,22 @@ check(addon.makeBigInt() === (1n << 64n) + 1n, 'BigInt words');
 const instance = new addon.NativeClass(42);
 check(instance instanceof addon.NativeClass && instance.get() === 42, 'native class');
 async function runAsync() {
+    const { AsyncLocalStorage } = require('node:async_hooks');
+    const storage = new AsyncLocalStorage();
+    let completionContext;
+    await storage.run('created', () =>
+        addon.asyncRoundtrip(
+            () => {},
+            undefined,
+            () => storage.enterWith('queued'),
+            () => {
+                completionContext = storage.getStore();
+            },
+        ),
+    );
+    check(completionContext === 'created', 'async completion uses its creation context');
+    check(storage.getStore() === undefined, 'async completion restores the caller context');
+
     let called = 0;
     let notify;
     const notification = new Promise((resolve) => {

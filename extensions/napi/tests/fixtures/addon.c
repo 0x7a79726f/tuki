@@ -116,6 +116,7 @@ typedef struct {
     napi_async_work work;
     napi_deferred deferred;
     napi_threadsafe_function tsfn;
+    napi_ref completion_callback;
     int result;
 } async_data;
 
@@ -132,6 +133,14 @@ static void execute_async(napi_env env, void *raw) {
 static void complete_async(napi_env env, napi_status status, void *raw) {
     async_data *data = raw;
     napi_value value;
+    if (data->completion_callback) {
+        napi_value callback, receiver;
+        if (napi_get_reference_value(env, data->completion_callback, &callback) == napi_ok &&
+            napi_get_undefined(env, &receiver) == napi_ok) {
+            napi_call_function(env, receiver, callback, 0, NULL, NULL);
+        }
+        napi_delete_reference(env, data->completion_callback);
+    }
     if (status == napi_ok && napi_create_int32(env, data->result, &value) == napi_ok) {
         napi_resolve_deferred(env, data->deferred, value);
     } else if (napi_create_string_utf8(env, "async work failed", NAPI_AUTO_LENGTH, &value) == napi_ok) {
@@ -142,8 +151,8 @@ static void complete_async(napi_env env, napi_status status, void *raw) {
 }
 
 static napi_value async_roundtrip(napi_env env, napi_callback_info info) {
-    size_t argc = 2;
-    napi_value args[2], promise, name, work_name;
+    size_t argc = 4;
+    napi_value args[4], promise, name, work_name;
     async_data *data = calloc(1, sizeof(*data));
     if (!data) return NULL;
     if (napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok ||
@@ -159,14 +168,32 @@ static napi_value async_roundtrip(napi_env env, napi_callback_info info) {
         free(data);
         return NULL;
     }
-    if (napi_create_async_work(env, promise, work_name, execute_async, complete_async, data, &data->work) != napi_ok ||
-        napi_queue_async_work(env, data->work) != napi_ok) {
-        if (data->tsfn) napi_release_threadsafe_function(data->tsfn, napi_tsfn_abort);
-        if (data->work) napi_delete_async_work(env, data->work);
-        free(data);
-        return NULL;
+    if (argc > 3 &&
+        napi_create_reference(env, args[3], 1, &data->completion_callback) != napi_ok) {
+        goto fail;
+    }
+    if (napi_create_async_work(env, promise, work_name, execute_async, complete_async, data,
+        &data->work) != napi_ok) {
+        goto fail;
+    }
+    if (argc > 2) {
+        napi_value receiver;
+        if (napi_get_undefined(env, &receiver) != napi_ok ||
+            napi_call_function(env, receiver, args[2], 0, NULL, NULL) != napi_ok) {
+            goto fail;
+        }
+    }
+    if (napi_queue_async_work(env, data->work) != napi_ok) {
+        goto fail;
     }
     return promise;
+
+fail:
+    if (data->tsfn) napi_release_threadsafe_function(data->tsfn, napi_tsfn_abort);
+    if (data->work) napi_delete_async_work(env, data->work);
+    if (data->completion_callback) napi_delete_reference(env, data->completion_callback);
+    free(data);
+    return NULL;
 }
 
 NAPI_MODULE_INIT() {
