@@ -2,7 +2,7 @@
 
 /// The Tuki version.
 pub const fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    env!("TUKI_RELEASE_VERSION")
 }
 
 /// The full Git commit hash that this build was compiled from, resolved at build time.

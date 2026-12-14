@@ -3103,10 +3103,16 @@ name = "tuki-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "flate2",
  "libc",
+ "reqwest",
+ "ring",
  "serde_json",
+ "tar",
+ "tempfile",
  "tokio",
  "tuki-runtime",
+ "zip",
 ]
 
 [[package]]

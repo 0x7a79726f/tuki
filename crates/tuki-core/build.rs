@@ -1,6 +1,7 @@
 mod libjs_link;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    emit_release_version()?;
     libjs_link::link_native_libraries()?;
     tuki_transpiler::build::emit_commit_hash()?;
     emit_dependency_versions()?;
@@ -65,5 +66,25 @@ fn emit_dependency_versions() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
     }
+    Ok(())
+}
+
+fn emit_release_version() -> Result<(), Box<dyn std::error::Error>> {
+    let path = "../../TUKI_VERSION.txt";
+    println!("cargo:rerun-if-changed={path}");
+    let raw = std::fs::read_to_string(path)?;
+    let version = raw.strip_suffix("\r\n").or_else(|| raw.strip_suffix('\n')).unwrap_or(&raw);
+    let parts: Vec<_> = version.split('.').collect();
+    if parts.len() != 3
+        || parts.iter().any(|part| {
+            part.is_empty()
+                || (part.len() > 1 && part.starts_with('0'))
+                || !part.bytes().all(|byte| byte.is_ascii_digit())
+                || part.parse::<u64>().is_err()
+        })
+    {
+        return Err("TUKI_VERSION.txt must contain exactly one X.Y.Z release version".into());
+    }
+    println!("cargo:rustc-env=TUKI_RELEASE_VERSION={version}");
     Ok(())
 }

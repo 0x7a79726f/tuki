@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, env, fs, io, path::Path};
 
 mod panic;
 mod scripts;
+mod upgrade;
 mod watch;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
@@ -10,7 +11,8 @@ use tuki_runtime::{ProcessConfig, ProcessSignalEvents, error::TukiError};
 #[derive(Parser, Debug)]
 #[command(
     name = "tuki",
-    version,
+    version = tuki_runtime::version::version(),
+    after_help = "Commands:\n  upgrade [--version X.Y.Z]  Install a published Tuki release",
     disable_version_flag = true,
     about = "A lightweight JavaScript and TypeScript runtime",
     long_about = None,
@@ -336,6 +338,19 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
 fn main() {
     // Installed first so that panics during startup are reported too.
     panic::install();
+
+    // Reserve only the first literal argument; ./upgrade and -- upgrade remain script paths.
+    let mut args = env::args_os().skip(1);
+    if args.next().is_some_and(|arg| arg == "upgrade") {
+        let code = match upgrade::command(args) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("Upgrade failed: {error}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
 
     let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
