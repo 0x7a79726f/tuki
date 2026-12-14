@@ -83,4 +83,19 @@ declare module 'tuki:crypto/ops' {
         signature: Uint8Array,
         data: Uint8Array,
     ): Promise<boolean>;
+
+    export function aesGcmEncrypt(
+        key: NativeKey,
+        iv: Uint8Array,
+        additionalData: Uint8Array,
+        data: Uint8Array,
+        tagBytes: number,
+    ): Promise<ArrayBuffer>;
+    export function aesGcmDecrypt(
+        key: NativeKey,
+        iv: Uint8Array,
+        additionalData: Uint8Array,
+        data: Uint8Array,
+        tagBytes: number,
+    ): Promise<ArrayBuffer>;
 }

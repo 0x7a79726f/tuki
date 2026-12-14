@@ -48,7 +48,7 @@ export type KeyUsage =
     | 'unwrapKey';
 
 export interface KeyAlgorithm {
-    readonly name: 'HMAC' | 'PBKDF2' | 'HKDF';
+    readonly name: 'HMAC' | 'PBKDF2' | 'HKDF' | 'AES-GCM';
     readonly hash?: string;
     readonly length?: number;
 }
@@ -80,6 +80,8 @@ export function copyList<T>(list: readonly T[]): T[] {
 // The [[algorithm]] slot converted to an object. Web IDL creates dictionary members in
 // lexicographic order, with inherited members first.
 function algorithmObject(algorithm: KeyAlgorithm): object {
+    // AesKeyAlgorithm adds the key length to KeyAlgorithm.
+    if (algorithm.name === 'AES-GCM') return { name: algorithm.name, length: algorithm.length };
     if (algorithm.name !== 'HMAC') return { name: algorithm.name };
     return {
         name: algorithm.name,
@@ -166,12 +168,12 @@ export class SubtleCrypto {
         isSubtleCrypto = (value) => isObject(value) && #brand in value;
     }
 
-    encrypt(algorithm: unknown, _key: unknown, _data: unknown) {
-        return algorithms().unsupported(this, arguments.length, 'encrypt', 'encrypt', 3, algorithm);
+    encrypt(algorithm: unknown, key: unknown, data: unknown) {
+        return algorithms().encrypt(this, arguments.length, algorithm, key, data);
     }
 
-    decrypt(algorithm: unknown, _key: unknown, _data: unknown) {
-        return algorithms().unsupported(this, arguments.length, 'decrypt', 'decrypt', 3, algorithm);
+    decrypt(algorithm: unknown, key: unknown, data: unknown) {
+        return algorithms().decrypt(this, arguments.length, algorithm, key, data);
     }
 
     sign(algorithm: unknown, key: unknown, data: unknown) {

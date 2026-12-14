@@ -6,8 +6,10 @@ publish.workspace = true
 
 [dependencies]
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
+aes = "0.9.4"
 base64 = "0.23.1"
 getrandom = "0.4.4"
+ghash = { version = "0.6.0", features = ["zeroize"] }
 hmac = { version = "0.13.0", features = ["zeroize"] }
 hkdf = "=0.13.0"
 md-5 = { version = "0.11.0", default-features = false, features = ["zeroize"] }

@@ -10,6 +10,7 @@ use tuki_core::values::{
 use zeroize::Zeroizing;
 
 use crate::digest::{self, Algorithm, Digest};
+use crate::gcm;
 use crate::jobs::{self, BufferResult, INLINE_BYTES};
 use crate::kdf::{self, ScryptError};
 use crate::random;
@@ -483,5 +484,47 @@ pub fn key_derive_hkdf<'js>(
     let info = copy(&info)?;
     jobs::blocking(ctx, move || {
         kdf::hkdf(algorithm, &key, &salt, &info, length as usize).map(BufferResult)
+    })
+}
+
+/// AES-GCM encryption for Web Crypto. Failures reject and become an OperationError.
+#[op]
+pub fn aes_gcm_encrypt<'js>(
+    ctx: Ctx<'js>,
+    key: NativeObject<'js, KeyMaterial>,
+    iv: Uint8Array<'js>,
+    additional_data: Uint8Array<'js>,
+    data: Uint8Array<'js>,
+    tag_bytes: u32,
+) -> Result<Promise<'js>> {
+    let key = key_bytes(&key)?;
+    let iv = copy(&iv)?;
+    let additional_data = copy(&additional_data)?;
+    let data = copy(&data)?;
+    let tag_bytes = tag_bytes as usize;
+
+    jobs::blocking(ctx, move || {
+        gcm::encrypt(&key, &iv, &additional_data, &data, tag_bytes).map(BufferResult)
+    })
+}
+
+/// AES-GCM decryption for Web Crypto. A tag mismatch rejects and becomes an OperationError.
+#[op]
+pub fn aes_gcm_decrypt<'js>(
+    ctx: Ctx<'js>,
+    key: NativeObject<'js, KeyMaterial>,
+    iv: Uint8Array<'js>,
+    additional_data: Uint8Array<'js>,
+    data: Uint8Array<'js>,
+    tag_bytes: u32,
+) -> Result<Promise<'js>> {
+    let key = key_bytes(&key)?;
+    let iv = copy(&iv)?;
+    let additional_data = copy(&additional_data)?;
+    let data = copy(&data)?;
+    let tag_bytes = tag_bytes as usize;
+
+    jobs::blocking(ctx, move || {
+        gcm::decrypt(&key, &iv, &additional_data, &data, tag_bytes).map(BufferResult)
     })
 }

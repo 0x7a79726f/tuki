@@ -23,7 +23,7 @@ test('subtle digest and hmac keys follow the specification', async () => {
         name: 'TypeError',
     });
     await rejectsLike(crypto.subtle.encrypt({ name: 'AES-GCM' }, null, abc), {
-        name: 'NotSupportedError',
+        name: 'TypeError',
     });
 
     const generated = await crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, true, [

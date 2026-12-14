@@ -2,6 +2,8 @@
 // `tuki:crypto/interfaces` load this module on their first call. Its top-level code
 // runs after user code, so it must only use captured primordials.
 import {
+    aesGcmDecrypt,
+    aesGcmEncrypt,
     digestAsync,
     keyDerivePbkdf2,
     keyDeriveHkdf,
@@ -41,7 +43,9 @@ import {
     toDOMString,
     toEnum,
     toSequence,
+    toOctet,
     toUnsignedLong,
+    toUnsignedShort,
 } from 'tuki:webidl/conversions';
 
 const {
@@ -109,7 +113,10 @@ type DictionaryType =
     | 'HmacImportParams'
     | 'HmacKeyGenParams'
     | 'Pbkdf2Params'
-    | 'HkdfParams';
+    | 'HkdfParams'
+    | 'AesKeyGenParams'
+    | 'AesDerivedKeyParams'
+    | 'AesGcmParams';
 
 // Registered algorithms by operation, keyed by recognized name.
 const supportedAlgorithms: Record<Operation, Record<string, DictionaryType>> = {
@@ -123,21 +130,23 @@ const supportedAlgorithms: Record<Operation, Record<string, DictionaryType>> = {
     },
     sign: { __proto__: null, HMAC: 'Algorithm' },
     verify: { __proto__: null, HMAC: 'Algorithm' },
-    generateKey: { __proto__: null, HMAC: 'HmacKeyGenParams' },
+    generateKey: { __proto__: null, HMAC: 'HmacKeyGenParams', 'AES-GCM': 'AesKeyGenParams' },
     importKey: {
         __proto__: null,
         HMAC: 'HmacImportParams',
         PBKDF2: 'Algorithm',
         HKDF: 'Algorithm',
+        'AES-GCM': 'Algorithm',
     },
-    encrypt: { __proto__: null },
-    decrypt: { __proto__: null },
+    encrypt: { __proto__: null, 'AES-GCM': 'AesGcmParams' },
+    decrypt: { __proto__: null, 'AES-GCM': 'AesGcmParams' },
     deriveBits: { __proto__: null, PBKDF2: 'Pbkdf2Params', HKDF: 'HkdfParams' },
     'get key length': {
         __proto__: null,
         HMAC: 'HmacKeyGenParams',
         PBKDF2: 'Algorithm',
         HKDF: 'Algorithm',
+        'AES-GCM': 'AesDerivedKeyParams',
     },
     wrapKey: { __proto__: null },
     unwrapKey: { __proto__: null },
@@ -164,6 +173,9 @@ interface NormalizedAlgorithm {
     salt?: BufferSourceValue;
     info?: BufferSourceValue;
     iterations?: number;
+    iv?: Uint8Array;
+    additionalData?: Uint8Array;
+    tagLength?: number;
 }
 
 // Web IDL `AlgorithmIdentifier`, which is `(object or DOMString)`.
@@ -178,6 +190,9 @@ interface AlgorithmDictionary {
     salt?: BufferSourceValue;
     info?: BufferSourceValue;
     iterations?: number;
+    iv?: BufferSourceValue;
+    additionalData?: BufferSourceValue;
+    tagLength?: number;
 }
 
 const toAlgorithm = createDictionaryConverter<AlgorithmDictionary>('Algorithm', [
@@ -186,6 +201,23 @@ const toAlgorithm = createDictionaryConverter<AlgorithmDictionary>('Algorithm', 
 
 function toEnforcedUnsignedLong(value: unknown, context: string): number {
     return toUnsignedLong(value, context, ENFORCE_RANGE);
+}
+
+function toEnforcedUnsignedShort(value: unknown, context: string): number {
+    return toUnsignedShort(value, context, ENFORCE_RANGE);
+}
+
+function toEnforcedOctet(value: unknown, context: string): number {
+    return toOctet(value, context, ENFORCE_RANGE);
+}
+
+// AesKeyGenParams and AesDerivedKeyParams have the same members.
+function aesLengthParams(name: DictionaryType) {
+    return createDictionaryConverter<AlgorithmDictionary>(
+        name,
+        [{ key: 'length', converter: toEnforcedUnsignedShort, required: true }],
+        toAlgorithm,
+    );
 }
 
 // HmacImportParams and HmacKeyGenParams have the same members.
@@ -226,6 +258,17 @@ const dictionaryConverters: Record<
         ],
         toAlgorithm,
     ),
+    AesKeyGenParams: aesLengthParams('AesKeyGenParams'),
+    AesDerivedKeyParams: aesLengthParams('AesDerivedKeyParams'),
+    AesGcmParams: createDictionaryConverter<AlgorithmDictionary>(
+        'AesGcmParams',
+        [
+            { key: 'additionalData', converter: toBufferSource },
+            { key: 'iv', converter: toBufferSource, required: true },
+            { key: 'tagLength', converter: toEnforcedOctet },
+        ],
+        toAlgorithm,
+    ),
 } as never;
 
 // https://w3c.github.io/webcrypto/#algorithm-normalization-normalize-an-algorithm
@@ -260,11 +303,20 @@ function normalizeAlgorithm(algorithm: object | string, operation: Operation): N
 
     return {
         name,
-        hash: normalizeAlgorithm(dictionary.hash, 'digest').name,
+        hash:
+            dictionary.hash === undefined
+                ? undefined
+                : normalizeAlgorithm(dictionary.hash, 'digest').name,
         length: dictionary.length,
         salt: dictionary.salt === undefined ? undefined : snapshot(dictionary.salt),
         info: dictionary.info === undefined ? undefined : snapshot(dictionary.info),
         iterations: dictionary.iterations,
+        iv: dictionary.iv === undefined ? undefined : snapshot(dictionary.iv),
+        additionalData:
+            dictionary.additionalData === undefined
+                ? undefined
+                : snapshot(dictionary.additionalData),
+        tagLength: dictionary.tagLength,
     };
 }
 
@@ -555,6 +607,226 @@ function exportHmacKey(format: KeyFormat, key: CryptoKey): ArrayBuffer | object 
     throw domException(`Unable to export an HMAC key in ${format} format`, 'NotSupportedError');
 }
 
+function checkAesUsages(usages: readonly KeyUsage[]): void {
+    for (let index = 0; index < usages.length; index++) {
+        const usage = usages[index];
+
+        if (
+            usage !== 'encrypt' &&
+            usage !== 'decrypt' &&
+            usage !== 'wrapKey' &&
+            usage !== 'unwrapKey'
+        ) {
+            throw domException('Unsupported key usage for an AES key', 'SyntaxError');
+        }
+    }
+}
+
+function isAesKeyLength(length: number): boolean {
+    return length === 128 || length === 192 || length === 256;
+}
+
+function aesAlgorithm(name: string, length: number): KeyAlgorithm {
+    return ObjectFreeze({ __proto__: null, name, length }) as KeyAlgorithm;
+}
+
+// The JWK "alg" value for an AES-GCM key, such as "A256GCM".
+function aesJwkAlgorithm(length: number): string {
+    return `A${length}GCM`;
+}
+
+// https://w3c.github.io/webcrypto/#aes-gcm-operations-generate-key
+function generateAesKey(
+    algorithm: NormalizedAlgorithm,
+    extractable: boolean,
+    usages: readonly KeyUsage[],
+): CryptoKey {
+    checkAesUsages(usages);
+
+    const length = algorithm.length!;
+
+    if (!isAesKeyLength(length)) {
+        throw domException('AES key length must be 128, 192 or 256 bits', 'OperationError');
+    }
+
+    let handle: NativeKey;
+
+    try {
+        handle = keyGenerate(length / 8);
+    } catch {
+        throw domException('AES key generation failed', 'OperationError');
+    }
+
+    const key = createKey(
+        extractable,
+        aesAlgorithm(algorithm.name, length),
+        normalizeUsages(usages),
+        handle,
+    );
+
+    checkEmptyUsages(usages);
+
+    return key;
+}
+
+// https://w3c.github.io/webcrypto/#aes-gcm-operations-import-key
+function importAesKey(
+    format: KeyFormat,
+    keyData: Uint8Array | JsonWebKey,
+    algorithm: NormalizedAlgorithm,
+    extractable: boolean,
+    usages: readonly KeyUsage[],
+): CryptoKey {
+    checkAesUsages(usages);
+
+    let handle: NativeKey;
+
+    if (format === 'raw') {
+        if (!isAesKeyLength(primordials.TypedArrayByteLength(keyData as Uint8Array) * 8)) {
+            throw domException('AES key data must be 128, 192 or 256 bits', 'DataError');
+        }
+
+        handle = keyFromBytes(keyData as Uint8Array);
+    } else if (format === 'jwk') {
+        handle = importAesJwk(keyData as JsonWebKey, extractable, usages);
+    } else {
+        throw domException(`Unable to import an AES key in ${format} format`, 'NotSupportedError');
+    }
+
+    const key = createKey(
+        extractable,
+        aesAlgorithm(algorithm.name, keyByteLength(handle) * 8),
+        normalizeUsages(usages),
+        handle,
+    );
+
+    checkEmptyUsages(usages);
+
+    return key;
+}
+
+function importAesJwk(
+    jwk: JsonWebKey,
+    extractable: boolean,
+    usages: readonly KeyUsage[],
+): NativeKey {
+    if (jwk.kty !== 'oct') {
+        throw domException('The JWK "kty" member must be "oct"', 'DataError');
+    }
+
+    if (jwk.k === undefined) {
+        throw domException('The JWK "k" member is required', 'DataError');
+    }
+
+    const handle = keyFromJwk(jwk.k);
+
+    if (handle === undefined) {
+        throw domException('The JWK "k" member is not valid base64url', 'DataError');
+    }
+
+    const length = keyByteLength(handle) * 8;
+
+    if (!isAesKeyLength(length)) {
+        throw domException('AES key data must be 128, 192 or 256 bits', 'DataError');
+    }
+
+    if (jwk.alg !== undefined && jwk.alg !== aesJwkAlgorithm(length)) {
+        throw domException('The JWK "alg" member does not match the key length', 'DataError');
+    }
+
+    if (usages.length !== 0 && jwk.use !== undefined && jwk.use !== 'enc') {
+        throw domException('The JWK "use" member must be "enc"', 'DataError');
+    }
+
+    if (jwk.key_ops !== undefined) {
+        checkKeyOperations(jwk.key_ops, usages);
+    }
+
+    if (jwk.ext === false && extractable) {
+        throw domException('The JWK is not extractable', 'DataError');
+    }
+
+    return handle;
+}
+
+// https://w3c.github.io/webcrypto/#aes-gcm-operations-export-key
+function exportAesKey(format: KeyFormat, key: CryptoKey): ArrayBuffer | object {
+    const handle = keyHandle(key);
+
+    if (format === 'raw') {
+        return keyExportRaw(handle);
+    }
+
+    if (format === 'jwk') {
+        // Web IDL creates dictionary members in lexicographic order.
+        return {
+            alg: aesJwkAlgorithm(keyAlgorithm(key).length!),
+            ext: keyIsExtractable(key),
+            k: keyExportJwk(handle),
+            key_ops: copyList(keyUsagesOf(key)),
+            kty: 'oct',
+        };
+    }
+
+    throw domException(`Unable to export an AES key in ${format} format`, 'NotSupportedError');
+}
+
+// The tag lengths in bits that https://w3c.github.io/webcrypto/#aes-gcm-operations allows.
+function aesGcmTagBytes(algorithm: NormalizedAlgorithm): number {
+    const tagLength = algorithm.tagLength ?? 128;
+
+    switch (tagLength) {
+        case 32:
+        case 64:
+        case 96:
+        case 104:
+        case 112:
+        case 120:
+        case 128:
+            return tagLength / 8;
+        default:
+            throw domException('Invalid AES-GCM tag length', 'OperationError');
+    }
+}
+
+function aesGcm(
+    operation: 'encrypt' | 'decrypt',
+    self: unknown,
+    count: number,
+    algorithm: unknown,
+    key: unknown,
+    data: unknown,
+): Promise<ArrayBuffer> {
+    checkSubtle(self);
+    requiredArguments(count, 3, context(operation));
+
+    const identifier = toAlgorithmIdentifier(algorithm, 'algorithm');
+    const cryptoKey = toCryptoKey(key, 'key');
+    const bytes = snapshot(toBufferSource(data, 'data'));
+    const normalized = normalizeAlgorithm(identifier, operation);
+
+    checkKeyOperation(normalized, cryptoKey, operation);
+
+    // Node, through OpenSSL, rejects AES-GCM IVs shorter than 96 bits.
+    if (primordials.TypedArrayByteLength(normalized.iv!) < 12) {
+        throw domException('AES-GCM IVs must be at least 96 bits', 'OperationError');
+    }
+
+    const tagBytes = aesGcmTagBytes(normalized);
+    const additionalData = normalized.additionalData ?? new Uint8Array(0);
+    const run = operation === 'encrypt' ? aesGcmEncrypt : aesGcmDecrypt;
+
+    return settle(run(keyHandle(cryptoKey), normalized.iv!, additionalData, bytes, tagBytes));
+}
+
+function encrypt(self: unknown, count: number, algorithm: unknown, key: unknown, data: unknown) {
+    return aesGcm('encrypt', self, count, algorithm, key, data);
+}
+
+function decrypt(self: unknown, count: number, algorithm: unknown, key: unknown, data: unknown) {
+    return aesGcm('decrypt', self, count, algorithm, key, data);
+}
+
 function operationError(error: unknown): never {
     const message = isObject(error) ? toDOMString(error['message'], 'message') : 'Operation failed';
 
@@ -651,6 +923,10 @@ function generateKey(
     const usages = toKeyUsages(keyUsages, 'keyUsages');
     const normalized = normalizeAlgorithm(identifier, 'generateKey');
 
+    if (normalized.name === 'AES-GCM') {
+        return PromiseResolve(generateAesKey(normalized, isExtractable, usages));
+    }
+
     return PromiseResolve(generateHmacKey(normalized, isExtractable, usages));
 }
 
@@ -684,6 +960,12 @@ function importKey(
 
     const material = bufferData ? bufferSourceView(data as BufferSourceValue) : data;
 
+    if (normalized.name === 'AES-GCM') {
+        return PromiseResolve(
+            importAesKey(keyFormat, material as never, normalized, isExtractable, usages),
+        );
+    }
+
     return PromiseResolve(
         normalized.name === 'HMAC'
             ? importHmacKey(keyFormat, material as never, normalized, isExtractable, usages)
@@ -704,12 +986,18 @@ function exportKey(self: unknown, count: number, format: unknown, key: unknown) 
     const keyFormat = toEnum(format, keyFormats, 'KeyFormat', 'format');
     const cryptoKey = toCryptoKey(key, 'key');
 
-    if (keyAlgorithm(cryptoKey).name !== 'HMAC') {
+    const name = keyAlgorithm(cryptoKey).name;
+
+    if (name !== 'HMAC' && name !== 'AES-GCM') {
         throw domException('The key algorithm does not support export', 'NotSupportedError');
     }
 
     if (!keyIsExtractable(cryptoKey)) {
         throw domException('The key is not extractable', 'InvalidAccessError');
+    }
+
+    if (name === 'AES-GCM') {
+        return PromiseResolve(exportAesKey(keyFormat, cryptoKey));
     }
 
     return PromiseResolve(exportHmacKey(keyFormat, cryptoKey));
@@ -799,15 +1087,33 @@ function deriveKey(
 
     // PBKDF2 and HKDF do not have an inherent key length. Deriving from them
     // to another KDF therefore fails the source algorithm's length validation.
-    const length = params.name === 'HMAC' ? (params.length ?? hashBlockSize(params.hash!)) : null;
-    if (length === 0) {
-        throw domException('HMAC key length must not be zero', 'OperationError');
+    let length: number | null = null;
+
+    if (params.name === 'HMAC') {
+        length = params.length ?? hashBlockSize(params.hash!);
+
+        if (length === 0) {
+            throw domException('HMAC key length must not be zero', 'OperationError');
+        }
+    } else if (params.name === 'AES-GCM') {
+        length = params.length!;
+
+        if (!isAesKeyLength(length)) {
+            throw domException('AES key length must be 128, 192 or 256 bits', 'OperationError');
+        }
     }
-    return PromisePrototypeThen(derive(normalized, key, length), (material) =>
-        imported.name === 'HMAC'
-            ? importHmacKey('raw', new Uint8Array(material), imported, isExtractable, usages)
-            : importDerivationKey('raw', new Uint8Array(material), imported, isExtractable, usages),
-    );
+
+    return PromisePrototypeThen(derive(normalized, key, length), (material) => {
+        const bytes = new Uint8Array(material);
+
+        if (imported.name === 'AES-GCM') {
+            return importAesKey('raw', bytes, imported, isExtractable, usages);
+        }
+
+        return imported.name === 'HMAC'
+            ? importHmacKey('raw', bytes, imported, isExtractable, usages)
+            : importDerivationKey('raw', bytes, imported, isExtractable, usages);
+    });
 }
 
 // Operations without a registered algorithm still validate their arguments, then
@@ -849,8 +1155,12 @@ const subtleExportKey = rejecting(exportKey);
 const subtleUnsupported = rejecting(unsupportedOperation);
 const subtleDeriveBits = rejecting(deriveBits);
 const subtleDeriveKey = rejecting(deriveKey);
+const subtleEncrypt = rejecting(encrypt);
+const subtleDecrypt = rejecting(decrypt);
 
 export {
+    subtleDecrypt as decrypt,
+    subtleEncrypt as encrypt,
     subtleDigest as digest,
     subtleDeriveBits as deriveBits,
     subtleDeriveKey as deriveKey,

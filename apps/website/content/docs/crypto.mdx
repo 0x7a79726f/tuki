@@ -73,16 +73,18 @@ until imported, and importing it does not load the Web Crypto algorithms. See
 `get crypto`, as in Node. `Crypto`, `SubtleCrypto`, and `CryptoKey` are writable,
 non-enumerable, configurable globals. Their constructors throw `TypeError`.
 
-| Member                       | Support                                                        |
-| ---------------------------- | -------------------------------------------------------------- |
-| `crypto.getRandomValues()`   | Integer typed arrays up to 65,536 bytes                        |
-| `crypto.randomUUID()`        | Version 4 UUIDs                                                |
-| `subtle.digest()`            | SHA-1, SHA-256, SHA-384, SHA-512                               |
-| `subtle.generateKey()`       | HMAC                                                           |
-| `subtle.importKey()`         | HMAC with `raw` and `jwk`                                      |
-| `subtle.exportKey()`         | HMAC with `raw` and `jwk`                                      |
-| `subtle.sign()`, `verify()`  | HMAC                                                           |
-| Other `SubtleCrypto` methods | Validate their arguments, then reject with `NotSupportedError` |
+| Member                               | Support                                                        |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `crypto.getRandomValues()`           | Integer typed arrays up to 65,536 bytes                        |
+| `crypto.randomUUID()`                | Version 4 UUIDs                                                |
+| `subtle.digest()`                    | SHA-1, SHA-256, SHA-384, SHA-512                               |
+| `subtle.generateKey()`               | HMAC, AES-GCM                                                  |
+| `subtle.importKey()`                 | HMAC and AES-GCM with `raw` and `jwk`, PBKDF2 and HKDF `raw`   |
+| `subtle.exportKey()`                 | HMAC and AES-GCM with `raw` and `jwk`                          |
+| `subtle.sign()`, `verify()`          | HMAC                                                           |
+| `subtle.encrypt()`, `decrypt()`      | AES-GCM                                                        |
+| `subtle.deriveBits()`, `deriveKey()` | PBKDF2, HKDF                                                   |
+| Other `SubtleCrypto` methods         | Validate their arguments, then reject with `NotSupportedError` |
 
 Methods check their receiver, argument count, and Web IDL types, and normalize algorithms
 as the specification describes. Errors use the specified types: `TypeError` for conversion
@@ -100,6 +102,14 @@ A key used for an algorithm or usage it does not have rejects with `InvalidAcces
 JWK import checks `kty`, `k`, `alg`, `use`, `key_ops`, and `ext`. JWK export orders members
 lexicographically. `key.algorithm` and `key.usages` return the same cached objects on each
 access. `subtle.verify()` compares signatures in constant time.
+
+AES-GCM keys are 128, 192 or 256 bits, with usages limited to `encrypt`, `decrypt`, `wrapKey`
+and `unwrapKey`. Their JWK `alg` is `A128GCM`, `A192GCM` or `A256GCM`. Encryption appends
+the authentication tag to the ciphertext. `tagLength` may be 32, 64, 96, 104, 112, 120 or
+128 bits and defaults to 128. Like Node, IVs shorter than 96 bits reject with
+`OperationError`. A tag that does not match also rejects with `OperationError`. The mode is
+implemented from NIST SP 800-38D on the `aes` block cipher and `ghash`, because AEAD crates
+do not support every tag length Web Crypto allows.
 
 Tuki follows the specification where Node is more lenient:
 
@@ -210,6 +220,7 @@ or retain any value passed to these APIs.
 | `getrandom`                | Operating system randomness                    |
 | `md-5`, `sha1`, `sha2`     | Digests                                        |
 | `hmac`, `pbkdf2`, `scrypt` | HMAC and key derivation                        |
+| `aes`, `ghash`             | AES-GCM                                        |
 | `subtle`                   | Constant-time comparison                       |
 | `zeroize`                  | Clearing native secret buffers                 |
 | `uuid`                     | UUID formatting, without its RNG features      |
@@ -229,8 +240,9 @@ and format text, because `Uuid::new_v4()` panics when the RNG fails.
 - Ciphers, RSA, ECDSA, ECDH, Ed25519, X25519, HKDF, AES, key pairs, `KeyObject`,
   `X509Certificate`, `Sign`, `Verify`, `Cipheriv`, Diffie-Hellman, primes, and
   `crypto.constants`.
-- Web Crypto `encrypt`, `decrypt`, `deriveBits`, `deriveKey`, `wrapKey`, and `unwrapKey`
-  algorithms. These methods validate arguments and reject with `NotSupportedError`.
+- Web Crypto algorithms other than those listed above, including AES-CBC, AES-CTR, AES-KW,
+  RSA and elliptic curves, and `wrapKey` and `unwrapKey`. These validate arguments and
+  reject with `NotSupportedError`.
 - `spki` and `pkcs8` key formats.
 - `structuredClone()` of `CryptoKey`. Tuki's `CryptoKey` is a JavaScript class, so it clones
   as an ordinary object rather than a usable key. See [structured cloning](/docs/structured-clone).
