@@ -298,6 +298,10 @@ pub fn worker_terminate(ctx: Ctx<'_>, id: u32) -> Result<()> {
 }
 #[op]
 pub fn worker_scope_port(ctx: Ctx<'_>) -> Result<Option<u32>> {
+    scope_port(ctx)
+}
+
+fn scope_port(ctx: Ctx<'_>) -> Result<Option<u32>> {
     state::with_state(ctx, |state| {
         let workers = state.get::<Workers>()?;
         Ok(if workers.web { workers.parent } else { None })
@@ -306,7 +310,7 @@ pub fn worker_scope_port(ctx: Ctx<'_>) -> Result<Option<u32>> {
 
 #[op]
 pub fn worker_scope_close(ctx: Ctx<'_>) -> Result<()> {
-    if worker_scope_port(ctx)?.is_none() {
+    if scope_port(ctx)?.is_none() {
         return Err(Error::message("Not a Web Worker global scope"));
     }
     Err(termination::request_exit(ctx, 0))
