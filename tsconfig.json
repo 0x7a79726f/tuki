@@ -93,6 +93,8 @@
       "path/posix": ["./extensions/node/js/path/posix.ts"],
       "node:path/win32": ["./extensions/node/js/path/win32.ts"],
       "path/win32": ["./extensions/node/js/path/win32.ts"],
+      "node:constants": ["./extensions/fs/js/constants.ts"],
+      "constants": ["./extensions/fs/js/constants.ts"],
       "node:module": ["./extensions/node/js/module/mod.ts"],
       "module": ["./extensions/node/js/module/mod.ts"],
       "tuki:node/process-core": ["./extensions/node/js/process/core.ts"],

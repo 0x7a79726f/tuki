@@ -501,6 +501,8 @@ runtime teardown; resize watching is unreferenced. Unix accepts borrowed termina
 file descriptors; Windows supports standard console descriptors. Exact color detection,
 Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
+The deprecated `node:constants` module merges `os.constants` (`dlopen`, `errno`, `priority`, `signals`) and `fs.constants` into one frozen object, as Node does. Node also merges `crypto.constants`, which Tuki does not have yet, so those keys are missing.
+
 `node:fs` includes synchronous and callback descriptor operations (open, close, read, write, readv, writev, fstat, fsync, fdatasync, ftruncate, fchmod, fchown, futimes) and numeric descriptors for whole-file reads and writes. Descriptor IDs are runtime-local rather than native handles. Use process.stdin for cancellable asynchronous input on fd 0.
 
 Path operations include `chown()`, `lchown()`, `utimes()` and `lutimes()` in synchronous, callback and promise forms. As in Node, `lchmod()` and `lchmodSync()` are defined only on macOS, and `fs.promises.lchmod()` rejects with `ERR_METHOD_NOT_IMPLEMENTED` on other platforms. On Windows, ownership changes succeed without effect, matching libuv.

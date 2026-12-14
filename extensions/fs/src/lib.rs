@@ -36,6 +36,7 @@ extension! {
         node {
             "fs" => ts("fs.ts"),
             "fs/promises" => ts("fs_promises.ts"),
+            "constants" => ts("constants.ts"),
         }
     },
 }
