@@ -92,6 +92,18 @@ class ReleaseStateTests(unittest.TestCase):
         calls = (self.root / "calls").read_text()
         self.assertIn("releases/42/assets?name=SHA256SUMS", calls)
         self.assertNotIn('release", "create', calls)
+        self.assertIn("tuki-binary-source: " + SHA, calls)
+
+    def test_reused_binary_source_is_recorded_when_tagging_current(self):
+        assets = self.root / "assets"
+        assets.mkdir()
+        (assets / "SHA256SUMS").write_text("fixture")
+        result = self.run_script("release-state.sh", "draft", str(assets),
+                                 RELEASE_SHA=OTHER, SOURCE_SHA=SHA)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = (self.root / "calls").read_text()
+        self.assertIn("target_commitish=" + OTHER, calls)
+        self.assertIn("Native binaries built from commit `" + SHA + "`.", calls)
 
     def test_conflicting_tag_fails(self):
         result = self.run_script("release-state.sh", "check", CONFLICT="1")

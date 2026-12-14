@@ -3,6 +3,8 @@
 set -euo pipefail
 : "${GH_REPO:?}" "${TAG:?}" "${GITHUB_SHA:?}"
 RELEASE_SHA=${RELEASE_SHA:-$GITHUB_SHA}
+SOURCE_SHA=${SOURCE_SHA:-$RELEASE_SHA}
+[[ "$SOURCE_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || exit 1
 [[ "$RELEASE_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || exit 1
 [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
 
@@ -50,10 +52,33 @@ case "${1:-}" in
         fi
         id=$(jq -er '.id | select(type == "number" and . > 0)' <<<"$release")
         assert_draft
+        # Keep generated notes and replace only our own provenance marker.
+        body=$(jq -r --arg sha "$SOURCE_SHA" '
+            ((.body // "") | split("\n") |
+            map(select(test("^<!-- tuki-binary-source: [0-9a-f]+ -->$") | not)) |
+            join("\n") | sub("\\s+$"; "")) +
+            "\n\n<!-- tuki-binary-source: " + $sha + " -->"
+        ' <<<"$release")
+        if [[ "$SOURCE_SHA" != "$RELEASE_SHA" ]]; then
+            # Visible provenance as well as a machine-readable source hash.
+            body=$(jq -nr --arg body "$body" --arg sha "$SOURCE_SHA" '
+                ($body | split("\n") |
+                map(select(test("^Native binaries built from commit `[0-9a-f]+`\\.$") | not)) |
+                join("\n")) + "\n\nNative binaries built from commit `" + $sha + "`."
+            ')
+        else
+            body=$(jq -nr --arg body "$body" '
+                $body | split("\n") |
+                map(select(test("^Native binaries built from commit `[0-9a-f]+`\\.$") | not)) |
+                join("\n")
+            ')
+        fi
+        echo "Updating draft $id: tag target $RELEASE_SHA, binary source $SOURCE_SHA"
         gh api --method PATCH "repos/$GH_REPO/releases/$id" \
-            -f tag_name="$TAG" -f target_commitish="$RELEASE_SHA" -f name="$TAG" >/dev/null
+            -f tag_name="$TAG" -f target_commitish="$RELEASE_SHA" -f name="$TAG" -f body="$body" >/dev/null
         assert_draft
         # Avoid tag-based gh release upload: draft tags can be placeholders.
+        echo "Listing existing draft assets for $id"
         asset_ids=$(gh api --paginate --slurp "repos/$GH_REPO/releases/$id/assets?per_page=100" |
             jq -r '.[][] | .id')
         while read -r asset; do
@@ -63,6 +88,7 @@ case "${1:-}" in
         for file in "${2:?asset directory required}"/*; do
             name=$(basename "$file")
             [[ "$name" =~ ^[A-Za-z0-9_.-]+$ && -f "$file" ]] || exit 1
+            echo "Uploading $name"
             curl --fail-with-body --silent --show-error \
                 -H "Authorization: Bearer $GH_TOKEN" \
                 -H "Accept: application/vnd.github+json" \
@@ -78,7 +104,9 @@ case "${1:-}" in
         id=$(jq -er .id <<<"$release")
         assert_draft
         [[ $(jq -r .target_commitish <<<"$release") == "$RELEASE_SHA" ]] ||
-            { echo "Draft target does not match binary source" >&2; exit 1; }
+            { echo "Draft target does not match selected release commit" >&2; exit 1; }
+        jq -e --arg source "$SOURCE_SHA" '(.body // "") | contains("<!-- tuki-binary-source: " + $source + " -->")' <<<"$release" >/dev/null ||
+            { echo "Draft binary provenance does not match selected source" >&2; exit 1; }
         assets=$(gh api --paginate --slurp "repos/$GH_REPO/releases/$id/assets?per_page=100")
         jq -e '
             [.[][]] as $assets |

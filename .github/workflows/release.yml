@@ -15,6 +15,10 @@ on:
         description: Optional source release run ID (requires reuse)
         type: string
         default: ''
+      tag_current:
+        description: When reusing, tag current build-equivalent commit (no extra token required)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,6 +39,7 @@ jobs:
       latest: ${{ steps.release.outputs.latest }}
       artifact_run_id: ${{ steps.reuse.outputs.run_id }}
       source_sha: ${{ steps.reuse.outputs.source_sha }}
+      release_sha: ${{ steps.release.outputs.release_sha }}
       reused: ${{ steps.reuse.outputs.reused }}
     steps:
       - uses: actions/checkout@v7
@@ -56,7 +61,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          RELEASE_SHA: ${{ steps.reuse.outputs.source_sha }}
+          SOURCE_SHA: ${{ steps.reuse.outputs.source_sha }}
+          TAG_CURRENT: ${{ inputs.tag_current }}
+          HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
         run: |
           [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]] || {
             echo "Release must be dispatched from the default branch." >&2
@@ -64,7 +71,16 @@ jobs:
           }
           version=$(python3 scripts/release.py version)
           export TAG="v$version"
+          export RELEASE_SHA="$SOURCE_SHA"
+          if [[ "$TAG_CURRENT" == true ]]; then
+            export RELEASE_SHA="$GITHUB_SHA"
+          elif [[ "$SOURCE_SHA" != "$GITHUB_SHA" && "$HAS_RELEASE_TOKEN" != true ]] &&
+               ! git diff --quiet "$SOURCE_SHA" "$GITHUB_SHA" -- .github/workflows/; then
+            echo "::error::Reused source has older workflow files. Enable tag_current or configure RELEASE_TOKEN (Contents and Workflows write)."
+            exit 1
+          fi
           bash scripts/release-state.sh check
+          echo "release_sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
           # Compare against all published stable versions, not creation order.
           latest=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" | python3 -c '
           import json, re, sys
@@ -152,10 +168,11 @@ jobs:
       - run: python3 scripts/release.py checksums release-assets
       - name: Create or replace draft assets
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          RELEASE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
         run: bash scripts/release-state.sh draft release-assets
 
   docker:
@@ -216,9 +233,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Publish verified draft
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
           LATEST: ${{ needs.prepare.outputs.latest }}
-          RELEASE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
         run: bash scripts/release-state.sh publish
