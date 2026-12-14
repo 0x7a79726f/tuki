@@ -62,6 +62,15 @@ async function visit(directory) {
     }
 }
 await visit(output);
+for (const installer of ['install.sh', 'install.ps1']) {
+    const exported = path.join(output, installer);
+    const original = path.resolve(website, '../../scripts', installer);
+    if (!(await exists(exported))) {
+        failures.add(`Missing installer: /${installer}`);
+    } else if (!(await fs.readFile(exported)).equals(await fs.readFile(original))) {
+        failures.add(`Installer differs from source: /${installer}`);
+    }
+}
 const catalog = JSON.parse(
     await fs.readFile(path.join(output, 'compatibility-data/catalog.json'), 'utf8'),
 );
@@ -86,5 +95,5 @@ if (benchmarks.schemaVersion !== 1 || !Array.isArray(benchmarks.datasets)) {
 }
 if (failures.size) throw new Error([...failures].sort().join('\n'));
 console.log(
-    `Validated ${pages} static HTML pages, internal links, required routes, compatibility data, and benchmark samples`,
+    `Validated ${pages} static HTML pages, internal links, required routes, installers, compatibility data, and benchmark samples`,
 );

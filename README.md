@@ -15,13 +15,13 @@ Once a release has been published, download the appropriate archive from
 macOS and Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tukijs/tuki/main/scripts/install.sh | sh
+curl -fsSL https://tuki.js.org/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/tukijs/tuki/main/scripts/install.ps1 | iex
+irm https://tuki.js.org/install.ps1 | iex
 ```
 
 Installers verify the release SHA-256 manifest and executable version. They install under

@@ -6,6 +6,8 @@ on:
     paths:
       - 'apps/website/**'
       - 'tools/reports/**'
+      - 'scripts/install.sh'
+      - 'scripts/install.ps1'
       - 'tests/compatibility/**'
       - 'docs/benchmarks/**'
       - 'pnpm-lock.yaml'

@@ -17,6 +17,12 @@ async function existing(filename) {
 
 const reports = path.join(root, 'artifacts/reports');
 const publicDirectory = path.join(root, 'apps/website/public');
+// Publish the canonical installer scripts with the static website.
+await fs.mkdir(publicDirectory, { recursive: true });
+for (const installer of ['install.sh', 'install.ps1']) {
+    await fs.copyFile(path.join(root, 'scripts', installer), path.join(publicDirectory, installer));
+}
+
 const compatibilitySource =
     process.env.COMPATIBILITY_DATA_DIR ?? (await existing(path.join(reports, 'compatibility')));
 await prepareWebsite(compatibilitySource, path.join(publicDirectory, 'compatibility-data'));

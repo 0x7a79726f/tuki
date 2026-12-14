@@ -22,3 +22,7 @@ tools/*-probe
 
 # Verified upstream compatibility sources survive cargo clean.
 /artifacts/compatibility/
+
+# Installer copies generated for the static website.
+/apps/website/public/install.sh
+/apps/website/public/install.ps1
