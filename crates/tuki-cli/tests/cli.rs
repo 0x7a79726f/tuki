@@ -130,6 +130,24 @@ fn bare_invocation_starts_repl_and_serializes_awaited_commands() {
 }
 
 #[test]
+fn cli_repl_exposes_lazy_builtin_module_globals() {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+
+    command.env("NO_COLOR", "1").env_remove("FORCE_COLOR");
+    let output = execute_command_with_input(
+        command,
+        Some(b"fs === require('node:fs')\npath === require('node:path')\n.exit\n"),
+    );
+
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        "> true\n> true\n> ",
+    );
+}
+
+#[test]
 fn repl_without_a_file_preserves_runtime_flags_and_preloads() {
     let preload = Script::with_extension("globalThis.preloadedReplValue = 40;", "cjs");
     let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));

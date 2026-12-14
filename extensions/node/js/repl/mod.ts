@@ -331,37 +331,35 @@ class REPLServerImpl extends Interface {
                 importModule(filename, specifier, options, exports),
         });
 
-        if (!this.useGlobal) {
-            for (let i = 0; i < builtinModules.length; i++) {
-                const name = builtinModules[i];
+        for (let i = 0; i < builtinModules.length; i++) {
+            const name = builtinModules[i];
 
-                if (RegExpPrototypeExec(moduleNamePattern, name) === null || name in context) {
-                    continue;
-                }
-
-                ObjectDefineProperty(context, name, {
-                    configurable: true,
-                    get() {
-                        const value = require(name);
-
-                        ObjectDefineProperty(context, name, {
-                            configurable: true,
-                            enumerable: false,
-                            writable: true,
-                            value,
-                        });
-
-                        return value;
-                    },
-                    set(value) {
-                        ObjectDefineProperty(context, name, {
-                            configurable: true,
-                            writable: true,
-                            value,
-                        });
-                    },
-                });
+            if (RegExpPrototypeExec(moduleNamePattern, name) === null || name in context) {
+                continue;
             }
+
+            ObjectDefineProperty(context, name, {
+                configurable: true,
+                get() {
+                    const value = require(name);
+
+                    ObjectDefineProperty(context, name, {
+                        configurable: true,
+                        enumerable: false,
+                        writable: true,
+                        value,
+                    });
+
+                    return value;
+                },
+                set(value) {
+                    ObjectDefineProperty(context, name, {
+                        configurable: true,
+                        writable: true,
+                        value,
+                    });
+                },
+            });
         }
 
         const values: ContextValues = {

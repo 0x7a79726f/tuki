@@ -60,6 +60,7 @@ test('REPL contexts persist declarations and remain independent', async () => {
         equal(await evaluate(first.server, '({ count })').then((value) => value.count), 5);
         equal(await evaluate(second.server, 'typeof count'), 'undefined');
         equal(await evaluate(first.server, 'globalThis === global'), true);
+        equal(await evaluate(first.server, 'fs === require("node:fs")'), true);
 
         first.server.context.external = 7;
         equal(await evaluate(first.server, 'external'), 7);
