@@ -3,7 +3,7 @@ use libjs_rust::api::{
 };
 
 use super::persistent::RootedValue;
-use super::{Ctx, Error, Object, Property, Result, Value, Values};
+use super::{Ctx, Error, Object, Result, Value, Values};
 
 /// A callable JavaScript object.
 #[derive(Clone)]
@@ -228,11 +228,12 @@ impl<'js> Function<'js> {
             .ok_or_else(|| Error::type_error("Invalid native constructor"))?;
         function.as_object().define_descriptor(
             ctx.string("name"),
-            Property {
-                value: Some(ctx.string(name)),
-                configurable: true,
-                ..Property::default()
-            },
+            Some(ctx.string(name)),
+            None,
+            None,
+            false,
+            false,
+            true,
         )?;
         Ok(function)
     }

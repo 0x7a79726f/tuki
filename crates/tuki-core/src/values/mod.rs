@@ -371,18 +371,6 @@ impl<'js> Value<'js> {
 }
 
 /// A JavaScript object.
-/// The attributes of a property to define. A getter or setter makes it an accessor, which
-/// ignores `value` and `writable`.
-#[derive(Clone, Default)]
-pub struct Property<'js> {
-    pub value: Option<Value<'js>>,
-    pub get: Option<Function<'js>>,
-    pub set: Option<Function<'js>>,
-    pub writable: bool,
-    pub enumerable: bool,
-    pub configurable: bool,
-}
-
 #[derive(Clone)]
 pub struct Object<'js> {
     ctx: Ctx<'js>,
@@ -589,16 +577,18 @@ impl<'js> Object<'js> {
     }
 
     /// Define a data or accessor property without invoking a mutable JS global.
-    pub fn define_descriptor(&self, key: Value<'js>, property: Property<'js>) -> Result<()> {
-        let Property {
-            value,
-            get,
-            set,
-            writable,
-            enumerable,
-            configurable,
-        } = property;
-
+    // Public API: the parameters mirror the fields of a property descriptor.
+    #[allow(clippy::too_many_arguments)]
+    pub fn define_descriptor(
+        &self,
+        key: Value<'js>,
+        value: Option<Value<'js>>,
+        get: Option<Function<'js>>,
+        set: Option<Function<'js>>,
+        writable: bool,
+        enumerable: bool,
+        configurable: bool,
+    ) -> Result<()> {
         self.ctx.ensure_same_vm(key.ctx())?;
         if let Some(value) = &value {
             self.ctx.ensure_same_vm(value.ctx())?;

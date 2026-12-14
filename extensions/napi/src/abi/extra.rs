@@ -1,7 +1,7 @@
 //! Additional synchronous Node-API functions.
 
 use super::*;
-use tuki_core::values::{Property, WeakPersistent};
+use tuki_core::values::WeakPersistent;
 
 pub(super) struct Reference {
     count: u32,
@@ -555,15 +555,15 @@ pub unsafe extern "C" fn napi_define_properties(
             } else {
                 Some(e.value(ctx, p.value)?)
             };
-            let property = Property {
+            e.js(object.define_descriptor(
+                key,
                 value,
                 get,
                 set,
-                writable: p.attributes & 1 != 0,
-                enumerable: p.attributes & 2 != 0,
-                configurable: p.attributes & 4 != 0,
-            };
-            e.js(object.define_descriptor(key, property))?;
+                p.attributes & 1 != 0,
+                p.attributes & 2 != 0,
+                p.attributes & 4 != 0,
+            ))?;
         }
         Ok(())
     })
