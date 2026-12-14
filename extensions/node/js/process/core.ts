@@ -3,6 +3,7 @@ import {
     parseEnvEntries,
     readEnvFile,
     processCwd,
+    processUmask,
     processDlopen,
     processExit,
     processHrtime,
@@ -21,7 +22,7 @@ import {
 } from 'tuki:node/ops';
 import { EventEmitter } from 'node:events';
 import { activeDomain, setActiveDomain, dispatchDomainError } from 'tuki:node/domain-context';
-import { getStdio } from 'tuki:node/stdio-nativeConfig';
+import { getStdio } from 'tuki:node/stdio-config';
 import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
 import { rethrowUvException } from 'tuki:node/errors';
 import { primordials } from 'tuki:core/primordials';
@@ -338,6 +339,22 @@ export function uptime(): number {
 }
 
 let signalNames: Record<string, number> | undefined;
+// The OS umask belongs to the host process, not the VM.
+export function umask(mask?: number | string): number {
+    if (mask === undefined) return processUmask(undefined);
+    if (typeof mask === 'string') {
+        if (!/^[0-7]+$/.test(mask)) throw codedError(TypeError, 'ERR_INVALID_ARG_VALUE', 'Invalid octal umask');
+        mask = primordials.NumberParseInt(mask, 8);
+    } else if (typeof mask !== 'number') {
+        throw invalidType('mask', 'of type number or an octal string', mask);
+    }
+    if (!NumberIsInteger(mask) || mask < 0 || mask > 0xffffffff)
+        throw outOfRange('mask', 'an unsigned 32-bit integer', mask);
+    if (!nativeConfig.hostUmask)
+        throw codedError(TypeError, 'ERR_WORKER_UNSUPPORTED_OPERATION', 'Changing the host umask is unavailable in this runtime');
+    return processUmask(mask);
+}
+
 export function kill(pid: number, signal: string | number = 'SIGTERM'): boolean {
     if (typeof pid !== 'number') throw invalidType('pid', 'of type number', pid);
     if (!NumberIsInteger(pid) || pid < -2147483648 || pid > 2147483647)
@@ -552,6 +569,7 @@ const processProperties = {
     release,
     features,
     config,
+    umask,
     kill,
     emitWarning,
     noDeprecation: ArrayPrototypeIncludes(execArgv, '--no-deprecation'),

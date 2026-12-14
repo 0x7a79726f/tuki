@@ -8,7 +8,7 @@ import { codedError, invalidArgType } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 import * as tcp from 'tuki:tcp/private';
 import type { PreparedTLS } from 'tuki:tls/private';
-import { addressObject, isIP, options, port, systemError, unsupported } from 'tuki:node-net/common';
+import { addressObject, isIP, options, port, systemError, unsupported, getDefaultAutoSelectFamilyAttemptTimeout, normalizeAttemptTimeout } from 'tuki:node-net/common';
 
 const {
     Error,
@@ -181,6 +181,12 @@ export class Socket extends Duplex {
         const localPort = opts.localPort === undefined ? 0 : port(opts.localPort, 'localPort');
         if (opts.lookup !== undefined && typeof opts.lookup !== 'function')
             throw invalidArgType('lookup', 'of type function', opts.lookup);
+        if (opts.autoSelectFamily !== undefined && typeof opts.autoSelectFamily !== 'boolean')
+            throw invalidArgType('autoSelectFamily', 'of type boolean', opts.autoSelectFamily);
+        const attemptTimeout = opts.autoSelectFamilyAttemptTimeout === undefined
+            ? getDefaultAutoSelectFamilyAttemptTimeout()
+            : normalizeAttemptTimeout(opts.autoSelectFamilyAttemptTimeout);
+        const selectFamily = opts.autoSelectFamily !== false && family === 0 && local === '' && opts.lookup === undefined && !isIP(host);
         if (opts.onread !== undefined) unsupported('Socket onread');
         if (opts.noDelay !== undefined) this.setNoDelay(opts.noDelay);
         if (opts.keepAlive !== undefined)
@@ -192,7 +198,7 @@ export class Socket extends Duplex {
         this.#context = capture();
         this.#touch();
         PromisePrototypeThen(
-            this.#connect(host, targetPort, local, localPort, family, opts.lookup),
+            this.#connect(host, targetPort, local, localPort, family, opts.lookup, selectFamily ? attemptTimeout : 0),
             noop,
             (error) => {
                 if (!this.destroyed) this.destroy(systemError(error, 'connect', host, targetPort));
@@ -206,7 +212,8 @@ export class Socket extends Duplex {
         local: string,
         localPort: number,
         family: number,
-        lookup?: Function,
+        lookup: Function | undefined,
+        attemptTimeout: number,
     ) {
         let address = host;
         let selectedFamily = family;
@@ -248,6 +255,7 @@ export class Socket extends Duplex {
             localPort,
             selectedFamily,
             this.#referenced,
+            attemptTimeout,
         );
         this.#pendingConnect = pending.handle;
         let connection = await pending.result;

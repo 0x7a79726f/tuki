@@ -27,6 +27,7 @@ declare module 'tuki:node/ops' {
         dependencyVersions: Record<string, string>;
         features: Record<string, boolean | string>;
         signalEvents: boolean;
+        hostUmask: boolean;
     }
 
     export function processConfig(): ProcessConfig;
@@ -34,6 +35,7 @@ declare module 'tuki:node/ops' {
     export function readEnvFile(path: string): string;
     export function navigatorIdentity(): [string, string, string];
     export function processCwd(): string;
+    export function processUmask(mask: number | undefined): number;
     export function processHrtime(): [number, number];
     export function processUptime(): number;
     export function processKill(pid: number, signal: number): boolean;

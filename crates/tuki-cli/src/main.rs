@@ -6,7 +6,7 @@ mod upgrade;
 mod watch;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
-use tuki_runtime::{ProcessConfig, ProcessSignalEvents, error::TukiError};
+use tuki_runtime::{ProcessConfig, ProcessSignalEvents, ProcessUmask, error::TukiError};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -270,6 +270,7 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
     let mut tuki = match tuki_runtime::builder()
         .state(process_config(cli, file_env, exec_argv))
         .state(ProcessSignalEvents)
+        .state(ProcessUmask)
         .random_seed(cli.random_seed.map(|seed| seed as u64))
         .expose_gc(cli.expose_gc)
         .build()

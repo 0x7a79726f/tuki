@@ -256,13 +256,26 @@ async fn connect_with_options(
     local: String,
     local_port: u16,
     family: u32,
+    attempt_timeout_ms: u32,
 ) -> io::Result<Connected> {
     let mut last = None;
-    for address in cache.resolve(&host, port).await? {
-        if (family == 4 && !address.is_ipv4()) || (family == 6 && !address.is_ipv6()) {
-            continue;
+    let mut addresses: Vec<_> = cache.resolve(&host, port).await?.into_iter()
+        .filter(|address| (family != 4 || address.is_ipv4()) && (family != 6 || address.is_ipv6()))
+        .collect();
+    if attempt_timeout_ms != 0 && addresses.len() > 1 {
+        // Preserve DNS order within each family and alternate families, starting
+        // with the family of the first resolved address.
+        let ipv4_first = addresses[0].is_ipv4();
+        let (mut first, mut second): (std::collections::VecDeque<_>, std::collections::VecDeque<_>) =
+            addresses.drain(..).partition(|address| address.is_ipv4() == ipv4_first);
+        while !first.is_empty() || !second.is_empty() {
+            if let Some(address) = first.pop_front() { addresses.push(address); }
+            if let Some(address) = second.pop_front() { addresses.push(address); }
         }
-        let result = async {
+    }
+    let count = addresses.len();
+    for (index, address) in addresses.into_iter().enumerate() {
+        let connect = async {
             let socket = if address.is_ipv4() {
                 TcpSocket::new_v4()?
             } else {
@@ -283,8 +296,15 @@ async fn connect_with_options(
                 socket.bind(SocketAddr::new(ip, local_port))?;
             }
             socket.connect(address).await.and_then(Connected::new)
-        }
-        .await;
+        };
+        let result = if attempt_timeout_ms != 0 && index + 1 < count {
+            match tokio::time::timeout(Duration::from_millis(u64::from(attempt_timeout_ms)), connect).await {
+                Ok(result) => result,
+                Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "Address connection attempt timed out")),
+            }
+        } else {
+            connect.await
+        };
         match result {
             Ok(stream) => return Ok(stream),
             Err(error) => last = Some(error),
@@ -304,6 +324,7 @@ fn tcp_connect_start<'js>(
     local_port: u32,
     family: u32,
     referenced: bool,
+    attempt_timeout_ms: u32,
 ) -> Result<Value<'js>> {
     let port = u16::try_from(port).map_err(|_| Error::range_error("Invalid port"))?;
     let local_port =
@@ -319,7 +340,7 @@ fn tcp_connect_start<'js>(
                 tokio::select! {
                     biased;
                     _ = closed.changed() => Ok(None),
-                    result = connect_with_options(cache, hostname, port, local, local_port, family) => result.map(Some),
+                    result = connect_with_options(cache, hostname, port, local, local_port, family, attempt_timeout_ms) => result.map(Some),
                 }
             };
             Ok::<_, String>(Io(result))

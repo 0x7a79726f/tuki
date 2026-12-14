@@ -36,6 +36,7 @@ declare module 'tuki:tcp/ops' {
         localPort: number,
         family: number,
         referenced: boolean,
+        attemptTimeout: number,
     ): [unknown, Promise<Outcome<Connection | undefined>>];
     export function tcpConnectCancel(handle: unknown): void;
     export function tcpConnectRef(handle: unknown, referenced: boolean): void;

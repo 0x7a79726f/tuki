@@ -44,6 +44,9 @@ impl ProcessConfig {
 /// The time origin for `process.uptime()` and `process.hrtime()`.
 pub(crate) struct ProcessClock(Instant);
 
+/// Explicit opt-in to changing the host process umask (standalone main thread only).
+pub struct ProcessUmask;
+
 pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
     state::with_state(ctx, |state| {
         state.insert(ProcessClock(Instant::now()))?;
@@ -129,6 +132,10 @@ pub fn process_config(ctx: Ctx<'_>) -> Result<Object<'_>> {
     }
     object.set("features", features)?;
     object.set(
+        "hostUmask",
+        state::with_state(ctx, |state| Ok(state.get::<ProcessUmask>().is_ok()))?,
+    )?;
+    object.set(
         "signalEvents",
         state::with_state(ctx, |state| {
             Ok(state.get::<crate::ProcessSignalEvents>().is_ok())
@@ -143,6 +150,43 @@ pub fn process_dlopen<'js>(ctx: Ctx<'js>, module: Object<'js>, filename: String)
     let exports: tuki_core::values::Value<'js> = module.get("exports")?;
     let exports = tuki_core::ops::load_native_addon(ctx, std::path::Path::new(&filename), exports)?;
     module.set("exports", exports)
+}
+
+#[tuki_core::op]
+pub fn process_umask(ctx: Ctx<'_>, mask: Option<u32>) -> Result<u32> {
+    if mask.is_some() && !state::with_state(ctx, |state| Ok(state.get::<ProcessUmask>().is_ok()))? {
+        return Err(tuki_core::values::Error::message("Changing the host umask is unavailable"));
+    }
+    #[cfg(unix)]
+    {
+        // Serialize our own reads and writes. Linux exposes a non-mutating getter.
+        // On other Unix targets temporarily apply the most restrictive mask, not
+        // zero, to avoid opening a window with weaker creation permissions.
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(mask) = mask {
+            return Ok(unsafe { libc::umask((mask & 0o777) as libc::mode_t) } as u32);
+        }
+        #[cfg(target_os = "linux")]
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+            if let Some(value) = status.lines().find_map(|line| line.strip_prefix("Umask:")) {
+                if let Ok(mask) = u32::from_str_radix(value.trim(), 8) {
+                    return Ok(mask);
+                }
+            }
+        }
+        let previous = unsafe { libc::umask(0o777) };
+        unsafe { libc::umask(previous) };
+        Ok(previous as u32)
+    }
+    #[cfg(not(unix))]
+    {
+        // Unix creation masks have no equivalent effect on Windows ACLs.
+        if mask.is_some() {
+            return Err(tuki_core::values::Error::message("Changing umask is not supported on this platform"));
+        }
+        Ok(0)
+    }
 }
 
 #[tuki_core::op]

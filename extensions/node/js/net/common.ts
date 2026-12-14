@@ -2,7 +2,22 @@ import { primordials } from 'tuki:core/primordials';
 import { codedError } from 'tuki:node/errors';
 import { netIp, netError } from 'tuki:node-net/ops';
 import { TransportError } from 'tuki:tcp/private';
-const { Error, RangeError, Number, NumberIsInteger, String } = primordials;
+const { Error, TypeError, RangeError, Number, NumberIsInteger, String } = primordials;
+
+let defaultAttemptTimeout = 250;
+export function getDefaultAutoSelectFamilyAttemptTimeout(): number {
+    return defaultAttemptTimeout;
+}
+export function normalizeAttemptTimeout(value: unknown): number {
+    if (typeof value !== 'number')
+        throw codedError(TypeError, 'ERR_INVALID_ARG_TYPE', 'Attempt timeout must be a number');
+    if (!NumberIsInteger(value) || value < 1 || value > 0x7fffffff)
+        throw codedError(RangeError, 'ERR_OUT_OF_RANGE', 'Attempt timeout must be an integer between 1 and 2147483647');
+    return value < 10 ? 10 : value;
+}
+export function setDefaultAutoSelectFamilyAttemptTimeout(value: number): void {
+    defaultAttemptTimeout = normalizeAttemptTimeout(value);
+}
 export function isIP(input: unknown): 0 | 4 | 6 {
     return typeof input === 'string' ? netIp(input) : 0;
 }

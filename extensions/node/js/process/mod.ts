@@ -21,6 +21,7 @@ export {
     getBuiltinModule,
     dlopen,
     cwd,
+    umask,
     uptime,
     kill,
     emitWarning,

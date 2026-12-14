@@ -125,9 +125,10 @@ export function startConnect(
     localPort: number,
     family: number,
     referenced: boolean,
+    attemptTimeout = 0,
 ) {
     endpoint(hostname, port);
-    const [handle, result] = tcpConnectStart(hostname, port, local, localPort, family, referenced);
+    const [handle, result] = tcpConnectStart(hostname, port, local, localPort, family, referenced, attemptTimeout);
     return { handle, result: unwrapConnect(result) };
 }
 async function unwrapConnect(result: Promise<Outcome<Connection | undefined>>) {

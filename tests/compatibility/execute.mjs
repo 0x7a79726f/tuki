@@ -101,7 +101,8 @@ export function classifyNodeProcess(output) {
     if (outcome.status !== 'failed') return outcome;
     const lines = output.stderr.split(/\r?\n/);
     const frame = lines.find((line) => /^\s*at\s/.test(line));
-    if (!frame || !/[\\/]test[\\/]common[\\/]index\.js:\d+:\d+/.test(frame)) return outcome;
+    const helper = frame?.match(/[\\/]test[\\/]common[\\/]index\.js:(\d+):\d+/);
+    if (!helper || Number(helper[1]) > 200) return outcome;
     const error = lines[0] ?? '';
     if (/^(?:TypeError|ReferenceError):/.test(error) &&
         /process\.config|process\.umask|(?:get|set)DefaultAutoSelectFamilyAttemptTimeout|not a function|is not defined|Cannot access property|Cannot read properties/.test(error)) {
