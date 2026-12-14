@@ -45,6 +45,8 @@ if (isMainThread) {
 Both interfaces use native queues and structured serialization, including ordinary cyclic
 graphs and typed arrays. Broadcast channels share the native registry. navigator.locks
 and node:worker_threads.locks share a lock manager within a runtime family.
+`markAsUncloneable()` makes structured cloning and `postMessage()` reject an object with a
+`DataCloneError`.
 
 Transfer lists, transferable ports, cross-VM SharedArrayBuffer transport, remote worker
 scripts, importScripts(), complete browser worker scope behavior and several Node worker

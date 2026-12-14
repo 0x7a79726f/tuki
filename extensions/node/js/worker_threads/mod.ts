@@ -14,7 +14,7 @@ import {
     workerClose,
     workerTerminate,
 } from 'tuki:workers/ops';
-import { workerSpawn, queueNextTick } from 'tuki:node/ops';
+import { workerMarkUncloneable, workerSpawn, queueNextTick } from 'tuki:node/ops';
 const {
     Error,
     TypeError,
@@ -301,8 +301,11 @@ export class Worker extends Emitter {
     readonly performance = { eventLoopUtilization: () => ({ idle: 0, active: 0, utilization: 0 }) };
 }
 
-export function markAsUncloneable(_object: unknown): void {
-    throw unsupported('markAsUncloneable');
+export function markAsUncloneable(object: unknown): void {
+    // Like Node, primitives are ignored.
+    if ((typeof object !== 'object' && typeof object !== 'function') || object === null) return;
+
+    workerMarkUncloneable(object);
 }
 export function markAsUntransferable(_object: unknown): void {
     throw unsupported('markAsUntransferable');

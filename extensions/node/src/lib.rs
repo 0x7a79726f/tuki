@@ -12,7 +12,7 @@ mod process;
 mod vm;
 mod worker_threads;
 use vm::{vm_compile_function, vm_create_context, vm_run_script, vm_validate_script};
-use worker_threads::worker_spawn;
+use worker_threads::{worker_mark_uncloneable, worker_spawn};
 mod process_signals;
 pub use process_signals::ProcessSignalEvents;
 use process_signals::{process_signal_start, process_signal_stop, process_signal_wait};
@@ -305,6 +305,7 @@ extension! {
         vm_run_script,
         vm_compile_function,
         worker_spawn,
+        worker_mark_uncloneable,
     ],
     modules = {
         tuki {

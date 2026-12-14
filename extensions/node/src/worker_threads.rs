@@ -1,9 +1,15 @@
 use crate::ProcessConfig;
 use tuki_core::{
-    op, state,
-    values::{Ctx, Result, Value},
+    op, state, structured_data,
+    values::{Ctx, Object, Result, Value},
 };
 use tuki_workers::{WorkerLaunch, spawn_worker};
+
+/// markAsUncloneable(): structured cloning rejects the object, like a platform object.
+#[op]
+pub fn worker_mark_uncloneable(object: Object<'_>) -> Result<()> {
+    structured_data::mark_uncloneable(object)
+}
 
 #[op]
 pub fn worker_spawn<'js>(
