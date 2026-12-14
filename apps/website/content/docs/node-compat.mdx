@@ -511,6 +511,8 @@ Path operations include `chown()`, `lchown()`, `utimes()` and `lutimes()` in syn
 
 `fs.opendir()`, `fs.opendirSync()` and `fs.promises.opendir()` return an `fs.Dir` that reads entries in batches of `bufferSize`, including the `recursive` option, async iteration and `Symbol.dispose`. As in Node, asynchronous reads queue behind each other, and `readSync()` or `closeSync()` during one throws `ERR_DIR_CONCURRENT_OPERATION`. An invalid `bufferSize` passed to the callback or promise form is reported to the callback or rejects, where Node throws it as an uncaught exception.
 
+`fs.watch()` and `fs.promises.watch()` report `rename` and `change` events through the platform's file notification API (FSEvents on macOS, inotify on Linux, ReadDirectoryChangesW on Windows), including the `recursive`, `persistent`, `encoding`, `signal` and `ignore` options and the `maxQueue` and `overflow` options of the promise form. All watchers in a runtime share one native watcher. The platform decides how changes are grouped, so the exact events for one file operation can differ from Node. `fs.watchFile()` and `fs.unwatchFile()` poll `stat()` at `interval` like Node and report a missing file as zeroed `Stats`.
+
 `fs.promises.open()` returns a FileHandle with queued async descriptor operations and explicit close. Use `try/finally` to close the handle. The runtime releases remaining descriptors at teardown.
 
 File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding FileHandle methods) use the Node Streams implementation with asynchronous descriptor operations, ranges, backpressure and auto-close. The `fs` feature includes the Node Streams dependencies. Closing a file stream waits for pending construction and descriptor operations. With

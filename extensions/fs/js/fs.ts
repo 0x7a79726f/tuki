@@ -63,11 +63,12 @@ import * as api from 'tuki:fs/path_api';
 import promises from 'node:fs/promises';
 import { Glob } from 'tuki:fs/glob';
 import { Dir, opendir, opendirSync } from 'tuki:fs/dir';
+import { unwatchFile, watch, watchFile } from 'tuki:fs/watchers';
 
 const { ObjectDefineProperty, PromisePrototypeThen } = primordials;
 
 export const { Stats, Dirent } = api;
-export { constants, promises, Dir, opendir, opendirSync };
+export { constants, promises, Dir, opendir, opendirSync, unwatchFile, watch, watchFile };
 
 function deliver(promise: Promise<unknown>, callback) {
     PromisePrototypeThen(
@@ -433,10 +434,13 @@ const fs = {
     truncateSync,
     unlink,
     unlinkSync,
+    unwatchFile,
     utimes,
     utimesSync,
     lutimes,
     lutimesSync,
+    watch,
+    watchFile,
     writeFile,
     writeFileSync,
     Dir,

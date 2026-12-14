@@ -71,4 +71,10 @@ declare module 'tuki:fs/ops' {
     export function dirReadSync(handle: NativeDir, count: number): any[] | undefined;
     export function dirReadAsync(handle: NativeDir, count: number): Promise<any[] | undefined>;
     export function dirClose(handle: NativeDir): void;
+    /** Throws an fs error context when the path cannot be watched. */
+    export function fsWatchStart(path: string, recursive: boolean, persistent: boolean): number;
+    /** Alternating kinds (`rename`, `change`, `error`) and names; empty once closed. */
+    export function fsWatchWait(id: number): Promise<string[]>;
+    export function fsWatchRef(id: number, referenced: boolean): void;
+    export function fsWatchClose(id: number): void;
 }

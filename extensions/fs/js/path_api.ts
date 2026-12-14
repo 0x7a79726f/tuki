@@ -412,6 +412,11 @@ function statAsyncWith(operation: number, path, options) {
     );
 }
 
+/** The 18 raw `stat()` values for a validated path, for callers that compare them. */
+export function statValuesAsync(path: string): Promise<number[]> {
+    return runAsync(STAT, path);
+}
+
 export function statSync(path, options = { bigint: false, throwIfNoEntry: true }) {
     return statSyncWith(STAT, path, options);
 }

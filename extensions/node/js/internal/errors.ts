@@ -9,6 +9,9 @@ const {
     String,
     TypeError,
     ArrayIsArray,
+    ArrayPrototypeIncludes,
+    ArrayPrototypeJoin,
+    ArrayPrototypeMap,
     ErrorIsError,
     MathAbs,
     NumberIsInteger,
@@ -301,6 +304,16 @@ export function validateUint32(
     positive = false,
 ): asserts value is number {
     validateInteger(value, name, positive ? 1 : 0, 4294967295);
+}
+
+export function validateOneOf(value: unknown, name: string, oneOf: readonly unknown[]) {
+    if (!ArrayPrototypeIncludes(oneOf, value)) {
+        const allowed = ArrayPrototypeMap(oneOf, (option: unknown) =>
+            typeof option === 'string' ? `'${option}'` : String(option),
+        );
+
+        throw invalidArgValue(name, value, 'must be one of: ' + ArrayPrototypeJoin(allowed, ', '));
+    }
 }
 
 /** The libuv error context that native operations throw for system errors. */

@@ -7,7 +7,8 @@ publish.workspace = true
 [dependencies]
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
 tuki-node = { path = "../node" }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
+notify = "9.0.0"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

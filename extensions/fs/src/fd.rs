@@ -36,6 +36,7 @@ struct Descriptors(Arc<Mutex<Table>>);
 pub fn initialize(ctx: Ctx<'_>) -> Result<()> {
     state::with_state(ctx, |state| {
         state.insert(Descriptors::default())?;
+        state.insert(crate::watch::Watchers::default())?;
         state.insert(tuki_node::descriptor::DescriptorProvider(
             duplicate_for_child,
         ))?;
