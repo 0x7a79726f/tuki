@@ -14,6 +14,7 @@ const required = [
     '/benchmarks',
 ];
 const failures = new Set();
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 async function exists(filename) {
     try {
@@ -49,7 +50,12 @@ async function visit(directory) {
             const source = await fs.readFile(filename, 'utf8');
             for (const match of source.matchAll(/href="(\/[^"#?]*)/g)) {
                 if (match[1].startsWith('//')) continue;
-                if (!(await resolves(match[1])))
+                const href = match[1];
+                if (basePath && href !== basePath && !href.startsWith(`${basePath}/`)) {
+                    failures.add(`${path.relative(output, filename)}: missing base path: ${href}`);
+                    continue;
+                }
+                if (!(await resolves(basePath ? href.slice(basePath.length) || '/' : href)))
                     failures.add(`${path.relative(output, filename)}: ${match[1]}`);
             }
         }

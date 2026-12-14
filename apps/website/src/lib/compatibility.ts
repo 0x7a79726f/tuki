@@ -98,5 +98,5 @@ export function dataUrl(relative: string) {
     if (!/^[a-zA-Z0-9_./-]+$/.test(relative) || relative.split('/').includes('..')) {
         throw new Error('Invalid compatibility data path');
     }
-    return `/compatibility-data/${relative}`;
+    return `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/compatibility-data/${relative}`;
 }

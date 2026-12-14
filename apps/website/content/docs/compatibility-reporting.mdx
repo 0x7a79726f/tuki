@@ -283,3 +283,12 @@ The compatibility self-tests cover inventories, denominators, expected failures,
 modules, malformed completion, crashes, timeouts, cancellation, bounded workers, conflicting
 shards, and partial-history behavior. The ordinary regression suites retain their own exact
 expectations. Full upstream execution requires resolving the infrastructure barriers above.
+
+## Persistent CI publication
+
+Default-branch comprehensive measurements publish only sanitized static report data to
+`compatibility:data/`. Previous snapshots are restored from that branch rather than
+expiring workflow artifacts. Non-default branch runs still upload their own artifacts
+without changing the published catalog. The Documentation workflow rebuilds the Pages
+site from published data after successful comprehensive runs when Pages is configured
+for GitHub Actions. Raw logs and journals are not published to the branch.

@@ -61,3 +61,20 @@ compatibility snapshots, benchmark aggregates, and private reports and logs. Pre
 those exports automatically. `BENCHMARK_DATA_FILE` can select another exported benchmark
 catalog. Without fresh data, the benchmark page uses the recorded historical URL datasets.
 Only sanitized exports are copied into the static website.
+
+## GitHub Pages
+
+The comprehensive compatibility workflow publishes sanitized report snapshots to the
+`compatibility` data branch under `data/`, retaining the existing catalog and pruning
+old snapshots. The Documentation workflow checks whether Pages is configured with
+GitHub Actions as its source, imports the published catalog, and deploys the static
+site after successful comprehensive measurements or documentation changes. No Pages
+configuration is changed automatically. Local builds still prefer explicitly supplied
+or locally generated data. To use the published data locally:
+
+```sh
+git fetch origin refs/heads/compatibility
+mkdir -p artifacts/reports/compatibility
+git archive FETCH_HEAD:data | tar -xf - -C artifacts/reports/compatibility
+pnpm --dir apps/website dev
+```

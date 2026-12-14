@@ -1,0 +1,103 @@
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/website/**'
+      - 'tools/reports/**'
+      - 'tests/compatibility/**'
+      - 'docs/benchmarks/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Comprehensive compatibility]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - name: Check whether Pages uses GitHub Actions
+        id: check
+        uses: actions/github-script@v7
+        with:
+          script: |
+            try {
+              const { data } = await github.rest.repos.getPages(context.repo);
+              const enabled = data.build_type === 'workflow';
+              core.setOutput('enabled', enabled);
+              if (!enabled) core.notice('Pages is not configured to deploy from GitHub Actions.');
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              core.setOutput('enabled', false);
+              core.notice('GitHub Pages is not enabled.');
+            }
+      - uses: actions/checkout@v7
+        if: steps.check.outputs.enabled == 'true'
+      - uses: actions/configure-pages@v5
+        if: steps.check.outputs.enabled == 'true'
+        id: pages
+      - uses: pnpm/action-setup@v4
+        if: steps.check.outputs.enabled == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - name: Restore published compatibility reports
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          if git ls-remote --exit-code --heads origin refs/heads/compatibility; then
+            git fetch --no-tags origin refs/heads/compatibility
+            mkdir -p artifacts/reports/compatibility
+            git archive FETCH_HEAD:data | tar -xf - -C artifacts/reports/compatibility
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+            echo 'No published compatibility data yet.'
+          fi
+      - name: Install and build static website
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir apps/website build
+          pnpm --dir apps/website check:export
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          path: apps/website/out
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

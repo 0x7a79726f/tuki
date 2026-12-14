@@ -35,6 +35,16 @@ export function sourceDirectory(pin) {
 
 export async function verifySource(pin) {
     const directory = sourceDirectory(pin);
+    try {
+        if (!(await fs.stat(directory)).isDirectory()) {
+            throw new Error(`Source cache is not a directory: ${directory}`);
+        }
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        throw new Error(
+            `Missing upstream source for ${pin.suite}. Run node tests/compatibility/acquire.mjs ${pin.suite} first.`,
+        );
+    }
     const revision = await command('git', ['rev-parse', 'HEAD'], { cwd: directory });
     const origin = await command('git', ['remote', 'get-url', 'origin'], { cwd: directory });
     const changes = await command('git', ['status', '--porcelain', '--untracked-files=no'], {
