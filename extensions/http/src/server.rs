@@ -437,7 +437,10 @@ impl<'js> IntoJs<'js> for FetchExchange {
 }
 
 #[op]
-pub fn request_headers<'js>(ctx: Ctx<'js>, ticket: NativeObject<'js, Ticket>) -> Result<Value<'js>> {
+pub fn request_headers<'js>(
+    ctx: Ctx<'js>,
+    ticket: NativeObject<'js, Ticket>,
+) -> Result<Value<'js>> {
     let mut ticket = ticket.borrow_mut()?;
     let metadata = ticket
         .metadata

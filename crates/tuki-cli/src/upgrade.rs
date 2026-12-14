@@ -62,16 +62,17 @@ fn asset_name() -> Result<&'static str> {
         ("linux", "x86_64") if cfg!(target_env = "gnu") => {
             Ok("tuki-x86_64-unknown-linux-gnu.tar.gz")
         }
-        ("windows", "x86_64") if cfg!(target_env = "msvc") => {
-            Ok("tuki-x86_64-pc-windows-msvc.zip")
-        }
+        ("windows", "x86_64") if cfg!(target_env = "msvc") => Ok("tuki-x86_64-pc-windows-msvc.zip"),
         _ => Err("no official release for this platform".into()),
     }
 }
 
 async fn download(client: &reqwest::Client, url: &str, limit: usize) -> Result<Vec<u8>> {
     let mut response = client.get(url).send().await?.error_for_status()?;
-    if response.content_length().is_some_and(|size| size > limit as u64) {
+    if response
+        .content_length()
+        .is_some_and(|size| size > limit as u64)
+    {
         return Err("release response exceeds size limit".into());
     }
     let mut bytes = Vec::new();

@@ -66,11 +66,11 @@ shutdown. Cancelling a response body cancels its server-side source.
 
 The Fetch-style server accepts a version option:
 
-| Version | Plaintext | TLS |
-| --- | --- | --- |
-| `1` (default) | HTTP/1.1 | HTTP/1.1 |
-| `2` | HTTP/2 prior knowledge (h2c) | HTTP/2 with ALPN |
-| `'auto'` | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiation |
+| Version       | Plaintext                          | TLS              |
+| ------------- | ---------------------------------- | ---------------- |
+| `1` (default) | HTTP/1.1                           | HTTP/1.1         |
+| `2`           | HTTP/2 prior knowledge (h2c)       | HTTP/2 with ALPN |
+| `'auto'`      | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiation |
 
 Pass `tls: { key, cert }` to enable HTTPS. HTTP/1.1 upgrade to h2c, WebSocket,
 Unix sockets, HTTP/3, routing, idle timeout controls, exact status reason phrases

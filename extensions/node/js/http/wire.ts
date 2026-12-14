@@ -109,8 +109,7 @@ export class Parser {
     private eof = false;
     private onData = (bytes: any) => {
         if (this.stopped) return;
-        this.buffer =
-            this.buffer.length === 0 ? bytes : Buffer.concat([this.buffer, bytes]);
+        this.buffer = this.buffer.length === 0 ? bytes : Buffer.concat([this.buffer, bytes]);
         this.pump();
     };
     private onEnd = () => {

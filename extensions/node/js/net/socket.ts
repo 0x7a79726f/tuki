@@ -509,11 +509,11 @@ export class Socket extends Duplex {
         };
         let pending: void | Promise<void>;
         try {
-            const data = typeof chunk === 'string' ? Buffer.from(chunk, encoding) : tcp.bytes(chunk);
+            const data =
+                typeof chunk === 'string' ? Buffer.from(chunk, encoding) : tcp.bytes(chunk);
             const handle = this.#handle;
-            pending = handle === null
-                ? this.#writeAfterConnect(data)
-                : this.#writeReady(handle, data);
+            pending =
+                handle === null ? this.#writeAfterConnect(data) : this.#writeReady(handle, data);
         } catch (error) {
             fail(error);
             return;

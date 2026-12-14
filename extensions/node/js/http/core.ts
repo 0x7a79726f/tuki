@@ -214,8 +214,7 @@ export class OutgoingMessage extends Writable {
         return pairs;
     }
     protected start(line: string, body: boolean): any {
-        if (this.sendDate && !this.hasHeader('date'))
-            this.setHeader('Date', responseDate());
+        if (this.sendDate && !this.hasHeader('date')) this.setHeader('Date', responseDate());
         if (!this.hasHeader('connection'))
             this.setHeader('Connection', this.shouldKeepAlive ? 'keep-alive' : 'close');
         if (tokens(this.getHeader('connection')).includes('close')) this.shouldKeepAlive = false;
@@ -420,8 +419,12 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
         try {
             socket.setNoDelay(opts.noDelay !== false);
         } catch (error) {
-            if (!(error instanceof Error) || !('syscall' in error) ||
-                error.syscall !== 'setsockopt') throw error;
+            if (
+                !(error instanceof Error) ||
+                !('syscall' in error) ||
+                error.syscall !== 'setsockopt'
+            )
+                throw error;
         }
         socket.once('close', () => {
             sockets.delete(socket);
@@ -474,7 +477,8 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                 let hostSeen = false;
                 for (let i = 0; i < head.pairs.length; i += 2) {
                     if (head.pairs[i].toLowerCase() !== 'host') continue;
-                    if (hostSeen) throw httpError('HPE_INVALID_HEADER_TOKEN', 'Duplicate Host header');
+                    if (hostSeen)
+                        throw httpError('HPE_INVALID_HEADER_TOKEN', 'Duplicate Host header');
                     hostSeen = true;
                 }
                 const req = incoming(socket, head, false, opts.IncomingMessage ?? IncomingMessage);

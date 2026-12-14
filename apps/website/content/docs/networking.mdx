@@ -57,14 +57,14 @@ behavior are not fully implemented. Node TLS includes an initial STARTTLS path f
 
 ## Node networking
 
-| Module | Implemented area |
-| --- | --- |
-| node:net | TCP sockets and servers |
-| node:tls | TLS sockets, contexts and servers |
-| node:dgram | UDP sockets and multicast |
-| node:dns and node:dns/promises | DNS lookup and resolution |
-| node:http and node:https | HTTP/1.1 adapters, streaming and server keep-alive |
-| node:http2 | Initial HTTP/2 APIs, multiplexing and TLS ALPN |
+| Module                         | Implemented area                                   |
+| ------------------------------ | -------------------------------------------------- |
+| node:net                       | TCP sockets and servers                            |
+| node:tls                       | TLS sockets, contexts and servers                  |
+| node:dgram                     | UDP sockets and multicast                          |
+| node:dns and node:dns/promises | DNS lookup and resolution                          |
+| node:http and node:https       | HTTP/1.1 adapters, streaming and server keep-alive |
+| node:http2                     | Initial HTTP/2 APIs, multiplexing and TLS ALPN     |
 
 These are compatibility subsets. Do not assume full Agent, socket handle transfer,
 HTTP/2 settings, push, trailers, timeout or lifecycle parity. See the
