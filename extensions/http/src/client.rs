@@ -174,7 +174,7 @@ pub fn h2_request<'js>(
         .method(method.as_str())
         .uri(url)
         .version(http::Version::HTTP_2);
-    for pair in pairs.chunks_exact(2) {
+    for pair in pairs.as_chunks::<2>().0 {
         let bytes = pair[1]
             .chars()
             .map(|c| u8::try_from(c as u32).map_err(|_| Error::type_error("Invalid header value")))

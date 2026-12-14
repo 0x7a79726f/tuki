@@ -334,6 +334,8 @@ async fn connect_with_options(
         .unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "No matching address")))
 }
 
+// The parameters mirror the private JavaScript call, which avoids reading an options object.
+#[allow(clippy::too_many_arguments)]
 #[op]
 fn tcp_connect_start<'js>(
     ctx: Ctx<'js>,

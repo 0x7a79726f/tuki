@@ -124,10 +124,10 @@ impl Drop for Port {
                 }
             }
         }
-        if self.close_peer {
-            if let Some(peer) = &self.peer {
-                peer.close();
-            }
+        if self.close_peer
+            && let Some(peer) = &self.peer
+        {
+            peer.close();
         }
     }
 }

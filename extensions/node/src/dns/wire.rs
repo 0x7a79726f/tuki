@@ -334,10 +334,11 @@ fn decode(packet: &[u8], query: &[u8], kind: u16) -> Answer<Vec<Value>> {
         if end > packet.len() {
             return Err(BAD);
         }
-        if class == 1 && (kind == 255 || ty == kind || ty == 5) {
-            if let Some(value) = parse_record(packet, ty, cursor, end, ttl)? {
-                candidates.push((owner, ty, value));
-            }
+        if class == 1
+            && (kind == 255 || ty == kind || ty == 5)
+            && let Some(value) = parse_record(packet, ty, cursor, end, ttl)?
+        {
+            candidates.push((owner, ty, value));
         }
         cursor = end;
     }
@@ -346,13 +347,13 @@ fn decode(packet: &[u8], query: &[u8], kind: u16) -> Answer<Vec<Value>> {
     for _ in 0..candidates.len().min(128) {
         let mut changed = false;
         for (owner, ty, value) in &candidates {
-            if *ty == 5 && aliases.iter().any(|n| n.eq_ignore_ascii_case(owner)) {
-                if let Some(target) = value["value"].as_str() {
-                    if !aliases.iter().any(|n| n.eq_ignore_ascii_case(target)) {
-                        aliases.push(target.to_owned());
-                        changed = true;
-                    }
-                }
+            if *ty == 5
+                && aliases.iter().any(|n| n.eq_ignore_ascii_case(owner))
+                && let Some(target) = value["value"].as_str()
+                && !aliases.iter().any(|n| n.eq_ignore_ascii_case(target))
+            {
+                aliases.push(target.to_owned());
+                changed = true;
             }
         }
         if !changed {
@@ -416,6 +417,7 @@ async fn exchange(server: SocketAddr, local: IpAddr, query: &[u8]) -> Answer<Vec
     }
 }
 
+#[allow(clippy::too_many_arguments)] // Mirrors the private JavaScript call.
 pub async fn query(
     host: String,
     kind: u16,

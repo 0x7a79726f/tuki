@@ -157,16 +157,16 @@ fn shutdown(ctx: Ctx<'_>) -> Result<()> {
             let Some(attachment) = attachment else {
                 break;
             };
-            if let Some(f) = attachment.finalizer {
-                if let Err(error) = run_finalizer(&env, ctx, f) {
-                    first_error.get_or_insert(error);
-                }
-            }
-        }
-        if let Some((_, Some(f))) = env.lifecycle.instance.take() {
-            if let Err(error) = run_finalizer(&env, ctx, f) {
+            if let Some(f) = attachment.finalizer
+                && let Err(error) = run_finalizer(&env, ctx, f)
+            {
                 first_error.get_or_insert(error);
             }
+        }
+        if let Some((_, Some(f))) = env.lifecycle.instance.take()
+            && let Err(error) = run_finalizer(&env, ctx, f)
+        {
+            first_error.get_or_insert(error);
         }
         env.lifecycle.tags.borrow_mut().clear();
         env.references.borrow_mut().clear();

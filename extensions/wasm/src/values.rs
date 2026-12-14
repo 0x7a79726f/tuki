@@ -82,10 +82,10 @@ pub(crate) fn table_ref(store: &Store, ty: RefType, value: &Value<'_>) -> Result
     if value.is_null() && ty.nullable {
         return Ok(0);
     }
-    if ty == RefType::FUNCREF {
-        if let Some(Entity::Extern(ExternValue::Function(address))) = entity::get(value) {
-            return Ok(store.function_reference(address));
-        }
+    if ty == RefType::FUNCREF
+        && let Some(Entity::Extern(ExternValue::Function(address))) = entity::get(value)
+    {
+        return Ok(store.function_reference(address));
     }
     Err(Error::type_error(
         "Expected a compatible WebAssembly function or null",
@@ -101,13 +101,13 @@ pub(crate) fn table_value<'js>(
     if bits == 0 {
         return Ok(ctx.null());
     }
-    if ty == RefType::FUNCREF {
-        if let Some(address) = store.function_from_reference(bits) {
-            return Ok(entity::wrap(
-                ctx,
-                Entity::Extern(ExternValue::Function(address)),
-            ));
-        }
+    if ty == RefType::FUNCREF
+        && let Some(address) = store.function_from_reference(bits)
+    {
+        return Ok(entity::wrap(
+            ctx,
+            Entity::Extern(ExternValue::Function(address)),
+        ));
     }
     Err(Error::type_error("Unsupported WebAssembly table reference"))
 }

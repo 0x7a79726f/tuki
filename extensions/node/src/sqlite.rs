@@ -396,6 +396,7 @@ fn bind_values<'js>(ctx: Ctx<'js>, values: &Object<'js>) -> Result<Vec<Bind>> {
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)] // Mirrors the private JavaScript call.
 fn bind(
     ctx: Ctx<'_>,
     statement: &Statement,
@@ -420,12 +421,11 @@ fn bind(
     let mut bare_names = HashMap::new();
     if bare && !names.is_empty() {
         for (i, name) in parameters.iter().enumerate() {
-            if let Some(name) = name {
-                if let Some(key) = name.get(1..) {
-                    if bare_names.insert(key, i as i32 + 1).is_some() {
-                        return Err(invalid(format!("Ambiguous bare named parameter '{key}'")));
-                    }
-                }
+            if let Some(name) = name
+                && let Some(key) = name.get(1..)
+                && bare_names.insert(key, i as i32 + 1).is_some()
+            {
+                return Err(invalid(format!("Ambiguous bare named parameter '{key}'")));
             }
         }
     }
@@ -536,6 +536,7 @@ fn row<'js>(
     Ok(object.as_value())
 }
 
+#[allow(clippy::too_many_arguments)] // Mirrors the private JavaScript call.
 #[op]
 fn sqlite_create<'js>(
     ctx: Ctx<'js>,
@@ -758,6 +759,7 @@ fn sqlite_columns<'js>(
     }
     Ok(columns)
 }
+#[allow(clippy::too_many_arguments)] // Mirrors the private JavaScript call.
 #[op]
 fn sqlite_execute<'js>(
     ctx: Ctx<'js>,
@@ -818,6 +820,7 @@ fn sqlite_execute<'js>(
         }
     }
 }
+#[allow(clippy::too_many_arguments)] // Mirrors the private JavaScript call.
 #[op]
 fn sqlite_iterate<'js>(
     ctx: Ctx<'js>,

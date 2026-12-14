@@ -174,6 +174,21 @@ impl LocalHandles {
     }
 }
 
+/// Select native addon support for this runtime. Minimal core stays independent.
+pub fn init() -> tuki_core::extension::Extension {
+    tuki_core::extension::Extension {
+        initialize: Some(initialize),
+        ..tuki_core::extension::Extension::new("napi")
+    }
+}
+
+fn initialize(ctx: Ctx<'_>) -> Result<()> {
+    tuki_core::ops::register_native_addon_loader(ctx, load_addon)?;
+    #[cfg(any(unix, windows))]
+    abi::initialize_lifecycle(ctx)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::HandleArena;
@@ -228,19 +243,4 @@ mod tests {
         assert_eq!(arena.get(new), Some(&2));
         assert!(arena.close_scope(scope));
     }
-}
-
-/// Select native addon support for this runtime. Minimal core stays independent.
-pub fn init() -> tuki_core::extension::Extension {
-    tuki_core::extension::Extension {
-        initialize: Some(initialize),
-        ..tuki_core::extension::Extension::new("napi")
-    }
-}
-
-fn initialize(ctx: Ctx<'_>) -> Result<()> {
-    tuki_core::ops::register_native_addon_loader(ctx, load_addon)?;
-    #[cfg(any(unix, windows))]
-    abi::initialize_lifecycle(ctx)?;
-    Ok(())
 }

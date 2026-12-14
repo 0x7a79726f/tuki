@@ -81,6 +81,7 @@ impl Drop for Query {
         self.0.send_replace(true);
     }
 }
+#[allow(clippy::too_many_arguments)] // Mirrors the private JavaScript call.
 #[op]
 fn dns_query<'js>(
     ctx: Ctx<'js>,

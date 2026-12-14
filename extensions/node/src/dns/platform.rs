@@ -1,4 +1,6 @@
 //! System resolver operations. No DNS protocol queries are used by lookup().
+// Some of these constants are not `i32` in windows-sys, so the casts are needed there.
+#![allow(clippy::unnecessary_cast)]
 use std::{
     ffi::CString,
     net::{IpAddr, SocketAddr},

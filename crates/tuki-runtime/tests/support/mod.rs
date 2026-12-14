@@ -1,3 +1,6 @@
+// Each integration test binary uses its own subset of these helpers.
+#![allow(dead_code)]
+
 use std::time::Duration;
 
 mod fixture;
