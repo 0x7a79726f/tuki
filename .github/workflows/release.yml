@@ -26,15 +26,15 @@ jobs:
       latest: ${{ steps.release.outputs.latest }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p 'test_release.py'
       - name: Validate release version and check existing release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          [[ "$GITHUB_REF" == "refs/heads/${{ github.event.repository.default_branch }}" ]] || {
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]] || {
             echo "Release must be dispatched from the default branch." >&2
             exit 1
           }
@@ -79,6 +79,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.98.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: ./.github/actions/libjs
       - uses: Swatinem/rust-cache@v2
         with:

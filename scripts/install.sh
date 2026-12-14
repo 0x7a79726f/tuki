@@ -26,6 +26,7 @@ if [ -z "$version" ]; then
     url=$(fetch -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
     case "$url" in "$repo/releases/tag/v"*) version=${url##*/v} ;; *) fail "No published Tuki release" ;; esac
 fi
+[ "$(printf '%s' "$version" | wc -l | tr -d ' ')" = 0 ] || fail "Expected version X.Y.Z"
 printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || fail "Expected version X.Y.Z"
 base="$repo/releases/download/v$version"
 
@@ -35,7 +36,7 @@ trap 'rm -rf "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
 fetch -o "$stage/SHA256SUMS" "$base/SHA256SUMS"
 fetch -o "$stage/$asset" "$base/$asset"
-expected=$(awk -v asset="$asset" '$2 == asset {print $1}' "$stage/SHA256SUMS")
+expected=$(awk -v asset="$asset" '$2 == asset { hash=$1; n++ } END { if (n != 1) exit 1; print hash }' "$stage/SHA256SUMS") || fail "Missing or duplicate release checksum"
 printf '%s\n' "$expected" | grep -Eq '^[a-fA-F0-9]{64}$' || fail "Missing or invalid release checksum"
 if command -v sha256sum >/dev/null 2>&1; then
     actual=$(sha256sum "$stage/$asset" | awk '{print $1}')
@@ -44,7 +45,7 @@ elif command -v shasum >/dev/null 2>&1; then
 else
     fail "sha256sum or shasum is required"
 fi
-[ "$actual" = "$expected" ] || fail "SHA-256 verification failed"
+[ "$actual" = "$(printf '%s' "$expected" | tr 'A-F' 'a-f')" ] || fail "SHA-256 verification failed"
 tar -xOzf "$stage/$asset" tuki > "$stage/tuki"
 chmod 755 "$stage/tuki"
 [ "$("$stage/tuki" --version)" = "tuki $version" ] || fail "Downloaded executable failed the version check"

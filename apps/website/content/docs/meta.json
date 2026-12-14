@@ -2,6 +2,7 @@
   "pages": [
     "index",
     "getting-started",
+    "installation",
     "modules",
     "node-compat",
     "native-addons",

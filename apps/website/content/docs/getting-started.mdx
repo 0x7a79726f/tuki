@@ -3,7 +3,8 @@ title: Getting started
 description: Build Tuki and run JavaScript or TypeScript.
 ---
 
-Install the pinned Rust toolchain and your platform's compiler and linker. Linux CI uses
+For prebuilt binaries, installers, Docker and self-upgrade, see [installation](/docs/installation).
+To build from source, install the pinned Rust toolchain and your platform's compiler and linker. Linux CI uses
 Clang 22 and LLD. macOS uses the Xcode command line tools. Windows needs clang-cl, the
 Windows SDK, and the MSVC toolchain. See [engine setup](/docs/libjs) for platform limits.
 
@@ -66,7 +67,7 @@ cargo build --release -p tuki-cli --no-default-features
 
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the
 file to disable LibJS's optimizing JIT and run in the interpreter. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
-and package.json script execution. It does not generally accept all Node.js runtime flags. `process.version` identifies Tuki, and `process.versions.libjs` identifies
+and package.json script execution. It does not generally accept all Node.js runtime flags. `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies
 the engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.
 
 ## Embedding

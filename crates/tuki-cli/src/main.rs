@@ -12,7 +12,7 @@ use tuki_runtime::{ProcessConfig, ProcessSignalEvents, error::TukiError};
 #[command(
     name = "tuki",
     version = tuki_runtime::version::version(),
-    after_help = "Commands:\n  upgrade [--version X.Y.Z]  Install a published Tuki release",
+    after_help = "Commands:\n  upgrade [--version X.Y.Z] [--force]  Install a published Tuki release",
     disable_version_flag = true,
     about = "A lightweight JavaScript and TypeScript runtime",
     long_about = None,

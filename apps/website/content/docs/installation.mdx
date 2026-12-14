@@ -1,0 +1,90 @@
+---
+title: Installation and distribution
+description: Install, upgrade and publish Tuki.
+---
+
+Tuki is experimental and not production-ready. Official release binaries are available
+only after a GitHub Release is published.
+
+## Install
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tukijs/tuki/main/scripts/install.sh | sh
+# Or select a published version:
+curl -fsSL https://raw.githubusercontent.com/tukijs/tuki/main/scripts/install.sh | sh -s -- --version 0.1.0
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/tukijs/tuki/main/scripts/install.ps1 | iex
+```
+
+To inspect and run the PowerShell script with a version argument:
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/tukijs/tuki/main/scripts/install.ps1 -OutFile install.ps1
+.\install.ps1 -Version 0.1.0
+```
+
+The default prefix is ~/.tuki (on Windows, the user profile's .tuki directory).
+Set TUKI_INSTALL to override it. The executable is installed in the bin subdirectory.
+Add that directory to PATH if the installer asks. Both installers verify SHA-256 and
+check the staged executable's version before replacing an existing installation.
+
+Official targets: macOS ARM64 and x86-64, Linux GNU ARM64 and x86-64, Windows MSVC x86-64.
+See [engine setup](/docs/libjs) for minimum platform and CPU requirements. Linux releases
+are built on Ubuntu 24.04; older glibc compatibility is not established.
+
+## Upgrade
+
+```sh
+tuki upgrade
+tuki upgrade --version 0.1.0
+tuki upgrade --force
+```
+
+The first command selects the latest published stable release and does not downgrade.
+The explicit version form can select an older published release. Force reinstalls the
+selected version even if the version number already matches.
+
+The CLI downloads the platform archive and SHA256SUMS from GitHub over HTTPS, checks
+the digest and stages only the executable next to the running binary. It runs the
+candidate's version check before replacing the current executable. On Unix the rename
+is atomic. Windows uses a backup and attempts rollback on replacement failure; a locked
+old executable may need manual cleanup after the process exits.
+
+The command needs write access to the directory containing the running executable.
+It installs the standard release configuration, not a custom source build's features.
+The manifest verifies integrity relative to the published GitHub release; it is not an
+independent signature.
+
+## Docker
+
+```sh
+docker run --rm -v "$PWD:/app" -w /app ghcr.io/tukijs/tuki:latest index.ts
+```
+
+The multi-platform image uses the same Linux executables as GitHub Releases and a
+glibc-based Ubuntu runtime image. It runs as an unprivileged user. For upgrades,
+pull a new image instead of replacing the executable in a container.
+
+## Maintainer release procedure
+
+1. Update root TUKI_VERSION.txt to the desired stable release version and push to main.
+2. Open Actions, select Release, and run the workflow from main.
+3. Leave publish unchecked to create or refresh a draft. Enable publish to build
+   and publish the GHCR image and publish the GitHub release.
+
+No commit-message trigger or manually created tag is required. A published release
+with the same version causes the workflow to fail. A draft is rebuilt and its entire
+asset set replaced. An existing tag pointing to another commit is never rewritten.
+The workflow builds and smoke-tests five native targets, packages executable and
+license notices, and generates SHA256SUMS. Publication happens after the image build
+and smoke tests. Older backfill versions do not replace the latest tag.
+
+GitHub and GHCR publication are separate operations, not a single atomic transaction.
+If publication fails after an image is uploaded, retry while the GitHub release remains
+a draft. Configure the GHCR package's visibility separately for public access.

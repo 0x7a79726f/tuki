@@ -6,6 +6,16 @@ description: 'Builds and diagnostics in Tuki.'
 Cargo fetches the pinned LibJS native archives through `libjs-sys` by default. See
 [the JavaScript engine](/docs/libjs) for toolchains, supported platforms and opt-in source builds.
 
+## Release version
+
+The root `TUKI_VERSION.txt` is the only release version input. It must contain a stable
+X.Y.Z version with no leading zeroes or prefixes. The core build script rejects invalid or
+missing files. This value is embedded in the runtime and reported by the CLI, panic reports,
+and process.versions.tuki. Cargo workspace package versions are internal metadata and do
+not control the release version.
+
+See [installation and distribution](/docs/installation) for the manual release workflow.
+
 ## Commit metadata
 
 Tuki records the Git commit it was built from. The `tuki-core` build script resolves it once

@@ -25,6 +25,9 @@ struct Args {
     /// Install a specific stable release instead of the latest release.
     #[arg(long, value_name = "X.Y.Z")]
     version: Option<String>,
+    /// Reinstall even if the selected release matches the running version.
+    #[arg(long)]
+    force: bool,
 }
 
 pub fn command(args: impl IntoIterator<Item = OsString>) -> Result<()> {
@@ -32,7 +35,7 @@ pub fn command(args: impl IntoIterator<Item = OsString>) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(upgrade(args.version.as_deref()))
+    runtime.block_on(upgrade(args.version.as_deref(), args.force))
 }
 
 fn parse_version(value: &str) -> Result<[u64; 3]> {
@@ -155,7 +158,7 @@ fn extract_binary(bytes: &[u8], name: &str, path: &Path) -> Result<()> {
     Ok(())
 }
 
-async fn upgrade(requested: Option<&str>) -> Result<()> {
+async fn upgrade(requested: Option<&str>, force: bool) -> Result<()> {
     if let Some(version) = requested {
         parse_version(version)?;
     }
@@ -171,10 +174,9 @@ async fn upgrade(requested: Option<&str>) -> Result<()> {
         Some(version) => format!("{API}/tags/v{version}"),
         None => format!("{API}/latest"),
     };
-    let release: Value = serde_json::from_slice(&download(&client, &endpoint, 2 * 1024 * 1024).await?)?;
-    if release["draft"].as_bool() != Some(false)
-        || release["prerelease"].as_bool() != Some(false)
-    {
+    let release: Value =
+        serde_json::from_slice(&download(&client, &endpoint, 2 * 1024 * 1024).await?)?;
+    if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
         return Err("release is not a published stable release".into());
     }
     let version = release["tag_name"]
@@ -185,7 +187,7 @@ async fn upgrade(requested: Option<&str>) -> Result<()> {
     if requested.is_some_and(|requested| requested != version) {
         return Err("release version does not match requested version".into());
     }
-    if target_number == current_number {
+    if target_number == current_number && !force {
         println!("Tuki {current} is already installed.");
         return Ok(());
     }
@@ -201,10 +203,16 @@ async fn upgrade(requested: Option<&str>) -> Result<()> {
     verify_checksum(std::str::from_utf8(&manifest)?, asset, &archive)?;
 
     let executable = fs::canonicalize(std::env::current_exe()?)?;
-    let parent = executable.parent().ok_or("executable has no parent directory")?;
+    let parent = executable
+        .parent()
+        .ok_or("executable has no parent directory")?;
     // Same filesystem: Unix replacement is atomic. No extraction into the install directory.
-    let staging = tempfile::Builder::new().prefix(".tuki-upgrade-").tempdir_in(parent)?;
-    let replacement = staging.path().join(if cfg!(windows) { "tuki.exe" } else { "tuki" });
+    let staging = tempfile::Builder::new()
+        .prefix(".tuki-upgrade-")
+        .tempdir_in(parent)?;
+    let replacement = staging
+        .path()
+        .join(if cfg!(windows) { "tuki.exe" } else { "tuki" });
     extract_binary(&archive, asset, &replacement)?;
     let result = Command::new(&replacement).arg("--version").output()?;
     let expected = format!("tuki {version}");
@@ -232,7 +240,10 @@ async fn upgrade(requested: Option<&str>) -> Result<()> {
         // The old running image may remain locked until this process exits.
         if fs::remove_file(&backup).is_err() {
             let recovery = staging.keep();
-            eprintln!("Old executable retained in {}; remove it after upgrade exits.", recovery.display());
+            eprintln!(
+                "Old executable retained in {}; remove it after upgrade exits.",
+                recovery.display()
+            );
         }
     }
     println!("Upgraded Tuki {current} to {version}.");

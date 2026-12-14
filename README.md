@@ -7,6 +7,36 @@ standalone executable or embed it in a Rust application with selected API extens
 > [!WARNING]
 > Tuki is experimental and **not production-ready**. APIs and behavior may change without notice, and compatibility with Node.js and Web standards is incomplete. Do not use Tuki for production workloads or to execute untrusted code.
 
+## Install from a release
+
+Once a release has been published, download the appropriate archive from
+[GitHub Releases](https://github.com/tukijs/tuki/releases) or use an installer.
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tukijs/tuki/main/scripts/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/tukijs/tuki/main/scripts/install.ps1 | iex
+```
+
+Installers verify the release SHA-256 manifest and executable version. They install under
+`~/.tuki/bin` by default and print PATH instructions when needed. You can inspect the
+[shell installer](scripts/install.sh) or [PowerShell installer](scripts/install.ps1) first.
+
+```sh
+tuki --version
+tuki upgrade
+tuki upgrade --version 0.1.0
+```
+
+The Docker image, once published, is available as `ghcr.io/tukijs/tuki`.
+See [installation and distribution](apps/website/content/docs/installation.mdx).
+
 ## Build and run
 
 Install the pinned Rust toolchain and the platform compiler and linker described in the

@@ -73,7 +73,10 @@ fn emit_release_version() -> Result<(), Box<dyn std::error::Error>> {
     let path = "../../TUKI_VERSION.txt";
     println!("cargo:rerun-if-changed={path}");
     let raw = std::fs::read_to_string(path)?;
-    let version = raw.strip_suffix("\r\n").or_else(|| raw.strip_suffix('\n')).unwrap_or(&raw);
+    let version = raw
+        .strip_suffix("\r\n")
+        .or_else(|| raw.strip_suffix('\n'))
+        .unwrap_or(&raw);
     let parts: Vec<_> = version.split('.').collect();
     if parts.len() != 3
         || parts.iter().any(|part| {
