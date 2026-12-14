@@ -210,6 +210,23 @@ fn commonjs_object_literals_stop_where_node_stops() {
             vec!["a", "b"],
             vec!["./x"],
         ),
+        // SWC and TypeScript emit this hint for their `Object.defineProperty` getters.
+        (
+            "0 && (module.exports = { a: null, b: true, c: false, d: this, e, f: this.x, g });",
+            vec!["a", "b", "c", "d", "e", "f"],
+            vec![],
+        ),
+        ("module.exports = { a: void 0, c };", vec!["a"], vec![]),
+        ("module.exports = { a: typeof c, c };", vec!["a"], vec![]),
+        ("module.exports = { a: new Map(), c };", vec!["a"], vec![]),
+        (
+            "module.exports = { a: function () {}, c };",
+            vec!["a"],
+            vec![],
+        ),
+        ("module.exports = { a: x + 1, c };", vec!["a"], vec![]),
+        ("module.exports = { a: x ? 1 : 2, c };", vec!["a"], vec![]),
+        ("module.exports = { a: (x), c };", vec![], vec![]),
     ];
 
     for (source, expected_names, expected_reexports) in cases {

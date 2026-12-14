@@ -18,7 +18,7 @@ use oxc_ast::ast::{
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::{ParseOptions, Parser};
 use oxc_span::SourceType;
-use oxc_syntax::scope::ScopeFlags;
+use oxc_syntax::{operator::UnaryOperator, scope::ScopeFlags};
 
 const WRAPPER_NAMES: [&str; 5] = ["exports", "require", "module", "__filename", "__dirname"];
 
@@ -490,7 +490,7 @@ impl ExportVisitor {
                     }
 
                     match &property.value {
-                        Expression::Identifier(_) => self.add_name(&name),
+                        value if is_identifier_token(value) => self.add_name(&name),
                         value if leading_require(value).is_some() => {
                             self.add_name(&name);
 
@@ -688,13 +688,40 @@ fn leading_require(value: &Expression<'_>) -> Option<String> {
     }
 }
 
-/// Whether the lexer would read an identifier as the first token of `value`.
+/// Whether `value` is a single token that the lexer reads as an identifier. Keywords such as
+/// `null` and `this` count, so SWC's `0 && (module.exports = { name: null })` hint names
+/// its exports.
+fn is_identifier_token(value: &Expression<'_>) -> bool {
+    matches!(
+        value,
+        Expression::Identifier(_)
+            | Expression::NullLiteral(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::ThisExpression(_)
+    )
+}
+
+/// Whether the lexer would read an identifier, including a keyword, as the first token of
+/// `value`. It then keeps the property name and stops reading the object.
 fn starts_with_identifier(value: &Expression<'_>) -> bool {
     match value {
-        Expression::Identifier(_) => true,
+        value if is_identifier_token(value) => true,
+        Expression::UnaryExpression(unary) => matches!(
+            unary.operator,
+            UnaryOperator::Void | UnaryOperator::Typeof | UnaryOperator::Delete
+        ),
+        Expression::NewExpression(_)
+        | Expression::AwaitExpression(_)
+        | Expression::YieldExpression(_)
+        | Expression::FunctionExpression(_)
+        | Expression::ClassExpression(_) => true,
         Expression::CallExpression(call) => starts_with_identifier(&call.callee),
         Expression::StaticMemberExpression(member) => starts_with_identifier(&member.object),
         Expression::ComputedMemberExpression(member) => starts_with_identifier(&member.object),
+        Expression::TaggedTemplateExpression(template) => starts_with_identifier(&template.tag),
+        Expression::BinaryExpression(binary) => starts_with_identifier(&binary.left),
+        Expression::LogicalExpression(logical) => starts_with_identifier(&logical.left),
+        Expression::ConditionalExpression(conditional) => starts_with_identifier(&conditional.test),
         _ => false,
     }
 }
