@@ -1,8 +1,7 @@
 import { serve } from 'tuki:http';
 
 const server = serve({
-    fetch(req: Request) {
-        console.log('Request received:', req.method, req.url);
+    fetch(_req: Request) {
         return new Response('Hello World', {
             headers: { 'Content-Type': 'text/plain' },
         });
