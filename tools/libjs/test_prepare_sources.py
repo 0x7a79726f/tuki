@@ -97,6 +97,25 @@ class PrepareSourcesTests(unittest.TestCase):
         self.assertEqual((fresh / "engine.rs").read_text(), "fast\n")
         self.assertEqual(list(fresh.parent.glob("tuki-engine-source-*")), [])
 
+    def test_rejected_fetch_is_retried(self):
+        fresh = self.source.parent / "retried"
+        original_git = prepare_sources.git
+        rejections = [subprocess.CompletedProcess([], 128)]
+
+        def reject_once(*arguments, **keywords):
+            if arguments[0] == "fetch" and rejections:
+                return rejections.pop()
+            return original_git(*arguments, **keywords)
+
+        with patch.object(prepare_sources, "SOURCE", fresh):
+            with patch.object(prepare_sources, "REMOTE", str(self.source)):
+                with patch.object(prepare_sources, "git", side_effect=reject_once):
+                    with patch.object(prepare_sources.time, "sleep") as sleep:
+                        with contextlib.redirect_stderr(io.StringIO()):
+                            self.prepare()
+        sleep.assert_called_once_with(15)
+        self.assertEqual((fresh / "engine.rs").read_text(), "fast\n")
+
     def test_failed_download_leaves_no_partial_checkout(self):
         fresh = self.source.parent / "failed"
         original_git = prepare_sources.git

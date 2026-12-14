@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 
 REVISION = "6a723286c2e4fe07ae6b2029812530e47e8799e7"
@@ -17,6 +18,7 @@ REMOTE = "https://github.com/LadybirdBrowser/ladybird"
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "third_party" / "ladybird"
 PATCH = Path(__file__).with_name("fast-native.patch")
+FETCH_ATTEMPTS = 5
 
 
 def git(*arguments, source=None, capture=False, check=True):
@@ -26,6 +28,18 @@ def git(*arguments, source=None, capture=False, check=True):
         capture_output=capture,
         text=True,
     )
+
+
+def fetch_revision(checkout):
+    # GitHub sometimes rejects anonymous fetches from shared CI runners for a short time.
+    arguments = ("fetch", "--quiet", "--depth=1", "origin", REVISION)
+    for attempt in range(1, FETCH_ATTEMPTS):
+        if git(*arguments, source=checkout, check=False).returncode == 0:
+            return
+        delay = 15 * attempt
+        print(f"Fetching LibJS failed; retrying in {delay} seconds", file=sys.stderr)
+        time.sleep(delay)
+    git(*arguments, source=checkout)
 
 
 def prepare():
@@ -39,7 +53,7 @@ def prepare():
             git("init", "--quiet", source=checkout)
             git("config", "core.longpaths", "true", source=checkout)
             git("remote", "add", "origin", REMOTE, source=checkout)
-            git("fetch", "--quiet", "--depth=1", "origin", REVISION, source=checkout)
+            fetch_revision(checkout)
             git("checkout", "--quiet", "--detach", "FETCH_HEAD", source=checkout)
             if SOURCE.exists():
                 raise RuntimeError(f"Source appeared at {SOURCE}; leaving it unchanged")
