@@ -1,5 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { replImport, replPrepare } from 'tuki:node-stream/ops';
+import { consoleColorsEnabled } from 'tuki:node/ops';
 import { codedError, validateFunction, validateObject, validateString } from 'tuki:node/errors';
 import { Interface } from 'node:readline';
 import {
@@ -247,7 +248,7 @@ class REPLServerImpl extends Interface {
         this.outputStream = output;
         this.#initialPrompt = this.getPrompt();
         this.useGlobal = !!options.useGlobal;
-        this.useColors = options.useColors ?? this.terminal;
+        this.useColors = options.useColors ?? (this.terminal && consoleColorsEnabled());
         this.ignoreUndefined = !!options.ignoreUndefined;
         this.replMode = options.replMode ?? REPL_MODE_SLOPPY;
         this.eval = options.eval ?? this.#defaultEval;

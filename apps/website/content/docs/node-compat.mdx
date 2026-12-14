@@ -427,7 +427,8 @@ The callback form of `question()` does nothing when no function callback is supp
 
 The Node Streams descriptor provides `node:repl` and its bare alias, `repl`. It reads
 JavaScript from an input stream, evaluates each command and writes the result to an
-output stream. Start a session using the process's standard streams:
+output stream. Run `tuki` without a file, `--eval`, or `--print` to start a session on
+stdin and stdout. Runtime options and preloads still apply. To embed a session in a script:
 
 ```js
 import { start } from 'node:repl';
@@ -480,8 +481,7 @@ Lexical-name completion, editor mode, previews, reverse history search and synch
 evaluation interruption are not implemented. `breakEvalOnSigint: true` throws because
 LibJS interrupts permanently terminate the VM. Ctrl+C can discard a pending asynchronous
 evaluation's result, but its underlying host operations may still complete. Rewrites for
-TypeScript and top-level await can change diagnostic locations. This module does not add
-an interactive CLI mode.
+TypeScript and top-level await can change diagnostic locations.
 
 ## `node:tty`
 

@@ -14,7 +14,7 @@ use tuki_runtime::{
 #[command(
     name = "tuki",
     version = tuki_runtime::version::version(),
-    after_help = "Commands:\n  upgrade [--version X.Y.Z] [--force]  Install a published Tuki release",
+    after_help = "Run without a file, --eval, or --print to start the REPL.\n\nCommands:\n  upgrade [--version X.Y.Z] [--force]  Install a published Tuki release",
     disable_version_flag = true,
     about = "A lightweight JavaScript and TypeScript runtime",
     long_about = None,
@@ -325,8 +325,11 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
     } else if let Some(file) = &cli.file {
         tuki.execute_main_module(file).await
     } else {
-        eprintln!("A script file, --eval, or --print is required");
-        return 1;
+        tuki.execute_main(
+            "import { start } from 'node:repl';\nstart({ useGlobal: true });",
+            Some("__tuki_repl__.mjs"),
+        )
+        .await
     };
 
     match result {

@@ -63,11 +63,13 @@ fn execute_with_input(
     input: Option<&[u8]>,
 ) -> Output {
     let mut command = Command::new(binary);
-    command
-        .arg(path)
-        .args(arguments)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    command.arg(path).args(arguments);
+
+    execute_command_with_input(command, input)
+}
+
+fn execute_command_with_input(mut command: Command, input: Option<&[u8]>) -> Output {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
     if input.is_some() {
         command.stdin(Stdio::piped());
     }
@@ -107,6 +109,66 @@ fn execute_with_input(
 
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+#[test]
+fn bare_invocation_starts_repl_and_serializes_awaited_commands() {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+
+    command.env("NO_COLOR", "1").env_remove("FORCE_COLOR");
+    let output = execute_command_with_input(
+        command,
+        Some(b"1 + 2\nlet count = await Promise.resolve(4)\ncount + 1\n.exit\nthrow new Error('unreachable')\n"),
+    );
+
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        "> 3\n> undefined\n> 5\n> ",
+    );
+}
+
+#[test]
+fn repl_without_a_file_preserves_runtime_flags_and_preloads() {
+    let preload = Script::with_extension("globalThis.preloadedReplValue = 40;", "cjs");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+
+    command
+        .args(["--expose-gc", "--jitless", "--require"])
+        .arg(&preload.0)
+        .env("NO_COLOR", "1")
+        .env_remove("FORCE_COLOR");
+    let output = execute_command_with_input(
+        command,
+        Some(b"preloadedReplValue + 2\ntypeof gc\nprocess.argv.length\nprocess.execArgv.includes('--jitless')\n.exit\n"),
+    );
+
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        "> 42\n> 'function'\n> 1\n> true\n> ",
+    );
+}
+
+#[cfg(feature = "typescript")]
+#[test]
+fn cli_repl_accepts_typescript_annotations() {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+
+    command.env("NO_COLOR", "1").env_remove("FORCE_COLOR");
+    let output = execute_command_with_input(
+        command,
+        Some(b"const value: number = await Promise.resolve(7)\nvalue\n.exit\n"),
+    );
+
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        "> undefined\n> 7\n> ",
+    );
 }
 
 #[test]

@@ -50,6 +50,7 @@ cargo build --release -p tuki-cli --no-default-features
 ## Command-line arguments
 
 ```sh
+./target/release/tuki
 ./target/release/tuki application.mjs first --second
 ./target/release/tuki --jitless application.mjs
 ./target/release/tuki --random-seed=42 application.mjs
@@ -64,6 +65,9 @@ cargo build --release -p tuki-cli --no-default-features
 ./target/release/tuki --help
 ./target/release/tuki --version # or -v
 ```
+
+Running without a file, `--eval`, or `--print` starts the interactive
+[REPL](/docs/node-compat#noderepl). Enter `.exit` or press Ctrl+D to close it.
 
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the
 file to disable LibJS's optimizing JIT and run in the interpreter. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
