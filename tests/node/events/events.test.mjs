@@ -1,4 +1,11 @@
-import events, { EventEmitter, once, on, errorMonitor } from 'node:events';
+import events, {
+    EventEmitter,
+    once,
+    on,
+    errorMonitor,
+    getEventListeners,
+    listenerCount,
+} from 'node:events';
 import bare from 'events';
 import { test, assert, assertStrictEquals as equal, assertThrows } from '../../harness/mod.mjs';
 
@@ -62,4 +69,34 @@ test('once and on consume events without leaking listeners', async () => {
     await iterator.return();
     equal(emitter.listenerCount('x'), 0);
     assert((await iterator.next()).done);
+});
+
+test('listenerCount and getEventListeners accept EventTargets', () => {
+    const target = new EventTarget();
+    const first = () => {};
+    const second = { handleEvent() {} };
+
+    target.addEventListener('ping', first);
+    target.addEventListener('ping', second);
+
+    equal(listenerCount(target, 'ping'), 2);
+    equal(listenerCount(target, 'other'), 0);
+
+    const listeners = getEventListeners(target, 'ping');
+
+    equal(listeners.length, 2);
+    equal(listeners[0], first);
+    equal(listeners[1], second);
+
+    target.removeEventListener('ping', first);
+    equal(listenerCount(target, 'ping'), 1);
+
+    const emitter = new EventEmitter();
+
+    emitter.on('ping', first);
+    equal(listenerCount(emitter, 'ping'), 1);
+    equal(getEventListeners(emitter, 'ping')[0], first);
+
+    assertThrows(() => listenerCount({}, 'ping'), { code: 'ERR_INVALID_ARG_TYPE' });
+    assertThrows(() => getEventListeners({}, 'ping'), { code: 'ERR_INVALID_ARG_TYPE' });
 });

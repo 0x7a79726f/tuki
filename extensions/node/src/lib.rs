@@ -222,7 +222,7 @@ fn teamcity_supports_color(version: &str) -> bool {
 extension! {
     name = "node",
     state = initialize,
-    dependencies = ["encoding", "webidl", "blob", "workers"],
+    dependencies = ["encoding", "webidl", "blob", "events", "workers"],
     grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-sqlite", "node-tls", "node-http", "node-zlib"],
     ops = [
         console_colors_enabled,

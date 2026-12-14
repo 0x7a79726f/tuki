@@ -1,6 +1,7 @@
 import { primordials } from 'tuki:core/primordials';
 import { codedError, invalidArgType, outOfRange } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
+import { isEventTarget, targetState } from 'tuki:events/interfaces';
 import { activeDomain, domainsEnabled } from 'tuki:node/domain-context';
 
 const {
@@ -9,6 +10,7 @@ const {
     ArrayPrototypeSplice,
     ArrayPrototypeUnshift,
     ArrayPrototypeShift,
+    MapPrototypeGet,
     ObjectCreate,
     ObjectDefineProperty,
     ObjectAssign,
@@ -290,11 +292,44 @@ prototype.getMaxListeners = function getMaxListeners() {
     return this._maxListeners ?? defaultMaxListeners;
 };
 
+// Listeners currently registered on an EventTarget for one event type.
+function targetListeners(target: object, name: string | symbol) {
+    const { listeners } = targetState(target);
+    const list = listeners === null ? undefined : MapPrototypeGet(listeners, name as string);
+    const result: object[] = [];
+
+    if (list !== undefined) {
+        for (let index = 0; index < list.length; index++) {
+            if (!list[index].removed) {
+                ArrayPrototypePush(result, list[index].callback);
+            }
+        }
+    }
+
+    return result;
+}
+
 export function listenerCount(emitter: any, name: string | symbol): number {
-    return emitter.listenerCount(name);
+    if (typeof emitter?.listenerCount === 'function') {
+        return emitter.listenerCount(name);
+    }
+
+    if (isEventTarget(emitter)) {
+        return targetListeners(emitter, name).length;
+    }
+
+    throw invalidArgType('emitter', 'an instance of EventEmitter or EventTarget', emitter);
 }
 export function getEventListeners(emitter: any, name: string | symbol): Function[] {
-    return emitter.listeners(name);
+    if (typeof emitter?.listeners === 'function') {
+        return emitter.listeners(name);
+    }
+
+    if (isEventTarget(emitter)) {
+        return targetListeners(emitter, name) as Function[];
+    }
+
+    throw invalidArgType('emitter', 'an instance of EventEmitter or EventTarget', emitter);
 }
 export function getMaxListeners(emitter: any): number {
     return emitter.getMaxListeners();
