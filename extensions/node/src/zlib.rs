@@ -27,6 +27,8 @@ enum Codec {
 struct Engine {
     codec: Codec,
     ended: bool,
+    gzip: bool,
+    member_ended: bool,
     window: u8,
 }
 
@@ -57,6 +59,8 @@ fn engine(mode: u32, level: u32, window: u32) -> std::result::Result<Engine, Str
     Ok(Engine {
         codec,
         ended: false,
+        gzip: mode == 4,
+        member_ended: false,
         window: bits,
     })
 }
@@ -70,6 +74,18 @@ impl Engine {
     ) -> std::result::Result<Bytes, String> {
         if self.ended {
             return Ok(Bytes(Vec::new()));
+        }
+        if self.member_ended {
+            if input.is_empty() {
+                return Ok(Bytes(Vec::new()));
+            }
+            // zlib treats a zero byte after a gzip member as trailing padding.
+            if input[0] == 0 {
+                self.ended = true;
+                return Ok(Bytes(Vec::new()));
+            }
+            self.codec = Codec::Decompress(decoder(4, self.window));
+            self.member_ended = false;
         }
         // Unzip accepts gzip or zlib, including a header split across writes.
         let joined;
@@ -85,6 +101,7 @@ impl Engine {
             };
             joined = std::mem::take(prefix);
             self.codec = Codec::Decompress(decoder(mode, self.window));
+            self.gzip = mode == 4;
             joined.as_slice()
         } else {
             input
@@ -141,7 +158,20 @@ impl Engine {
             output.try_reserve(produced).map_err(|e| e.to_string())?;
             output.extend_from_slice(&block[..produced]);
             if status == Status::StreamEnd {
-                self.ended = true;
+                if self.gzip {
+                    self.member_ended = true;
+                    if offset < input.len() {
+                        if input[offset] == 0 {
+                            self.ended = true;
+                        } else {
+                            self.codec = Codec::Decompress(decoder(4, self.window));
+                            self.member_ended = false;
+                            continue;
+                        }
+                    }
+                } else {
+                    self.ended = true;
+                }
                 break;
             }
             if consumed == 0 && produced == 0 {
