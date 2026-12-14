@@ -111,6 +111,19 @@ impl Port {
 impl Drop for Port {
     fn drop(&mut self) {
         self.inbox.close();
+        if let Some(name) = &self.broadcast {
+            let mut registry = broadcasts().lock().unwrap();
+            if let Some(entries) = registry.get_mut(name) {
+                entries.retain(|entry| {
+                    entry
+                        .upgrade()
+                        .is_some_and(|mailbox| !mailbox.closed.load(Ordering::Acquire))
+                });
+                if entries.is_empty() {
+                    registry.remove(name);
+                }
+            }
+        }
         if self.close_peer {
             if let Some(peer) = &self.peer {
                 peer.close();
@@ -118,6 +131,7 @@ impl Drop for Port {
         }
     }
 }
+
 struct Child {
     control: Arc<Control>,
     join: JoinHandle<()>,
@@ -509,4 +523,34 @@ pub fn spawn_worker<'js>(
         workers.children.insert(id, Child { control, join });
         Ok(vec![id, thread_id])
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_the_last_broadcast_port_releases_its_name() {
+        let name = "tuki-workers-broadcast-cleanup-test".to_owned();
+        let first = Arc::new(Mailbox::default());
+        let second = Arc::new(Mailbox::default());
+        let mut first_port = Port::new(first.clone(), None, false);
+        first_port.broadcast = Some(name.clone());
+        let mut second_port = Port::new(second.clone(), None, false);
+        second_port.broadcast = Some(name.clone());
+        broadcasts().lock().unwrap().insert(
+            name.clone(),
+            vec![Arc::downgrade(&first), Arc::downgrade(&second)],
+        );
+
+        drop(first_port);
+
+        assert_eq!(broadcasts().lock().unwrap()[&name].len(), 1);
+        assert!(first.closed.load(Ordering::Acquire));
+
+        drop(second_port);
+
+        assert!(!broadcasts().lock().unwrap().contains_key(&name));
+        assert!(second.closed.load(Ordering::Acquire));
+    }
 }
