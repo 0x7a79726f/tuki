@@ -18,7 +18,6 @@ import {
     toArrayBufferView,
     toBoolean,
     toEnum,
-    toObject,
     toUnrestrictedDouble,
     toUnsignedLongLong,
 } from 'tuki:webidl/conversions';
@@ -77,7 +76,6 @@ const {
     MathMin,
     NumberIsNaN,
     ObjectFreeze,
-    Promise,
     PromisePrototypeThen,
     PromiseReject,
     PromiseResolve,
@@ -428,13 +426,6 @@ function isDetached(buffer: ArrayBuffer): boolean {
 // https://streams.spec.whatwg.org/#transfer-array-buffer
 function transferArrayBuffer(buffer: ArrayBuffer): ArrayBuffer {
     return ArrayBufferPrototypeTransfer(buffer);
-}
-
-// https://streams.spec.whatwg.org/#can-transfer-array-buffer
-// A buffer with a detach key, such as WebAssembly memory, fails when transferred. The
-// callers report that failure as a TypeError, as they report a false result.
-function canTransferArrayBuffer(buffer: ArrayBuffer): boolean {
-    return !isDetached(buffer);
 }
 
 interface ViewInfo {
@@ -1137,14 +1128,6 @@ function byobReaderReleaseLock(reader: any): void {
     }
 
     readableStreamBYOBReaderRelease(reader);
-}
-
-function readerRelease(reader: any): void {
-    if (reader.byob) {
-        readableStreamBYOBReaderRelease(reader);
-    } else {
-        readableStreamDefaultReaderRelease(reader);
-    }
 }
 
 // ReadableStreamDefaultController
@@ -1876,7 +1859,7 @@ function byteControllerError(controller: any, error: unknown): void {
 
 // https://streams.spec.whatwg.org/#readable-byte-stream-controller-fill-head-pull-into-descriptor
 function byteControllerFillHeadPullIntoDescriptor(
-    controller: any,
+    _controller: any,
     size: number,
     pullIntoDescriptor: any,
 ): void {
@@ -2497,7 +2480,7 @@ function readableStreamDefaultTee(stream: any, cloneForBranch2: boolean): any[] 
         return resolvedPromise();
     }
 
-    function cancel1Algorithm(controller: any, reason: unknown): Promise<undefined> {
+    function cancel1Algorithm(_controller: any, reason: unknown): Promise<undefined> {
         canceled1 = true;
         reason1 = reason;
 
@@ -2510,7 +2493,7 @@ function readableStreamDefaultTee(stream: any, cloneForBranch2: boolean): any[] 
         return cancelPromise.promise;
     }
 
-    function cancel2Algorithm(controller: any, reason: unknown): Promise<undefined> {
+    function cancel2Algorithm(_controller: any, reason: unknown): Promise<undefined> {
         canceled2 = true;
         reason2 = reason;
 
@@ -2769,7 +2752,7 @@ function readableByteStreamTee(stream: any): any[] {
         return resolvedPromise();
     }
 
-    function cancel1Algorithm(controller: any, reason: unknown): Promise<undefined> {
+    function cancel1Algorithm(_controller: any, reason: unknown): Promise<undefined> {
         canceled1 = true;
         reason1 = reason;
 
@@ -2780,7 +2763,7 @@ function readableByteStreamTee(stream: any): any[] {
         return cancelPromise.promise;
     }
 
-    function cancel2Algorithm(controller: any, reason: unknown): Promise<undefined> {
+    function cancel2Algorithm(_controller: any, reason: unknown): Promise<undefined> {
         canceled2 = true;
         reason2 = reason;
 
@@ -2964,7 +2947,7 @@ function readableStreamFromIterable(asyncIterable: unknown): any {
         });
     }
 
-    function cancelAlgorithm(controller: any, reason: unknown): Promise<undefined> {
+    function cancelAlgorithm(_controller: any, reason: unknown): Promise<undefined> {
         const iterator = iteratorRecord.iterator;
         let returnMethod;
 
@@ -5095,7 +5078,7 @@ function createTransformStream(
     }
 
     if (cancel !== undefined) {
-        controller.cancelAlgorithm = (record: any, reason: unknown) => {
+        controller.cancelAlgorithm = (_record: any, reason: unknown) => {
             try {
                 return promiseResolvedWith(cancel(reason));
             } catch (error) {

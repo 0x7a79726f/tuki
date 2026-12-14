@@ -5,7 +5,6 @@ import { Duplex } from 'node:stream';
 import { Buffer } from 'node:buffer';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { codedError, invalidArgType } from 'tuki:node/errors';
-import { queueNextTick } from 'tuki:node/ops';
 import * as tcp from 'tuki:tcp/private';
 import type { PreparedTLS } from 'tuki:tls/private';
 import {
@@ -22,7 +21,6 @@ import {
 const {
     Error,
     NumberIsFinite,
-    NumberIsInteger,
     PromiseWithResolvers,
     PromisePrototypeThen,
     MathMin,

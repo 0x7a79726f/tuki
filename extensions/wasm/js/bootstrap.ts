@@ -40,7 +40,6 @@ const {
     NumberIsFinite,
     MathTrunc,
     ArrayPrototypePush,
-    Uint8Array,
 } = primordials;
 
 class CompileError extends Error {}

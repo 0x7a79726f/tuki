@@ -34,7 +34,6 @@ const {
     ReflectDeleteProperty,
     SymbolIterator,
     SymbolToStringTag,
-    TypeError,
     StringPrototypeSlice,
 } = primordials;
 const internal = ObjectFreeze({ __proto__: null });

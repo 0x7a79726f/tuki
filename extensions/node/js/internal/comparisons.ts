@@ -31,7 +31,6 @@ const {
     WeakSetPrototypeHas,
     ArrayPrototypePush,
     ArrayPrototypePop,
-    ObjectPrototypeHasOwnProperty,
 } = primordials;
 
 const boxed = [

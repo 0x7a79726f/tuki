@@ -190,7 +190,7 @@ export class Http2Stream extends Duplex {
         this.writerResolve!(sink);
         if (options.endStream === true && !this.writableEnded) this.end();
     }
-    _write(chunk: any, encoding: any, callback: any) {
+    _write(chunk: any, _encoding: any, callback: any) {
         try {
             if (this.respondNative && !this.headersSent) this.respond();
         } catch (error) {

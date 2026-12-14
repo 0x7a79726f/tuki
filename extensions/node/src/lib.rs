@@ -21,6 +21,7 @@ pub mod dns;
 pub mod ffi;
 pub mod http;
 pub mod net;
+mod repl;
 pub mod sqlite;
 pub mod stream;
 pub mod test_runner;
@@ -62,6 +63,31 @@ fn read_env_file(ctx: Ctx<'_>, path: String) -> values::Result<String> {
 #[op]
 fn util_type_brand(value: values::Value<'_>, kind: String) -> bool {
     value.has_util_brand(&kind)
+}
+
+/// `[state, result]` for a promise, where state is 0 pending, 1 fulfilled or 2 rejected.
+/// Empty for other values. Reads the internal slots without running user code.
+#[op]
+fn util_promise_details<'js>(value: values::Value<'js>) -> Vec<values::Value<'js>> {
+    let Some(promise) = values::Promise::from_value(value.clone()) else {
+        return Vec::new();
+    };
+    let ctx = value.ctx();
+
+    match promise.status() {
+        values::PromiseStatus::Pending => vec![ctx.number(0.0)],
+        values::PromiseStatus::Fulfilled => vec![ctx.number(1.0), promise.result()],
+        values::PromiseStatus::Rejected => vec![ctx.number(2.0), promise.result()],
+    }
+}
+
+/// `[target, handler]` for a proxy and an empty list for other values.
+#[op]
+fn util_proxy_details<'js>(value: values::Value<'js>) -> Vec<values::Value<'js>> {
+    value
+        .proxy_details()
+        .map(|(target, handler)| vec![target, handler])
+        .unwrap_or_default()
 }
 
 #[op]
@@ -228,6 +254,8 @@ extension! {
     ops = [
         console_colors_enabled,
         util_type_brand,
+        util_promise_details,
+        util_proxy_details,
         util_system_errors,
         navigator_identity,
         parse_env_entries,
@@ -286,6 +314,7 @@ extension! {
             Private "node/stdio-config" => ts("process/stdio_config.ts"),
             Private "node/mime" => ts("util/mime.ts"),
             Private "node/util-brands" => ts("util/brands.ts"),
+            Private "node/inspect" => ts("util/inspect.ts"),
             Private "node/domain-context" => ts("internal/domain_context.ts"),
             Private "node/errors" => ts("internal/errors.ts"),
             Private "node/comparisons" => ts("internal/comparisons.ts"),

@@ -10,10 +10,8 @@ import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
 const {
     TypeError,
     RangeError,
-    Error,
     NumberIsInteger,
     NumberIsFinite,
-    ReflectApply,
     PromiseResolve,
     PromiseWithResolvers,
     PromisePrototypeThen,

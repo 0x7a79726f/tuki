@@ -16,7 +16,6 @@ const {
     MathMin,
     MathTrunc,
     NumberIsFinite,
-    Promise: PromiseCtor,
     PromiseResolve,
     PromiseReject,
     PromisePrototypeThen,

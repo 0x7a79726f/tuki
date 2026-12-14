@@ -497,7 +497,7 @@ Url.prototype.parse = function parse(url, parseQueryString, slashesDenoteHost) {
     return this;
 };
 
-function getHostname(self, rest, hostname, url) {
+function getHostname(self, rest, hostname, _url) {
     for (let i = 0; i < hostname.length; ++i) {
         const code = StringPrototypeCharCodeAt(hostname, i);
         const isValid =

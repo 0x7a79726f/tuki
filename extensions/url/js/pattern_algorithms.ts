@@ -6,7 +6,7 @@ import { patternCreate, patternComponents, patternMatch } from 'tuki:url/ops';
 import type { DictionaryMember, DictionaryConverter } from 'tuki:webidl/conversions';
 import type { NativePattern } from 'tuki:url/ops';
 
-const { TypeError, ObjectSetPrototypeOf } = primordials;
+const { ObjectSetPrototypeOf } = primordials;
 
 function dictionary<T>(name: string, members: DictionaryMember[]): DictionaryConverter<T> {
     // Optional metadata fields must not read properties installed by user code

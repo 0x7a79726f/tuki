@@ -152,6 +152,21 @@ test('console formats printf-style placeholders like util.format()', () => {
     );
 });
 
+test('console formats hidden properties with %o and normal objects with %O', () => {
+    const stream = createStream();
+    const instance = new Console(stream);
+    const object = { visible: 1 };
+
+    Object.defineProperty(object, 'hidden', { value: 2 });
+    instance.log('%d %o %O', 42, object, object);
+    instance.warn('%o', [1]);
+
+    equal(
+        stream.chunks.join(''),
+        '42 { visible: 1, [hidden]: 2 } { visible: 1 }\n[ 1, [length]: 1 ]\n',
+    );
+});
+
 test('console groups, counters and assertions follow Node', () => {
     const stdout = createStream();
     const stderr = createStream();

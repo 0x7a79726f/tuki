@@ -24,7 +24,6 @@ const {
     TypeError,
     RangeError,
     NumberIsSafeInteger,
-    NumberIsInteger,
     ArrayIsArray,
     ArrayBufferIsView,
     ArrayBufferByteLength,

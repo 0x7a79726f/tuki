@@ -1,4 +1,5 @@
 //! Node streams bridge the independent WHATWG Streams extension and Node primitives.
+use crate::repl::{repl_import, repl_prepare};
 use tuki_core::extension;
 
 mod child_process;
@@ -19,7 +20,7 @@ extension! {
     dependencies = ["node", "streams", "blob", "events", "encoding"],
     grants = ["node-net", "fs"],
     state = tty::initialize,
-    ops = [ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref, ipc_serialize, ipc_deserialize, child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref, stdio_is_terminal, stdio_write, stdio_read, stdio_ref, stdio_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
+    ops = [repl_import, repl_prepare, ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref, ipc_serialize, ipc_deserialize, child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref, stdio_is_terminal, stdio_write, stdio_read, stdio_ref, stdio_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
     modules = {
         tuki {
             Private "node-stream/cluster-shared" => ts("cluster/shared.ts"),
@@ -36,6 +37,7 @@ extension! {
             "child_process" => ts("child_process/mod.ts"),
             "tty" => ts("tty/mod.ts"),
             "readline" => ts("readline/mod.ts"),
+            "repl" => ts("repl/mod.ts"),
             "readline/promises" => ts("readline/promises.ts"),
             "stream" => ts("stream/mod.ts"),
             "stream/promises" => ts("stream/promises.ts"),

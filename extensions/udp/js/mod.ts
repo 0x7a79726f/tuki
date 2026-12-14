@@ -231,7 +231,7 @@ export async function udpSocket<T = unknown>(options: Options<T> = {}): Promise<
         family = peer[2] === 'IPv6' ? 6 : 4;
     }
     const hostname = options.hostname ?? (family === 6 ? '::' : '0.0.0.0');
-    const [handle, local] = await udp.bind({
+    const [handle] = await udp.bind({
         ...options,
         hostname,
         port: options.port ?? 0,

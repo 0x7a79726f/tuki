@@ -188,7 +188,6 @@ export class Worker extends Emitter {
     #threadId: number;
     #exited = false;
     #exitCode = 0;
-    #referenced = true;
     #context: Context;
     readonly threadName: string;
     readonly stdin = null;
@@ -256,7 +255,6 @@ export class Worker extends Emitter {
             case 'exit':
                 this.#exitCode = packet.value;
                 this.#exited = true;
-                this.#referenced = false;
                 workerClose(this.#id);
                 this.emit('exit', packet.value);
                 this.#context = undefined;
@@ -270,13 +268,11 @@ export class Worker extends Emitter {
     }
     ref(): this {
         if (!this.#exited) {
-            this.#referenced = true;
             workerRef(this.#id, true);
         }
         return this;
     }
     unref(): this {
-        this.#referenced = false;
         if (!this.#exited) workerRef(this.#id, false);
         return this;
     }

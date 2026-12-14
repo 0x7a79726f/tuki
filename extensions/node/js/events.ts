@@ -24,7 +24,6 @@ const {
     PromiseReject,
     PromisePrototypeThen,
     NumberIsNaN,
-    TypeError,
     Error,
 } = primordials;
 

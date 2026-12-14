@@ -17,7 +17,6 @@ const {
     SetPrototypeValues,
     SetIteratorPrototypeNext,
     ObjectFreeze,
-    ObjectDefineProperty,
     ReflectApply,
     TypeError,
     DOMException,

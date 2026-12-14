@@ -311,16 +311,16 @@ impl<'js> Value<'js> {
             AsyncGenerator, EcmascriptFunctionObject, FunctionKind, GeneratorObject, MapIterator,
             Promise, ProxyObject, SetIterator,
         };
-        use libjs_rust::runtime::{
-            arguments_object::ArgumentsObject, module_namespace_object::ModuleNamespaceObject,
-        };
+        use libjs_rust::runtime::module_namespace_object::ModuleNamespaceObject;
         let Some(object) = self.as_object() else {
             return false;
         };
         let raw = object.raw;
         match kind {
             "isNativeError" => raw.downcast::<api::Error>().is_some(),
-            "isArgumentsObject" => raw.downcast::<ArgumentsObject>().is_some(),
+            // Strict-mode arguments objects are ordinary objects that still carry the
+            // [[ParameterMap]] slot, as Object.prototype.toString() reports.
+            "isArgumentsObject" => raw.has_parameter_map(),
             "isAsyncFunction" => raw.downcast::<EcmascriptFunctionObject>().is_some_and(|f| {
                 matches!(f.kind(), FunctionKind::Async | FunctionKind::AsyncGenerator)
             }),
@@ -341,6 +341,27 @@ impl<'js> Value<'js> {
             "isProxy" => raw.downcast::<ProxyObject>().is_some(),
             _ => false,
         }
+    }
+
+    /// The target and handler of a proxy, read without running traps. A revoked proxy
+    /// reports `null` for both, as V8 does.
+    pub fn proxy_details(&self) -> Option<(Value<'js>, Value<'js>)> {
+        use libjs_rust::api::ProxyObject;
+
+        let object = self.as_object()?;
+        let proxy = object.raw.downcast::<ProxyObject>()?;
+
+        if proxy.is_revoked() {
+            return Some((
+                Value::from_raw(self.ctx, api::Value::NULL),
+                Value::from_raw(self.ctx, api::Value::NULL),
+            ));
+        }
+
+        Some((
+            Value::from_raw(self.ctx, api::Value::from_object(proxy.target())),
+            Value::from_raw(self.ctx, api::Value::from_object(proxy.handler())),
+        ))
     }
 
     /// Convert with JavaScript's `ToString`, which may run user code.

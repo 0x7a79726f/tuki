@@ -49,7 +49,6 @@ const {
     SymbolHasInstance,
     Promise: PromiseCtor,
     PromisePrototypeThen,
-    PromiseResolve,
     SymbolIterator,
     SymbolAsyncIterator,
     TypedArrayTag,
@@ -61,7 +60,6 @@ const {
     MathMin,
     NumberIsInteger,
     RangeError,
-    TypeError,
     Error,
 } = primordials;
 
@@ -442,7 +440,7 @@ class ReadableImpl extends StreamImpl {
         super(options);
         initReadable(this, options);
     }
-    _read(size) {
+    _read(_size) {
         this.destroy(streamError('ERR_METHOD_NOT_IMPLEMENTED', '_read() is not implemented'));
     }
     get readable() {
@@ -964,7 +962,7 @@ class WritableImpl extends StreamImpl {
         super(options);
         initWritable(this, options);
     }
-    _write(chunk, encoding, callback) {
+    _write(_chunk, _encoding, callback) {
         callback(streamError('ERR_METHOD_NOT_IMPLEMENTED', '_write() is not implemented'));
     }
     _final(callback) {
@@ -1127,7 +1125,7 @@ function webWriterOptions(stream: WritableStream) {
         }
     }
     return {
-        write(chunk, encoding, callback) {
+        write(chunk, _encoding, callback) {
             PromisePrototypeThen(writeWriter(writer, chunk), () => callback(), callback);
         },
         final(callback) {
@@ -1258,13 +1256,13 @@ class TransformImpl extends DuplexImpl {
         super(options);
         initTransform(this, options);
     }
-    _transform(chunk, encoding, callback) {
+    _transform(_chunk, _encoding, callback) {
         callback(streamError('ERR_METHOD_NOT_IMPLEMENTED', '_transform() is not implemented'));
     }
     _flush(callback) {
         callback();
     }
-    _read(size) {
+    _read(_size) {
         const callback = this[kPendingWrite];
         this[kPendingWrite] = null;
         if (callback) callback();
@@ -1309,7 +1307,7 @@ class TransformImpl extends DuplexImpl {
     }
 }
 class PassThroughImpl extends TransformImpl {
-    _transform(chunk, encoding, callback) {
+    _transform(chunk, _encoding, callback) {
         callback(null, chunk);
     }
 }

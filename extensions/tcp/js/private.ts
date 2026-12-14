@@ -25,7 +25,7 @@ import {
     tcpNoDelay,
     tcpKeepAlive,
 } from 'tuki:tcp/ops';
-import type { Address, Connection, Listener, Outcome } from 'tuki:tcp/ops';
+import type { Connection, Listener, Outcome } from 'tuki:tcp/ops';
 
 const {
     Error,

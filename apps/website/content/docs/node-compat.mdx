@@ -223,9 +223,19 @@ The portable subset includes `format()`, `formatWithOptions()`, `inspect()`,
 brand-checked ArrayBuffer, typed array, DataView, Date, RegExp, Map, Set, WeakMap,
 WeakSet, boxed primitive and native error predicates.
 
-This is a subset of Node's util API. Engine-introspection predicates, transferable abort
-objects, system error lookup, warning-based helpers and unsupported
-inspection options are deferred. `parseArgs()` covers long/short options, string and
+`format()` and `formatWithOptions()` support `%s`, `%d`, `%i`, `%f`, `%j`, `%o`, `%O`,
+`%c` and `%%`. Console methods use the same formatting. `%o` includes hidden properties
+and uses a depth of four; `%O` uses the supplied inspection options.
+
+`inspect()` supports hidden and symbol properties, custom inspection, getters, sorting,
+depth and length limits, colors, numeric separators, circular references, promise state
+and proxy details. It does not invoke proxy traps to inspect the target. Weak collections
+and collection iterators display `<items unknown>` because LibJS does not expose a
+non-consuming preview. Stack formatting and some constructor labels differ from V8.
+`inspect()` defaults to plain text; console colors follow the rules above.
+
+This is a subset of Node's util API. Some engine-specific predicates, transferable abort
+objects and warning-based helpers remain unsupported. `parseArgs()` covers long/short options, string and
 boolean values, defaults, multiple values, positionals, negation and tokens; full Node
 differential parity has not been established. `styleText()` uses Tuki's console color policy
 and supports `validateStream: false`, not custom stream color detection.
@@ -412,6 +422,66 @@ constructors remain incomplete.
 An early return from async iteration removes the iterator's listeners. Call `close()` when
 the interface is no longer needed. Writing after close throws `ERR_USE_AFTER_CLOSE`.
 The callback form of `question()` does nothing when no function callback is supplied.
+
+## `node:repl`
+
+The Node Streams descriptor provides `node:repl` and its bare alias, `repl`. It reads
+JavaScript from an input stream, evaluates each command and writes the result to an
+output stream. Start a session using the process's standard streams:
+
+```js
+import { start } from 'node:repl';
+
+const session = start({ prompt: 'tuki> ' });
+
+session.context.greet = (name) => `Hello, ${name}`;
+```
+
+Pass `input` and `output` to use other Node streams. A duplex stream can serve as both.
+Set `terminal: false` for a connection that does not support terminal escape sequences.
+Call `session.close()` to end the session and remove its input listeners. Closing a REPL
+does not destroy the supplied streams or exit the process.
+
+Sessions have separate VM contexts by default. Declarations persist between commands,
+and properties assigned to `session.context` are available to evaluated code. `useGlobal:
+true` evaluates in the runtime's main context instead. `resetContext()` creates a fresh
+session context and emits `reset`. `exit` fires when a session closes.
+
+The default evaluator supports multiline input, object literals, top-level `await`,
+`require()` and dynamic `import()`. TypeScript annotations and declarations use the
+existing runtime transformer when the `typescript` Cargo feature is enabled. Tuki also
+accepts static import declarations in the REPL:
+
+```text
+tuki> const value: number = await Promise.resolve(42)
+undefined
+tuki> import { basename } from 'node:path'
+undefined
+tuki> basename('/work/example.js')
+'example.js'
+```
+
+Imports resolve from the session's working directory and share the runtime's module
+cache and access checks. Static import bindings hold the values read from the namespace;
+they are not live bindings. Awaited declarations remain available to later commands.
+As in Node's REPL, awaiting a `const` initializer makes that binding mutable. Repeated
+lexical declarations follow LibJS script rules and can throw `SyntaxError`.
+
+Options include `prompt`, `terminal`, `useColors`, `useGlobal`, `ignoreUndefined`,
+`historySize`, `replMode`, `eval`, `writer` and `completer`. Custom evaluators receive
+`(source, context, filename, callback)` and call `callback(error, result)`. Pass a
+`Recoverable` error to request another line. `defineCommand()` registers dot commands.
+The built-in commands are `.break`, `.clear`, `.exit`, `.help`, `.load` and `.save`.
+`setupHistory(path, callback)` loads and saves terminal history. `_` holds the last result
+and `_error` holds the last error, until the application or user assigns those names.
+
+Completion covers global properties and property chains without invoking getters.
+Lexical-name completion, editor mode, previews, reverse history search and synchronous
+evaluation interruption are not implemented. `breakEvalOnSigint: true` throws because
+LibJS interrupts permanently terminate the VM. Ctrl+C can discard a pending asynchronous
+evaluation's result, but its underlying host operations may still complete. Rewrites for
+TypeScript and top-level await can change diagnostic locations. This module does not add
+an interactive CLI mode.
 
 ## `node:tty`
 

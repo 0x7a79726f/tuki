@@ -23,7 +23,6 @@ const {
     TypedArrayTag,
     Uint8Array,
     ArrayBufferIsView,
-    TypedArrayByteLength,
 } = primordials;
 const Emitter = EventEmitter as any;
 const noop = () => {};

@@ -10,7 +10,6 @@ import {
     validateCallback,
 } from 'tuki:fs/helpers';
 import { codedError, invalidArgType, outOfRange } from 'tuki:node/errors';
-import { queueNextTick } from 'tuki:node/ops';
 import { emitWarning } from 'tuki:node/process-core';
 import { legacyCallable } from 'tuki:node-stream/core';
 

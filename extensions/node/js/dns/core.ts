@@ -4,7 +4,6 @@ import {
     invalidArgType,
     invalidArgValue,
     validateInteger,
-    validateFunction,
     validateString,
 } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
@@ -28,7 +27,6 @@ const {
     ArrayPrototypeSlice,
     ArrayPrototypeSort,
     JSONParse,
-    PromiseResolve,
     PromisePrototypeThen,
     Set,
     SetPrototypeAdd,

@@ -10,6 +10,10 @@ declare module 'tuki:node/ops' {
     export function consoleColorsEnabled(): boolean;
     export function utilTypeBrand(value: unknown, kind: string): boolean;
     export function utilSystemErrors(): any[];
+    /** `[state, result]` with state 0 pending, 1 fulfilled, 2 rejected; empty for non-promises. */
+    export function utilPromiseDetails(value: unknown): [number, unknown?] | [];
+    /** `[target, handler]` for a proxy, empty otherwise. */
+    export function utilProxyDetails(value: unknown): [unknown, unknown] | [];
 
     export interface ProcessConfig {
         argv: string[];

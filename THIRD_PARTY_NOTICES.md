@@ -766,6 +766,19 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## Node.js inspection and REPL await transformation
+
+`extensions/node/js/util/inspect.ts` adapts Node.js v24.22.1's
+`lib/internal/util/inspect.js`. `crates/tuki-core/src/repl.rs` adapts the declaration
+hoisting and result wrapping from `lib/internal/repl/await.js` to Oxc's syntax tree.
+These files are Copyright Joyent, Inc. and other Node contributors and use the Node.js
+MIT license reproduced above.
+
+Sources:
+
+- https://github.com/nodejs/node/blob/v24.22.1/lib/internal/util/inspect.js
+- https://github.com/nodejs/node/blob/v24.22.1/lib/internal/repl/await.js
+
 ## Native glob matching
 
 `extensions/node/src/glob` adapts minimatch 10.2.6 from Node.js v24.22.1.

@@ -7,14 +7,7 @@ import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
 import { Buffer } from 'node:buffer';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 
-const {
-    Error,
-    TypeError,
-    ObjectAssign,
-    ObjectFreeze,
-    StringPrototypeStartsWith,
-    StringPrototypeSlice,
-} = primordials;
+const { Error, ObjectFreeze, StringPrototypeStartsWith, StringPrototypeSlice } = primordials;
 export const DEFAULT_MIN_VERSION = 'TLSv1.2';
 export const DEFAULT_MAX_VERSION = 'TLSv1.3';
 

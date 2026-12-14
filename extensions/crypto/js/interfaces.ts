@@ -166,11 +166,11 @@ export class SubtleCrypto {
         isSubtleCrypto = (value) => isObject(value) && #brand in value;
     }
 
-    encrypt(algorithm: unknown, key: unknown, data: unknown) {
+    encrypt(algorithm: unknown, _key: unknown, _data: unknown) {
         return algorithms().unsupported(this, arguments.length, 'encrypt', 'encrypt', 3, algorithm);
     }
 
-    decrypt(algorithm: unknown, key: unknown, data: unknown) {
+    decrypt(algorithm: unknown, _key: unknown, _data: unknown) {
         return algorithms().unsupported(this, arguments.length, 'decrypt', 'decrypt', 3, algorithm);
     }
 
@@ -236,7 +236,7 @@ export class SubtleCrypto {
         return algorithms().exportKey(this, arguments.length, format, key);
     }
 
-    wrapKey(format: unknown, key: unknown, wrappingKey: unknown, wrapAlgorithm: unknown) {
+    wrapKey(_format: unknown, _key: unknown, _wrappingKey: unknown, wrapAlgorithm: unknown) {
         return algorithms().unsupported(
             this,
             arguments.length,
@@ -248,13 +248,13 @@ export class SubtleCrypto {
     }
 
     unwrapKey(
-        format: unknown,
-        wrappedKey: unknown,
-        unwrappingKey: unknown,
+        _format: unknown,
+        _wrappedKey: unknown,
+        _unwrappingKey: unknown,
         unwrapAlgorithm: unknown,
-        unwrappedKeyAlgorithm: unknown,
-        extractable: unknown,
-        keyUsages: unknown,
+        _unwrappedKeyAlgorithm: unknown,
+        _extractable: unknown,
+        _keyUsages: unknown,
     ) {
         const count = arguments.length;
 

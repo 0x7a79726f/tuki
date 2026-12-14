@@ -2,7 +2,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { primordials } from 'tuki:core/primordials';
 
 const {
-    ObjectCreate,
     ObjectDefineProperty,
     ObjectFreeze,
     ObjectGetOwnPropertyDescriptor,

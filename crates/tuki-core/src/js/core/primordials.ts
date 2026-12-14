@@ -50,6 +50,8 @@ const primordials = Object.freeze({
 
     // Constructors
     Array,
+    AggregateError,
+    Function,
     Object,
     String,
     Number,
@@ -61,6 +63,7 @@ const primordials = Object.freeze({
     Map,
     Set,
     WeakMap,
+    WeakSet,
     WeakRef,
     FinalizationRegistry: globalThis.FinalizationRegistry,
     FinalizationRegistryPrototypeRegister: globalThis.FinalizationRegistry
@@ -72,6 +75,7 @@ const primordials = Object.freeze({
     Int8Array,
     ArrayBuffer,
     URIError,
+    SyntaxError,
     DataView,
     BigInt,
     Symbol,
@@ -81,6 +85,7 @@ const primordials = Object.freeze({
     Uint8ArrayPrototype: Uint8Array.prototype,
     AsyncIteratorPrototype,
     TypedArrayConstructors,
+    TypedArray: TypedArrayPrototype.constructor,
     ArrayBufferIsView: ArrayBuffer.isView,
     ArrayBufferByteLength: uncurryGetter(ArrayBuffer.prototype, 'byteLength'),
     ArrayBufferDetached: uncurryGetter(ArrayBuffer.prototype, 'detached'),
@@ -120,6 +125,7 @@ const primordials = Object.freeze({
     ArrayIsArray: Array.isArray,
     ArrayPrototypeAt: uncurryThis(Array.prototype.at),
     ArrayPrototypeMap: uncurryThis(Array.prototype.map),
+    ArrayPrototypeForEach: uncurryThis(Array.prototype.forEach),
     ArrayPrototypeJoin: uncurryThis(Array.prototype.join),
     ArrayPrototypePush: uncurryThis(Array.prototype.push),
     ArrayPrototypePop: uncurryThis(Array.prototype.pop),
@@ -148,6 +154,10 @@ const primordials = Object.freeze({
     ObjectGetPrototypeOf: Object.getPrototypeOf,
     ObjectGetOwnPropertyDescriptor: getOwnPropertyDescriptor,
     ObjectGetOwnPropertyDescriptors: Object.getOwnPropertyDescriptors,
+    ObjectGetOwnPropertySymbols: Object.getOwnPropertySymbols,
+    ObjectPrototypePropertyIsEnumerable: uncurryThis(Object.prototype.propertyIsEnumerable),
+    ObjectPrototypeToString: uncurryThis(Object.prototype.toString),
+    ObjectSeal: Object.seal,
     ObjectGetOwnPropertyNames: Object.getOwnPropertyNames,
     ObjectPrototypeHasOwnProperty: uncurryThis(Object.prototype.hasOwnProperty),
 
@@ -165,10 +175,15 @@ const primordials = Object.freeze({
     StringPrototypeCharCodeAt: uncurryThis(String.prototype.charCodeAt),
     StringPrototypeIndexOf: uncurryThis(String.prototype.indexOf),
     StringPrototypeCodePointAt: uncurryThis(String.prototype.codePointAt),
+    StringPrototypeNormalize: uncurryThis(String.prototype.normalize),
+    StringPrototypePadEnd: uncurryThis(String.prototype.padEnd),
+    StringPrototypePadStart: uncurryThis(String.prototype.padStart),
+    StringPrototypeTrim: uncurryThis(String.prototype.trim),
 
     // Function
     FunctionPrototypeBind: uncurryThis(Function.prototype.bind),
     FunctionPrototypeCall: uncurryThis(Function.prototype.call),
+    FunctionPrototypeToString: uncurryThis(Function.prototype.toString),
     FunctionPrototypeSymbolHasInstance: uncurryThis(Function.prototype[Symbol.hasInstance]),
 
     // Error
@@ -180,6 +195,7 @@ const primordials = Object.freeze({
     StringPrototypeValueOf: uncurryThis(String.prototype.valueOf),
     BigIntPrototypeValueOf: uncurryThis(BigInt.prototype.valueOf),
     SymbolPrototypeValueOf: uncurryThis(Symbol.prototype.valueOf),
+    SymbolPrototypeToString: uncurryThis(Symbol.prototype.toString),
     WeakSetPrototypeHas: uncurryThis(WeakSet.prototype.has),
     RegExpSource: uncurryGetter(RegExp.prototype, 'source'),
 
@@ -187,11 +203,14 @@ const primordials = Object.freeze({
     DateNow: Date.now,
     DatePrototypeGetTime: uncurryThis(Date.prototype.getTime),
     DatePrototypeToISOString: uncurryThis(Date.prototype.toISOString),
+    DatePrototypeToString: uncurryThis(Date.prototype.toString),
     DatePrototypeToUTCString: uncurryThis(Date.prototype.toUTCString),
 
     // RegExp
     RegExpPrototypeToString: uncurryThis(RegExp.prototype.toString),
     RegExpPrototypeExec: uncurryThis(RegExp.prototype.exec),
+    RegExpPrototypeSymbolReplace: uncurryThis(RegExp.prototype[Symbol.replace]),
+    RegExpPrototypeSymbolSplit: uncurryThis(RegExp.prototype[Symbol.split]),
 
     // Map
     MapPrototypeClear: uncurryThis(Map.prototype.clear),
@@ -247,6 +266,7 @@ const primordials = Object.freeze({
     MathRandom: Math.random,
     MathMax: Math.max,
     MathRound: Math.round,
+    MathSqrt: Math.sqrt,
     MathTrunc: Math.trunc,
     NumberIsFinite: Number.isFinite,
     NumberIsInteger: Number.isInteger,

@@ -16,6 +16,7 @@ pub mod module_loader;
 pub mod ops;
 pub mod paths;
 pub mod realms;
+pub mod repl;
 pub mod runtime;
 pub mod scheduling;
 pub mod state;

@@ -457,7 +457,7 @@ class Pattern {
 class ResultSet {
     #values = new SafeSet();
     #root = '.';
-    #isExcluded = (value) => false;
+    #isExcluded = (_value) => false;
 
     setup(root, isExcludedFn) {
         this.#root = root;
@@ -498,7 +498,7 @@ export class Glob {
     #patterns;
     #withFileTypes;
     #followSymlinks = false;
-    #isExcluded = (value) => false;
+    #isExcluded = (_value) => false;
     constructor(pattern, options: GlobOptions = kEmptyObject) {
         validateObject(options, 'options');
         const { exclude, cwd, followSymlinks, withFileTypes } = options;

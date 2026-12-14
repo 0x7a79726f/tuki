@@ -10,7 +10,6 @@ import { statusCodes } from 'tuki:http/ops';
 import {
     Parser,
     headBytes,
-    headerObject,
     framing,
     tokens,
     httpError,
@@ -398,7 +397,7 @@ export class ServerResponse extends OutgoingMessage {
         }
         return super.end(chunk, encoding, callback);
     }
-    _write(chunk: any, encoding: any, callback: any) {
+    _write(chunk: any, _encoding: any, callback: any) {
         try {
             const first = this.takeHead(true);
             const bytes = this.frame(chunk);
@@ -914,7 +913,7 @@ export class ClientRequest extends OutgoingMessage {
             (error) => this.destroy(asError(error)),
         );
     }
-    _write(chunk: any, encoding: any, callback: any) {
+    _write(chunk: any, _encoding: any, callback: any) {
         this.ready
             .then((socket) => {
                 const first = this.headersSent ? Buffer.alloc(0) : this.head(true);

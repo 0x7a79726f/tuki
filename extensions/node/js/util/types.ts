@@ -18,9 +18,6 @@ const {
     StringPrototypeValueOf,
     BigIntPrototypeValueOf,
     SymbolPrototypeValueOf,
-    ErrorIsError,
-    Error,
-    FunctionPrototypeSymbolHasInstance,
 } = primordials;
 function isError(value: unknown): boolean {
     return utilTypeBrand(value, 'isNativeError');

@@ -12,7 +12,6 @@ const {
     ReflectApply,
     ObjectDefineProperty,
     Error,
-    TypeError,
 } = primordials;
 const Emitter = EventEmitter as any;
 type Stack = Domain[];

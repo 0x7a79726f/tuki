@@ -8,7 +8,6 @@ const {
     TypeError,
     ObjectIs,
     ObjectAssign,
-    ObjectDefineProperty,
     ObjectKeys,
     FunctionPrototypeSymbolHasInstance,
     ReflectApply,

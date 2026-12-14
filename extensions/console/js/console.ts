@@ -7,6 +7,7 @@
 import { formatWithOptions, inspect } from 'node:util';
 import { primordials } from 'tuki:core/primordials';
 import { codedError, invalidArgType, invalidArgValue, validateInteger } from 'tuki:node/errors';
+import { consoleColorsEnabled } from 'tuki:node/ops';
 import { monotonicNow, print } from 'tuki:console/ops';
 
 const {
@@ -131,9 +132,8 @@ function writeToConsole(state: ConsoleState, useStdout: boolean, text: string) {
 
 function shouldColorize(stream: WritableLike | undefined) {
     if (stream === undefined) {
-        // Native output follows the runtime's color decision, which util.inspect()
-        // applies when no colors option is given.
-        return undefined;
+        // Native output follows the runtime's color decision for stdout.
+        return consoleColorsEnabled();
     }
 
     if (!stream.isTTY) {
