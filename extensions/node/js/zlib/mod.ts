@@ -2,11 +2,19 @@ import { primordials } from 'tuki:core/primordials';
 import { Buffer } from 'node:buffer';
 import { Transform } from 'node:stream';
 import { nativeBytes } from 'tuki:encoding/bytes';
-import { codedError, validateInteger, validateFunction } from 'tuki:node/errors';
+import {
+    codedError,
+    invalidArgType,
+    validateBoolean,
+    validateFunction,
+    validateInteger,
+    validateObject,
+} from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
-import { zlibCreate, zlibProcess, zlibSync, zlibAsync } from 'tuki:node-zlib/ops';
+import { nativeCrc32, zlibCreate, zlibProcess, zlibSync, zlibAsync } from 'tuki:node-zlib/ops';
 
 const {
+    ArrayPrototypePush,
     Error,
     TypeError,
     RangeError,
@@ -15,13 +23,19 @@ const {
     MapPrototypeSet,
     MapPrototypeDelete,
     MapPrototypeClear,
+    ObjectDefineProperty,
     ObjectFreeze,
     ObjectCreate,
+    ObjectKeys,
+    NumberParseInt,
+    StringPrototypeSlice,
+    StringPrototypeStartsWith,
     String,
     StringPrototypeIncludes,
     TypedArrayBuffer,
     TypedArrayByteLength,
     PromisePrototypeThen,
+    ArrayBufferIsView,
 } = primordials;
 export const Z_NO_FLUSH = 0;
 export const Z_PARTIAL_FLUSH = 1;
@@ -65,6 +79,80 @@ export const GUNZIP = 4;
 export const DEFLATERAW = 5;
 export const INFLATERAW = 6;
 export const UNZIP = 7;
+const BROTLI_DECODE = 8;
+const BROTLI_ENCODE = 9;
+const BROTLI_OPERATION_PROCESS = 0;
+const BROTLI_OPERATION_FLUSH = 1;
+const BROTLI_OPERATION_FINISH = 2;
+const BROTLI_OPERATION_EMIT_METADATA = 3;
+
+// Node exposes the Brotli constants only through zlib.constants.
+const brotliConstants = {
+    BROTLI_DECODE,
+    BROTLI_ENCODE,
+    BROTLI_OPERATION_PROCESS,
+    BROTLI_OPERATION_FLUSH,
+    BROTLI_OPERATION_FINISH,
+    BROTLI_OPERATION_EMIT_METADATA,
+    BROTLI_PARAM_MODE: 0,
+    BROTLI_MODE_GENERIC: 0,
+    BROTLI_MODE_TEXT: 1,
+    BROTLI_MODE_FONT: 2,
+    BROTLI_DEFAULT_MODE: 0,
+    BROTLI_PARAM_QUALITY: 1,
+    BROTLI_MIN_QUALITY: 0,
+    BROTLI_MAX_QUALITY: 11,
+    BROTLI_DEFAULT_QUALITY: 11,
+    BROTLI_PARAM_LGWIN: 2,
+    BROTLI_MIN_WINDOW_BITS: 10,
+    BROTLI_MAX_WINDOW_BITS: 24,
+    BROTLI_LARGE_MAX_WINDOW_BITS: 30,
+    BROTLI_DEFAULT_WINDOW: 22,
+    BROTLI_PARAM_LGBLOCK: 3,
+    BROTLI_MIN_INPUT_BLOCK_BITS: 16,
+    BROTLI_MAX_INPUT_BLOCK_BITS: 24,
+    BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING: 4,
+    BROTLI_PARAM_SIZE_HINT: 5,
+    BROTLI_PARAM_LARGE_WINDOW: 6,
+    BROTLI_PARAM_NPOSTFIX: 7,
+    BROTLI_PARAM_NDIRECT: 8,
+    BROTLI_DECODER_RESULT_ERROR: 0,
+    BROTLI_DECODER_RESULT_SUCCESS: 1,
+    BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT: 2,
+    BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT: 3,
+    BROTLI_DECODER_PARAM_DISABLE_RING_BUFFER_REALLOCATION: 0,
+    BROTLI_DECODER_PARAM_LARGE_WINDOW: 1,
+    BROTLI_DECODER_NO_ERROR: 0,
+    BROTLI_DECODER_SUCCESS: 1,
+    BROTLI_DECODER_NEEDS_MORE_INPUT: 2,
+    BROTLI_DECODER_NEEDS_MORE_OUTPUT: 3,
+    BROTLI_DECODER_ERROR_FORMAT_EXUBERANT_NIBBLE: -1,
+    BROTLI_DECODER_ERROR_FORMAT_RESERVED: -2,
+    BROTLI_DECODER_ERROR_FORMAT_EXUBERANT_META_NIBBLE: -3,
+    BROTLI_DECODER_ERROR_FORMAT_SIMPLE_HUFFMAN_ALPHABET: -4,
+    BROTLI_DECODER_ERROR_FORMAT_SIMPLE_HUFFMAN_SAME: -5,
+    BROTLI_DECODER_ERROR_FORMAT_CL_SPACE: -6,
+    BROTLI_DECODER_ERROR_FORMAT_HUFFMAN_SPACE: -7,
+    BROTLI_DECODER_ERROR_FORMAT_CONTEXT_MAP_REPEAT: -8,
+    BROTLI_DECODER_ERROR_FORMAT_BLOCK_LENGTH_1: -9,
+    BROTLI_DECODER_ERROR_FORMAT_BLOCK_LENGTH_2: -10,
+    BROTLI_DECODER_ERROR_FORMAT_TRANSFORM: -11,
+    BROTLI_DECODER_ERROR_FORMAT_DICTIONARY: -12,
+    BROTLI_DECODER_ERROR_FORMAT_WINDOW_BITS: -13,
+    BROTLI_DECODER_ERROR_FORMAT_PADDING_1: -14,
+    BROTLI_DECODER_ERROR_FORMAT_PADDING_2: -15,
+    BROTLI_DECODER_ERROR_FORMAT_DISTANCE: -16,
+    BROTLI_DECODER_ERROR_FORMAT_BLOCK_SWITCH: -17,
+    BROTLI_DECODER_ERROR_DICTIONARY_NOT_SET: -19,
+    BROTLI_DECODER_ERROR_INVALID_ARGUMENTS: -20,
+    BROTLI_DECODER_ERROR_ALLOC_CONTEXT_MODES: -21,
+    BROTLI_DECODER_ERROR_ALLOC_TREE_GROUPS: -22,
+    BROTLI_DECODER_ERROR_ALLOC_CONTEXT_MAP: -25,
+    BROTLI_DECODER_ERROR_ALLOC_RING_BUFFER_1: -26,
+    BROTLI_DECODER_ERROR_ALLOC_RING_BUFFER_2: -27,
+    BROTLI_DECODER_ERROR_ALLOC_BLOCK_TYPE_TREES: -30,
+    BROTLI_DECODER_ERROR_UNREACHABLE: -31,
+};
 
 export const constants = ObjectFreeze({
     Z_NO_FLUSH,
@@ -109,6 +197,7 @@ export const constants = ObjectFreeze({
     DEFLATERAW,
     INFLATERAW,
     UNZIP,
+    ...brotliConstants,
 });
 const statusNames = [
     'Z_OK',
@@ -141,6 +230,8 @@ interface Options {
     memLevel?: number;
     dictionary?: unknown;
     info?: boolean;
+    params?: Record<number, number>;
+    rejectGarbageAfterEnd?: boolean;
     [key: string]: any;
 }
 interface Configuration {
@@ -150,6 +241,8 @@ interface Configuration {
     finish: number;
     limit: number;
     chunkSize: number;
+    rejectGarbage: boolean;
+    params: number[];
 }
 function unsupported(feature: string): Error {
     return codedError(
@@ -158,10 +251,67 @@ function unsupported(feature: string): Error {
         'node:zlib: ' + feature + ' is not implemented',
     );
 }
-function config(options: Options | undefined, mode: number): Configuration {
+function isBrotli(mode: number): boolean {
+    return mode === BROTLI_DECODE || mode === BROTLI_ENCODE;
+}
+function validateOptions(options: Options | undefined): Options {
     const opts = options ?? {};
     if (typeof opts !== 'object')
         throw codedError(TypeError, 'ERR_INVALID_ARG_TYPE', 'options must be an object');
+    return opts;
+}
+function rejectGarbage(opts: Options): boolean {
+    const reject = opts.rejectGarbageAfterEnd ?? false;
+    validateBoolean(reject, 'options.rejectGarbageAfterEnd');
+    return reject;
+}
+// Brotli parameters as flat [key, value] pairs. Like Node, unknown keys fail here and
+// out-of-range values are left to the codec.
+function brotliParams(opts: Options, mode: number): number[] {
+    const result: number[] = [];
+    if (opts.params === undefined) return result;
+    validateObject(opts.params, 'options.params');
+    const keys = ObjectKeys(opts.params);
+    const lastKey = mode === BROTLI_ENCODE ? 8 : 1;
+    for (let i = 0; i < keys.length; i++) {
+        const key = NumberParseInt(keys[i], 10);
+        if (!(key >= 0 && key <= lastKey) || `${key}` !== keys[i])
+            throw codedError(
+                RangeError,
+                'ERR_BROTLI_INVALID_PARAM',
+                `${keys[i]} is not a valid Brotli parameter`,
+            );
+        const value = opts.params[keys[i]];
+        if (typeof value !== 'number')
+            throw invalidArgType('options.params[key]', 'of type number', value);
+        ArrayPrototypePush(result, key, value >>> 0);
+    }
+    return result;
+}
+function brotliConfig(opts: Options, mode: number): Configuration {
+    const flush = opts.flush ?? BROTLI_OPERATION_PROCESS;
+    const finish = opts.finishFlush ?? BROTLI_OPERATION_FINISH;
+    const limit = opts.maxOutputLength ?? 64 * 1024 * 1024;
+    const chunkSize = opts.chunkSize ?? 16384;
+    validateInteger(flush, 'options.flush', 0, BROTLI_OPERATION_EMIT_METADATA);
+    validateInteger(finish, 'options.finishFlush', 0, BROTLI_OPERATION_EMIT_METADATA);
+    validateInteger(limit, 'options.maxOutputLength', 1, 0xffffffff);
+    validateInteger(chunkSize, 'options.chunkSize', 64, 0xffffffff);
+    if (opts.info) throw unsupported('The info option');
+    return {
+        level: 0,
+        window: 0,
+        flush,
+        finish,
+        limit,
+        chunkSize,
+        rejectGarbage: mode === BROTLI_DECODE && rejectGarbage(opts),
+        params: brotliParams(opts, mode),
+    };
+}
+function config(options: Options | undefined, mode: number): Configuration {
+    const opts = validateOptions(options);
+    if (isBrotli(mode)) return brotliConfig(opts, mode);
     const level = opts.level ?? -1;
     const window = opts.windowBits ?? 15;
     const flush = opts.flush ?? 0;
@@ -182,24 +332,67 @@ function config(options: Options | undefined, mode: number): Configuration {
     if (opts.info) throw unsupported('The info option');
     if (window === 8 && mode !== DEFLATERAW && mode !== INFLATERAW)
         throw unsupported('An 8-bit window outside raw DEFLATE');
-    return { level: level === -1 ? 6 : level, window, flush, finish, limit, chunkSize };
+    const decoding = mode === INFLATE || mode === GUNZIP || mode === INFLATERAW || mode === UNZIP;
+    return {
+        level: level === -1 ? 6 : level,
+        window,
+        flush,
+        finish,
+        limit,
+        chunkSize,
+        rejectGarbage: decoding && rejectGarbage(opts),
+        params: [],
+    };
+}
+function create(mode: number, config: Configuration): unknown {
+    return zlibCreate(mode, config.level, config.window, config.rejectGarbage, config.params);
 }
 function asBytes(input: unknown): Uint8Array {
     return typeof input === 'string' ? Buffer.from(input) : nativeBytes(input);
+}
+const brotliDecoderFailure = 'Brotli decoding failed: ';
+const trailingJunk = 'Trailing junk found after the end of the compressed stream';
+function brotliErrorName(errno: number): string {
+    const names = ObjectKeys(brotliConstants);
+    for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+        if (
+            StringPrototypeStartsWith(name, 'BROTLI_DECODER_ERROR_') &&
+            brotliConstants[name] === errno
+        )
+            return name;
+    }
+    return 'BROTLI_DECODER_ERROR_UNREACHABLE';
 }
 function codecError(error: any): Error {
     const message = typeof error?.message === 'string' ? error.message : String(error);
     if (StringPrototypeIncludes(message, 'maxOutputLength'))
         return codedError(RangeError, 'ERR_BUFFER_TOO_LARGE', message);
-    const code = StringPrototypeIncludes(message, 'Unexpected end')
-        ? 'Z_BUF_ERROR'
-        : 'Z_DATA_ERROR';
-    const result = codedError(Error, code, message) as Error & { errno?: number };
-    result.errno = constants[code];
+    if (message === trailingJunk)
+        return codedError(TypeError, 'ERR_TRAILING_JUNK_AFTER_STREAM_END', message);
+    if (StringPrototypeStartsWith(message, brotliDecoderFailure)) {
+        const errno = NumberParseInt(StringPrototypeSlice(message, brotliDecoderFailure.length));
+        // Node names Brotli errors 'ERR_' plus the decoder error without its prefix.
+        const name = StringPrototypeSlice(brotliErrorName(errno), 'BROTLI_DECODER'.length);
+        const result = codedError(Error, 'ERR_' + name, 'Decompression failed') as Error & {
+            errno?: number;
+        };
+        result.errno = errno;
+        return result;
+    }
+    if (StringPrototypeIncludes(message, 'Unexpected end')) {
+        const result = codedError(Error, 'Z_BUF_ERROR', 'unexpected end of file') as Error & {
+            errno?: number;
+        };
+        result.errno = Z_BUF_ERROR;
+        return result;
+    }
+    const result = codedError(Error, 'Z_DATA_ERROR', message) as Error & { errno?: number };
+    result.errno = Z_DATA_ERROR;
     return result;
 }
 
-class Zlib extends Transform {
+class ZlibBase extends Transform {
     #mode: number;
     #config: Configuration;
     #handle: unknown;
@@ -207,6 +400,8 @@ class Zlib extends Transform {
     // survives the stream layer's conversion to a Buffer view.
     #markers = new Map<ArrayBufferLike, number>();
     bytesWritten = 0;
+    _defaultFlushFlag: number;
+    _finishFlushFlag: number;
     constructor(mode: number, options: Options = {}) {
         super({
             ...options,
@@ -217,7 +412,9 @@ class Zlib extends Transform {
         });
         this.#mode = mode;
         this.#config = config(options, mode);
-        this.#handle = zlibCreate(mode, this.#config.level, this.#config.window);
+        this.#handle = create(mode, this.#config);
+        this._defaultFlushFlag = this.#config.flush;
+        this._finishFlushFlag = this.#config.finish;
     }
     get bytesRead(): number {
         return this.bytesWritten;
@@ -257,8 +454,9 @@ class Zlib extends Transform {
             callback = kind;
             kind = undefined;
         }
-        const mode = kind ?? Z_FULL_FLUSH;
-        validateInteger(mode, 'kind', 0, 4);
+        const brotli = isBrotli(this.#mode);
+        const mode = kind ?? (brotli ? BROTLI_OPERATION_FLUSH : Z_FULL_FLUSH);
+        validateInteger(mode, 'kind', 0, brotli ? BROTLI_OPERATION_EMIT_METADATA : Z_BLOCK);
         if (callback !== undefined) validateFunction(callback, 'callback');
         if (this.destroyed || this.writableFinished) {
             if (callback) queueNextTick(callback);
@@ -279,11 +477,8 @@ class Zlib extends Transform {
     reset(): void {
         if (this.destroyed)
             throw codedError(Error, 'ERR_INVALID_STATE', 'Compression stream is closed');
-        this.#handle = zlibCreate(this.#mode, this.#config.level, this.#config.window);
+        this.#handle = create(this.#mode, this.#config);
         this.bytesWritten = 0;
-    }
-    params(_level: number, _strategy: number, _callback?: Function): void {
-        throw unsupported('Changing compression parameters');
     }
     close(callback?: Function): void {
         if (callback !== undefined) {
@@ -303,11 +498,31 @@ class Zlib extends Transform {
     }
 }
 
+class Zlib extends ZlibBase {
+    params(_level: number, _strategy: number, _callback?: Function): void {
+        throw unsupported('Changing compression parameters');
+    }
+}
+
+// Node's Brotli inherits from Zlib, including params().
+class Brotli extends Zlib {}
+
 function sync(mode: number, input: unknown, options?: Options): any {
     const opts = config(options, mode);
     const data = asBytes(input);
     try {
-        return Buffer.from(zlibSync(mode, data, opts.level, opts.window, opts.finish, opts.limit));
+        return Buffer.from(
+            zlibSync(
+                mode,
+                data,
+                opts.level,
+                opts.window,
+                opts.rejectGarbage,
+                opts.params,
+                opts.finish,
+                opts.limit,
+            ),
+        );
     } catch (error) {
         throw codecError(error);
     }
@@ -327,7 +542,16 @@ function asyncCodec(
     const data = asBytes(input);
     const done = callback;
     PromisePrototypeThen(
-        zlibAsync(mode, data, opts.level, opts.window, opts.finish, opts.limit),
+        zlibAsync(
+            mode,
+            data,
+            opts.level,
+            opts.window,
+            opts.rejectGarbage,
+            opts.params,
+            opts.finish,
+            opts.limit,
+        ),
         (output) => {
             queueNextTick(done, [null, Buffer.from(output)]);
         },
@@ -449,10 +673,59 @@ export function unzipSync(input: unknown, options?: Options): any {
 export function unzip(input: unknown, options?: Options | Function, callback?: Function): void {
     asyncCodec(7, input, options, callback);
 }
-export default {
+export class BrotliCompress extends Brotli {
+    constructor(options?: Options) {
+        super(BROTLI_ENCODE, options);
+    }
+}
+export function createBrotliCompress(options?: Options): BrotliCompress {
+    return new BrotliCompress(options);
+}
+export function brotliCompressSync(input: unknown, options?: Options): any {
+    return sync(BROTLI_ENCODE, input, options);
+}
+export function brotliCompress(
+    input: unknown,
+    options?: Options | Function,
+    callback?: Function,
+): void {
+    asyncCodec(BROTLI_ENCODE, input, options, callback);
+}
+
+export class BrotliDecompress extends Brotli {
+    constructor(options?: Options) {
+        super(BROTLI_DECODE, options);
+    }
+}
+export function createBrotliDecompress(options?: Options): BrotliDecompress {
+    return new BrotliDecompress(options);
+}
+export function brotliDecompressSync(input: unknown, options?: Options): any {
+    return sync(BROTLI_DECODE, input, options);
+}
+export function brotliDecompress(
+    input: unknown,
+    options?: Options | Function,
+    callback?: Function,
+): void {
+    asyncCodec(BROTLI_DECODE, input, options, callback);
+}
+
+export function crc32(data: unknown, value = 0): number {
+    if (typeof data !== 'string' && !ArrayBufferIsView(data))
+        throw invalidArgType(
+            'data',
+            'of type string or an instance of Buffer, TypedArray, or DataView',
+            data,
+        );
+    validateInteger(value, 'value', 0, 0xffffffff);
+    return nativeCrc32(asBytes(data), value);
+}
+
+const zlib = {
+    crc32,
     constants,
     codes,
-    ...constants,
     Deflate,
     createDeflate,
     deflate,
@@ -481,4 +754,27 @@ export default {
     createUnzip,
     unzip,
     unzipSync,
+    BrotliCompress,
+    createBrotliCompress,
+    brotliCompress,
+    brotliCompressSync,
+    BrotliDecompress,
+    createBrotliDecompress,
+    brotliDecompress,
+    brotliDecompressSync,
 };
+
+// Like Node, the legacy top-level constants are hidden, read-only, and skip Brotli.
+const constantNames = ObjectKeys(constants);
+for (let i = 0; i < constantNames.length; i++) {
+    const name = constantNames[i];
+    if (StringPrototypeStartsWith(name, 'BROTLI')) continue;
+    ObjectDefineProperty(zlib, name, {
+        value: constants[name],
+        writable: false,
+        enumerable: false,
+        configurable: false,
+    });
+}
+
+export default zlib;

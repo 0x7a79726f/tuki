@@ -543,13 +543,17 @@ their existing chunked framing and backpressure.
 
 ## Compression
 
-`node:zlib` implements zlib, gzip and raw DEFLATE through synchronous functions,
+`node:zlib` implements zlib, gzip, raw DEFLATE and Brotli through synchronous functions,
 callbacks and streams. `gunzip` and `unzip` read concatenated gzip members, including
 member boundaries split across writes. Output limits apply across members in a
 single operation. Truncated members and invalid nonzero trailing data fail.
+Decompressors accept `rejectGarbageAfterEnd` to fail on bytes after the compressed
+stream, and `zlib.crc32()` computes CRC-32 checksums.
 
-Preset dictionaries, nondefault strategies and memory levels, Brotli, Zstandard,
-and the `info` option remain unsupported. This is a subset of Node's compression API.
+Brotli accepts the encoder and decoder `params` that Node does, and decode errors use
+Node's codes, such as `ERR__ERROR_FORMAT_PADDING_2`. Preset dictionaries, nondefault
+strategies and memory levels, `params()` on an open stream, Zstandard and the `info`
+option remain unsupported. This is a subset of Node's compression API.
 
 ## `node:diagnostics_channel` and `node:trace_events`
 
