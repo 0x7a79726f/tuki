@@ -35,6 +35,7 @@ declare module 'tuki:node/ops' {
     export function readEnvFile(path: string): string;
     export function navigatorIdentity(): [string, string, string];
     export function processCwd(): string;
+    export function processDlopen(module: object, filename: string): void;
     export function processUmask(mask: number | undefined): number;
     export function processHrtime(): [number, number];
     export function processUptime(): number;

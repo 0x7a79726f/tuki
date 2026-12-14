@@ -7,6 +7,7 @@ import {
     illegalConstructor,
 } from 'tuki:webidl/interfaces';
 import { toDOMString, toEnum } from 'tuki:webidl/conversions';
+import type { AbortSignal } from 'tuki:events/interfaces';
 import {
     isAbortSignal,
     isAborted,

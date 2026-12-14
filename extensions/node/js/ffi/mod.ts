@@ -449,7 +449,11 @@ export function toArrayBuffer(pointer: bigint, length: number, copy = true): Arr
     if (!copy) unsupported('Zero-copy foreign memory views');
     return ffiCopy(pointerString(pointer), size(length, 'length'));
 }
-export function toBuffer(pointer: bigint, length: number, copy = true): Buffer {
+export function toBuffer(
+    pointer: bigint,
+    length: number,
+    copy = true,
+): ReturnType<typeof Buffer.from> {
     return Buffer.from(toArrayBuffer(pointer, length, copy));
 }
 function exportBytes(source: unknown, pointer: bigint, length: number): void {
@@ -457,7 +461,11 @@ function exportBytes(source: unknown, pointer: bigint, length: number): void {
     // so overlapping source and destination are valid.
     ffiExport(pointerString(pointer), size(length, 'length'), byteView(source));
 }
-export function exportBuffer(buffer: Buffer, pointer: bigint, length: number): void {
+export function exportBuffer(
+    buffer: ReturnType<typeof Buffer.from>,
+    pointer: bigint,
+    length: number,
+): void {
     if (!Buffer.isBuffer(buffer)) throw invalidArgType('buffer', 'a Buffer', buffer);
     exportBytes(buffer, pointer, length);
 }

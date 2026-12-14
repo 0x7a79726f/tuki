@@ -45,6 +45,8 @@ function annotate(error: unknown, domain: Domain, source?: any, bound?: Function
         }
     }
 }
+export interface Domain extends EventEmitter {}
+
 export class Domain extends Emitter {
     members: any[] = [];
     constructor() {

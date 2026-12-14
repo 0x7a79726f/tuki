@@ -41,8 +41,8 @@ const {
     WeakMapPrototypeGet,
     WeakMapPrototypeSet,
     Symbol,
-    SymbolIterator,
 } = primordials;
+const SymbolIterator: typeof Symbol.iterator = primordials.SymbolIterator;
 
 export type SQLInputValue =
     | null

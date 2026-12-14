@@ -209,7 +209,8 @@ class TracingChannel {
                 typeof name === 'string' ? channel('tracing:' + name + ':' + phase) : name[phase];
             if (!(ch instanceof Channel))
                 throw invalidArgType('nameOrChannels.' + phase, 'an instance of Channel', ch);
-            ObjectDefineProperty(this, phase, { __proto__: null, value: ch });
+            const descriptor = { __proto__: null, value: ch };
+            ObjectDefineProperty(this, phase, descriptor);
         }
     }
 

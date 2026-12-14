@@ -315,7 +315,7 @@ Buffer.copyBytesFrom = function copyBytesFrom(value, offset = 0, length = undefi
 
     return wrap(new Uint8Array(bytes));
 };
-Buffer.concat = function concat(list, totalLength) {
+Buffer.concat = function concat(list, totalLength?) {
     if (!ArrayIsArray(list)) throw new TypeError('Expected an Array of buffers');
 
     let length = 0;

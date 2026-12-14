@@ -3,6 +3,8 @@ import { DOMException, QuotaExceededError } from 'tuki:core/dom-exception';
 const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const promiseWithResolvers: typeof Promise.withResolvers = Promise.withResolvers.bind(Promise);
+const symbolIterator: typeof Symbol.iterator = Symbol.iterator;
 
 const uncurryGetter = (prototype, name) =>
     uncurryThis(getOwnPropertyDescriptor(prototype, name).get);
@@ -107,7 +109,7 @@ const primordials = Object.freeze({
     StringPrototypeToUpperCase: uncurryThis(String.prototype.toUpperCase),
     StringPrototypeToWellFormed: uncurryThis(String.prototype.toWellFormed),
     SymbolFor: Symbol.for,
-    SymbolIterator: Symbol.iterator,
+    SymbolIterator: symbolIterator,
     SymbolAsyncIterator: Symbol.asyncIterator,
     SymbolToPrimitive: Symbol.toPrimitive,
     SymbolToStringTag: Symbol.toStringTag,
@@ -185,6 +187,7 @@ const primordials = Object.freeze({
     DateNow: Date.now,
     DatePrototypeGetTime: uncurryThis(Date.prototype.getTime),
     DatePrototypeToISOString: uncurryThis(Date.prototype.toISOString),
+    DatePrototypeToUTCString: uncurryThis(Date.prototype.toUTCString),
 
     // RegExp
     RegExpPrototypeToString: uncurryThis(RegExp.prototype.toString),
@@ -220,7 +223,7 @@ const primordials = Object.freeze({
     // Promise
     PromiseResolve: Promise.resolve.bind(Promise),
     PromiseReject: Promise.reject.bind(Promise),
-    PromiseWithResolvers: Promise.withResolvers.bind(Promise),
+    PromiseWithResolvers: promiseWithResolvers,
     PromisePrototypeThen: uncurryThis(Promise.prototype.then),
 
     // Miscellaneous
@@ -255,6 +258,6 @@ const primordials = Object.freeze({
     NumberPrototypeToString: uncurryThis(Number.prototype.toString),
     BigIntAsIntN: BigInt.asIntN,
     BigIntAsUintN: BigInt.asUintN,
-});
+} as const);
 
 export { uncurryThis, uncurryGetter, primordials };
