@@ -143,7 +143,7 @@ const SYMLINK: u32 = 16;
 const CHOWN: u32 = 17;
 
 // libuv's `uv_dirent_type_t` values, which Node's Dirent uses.
-const DIRENT_UNKNOWN: u32 = 0;
+pub(crate) const DIRENT_UNKNOWN: u32 = 0;
 const DIRENT_FILE: u32 = 1;
 const DIRENT_DIR: u32 = 2;
 const DIRENT_LINK: u32 = 3;
@@ -156,7 +156,7 @@ const DIRENT_CHAR: u32 = 6;
 #[cfg(unix)]
 const DIRENT_BLOCK: u32 = 7;
 
-fn dirent_type(file_type: fs::FileType) -> u32 {
+pub(crate) fn dirent_type(file_type: fs::FileType) -> u32 {
     if file_type.is_file() {
         return DIRENT_FILE;
     }

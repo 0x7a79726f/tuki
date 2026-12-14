@@ -9,6 +9,7 @@ export async function open(path, flags = 'r', mode = 0o666) {
 import { constants } from 'tuki:fs/helpers';
 import * as api from 'tuki:fs/path_api';
 import { Glob } from 'tuki:fs/glob';
+import { opendirPromise as opendir } from 'tuki:fs/dir';
 
 export async function* glob(pattern, options?) {
     yield* new Glob(pattern, options).glob();
@@ -138,7 +139,7 @@ export async function writeFile(path, data, options) {
         : api.writeFileAsync(path, data, options);
 }
 
-export { constants };
+export { constants, opendir };
 
 export default {
     open,
@@ -151,6 +152,7 @@ export default {
     rm,
     rmdir,
     mkdir,
+    opendir,
     readdir,
     readlink,
     symlink,

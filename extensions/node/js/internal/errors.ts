@@ -295,8 +295,12 @@ export function validateInt32(
     validateInteger(value, name, min, max);
 }
 
-export function validateUint32(value: unknown, name: string): asserts value is number {
-    validateInteger(value, name, 0, 4294967295);
+export function validateUint32(
+    value: unknown,
+    name: string,
+    positive = false,
+): asserts value is number {
+    validateInteger(value, name, positive ? 1 : 0, 4294967295);
 }
 
 /** The libuv error context that native operations throw for system errors. */

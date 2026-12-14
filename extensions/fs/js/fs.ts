@@ -62,11 +62,12 @@ import { validateInteger } from 'tuki:node/errors';
 import * as api from 'tuki:fs/path_api';
 import promises from 'node:fs/promises';
 import { Glob } from 'tuki:fs/glob';
+import { Dir, opendir, opendirSync } from 'tuki:fs/dir';
 
 const { ObjectDefineProperty, PromisePrototypeThen } = primordials;
 
 export const { Stats, Dirent } = api;
-export { constants, promises };
+export { constants, promises, Dir, opendir, opendirSync };
 
 function deliver(promise: Promise<unknown>, callback) {
     PromisePrototypeThen(
@@ -408,6 +409,8 @@ const fs = {
     mkdirSync,
     mkdtemp,
     mkdtempSync,
+    opendir,
+    opendirSync,
     readdir,
     readdirSync,
     readFile,
@@ -436,6 +439,7 @@ const fs = {
     lutimesSync,
     writeFile,
     writeFileSync,
+    Dir,
     Dirent,
     Stats,
     _toUnixTimestamp: toUnixTimestamp,

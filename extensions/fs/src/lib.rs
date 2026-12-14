@@ -1,4 +1,6 @@
 mod constants;
+mod dir;
+use dir::{dir_close, dir_open_async, dir_open_sync, dir_read_async, dir_read_sync};
 mod fd;
 use fd::{fd_async, fd_close, fd_close_async, fd_open, fd_open_async, fd_sync};
 mod ops;
@@ -17,7 +19,8 @@ extension! {
         read_file_async, read_file_sync, write_file_async, write_file_sync,
         fd_open, fd_open_async, fd_close, fd_close_async, fd_sync, fd_async,
         path_sync, path_async, path_times_sync, path_times_async, fs_constants,
-        internal_module_stat,
+        internal_module_stat, dir_open_sync, dir_open_async, dir_read_sync, dir_read_async,
+        dir_close,
     ],
     modules = {
         tuki {
@@ -27,6 +30,7 @@ extension! {
             Private "fs/file_handle" => ts("fd/file_handle.ts"),
             Private "fs/fd_api" => ts("fd/api.ts"),
             Private "fs/helpers" => ts("helpers.ts"),
+            Private "fs/dir" => ts("dir.ts"),
             Private "fs/path_api" => ts("path_api.ts"),
         }
         node {

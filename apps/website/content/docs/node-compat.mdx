@@ -507,6 +507,8 @@ Path operations include `chown()`, `lchown()`, `utimes()` and `lutimes()` in syn
 
 `cp()`, `cpSync()` and `fs.promises.cp()` follow Node's copy algorithm, including filters, `force`, `errorOnExist`, `dereference`, `verbatimSymlinks`, `preserveTimestamps` and `mode`. The code is loaded on first use. Node runs parts of `cpSync()` in C++; Tuki runs the same checks in JavaScript and reports the same error codes.
 
+`fs.opendir()`, `fs.opendirSync()` and `fs.promises.opendir()` return an `fs.Dir` that reads entries in batches of `bufferSize`, including the `recursive` option, async iteration and `Symbol.dispose`. As in Node, asynchronous reads queue behind each other, and `readSync()` or `closeSync()` during one throws `ERR_DIR_CONCURRENT_OPERATION`. An invalid `bufferSize` passed to the callback or promise form is reported to the callback or rejects, where Node throws it as an uncaught exception.
+
 `fs.promises.open()` returns a FileHandle with queued async descriptor operations and explicit close. Use `try/finally` to close the handle. The runtime releases remaining descriptors at teardown.
 
 File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding FileHandle methods) use the Node Streams implementation with asynchronous descriptor operations, ranges, backpressure and auto-close. The `fs` feature includes the Node Streams dependencies. Closing a file stream waits for pending construction and descriptor operations. With

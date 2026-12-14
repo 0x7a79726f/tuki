@@ -63,4 +63,12 @@ declare module 'tuki:fs/ops' {
     ): Promise<any>;
     export function fsConstants(): Record<string, number>;
     export function internalModuleStat(path: string): number;
+    /** An open directory stream for `fs.Dir`. */
+    export type NativeDir = { readonly __nativeDir: unique symbol };
+    export function dirOpenSync(path: string): NativeDir;
+    export function dirOpenAsync(path: string): Promise<NativeDir>;
+    /** Alternating names and dirent types, or undefined at the end of the directory. */
+    export function dirReadSync(handle: NativeDir, count: number): any[] | undefined;
+    export function dirReadAsync(handle: NativeDir, count: number): Promise<any[] | undefined>;
+    export function dirClose(handle: NativeDir): void;
 }
