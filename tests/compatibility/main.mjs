@@ -171,10 +171,10 @@ function compatibilityProgress(suite, total, restored, stream = process.stderr) 
         if (!force && now - last < (tty ? 250 : 15000)) return;
         last = now;
         const elapsed = now - started;
-        const rate = elapsed > 0 ? (completed - initial) * 1000 / elapsed : 0;
+        const rate = elapsed > 0 ? ((completed - initial) * 1000) / elapsed : 0;
         const remaining = total - completed;
-        const eta = remaining === 0 ? '0s' : rate > 0 ? duration(remaining / rate * 1000) : '?';
-        const percent = total ? (completed / total * 100).toFixed(1) : '100.0';
+        const eta = remaining === 0 ? '0s' : rate > 0 ? duration((remaining / rate) * 1000) : '?';
+        const percent = total ? ((completed / total) * 100).toFixed(1) : '100.0';
         const output = [
             `${suite} files: ${completed}/${total} (${percent}%) | ${rate.toFixed(2)} files/s`,
             `elapsed ${duration(elapsed)} | ETA ${eta}`,
@@ -193,9 +193,13 @@ function compatibilityProgress(suite, total, restored, stream = process.stderr) 
         if (tty) {
             const columns = Math.max(1, (stream.columns || 120) - 1);
             const maxLines = Math.max(1, (stream.rows || 24) - 1);
-            const shown = output.length > maxLines
-                ? [...output.slice(0, maxLines - 1), `… ${output.length - maxLines + 1} more lines`]
-                : output;
+            const shown =
+                output.length > maxLines
+                    ? [
+                          ...output.slice(0, maxLines - 1),
+                          `… ${output.length - maxLines + 1} more lines`,
+                      ]
+                    : output;
             const visible = shown.map((line) =>
                 line.length > columns ? line.slice(0, Math.max(0, columns - 1)) + '…' : line,
             );
@@ -249,11 +253,16 @@ async function openJournal(filename, identity, resume, selected, results) {
     try {
         previous = JSON.parse(await fs.readFile(identityPath, 'utf8'));
     } catch (error) {
-        if (error.code === 'ENOENT') throw new Error('Cannot resume: no journal identity found; start a new run without --resume');
+        if (error.code === 'ENOENT')
+            throw new Error(
+                'Cannot resume: no journal identity found; start a new run without --resume',
+            );
         throw error;
     }
     if (JSON.stringify(previous) !== JSON.stringify(identity)) {
-        throw new Error('Cannot resume: build, harness, reference, timeout, logs or selection changed');
+        throw new Error(
+            'Cannot resume: build, harness, reference, timeout, logs or selection changed',
+        );
     }
     const raw = await fs.readFile(filename, 'utf8');
     const complete = raw.slice(0, raw.lastIndexOf('\n') + 1);
@@ -358,9 +367,10 @@ export async function main(arguments_) {
             infrastructureFailures,
             results,
         });
-    const referenceBinary = options.suite === 'node' && !options.inventoryOnly
-        ? await command(node, ['-p', 'process.execPath'])
-        : null;
+    const referenceBinary =
+        options.suite === 'node' && !options.inventoryOnly
+            ? await command(node, ['-p', 'process.execPath'])
+            : null;
     const identity = {
         metadata: build,
         inventory: base.inventory,
@@ -368,9 +378,20 @@ export async function main(arguments_) {
         timeout: options.timeout,
         logs: options.logs ? path.resolve(options.logs) : null,
         referenceBinary: referenceBinary ? await executableSha256(referenceBinary) : null,
-        harnessChanges: hash(await command('git', ['diff', 'HEAD', '--', 'tests'], { cwd: root, maxOutput: 64 * 1024 * 1024 })),
+        harnessChanges: hash(
+            await command('git', ['diff', 'HEAD', '--', 'tests'], {
+                cwd: root,
+                maxOutput: 64 * 1024 * 1024,
+            }),
+        ),
     };
-    const { journal, restored } = await openJournal(journalPath, identity, options.resume, selected, results);
+    const { journal, restored } = await openJournal(
+        journalPath,
+        identity,
+        options.resume,
+        selected,
+        results,
+    );
     const pending = selected.filter(({ index }) => results[index].status === 'not-executed');
     let meter;
     let completed = restored.length;
@@ -429,7 +450,9 @@ export async function main(arguments_) {
                 meter.advance(results[index]);
                 if (completed % 100 === 0 && performance.now() - checkpointAt > 30000) {
                     checkpointAt = performance.now();
-                    checkpointWrites = checkpointWrites.then(() => writeJson(options.report, report()));
+                    checkpointWrites = checkpointWrites.then(() =>
+                        writeJson(options.report, report()),
+                    );
                     await checkpointWrites;
                 }
             },
