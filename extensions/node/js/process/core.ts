@@ -21,7 +21,7 @@ import {
 } from 'tuki:node/ops';
 import { EventEmitter } from 'node:events';
 import { activeDomain, setActiveDomain, dispatchDomainError } from 'tuki:node/domain-context';
-import { getStdio } from 'tuki:node/stdio-config';
+import { getStdio } from 'tuki:node/stdio-nativeConfig';
 import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
 import { rethrowUvException } from 'tuki:node/errors';
 import { primordials } from 'tuki:core/primordials';
@@ -60,8 +60,8 @@ const {
 } = primordials;
 
 const captureWarningStack = Error.captureStackTrace;
-const config = processConfig();
-const windows = config.platform === 'win32';
+const nativeConfig = processConfig();
+const windows = nativeConfig.platform === 'win32';
 
 function codedError(Constructor, code: string, message: string) {
     const error = new Constructor(message);
@@ -238,15 +238,15 @@ function createEnv(entries: [string, string][]) {
     });
 }
 
-export const argv = config.argv;
-export const argv0 = config.argv0;
-export const execArgv = config.execArgv;
-export const execPath = config.execPath;
-export const env = createEnv(config.env);
-export const platform = config.platform;
-export const arch = config.arch;
-export const pid = config.pid;
-export const ppid = config.ppid;
+export const argv = nativeConfig.argv;
+export const argv0 = nativeConfig.argv0;
+export const execArgv = nativeConfig.execArgv;
+export const execPath = nativeConfig.execPath;
+export const env = createEnv(nativeConfig.env);
+export const platform = nativeConfig.platform;
+export const arch = nativeConfig.arch;
+export const pid = nativeConfig.pid;
+export const ppid = nativeConfig.ppid;
 
 // using a fixed node version here
 // since some dependencies may check for node version and break if it is not compatible
@@ -254,26 +254,40 @@ const NODE_VERSION_COMPAT = '24.24.0';
 
 export const version = `v${NODE_VERSION_COMPAT}`;
 export const versions: Record<string, string> = {
-    tuki: config.tukiVersion,
+    tuki: nativeConfig.tukiVersion,
     // fixed node and v8 versions to avoid breaking dependencies that check for node version
     node: NODE_VERSION_COMPAT,
     v8: '13.6.233.17-node.66',
 };
 
 // Builds without repository metadata omit the commit instead of reporting a placeholder.
-if (config.tukiCommitHash !== undefined) {
-    versions.tukiCommitHash = config.tukiCommitHash;
+if (nativeConfig.tukiCommitHash !== undefined) {
+    versions.tukiCommitHash = nativeConfig.tukiCommitHash;
 }
 
-versions.libjs = config.libjsVersion;
-const dependencyNames = ObjectKeys(config.dependencyVersions);
+versions.libjs = nativeConfig.libjsVersion;
+const dependencyNames = ObjectKeys(nativeConfig.dependencyVersions);
 for (let i = 0; i < dependencyNames.length; i++) {
     const name = dependencyNames[i];
-    versions[name] = config.dependencyVersions[name];
+    versions[name] = nativeConfig.dependencyVersions[name];
 }
 // Tuki uses ICU4X, not the ICU4C library used by Node.
 if (versions.icu4x !== undefined) versions.icu = versions.icu4x;
-export const features = config.features;
+export const features = nativeConfig.features;
+// This describes Tuki's own build, rather than copying Node's config.gypi.
+export const config = primordials.ObjectFreeze({
+    target_defaults: primordials.ObjectFreeze({
+        default_configuration: features.debug ? 'Debug' : 'Release',
+    }),
+    variables: primordials.ObjectFreeze({
+        target_arch: arch,
+        node_shared: false,
+        node_use_openssl: false,
+        node_use_node_snapshot: false,
+        v8_enable_i18n_support: 0,
+        asan: 0,
+    }),
+});
 export const release = {
     name: 'tuki',
 };
@@ -537,6 +551,7 @@ const processProperties = {
     versions,
     release,
     features,
+    config,
     kill,
     emitWarning,
     noDeprecation: ArrayPrototypeIncludes(execArgv, '--no-deprecation'),
@@ -581,7 +596,7 @@ function stopAllSignals(): void {
     }
 }
 function reconcileSignal(name: unknown): void {
-    if (!config.signalEvents || typeof name !== 'string' || !StringPrototypeStartsWith(name, 'SIG'))
+    if (!nativeConfig.signalEvents || typeof name !== 'string' || !StringPrototypeStartsWith(name, 'SIG'))
         return;
     const names = (signalNames ??= osConstants().signals);
     if (!ObjectPrototypeHasOwnProperty(names, name)) return;
@@ -629,7 +644,7 @@ function reconcileSignal(name: unknown): void {
     });
 }
 
-if (config.signalEvents) {
+if (nativeConfig.signalEvents) {
     function addSignalListener(name, listener) {
         ReflectApply(emitterAdd, process, [name, listener]);
         try {
@@ -753,6 +768,7 @@ defineReadOnly('version', version);
 defineReadOnly('versions', versions);
 defineReadOnly('release', release);
 defineReadOnly('features', features);
+defineReadOnly('config', config);
 
 ObjectDefineProperty(process, 'domain', {
     get: activeDomain,

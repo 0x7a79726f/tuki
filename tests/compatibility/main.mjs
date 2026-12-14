@@ -72,13 +72,22 @@ export function selectedForShard(id, index, count) {
     return Number.parseInt(hash(id).slice(0, 8), 16) % count === index;
 }
 
+// process.version is a Node compatibility field, not the Tuki release version.
+export function tukiReleaseVersion(versions) {
+    const version = versions?.tuki;
+    if (typeof version !== 'string' || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version)) {
+        throw new Error('Cannot verify the binary Tuki release version');
+    }
+    return version;
+}
+
 async function metadata(runtime, options) {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-metadata-'));
     try {
         const probe = path.join(temporary, 'metadata.mjs');
         await fs.writeFile(
             probe,
-            'console.log(JSON.stringify({ version: process.version, versions: process.versions }));\n',
+            'console.log(JSON.stringify(process.versions));\n',
         );
         const output = await execute(runtime.executable, [probe], {
             cwd: temporary,
@@ -88,18 +97,19 @@ async function metadata(runtime, options) {
         if (output.code !== 0 || output.failure || output.signal)
             throw new Error('Cannot read Tuki build metadata');
         const value = JSON.parse(output.stdout.trim());
-        const commit = value.versions.tukiCommitHash;
+        const version = tukiReleaseVersion(value);
+        const commit = value.tukiCommitHash;
         if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit ?? '')) {
             throw new Error(
                 'Compatibility reports require a Tuki binary with an embedded commit SHA',
             );
         }
-        const libjsRevision = value.versions.libjs;
+        const libjsRevision = value.libjs;
         if (!/^[0-9a-f]{40}$/.test(libjsRevision ?? '')) {
             throw new Error('Cannot verify the binary LibJS revision');
         }
         return {
-            tuki: { commit, version: value.version },
+            tuki: { commit, version },
             libjsRevision,
             references: { node: await sourcePin('node'), wpt: await sourcePin('wpt') },
             platform: process.platform,

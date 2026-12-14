@@ -15,6 +15,7 @@ export {
     versions,
     release,
     features,
+    config,
     exitCode,
     loadEnvFile,
     getBuiltinModule,

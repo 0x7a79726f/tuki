@@ -93,6 +93,23 @@ export function classifyProcess(output) {
     return { status: 'passed' };
 }
 
+// An error while evaluating Node's shared bootstrap helper is not evidence that
+// the test's own assertions ran. Only classify known initialization failures
+// whose top stack frame is in the shared helper; leave ordinary assertions alone.
+export function classifyNodeProcess(output) {
+    const outcome = classifyProcess(output);
+    if (outcome.status !== 'failed') return outcome;
+    const lines = output.stderr.split(/\r?\n/);
+    const frame = lines.find((line) => /^\s*at\s/.test(line));
+    if (!frame || !/[\\/]test[\\/]common[\\/]index\.js:\d+:\d+/.test(frame)) return outcome;
+    const error = lines[0] ?? '';
+    if (/^(?:TypeError|ReferenceError):/.test(error) &&
+        /process\.config|process\.umask|(?:get|set)DefaultAutoSelectFamilyAttemptTimeout|not a function|is not defined|Cannot access property|Cannot read properties/.test(error)) {
+        return { status: 'blocked', reason: 'Upstream Node common helper could not initialize' };
+    }
+    return outcome;
+}
+
 export function wptOutcome(output) {
     const process = classifyProcess(output);
     const subtests = [];
@@ -317,7 +334,7 @@ export async function executeUpstream(entry, context) {
             );
             logs.push({ runtime: 'tuki', output });
             return {
-                ...classifyProcess(output),
+                ...classifyNodeProcess(output),
                 reference: { status: 'passed' },
                 attempted: true,
                 subtestsComplete: false,

@@ -163,6 +163,23 @@ async fn embedded_process_defaults_are_empty_and_isolated() {
 }
 
 #[tokio::test]
+async fn process_config_describes_tuki_build() {
+    run(r#"
+        import { config } from 'node:process';
+        equal(config, process.config);
+        equal(config.variables.target_arch, process.arch);
+        equal(config.variables.node_shared, false);
+        equal(config.variables.node_use_openssl, false);
+        equal(config.variables.v8_enable_i18n_support, 0);
+        equal(config.target_defaults.default_configuration, process.features.debug ? 'Debug' : 'Release');
+        equal(Object.isFrozen(config), true);
+        equal(Object.isFrozen(config.variables), true);
+        equal(Object.isFrozen(config.target_defaults), true);
+    "#)
+    .await;
+}
+
+#[tokio::test]
 async fn process_versions_describe_tuki_and_libjs() {
     run(r#"
         equal(process.version, `v${process.versions.node}`);

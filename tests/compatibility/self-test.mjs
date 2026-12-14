@@ -7,13 +7,14 @@ import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
 import {
     classifyProcess,
+    classifyNodeProcess,
     controlledEnvironment,
     copyFixtureTree,
     executeUpstream,
     wptOutcome,
 } from './execute.mjs';
 import { hash, manifestFiles, nodeGroup, wptRelevance } from './inventory.mjs';
-import { selectedForShard } from './main.mjs';
+import { selectedForShard, tukiReleaseVersion } from './main.mjs';
 import { summarize, finishReport, mergeReports, exportSnapshot } from './report.mjs';
 import { prepareWebsite } from './prepare-website.mjs';
 import { publicResult } from './public-data.mjs';
@@ -403,6 +404,21 @@ try {
         classifyProcess({ code: 1, stderr: 'AssertionError: API differs' }).status,
         'failed',
     );
+    assert.equal(tukiReleaseVersion({ tuki: '0.1.0', node: '24.24.0' }), '0.1.0');
+    assert.throws(() => tukiReleaseVersion({ node: '24.24.0' }), /Tuki release version/);
+    const bootstrapError = {
+        code: 1,
+        stderr: 'TypeError: Cannot access property "variables" on undefined object "process.config"\n    at file:///tmp/runtime/test/common/index.js:37:33\n    at file:///tmp/runtime/test/parallel/test-example.js:3:23',
+    };
+    assert.equal(classifyNodeProcess(bootstrapError).status, 'blocked');
+    assert.equal(classifyNodeProcess({
+        ...bootstrapError,
+        stderr: 'AssertionError: API differs\n    at file:///tmp/runtime/test/common/index.js:410:9',
+    }).status, 'failed');
+    assert.equal(classifyNodeProcess({
+        ...bootstrapError,
+        stderr: 'TypeError: process.config is undefined\n    at file:///tmp/runtime/test/parallel/test-example.js:10:1',
+    }).status, 'failed');
     assert.equal(wptOutcome({ code: 0, stdout: '', stderr: '' }).status, 'blocked');
 
     const failure = await execute(process.execPath, [
