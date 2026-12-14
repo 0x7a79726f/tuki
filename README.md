@@ -4,6 +4,9 @@ Tuki is an experimental JavaScript and TypeScript runtime written in Rust, power
 [Ladybird's LibJS](https://github.com/LadybirdBrowser/ladybird) and Tokio. Run it as a
 standalone executable or embed it in a Rust application with selected API extensions.
 
+> [!WARNING]
+> Tuki is experimental and **not production-ready**. APIs and behavior may change without notice, and compatibility with Node.js and Web standards is incomplete. Do not use Tuki for production workloads or to execute untrusted code.
+
 ## Build and run
 
 Install the pinned Rust toolchain and the platform compiler and linker described in the
