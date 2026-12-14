@@ -189,3 +189,58 @@ async fn http_server_fixed_bodies_and_stream_fallback() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn http_server_batched_sync_async_and_thenable_responses() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "batched.mjs",
+            r#"
+        import { serve } from 'tuki:http';
+        import { AsyncLocalStorage } from 'node:async_hooks';
+        const context = new AsyncLocalStorage();
+        let saved;
+        const server = serve({
+            port: 0, hostname: '127.0.0.1',
+            fetch(req) {
+                equal(context.getStore(), undefined);
+                const path = new URL(req.url).pathname;
+                context.enterWith(path);
+                if (path === '/error') throw new Error('sync error');
+                if (path === '/invalid') return {};
+                if (path === '/async') return Promise.resolve(new Response('async'));
+                if (path === '/thenable') {
+                    const response = new Response('unused');
+                    response.then = resolve => resolve(new Response('thenable'));
+                    return response;
+                }
+                if (path === '/signal') {
+                    equal(req.signal, req.signal);
+                    equal(req.signal.aborted, false);
+                    equal(req.clone().signal.aborted, false);
+                }
+                if (path === '/late') saved = req;
+                return new Response(path);
+            },
+            error: () => new Response('recovered', { status: 503 }),
+        });
+        try {
+            const paths = ['/a', '/b', '/async', '/thenable', '/error', '/invalid', '/signal', '/late'];
+            const responses = await Promise.all(paths.map(path => fetch(new URL(path, server.url))));
+            const texts = await Promise.all(responses.map(response => response.text()));
+            equal(texts.join(','), '/a,/b,async,thenable,recovered,recovered,/signal,/late');
+            equal(responses[4].status, 503);
+            equal(responses[5].status, 503);
+            equal(saved.signal, saved.signal);
+            equal(saved.signal.aborted, false);
+            equal(context.getStore(), undefined);
+        } finally {
+            await server.stop(true);
+        }
+    "#,
+        )
+        .await
+        .unwrap();
+}

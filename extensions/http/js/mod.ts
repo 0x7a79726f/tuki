@@ -2,7 +2,7 @@
 import { primordials } from 'tuki:core/primordials';
 import { prepare } from 'tuki:tls/private';
 import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
-import { Request, Response, createIncomingRequest, responseForHttp } from 'tuki:fetch/interfaces';
+import { Request, Response, createIncomingRequest, isResponse, responseForHttp } from 'tuki:fetch/interfaces';
 import { headersRecord } from 'tuki:fetch/headers';
 import { bodyStream, isBodyUnusable, takeFixedBody } from 'tuki:fetch/body';
 import { createAbortSignal, signalAbort } from 'tuki:events/algorithms';
@@ -17,17 +17,19 @@ import {
 import {
     serverBind,
     serverRun,
-    serverNext,
+    serverNextBatch,
     serverStop,
     serverRef,
     serverPending,
     requestDone,
+    requestStatus,
     serverRespond,
     requestFail,
 } from 'tuki:http/ops';
 
 const {
     ReflectApply,
+    ReflectHas,
     TypeError,
     RangeError,
     DOMException,
@@ -187,8 +189,8 @@ export class Server {
             }
         };
         PromisePrototypeThen(completion, reset, reset);
-        // Each received exchange starts its own JS task. Do not await the handler in the
-        // receive loop; asynchronous handlers may run concurrently on the single VM.
+        // Receive bounded batches; each handler gets its own promise job and may
+        // continue asynchronously without blocking dispatch of the next request.
         PromisePrototypeThen(this.#dispatch(handle), noop, () => {
             if (this.#handle === handle) serverStop(handle, true);
         });
@@ -243,61 +245,98 @@ export class Server {
         return this.#invoke(new Request(input, init));
     }
 
-    async #invoke(request: Request): Promise<Response> {
+    #validateResponse(result: unknown): Response {
+        const state = responseForHttp(result);
+        if (state.status < 200 || state.status > 599)
+            throw new TypeError('Invalid HTTP response');
+        if (isBodyUnusable(state.body)) throw new TypeError('Response body is unusable');
+        return result as Response;
+    }
+
+    async #recover(error: unknown): Promise<Response> {
+        if (this.#error !== undefined) {
+            try {
+                return this.#validateResponse(await ReflectApply(this.#error, this, [error, this]));
+            } catch {}
+        }
+        return new Response('Internal Server Error', { status: 500 });
+    }
+
+    async #settleResponse(result: unknown): Promise<Response> {
+        try {
+            return this.#validateResponse(await result);
+        } catch (error) {
+            return this.#recover(error);
+        }
+    }
+
+    #invoke(request: Request): Response | Promise<Response> {
         try {
             const handler = this.#fetch;
             if (handler === undefined) throw new TypeError('A fetch handler is required');
-            const result = await ReflectApply(handler, this, [request, this]);
-            const state = responseForHttp(result);
-            if (state.status < 200 || state.status > 599)
-                throw new TypeError('Invalid HTTP response');
-            if (isBodyUnusable(state.body)) throw new TypeError('Response body is unusable');
-            return result as Response;
-        } catch (error) {
-            if (this.#error !== undefined) {
-                try {
-                    const result = await ReflectApply(this.#error, this, [error, this]);
-                    const state = responseForHttp(result);
-                    if (state.status >= 200 && state.status <= 599 && !isBodyUnusable(state.body)) {
-                        return result as Response;
-                    }
-                } catch {}
+            const result = ReflectApply(handler, this, [request, this]);
+            // Only branded Responses without a then property bypass assimilation.
+            // Promises, arbitrary thenables and invalid values use the original path.
+            if (isResponse(result) && !ReflectHas(result, 'then')) {
+                return this.#validateResponse(result);
             }
-            return new Response('Internal Server Error', { status: 500 });
+            return this.#settleResponse(result);
+        } catch (error) {
+            return this.#recover(error);
         }
     }
 
     async #dispatch(handle: unknown): Promise<void> {
         while (this.#handle === handle) {
-            const incoming = await serverNext(handle);
-            if (incoming === undefined) return;
+            const batch = await serverNextBatch(handle);
+            if (batch.length === 0) return;
             if (this.#handle !== handle) {
-                requestFail(incoming[0]);
+                for (let i = 0; i < batch.length; i++) requestFail(batch[i][0]);
                 return;
             }
-            PromisePrototypeThen(this.#respond(incoming), noop, noop);
+            // Register every reaction before running any handler. This preserves the
+            // dispatch context even if a handler calls AsyncLocalStorage.enterWith().
+            const ready = PromiseResolve(undefined);
+            for (let i = 0; i < batch.length; i++) {
+                const incoming = batch[i];
+                PromisePrototypeThen(ready, () => {
+                    PromisePrototypeThen(this.#respond(incoming), noop, noop);
+                }, noop);
+            }
         }
     }
 
-    async #respond(incoming: NonNullable<Awaited<ReturnType<typeof serverNext>>>): Promise<void> {
+    async #respond(incoming: Awaited<ReturnType<typeof serverNextBatch>>[number]): Promise<void> {
         const [ticket, method, url, names, values, source, address, port, family] = incoming;
         try {
-            const signal = createAbortSignal();
             const stream = source === null ? null : createNativeReadableStream(source);
-            const request = createIncomingRequest(method, url, names, values, stream, signal);
-            WeakMapPrototypeSet(this.#peers, request, { address, port, family });
-            PromisePrototypeThen(
-                requestDone(ticket),
-                (completed) => {
+            let signal: ReturnType<typeof createAbortSignal> | undefined;
+            const getSignal = () => {
+                if (signal !== undefined) return signal;
+                const created = createAbortSignal();
+                signal = created;
+                const onDone = (completed: boolean) => {
                     if (!completed) {
                         const reason = new DOMException('The client disconnected', 'AbortError');
-                        signalAbort(signal, reason);
+                        signalAbort(created, reason);
                         if (stream !== null) abortNativeReadableStream(stream, reason);
                     }
-                },
-                noop,
-            );
-            const response = await this.#invoke(request);
+                };
+                const status = requestStatus(ticket);
+                if (status === undefined) {
+                    PromisePrototypeThen(requestDone(ticket), onDone, noop);
+                } else {
+                    onDone(status);
+                }
+                return created;
+            };
+            // Request streams must observe disconnects even if the handler never
+            // reads request.signal. Bodyless fixed responses need no watcher.
+            if (stream !== null) getSignal();
+            const request = createIncomingRequest(method, url, names, values, stream, getSignal);
+            WeakMapPrototypeSet(this.#peers, request, { address, port, family });
+            const invocation = this.#invoke(request);
+            const response = isResponse(invocation) ? invocation : await invocation;
             const state = responseForHttp(response);
             const headers = headersRecord(state.headers);
             const pairs: string[] = [];
@@ -323,7 +362,7 @@ export class Server {
             const sink = serverRespond(ticket, state.status, pairs, body !== null, undefined);
             if (body !== null) {
                 if (sink !== null) {
-                    await pipeReadableToWritable(body, createNativeWritableStream(sink), signal);
+                    await pipeReadableToWritable(body, createNativeWritableStream(sink), getSignal());
                 } else {
                     await cancelReadableStream(body, undefined);
                 }

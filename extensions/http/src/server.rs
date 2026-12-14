@@ -408,6 +408,30 @@ pub fn server_next<'js>(
     Ok(promise)
 }
 
+// Wait for one exchange, then drain already queued work without spawning an op
+// for each request. Keep the batch bounded so other VM work can make progress.
+#[op]
+pub fn server_next_batch<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, ServerHandle>,
+) -> Result<Promise<'js>> {
+    let (rx, referenced) = {
+        let handle = handle.borrow()?;
+        (handle.rx.clone(), handle.referenced)
+    };
+    let (promise, id) = ops::spawn_tracked(
+        ctx,
+        async move {
+            let mut exchanges = Vec::with_capacity(16);
+            rx.lock().await.recv_many(&mut exchanges, 16).await;
+            Ok::<_, String>(exchanges)
+        },
+        referenced,
+    )?;
+    handle.borrow_mut()?.next_id = Some(id);
+    Ok(promise)
+}
+
 #[op]
 pub fn server_stop(handle: NativeObject<'_, ServerHandle>, force: bool) -> Result<()> {
     let handle = handle.borrow()?;
@@ -437,6 +461,14 @@ pub fn server_ref(
 #[op]
 pub fn server_pending(handle: NativeObject<'_, ServerHandle>) -> Result<f64> {
     Ok(handle.borrow()?.shared.pending.load(Ordering::Relaxed) as f64)
+}
+
+// The watch receiver retains the final state even after the sender is dropped.
+#[op]
+pub fn request_status(ticket: NativeObject<'_, Ticket>) -> Result<Option<bool>> {
+    let ticket = ticket.borrow()?;
+    let status = *ticket.done.borrow();
+    Ok(status)
 }
 
 #[op]

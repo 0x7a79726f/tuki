@@ -1026,6 +1026,7 @@ interface ResponseState extends BodyHolder {
 
 let pendingResponse: ResponseState | undefined;
 let responseState: (value: unknown) => ResponseState;
+export let isResponse: (value: unknown) => value is Response;
 
 // https://fetch.spec.whatwg.org/#null-body-status
 function isNullBodyStatus(status: number): boolean {
@@ -1129,8 +1130,9 @@ export class Response {
     }
 
     static {
+        isResponse = (value): value is Response => isObject(value) && #state in value;
         responseState = (value) => {
-            if (!isObject(value) || !(#state in value)) {
+            if (!isResponse(value)) {
                 throw illegalInvocation('Response');
             }
 
@@ -1338,13 +1340,34 @@ export function createIncomingRequest(
     names: string[],
     values: string[],
     stream: ReadableStream | null,
-    signal: AbortSignal,
+    signal: AbortSignal | (() => AbortSignal),
 ): Request {
     const state = defaultRequestState(url);
     state.method = method;
     state.mode = 'cors';
     state.headers = createHeaders('immutable', names, values);
-    state.signal = signal;
+    if (typeof signal === 'function') {
+        // Network requests need a signal only when code observes it. The factory
+        // must also handle a disconnect that occurred before the first access.
+        ObjectDefineProperty(state, 'signal', {
+            __proto__: null,
+            configurable: true,
+            enumerable: true,
+            get() {
+                const value = signal();
+                ObjectDefineProperty(state, 'signal', {
+                    __proto__: null,
+                    configurable: true,
+                    enumerable: true,
+                    writable: true,
+                    value,
+                });
+                return value;
+            },
+        } as PropertyDescriptor);
+    } else {
+        state.signal = signal;
+    }
     state.body = stream === null ? null : { stream, source: null, owned: false, disturbed: false };
     return createRequest(state);
 }
