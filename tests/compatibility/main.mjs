@@ -4,10 +4,9 @@ import path from 'node:path';
 import { inventory, hash } from './inventory.mjs';
 import { sourceDirectory, sourcePin, command } from './sources.mjs';
 import { executeUpstream, executionBarrier, controlledEnvironment } from './execute.mjs';
-import { finishReport, writeJson } from './report.mjs';
+import { finishReport, statuses, writeJson } from './report.mjs';
 import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
-import { progress } from '../runner/progress.mjs';
 import { executableSha256, pinnedNode, root, runtimeAdapter } from '../runner/runtimes.mjs';
 
 function optionsFrom(arguments_) {
@@ -37,6 +36,7 @@ function optionsFrom(arguments_) {
         const name = arguments_[index];
         if (name === '--') continue;
         if (name === '--inventory-only') options.inventoryOnly = true;
+        else if (name === '--resume') options.resume = true;
         else if (name === '--release') options.release = true;
         else if (name === '--javascript-only') options.javascriptOnly = true;
         else if (name in names) {
@@ -47,6 +47,7 @@ function optionsFrom(arguments_) {
     }
     if (!['node', 'wpt'].includes(options.suite)) throw new Error('--suite must be node or wpt');
     if (!options.report) throw new Error('--report is required');
+    if (options.resume && options.inventoryOnly) throw new Error('--resume requires execution');
     for (const name of ['jobs', 'timeout', 'limit']) {
         if (options[name] === undefined) continue;
         options[name] = Number(options[name]);
@@ -136,6 +137,143 @@ function initialResult(entry) {
     };
 }
 
+function duration(ms) {
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
+    return hours ? `${hours}h ${minutes}m ${remainder}s` : `${minutes}m ${remainder}s`;
+}
+
+function compatibilityProgress(suite, total, restored, stream = process.stderr) {
+    const counts = Object.fromEntries(statuses.map((status) => [status, 0]));
+    const active = new Map();
+    const started = performance.now();
+    const tty = Boolean(stream.isTTY);
+    let completed = 0;
+    let referenceTimeouts = 0;
+    let last = -Infinity;
+    let lines = 0;
+    function count(result) {
+        completed++;
+        counts[result.status]++;
+        if (result.reference?.status === 'timeout') referenceTimeouts++;
+    }
+    for (const result of restored) count(result);
+    const initial = completed;
+    function clear() {
+        if (!tty || !lines) return;
+        stream.write('\r\x1b[2K' + '\x1b[1A\r\x1b[2K'.repeat(lines - 1));
+        lines = 0;
+    }
+    function render(force = false) {
+        const now = performance.now();
+        if (!force && now - last < (tty ? 250 : 15000)) return;
+        last = now;
+        const elapsed = now - started;
+        const rate = elapsed > 0 ? (completed - initial) * 1000 / elapsed : 0;
+        const remaining = total - completed;
+        const eta = remaining === 0 ? '0s' : rate > 0 ? duration(remaining / rate * 1000) : '?';
+        const percent = total ? (completed / total * 100).toFixed(1) : '100.0';
+        const output = [
+            `${suite} files: ${completed}/${total} (${percent}%) | ${rate.toFixed(2)} files/s | elapsed ${duration(elapsed)} | ETA ${eta}`,
+            `pass ${counts.passed} | fail ${counts.failed} | timeout ${counts.timeout} | crash ${counts.crash} | skip ${counts['platform-skip']} | cancelled ${counts['not-executed']}`,
+            `unsupported ${counts.unsupported} | blocked ${counts.blocked} | reference timeouts ${referenceTimeouts}`,
+        ];
+        for (const status of ['expected-failure', 'unexpected-pass', 'not-applicable']) {
+            if (counts[status]) output.push(`${status}: ${counts[status]}`);
+        }
+        if (initial) output.push(`Restored ${initial} completed files from journal`);
+        for (const [id, begin] of active) {
+            output.push(`  [${duration(now - begin)}] ${id.replace(/[\\x00-\\x1f\\x7f]/g, '?')}`);
+        }
+        clear();
+        if (tty) {
+            const columns = Math.max(1, (stream.columns || 120) - 1);
+            const visible = output.map((line) =>
+                line.length > columns ? line.slice(0, Math.max(0, columns - 1)) + '…' : line,
+            );
+            // Long summaries remain available in non-interactive CI logs.
+            stream.write(visible.join('\n'));
+            lines = visible.length;
+        } else {
+            stream.write(output.join('\n') + '\n');
+        }
+    }
+    render(true);
+    const timer = setInterval(() => render(true), tty ? 1000 : 15000);
+    return {
+        start(id) {
+            active.set(id, performance.now());
+            render();
+        },
+        advance(result) {
+            active.delete(result.id);
+            count(result);
+            render();
+        },
+        message(message) {
+            clear();
+            stream.write(message + '\n');
+            if (tty) render(true);
+        },
+        finish() {
+            clearInterval(timer);
+            render(true);
+            if (tty) stream.write('\n');
+        },
+    };
+}
+
+// The JSONL journal remains the source of truth, including after a hard kill.
+// Never reuse results from a different binary, harness, inventory, or selection.
+async function openJournal(filename, identity, resume, selected, results) {
+    const identityPath = filename + '.meta.json';
+    if (!resume) {
+        const journal = await fs.open(filename, 'w');
+        try {
+            await writeJson(identityPath, identity);
+            return { journal, restored: [] };
+        } catch (error) {
+            await journal.close();
+            throw error;
+        }
+    }
+    const previous = JSON.parse(await fs.readFile(identityPath, 'utf8'));
+    if (JSON.stringify(previous) !== JSON.stringify(identity)) {
+        throw new Error('Cannot resume: build, harness, reference, timeout, logs or selection changed');
+    }
+    const raw = await fs.readFile(filename, 'utf8');
+    const complete = raw.slice(0, raw.lastIndexOf('\n') + 1);
+    const indexes = new Map(selected.map(({ entry, index }) => [entry.id, index]));
+    const restored = new Map();
+    for (const line of complete.split('\n')) {
+        if (!line) continue;
+        const record = JSON.parse(line);
+        const index = indexes.get(record.id);
+        if (index === undefined || !statuses.includes(record.status)) {
+            throw new Error('Invalid compatibility journal record: ' + record.id);
+        }
+        // Interrupted tests and orchestration errors must be retried.
+        if (
+            record.status === 'not-executed' ||
+            record.reason === 'Compatibility orchestration failed; inspect private artifact logs'
+        ) {
+            restored.delete(record.id);
+            continue;
+        }
+        restored.set(record.id, record);
+    }
+    for (const [id, record] of restored) results[indexes.get(id)] = record;
+    // Discard only an incomplete trailing record before appending.
+    if (raw !== complete) {
+        const temporary = filename + '.resume.tmp';
+        await fs.writeFile(temporary, complete);
+        await fs.rename(temporary, filename);
+    }
+    return { journal: await fs.open(filename, 'a'), restored: [...restored.values()] };
+}
+
 export async function main(arguments_) {
     const options = optionsFrom(arguments_);
     const started = performance.now();
@@ -154,12 +292,9 @@ export async function main(arguments_) {
     }
     const controller = new AbortController();
     const cancel = () => controller.abort();
-    process.on('SIGINT', cancel);
-    process.on('SIGTERM', cancel);
     const results = upstream.entries.map(initialResult);
     const journalPath = `${options.report}.jsonl`;
     await fs.mkdir(path.dirname(path.resolve(journalPath)), { recursive: true });
-    const journal = await fs.open(journalPath, 'w');
     let journalWrites = Promise.resolve();
     let infrastructureFailures = 0;
     let selected = upstream.entries
@@ -210,17 +345,34 @@ export async function main(arguments_) {
             infrastructureFailures,
             results,
         });
-    // Write an inventory checkpoint before running any untrusted test. If the job
-    // is killed hard, this report and the completed journal records still exist.
-    await writeJson(options.report, report());
-    const meter = progress(`${options.suite} files classified`, selected.length);
-    let completed = 0;
+    const referenceBinary = options.suite === 'node' && !options.inventoryOnly
+        ? await command(node, ['-p', 'process.execPath'])
+        : null;
+    const identity = {
+        metadata: build,
+        inventory: base.inventory,
+        selection: base.selection,
+        timeout: options.timeout,
+        logs: options.logs ? path.resolve(options.logs) : null,
+        referenceBinary: referenceBinary ? await executableSha256(referenceBinary) : null,
+        harnessChanges: hash(await command('git', ['diff', 'HEAD', '--', 'tests'], { cwd: root, maxOutput: 64 * 1024 * 1024 })),
+    };
+    const { journal, restored } = await openJournal(journalPath, identity, options.resume, selected, results);
+    const pending = selected.filter(({ index }) => results[index].status === 'not-executed');
+    let meter;
+    let completed = restored.length;
+    process.on('SIGINT', cancel);
+    process.on('SIGTERM', cancel);
     let checkpointAt = performance.now();
     try {
+        // Preserve a full inventory checkpoint, including restored results.
+        await writeJson(options.report, report());
+        meter = compatibilityProgress(options.suite, selected.length, restored);
         await runPool(
-            selected,
+            pending,
             options.jobs,
             async ({ entry, index }) => {
+                meter.start(entry.id);
                 const begin = performance.now();
                 const barrier = executionBarrier(entry);
                 let outcome;
@@ -261,7 +413,7 @@ export async function main(arguments_) {
                 );
                 await journalWrites;
                 completed++;
-                meter.advance();
+                meter.advance(results[index]);
                 if (completed % 100 === 0 && performance.now() - checkpointAt > 30000) {
                     checkpointAt = performance.now();
                     await writeJson(options.report, report());
@@ -270,7 +422,7 @@ export async function main(arguments_) {
             controller.signal,
         );
     } finally {
-        meter.finish();
+        meter?.finish();
         await journalWrites;
         await journal.close();
         process.off('SIGINT', cancel);
