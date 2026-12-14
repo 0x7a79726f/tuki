@@ -262,6 +262,7 @@ const primordials = Object.freeze({
     MathCeil: Math.ceil,
     MathFloor: Math.floor,
     MathFround: Math.fround,
+    MathImul: Math.imul,
     MathMin: Math.min,
     MathRandom: Math.random,
     MathMax: Math.max,

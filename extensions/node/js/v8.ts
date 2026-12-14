@@ -8,8 +8,7 @@ import { processMemoryUsage } from 'tuki:node/ops';
 import { totalmem } from 'node:os';
 import process from 'node:process';
 
-const { Error, StringPrototypeCharCodeAt } = primordials;
-const MathImul = Math.imul;
+const { Error, MathImul, StringPrototypeCharCodeAt } = primordials;
 
 function unsupported(feature: string): Error {
     return codedError(Error, 'ERR_NOT_IMPLEMENTED', `node:v8: ${feature} is not implemented`);
