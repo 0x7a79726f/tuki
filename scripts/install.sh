@@ -6,7 +6,15 @@ version=${TUKI_VERSION:-}
 prefix=${TUKI_INSTALL:-"$HOME/.tuki"}
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "$@"; }
+fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --connect-timeout 15 "$@"; }
+download() {
+    if [ -t 2 ]; then
+        curl --proto '=https' --proto-redir '=https' -fL --progress-bar --retry 2 --connect-timeout 15 "$@"
+    else
+        fetch "$@"
+    fi
+}
+status() { printf '%s\n' "$*" >&2; }
 
 case "${1:-}" in
     "") ;;
@@ -23,6 +31,7 @@ case "$(uname -s):$(uname -m)" in
 esac
 
 if [ -z "$version" ]; then
+    status "Finding the latest Tuki release..."
     url=$(fetch -o /dev/null -w '%{url_effective}' "$repo/releases/latest")
     case "$url" in "$repo/releases/tag/v"*) version=${url##*/v} ;; *) fail "No published Tuki release" ;; esac
 fi
@@ -34,8 +43,10 @@ mkdir -p "$prefix/bin"
 stage=$(mktemp -d "$prefix/bin/.tuki-install.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
+status "Downloading Tuki $version ($asset)..."
 fetch -o "$stage/SHA256SUMS" "$base/SHA256SUMS"
-fetch -o "$stage/$asset" "$base/$asset"
+download -o "$stage/$asset" "$base/$asset"
+status "Verifying SHA-256 checksum..."
 expected=$(awk -v asset="$asset" '$2 == asset { hash=$1; n++ } END { if (n != 1) exit 1; print hash }' "$stage/SHA256SUMS") || fail "Missing or duplicate release checksum"
 printf '%s\n' "$expected" | grep -Eq '^[a-fA-F0-9]{64}$' || fail "Missing or invalid release checksum"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -46,6 +57,7 @@ else
     fail "sha256sum or shasum is required"
 fi
 [ "$actual" = "$(printf '%s' "$expected" | tr 'A-F' 'a-f')" ] || fail "SHA-256 verification failed"
+status "Installing Tuki to $prefix/bin/tuki..."
 tar -xOzf "$stage/$asset" tuki > "$stage/tuki"
 chmod 755 "$stage/tuki"
 [ "$("$stage/tuki" --version)" = "tuki $version" ] || fail "Downloaded executable failed the version check"
