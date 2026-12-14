@@ -459,8 +459,15 @@ fn realpath_component_error(path: &Path, error: io::Error) -> FsError {
     FsError::new(error, "lstat", &absolute)
 }
 
+/// The native forms expand Windows short names, like `uv_fs_realpath()`.
 fn realpath(path: &Path, native: bool) -> FsResult<Output> {
-    match fs::canonicalize(path) {
+    let resolved = if native {
+        fs::canonicalize(path)
+    } else {
+        tuki_core::paths::real_path(path)
+    };
+
+    match resolved {
         Ok(resolved) => Ok(Output::Text(real_path_text(resolved))),
         Err(error) if native => Err(FsError::new(error, "realpath", path)),
         Err(error) => Err(realpath_component_error(path, error)),

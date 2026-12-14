@@ -241,9 +241,10 @@ test('realpath reports lstat from JavaScript forms and realpath from native form
             target,
         );
         equal(fs.realpathSync.native.name, '');
-        // The temporary directory may contain Windows 8.3 short names, which realpath expands.
+        // The temporary directory may contain Windows 8.3 short names. Only the native forms,
+        // which include the promise form, expand them.
         const real = fs.realpathSync.native(root);
-        equal(fs.realpathSync(root), real);
+        equal(fs.realpathSync(root), root);
         equal(await fsp.realpath(root), real);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });

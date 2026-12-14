@@ -14,6 +14,7 @@ pub mod error;
 pub mod extension;
 pub mod module_loader;
 pub mod ops;
+pub mod paths;
 pub mod realms;
 pub mod runtime;
 pub mod scheduling;

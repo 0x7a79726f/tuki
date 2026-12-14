@@ -35,17 +35,26 @@ fn open_options(flags: i32, mode: u32) -> OpenOptions {
     options
 }
 
+#[cfg(windows)]
+const CREAT: i32 = 0x0100;
+#[cfg(windows)]
+const EXCL: i32 = 0x0400;
+
 /// Open options for libuv's Windows open flags (`UV_FS_O_*`).
 #[cfg(windows)]
 fn open_options(flags: i32, _mode: u32) -> OpenOptions {
     const WRONLY: i32 = 0x0001;
     const RDWR: i32 = 0x0002;
     const APPEND: i32 = 0x0008;
-    const CREAT: i32 = 0x0100;
     const TRUNC: i32 = 0x0200;
-    const EXCL: i32 = 0x0400;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+
+    use std::os::windows::fs::OpenOptionsExt;
 
     let mut options = OpenOptions::new();
+
+    // Like libuv, allow opening directories so that reading one fails with EISDIR.
+    options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
 
     match flags & (WRONLY | RDWR) {
         WRONLY => options.write(true),
@@ -71,6 +80,15 @@ fn open_options(flags: i32, _mode: u32) -> OpenOptions {
 }
 
 pub(crate) fn open(path: &Path, flags: i32, mode: u32) -> FsResult<File> {
+    // Like libuv, report creating over a directory as EISDIR.
+    #[cfg(windows)]
+    if flags & CREAT != 0 && flags & EXCL == 0 && path.is_dir() {
+        // ERROR_INVALID_FUNCTION is the Windows error that libuv names EISDIR.
+        let error = std::io::Error::from_raw_os_error(1);
+
+        return Err(FsError::new(error, "open", path));
+    }
+
     open_options(flags, mode).open(path).syscall("open", path)
 }
 

@@ -103,7 +103,7 @@ pub fn source_identity(path: &str, must_exist: bool) -> io::Result<String> {
 }
 
 fn canonical_path(path: &Path, must_exist: bool) -> io::Result<PathBuf> {
-    match path.canonicalize() {
+    match crate::paths::real_path(path) {
         Ok(path) => Ok(path),
         Err(error) if !must_exist && error.kind() == io::ErrorKind::NotFound => Ok(normalize(path)),
         Err(error) => Err(error),

@@ -107,7 +107,11 @@ jobs:
           git -C "$llvm" sparse-checkout set libc
           git -C "$llvm" fetch --quiet --depth=1 --filter=blob:none origin "$revision"
           git -C "$llvm" checkout --quiet FETCH_HEAD
-          if [[ $RUNNER_OS == Windows ]]; then export CXX=clang-cl; fi
+          # Running outside the repository also drops the Windows linker setting.
+          if [[ $RUNNER_OS == Windows ]]; then
+            export CXX=clang-cl
+            export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link
+          fi
           workspace="$PWD"
           cd "$RUNNER_TEMP"
           LLVM_LIBC_INCLUDE_DIR="$llvm/libc" cargo test \

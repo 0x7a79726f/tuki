@@ -42,7 +42,7 @@ pub fn stdio_write<'js>(ctx: Ctx<'js>, fd: u32, bytes: Bytes) -> Result<Value<'j
     let write = || -> io::Result<Option<(File, usize)>> {
         let mut output = platform::duplicate_output(fd)?;
         if platform::synchronous(&output)? {
-            output.write_all(&bytes.0)?;
+            output.write_all(&bytes.0).map_err(platform::write_error)?;
             return Ok(None);
         }
         let written = platform::try_write(&output, &bytes.0)?;
@@ -128,6 +128,10 @@ mod platform {
         }
         // SAFETY: fcntl returned a new descriptor, owned by this File.
         Ok(unsafe { File::from_raw_fd(duplicate) })
+    }
+
+    pub fn write_error(error: io::Error) -> io::Error {
+        error
     }
 
     pub fn synchronous(output: &File) -> io::Result<bool> {
@@ -317,7 +321,10 @@ mod platform {
     };
     use tokio::sync::oneshot;
     use windows_sys::Win32::{
-        Foundation::{ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, INVALID_HANDLE_VALUE},
+        Foundation::{
+            ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, ERROR_NO_DATA, ERROR_PIPE_NOT_CONNECTED,
+            INVALID_HANDLE_VALUE,
+        },
         Storage::FileSystem::ReadFile,
         System::{
             Console::{
@@ -329,6 +336,16 @@ mod platform {
 
     pub fn duplicate_output(fd: u32) -> io::Result<File> {
         crate::descriptor::standard(fd)
+    }
+
+    /// libuv reports a closed reader as EPIPE for writes, unlike its general error mapping.
+    pub fn write_error(error: io::Error) -> io::Error {
+        match error.raw_os_error().map(|code| code as u32) {
+            Some(ERROR_BROKEN_PIPE | ERROR_NO_DATA) => {
+                io::Error::from_raw_os_error(ERROR_PIPE_NOT_CONNECTED as i32)
+            }
+            _ => error,
+        }
     }
 
     pub fn synchronous(output: &File) -> io::Result<bool> {
@@ -486,6 +503,10 @@ mod platform {
 
     pub fn duplicate_output(fd: u32) -> io::Result<File> {
         crate::descriptor::standard(fd)
+    }
+
+    pub fn write_error(error: io::Error) -> io::Error {
+        error
     }
 
     pub fn synchronous(_: &File) -> io::Result<bool> {
