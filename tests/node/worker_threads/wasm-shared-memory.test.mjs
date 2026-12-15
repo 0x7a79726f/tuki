@@ -5,6 +5,9 @@ import { Worker } from 'node:worker_threads';
 import { test } from '../../harness/mod.mjs';
 import { atomicsModule } from './fixtures/wasm-atomics.mjs';
 
+// The tests listen for a worker's exit before awaiting its message, because Node can
+// deliver the last message and emit exit in the same callback.
+
 function sharedMemory() {
     return new WebAssembly.Memory({ initial: 1, maximum: 4, shared: true });
 }
@@ -40,6 +43,7 @@ test('a shared Memory and a Module can be sent to a worker', async () => {
         `,
         { module, memory },
     );
+    const exited = once(worker, 'exit');
     const [result] = await once(worker, 'message');
 
     assert.deepEqual(result, {
@@ -50,7 +54,7 @@ test('a shared Memory and a Module can be sent to a worker', async () => {
         exports: ['bump', 'wait', 'notify', 'grow'],
     });
     assert.equal(new Int32Array(memory.buffer)[1], 5);
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('atomic instructions on two threads update one shared word', async () => {
@@ -58,12 +62,13 @@ test('atomic instructions on two threads update one shared word', async () => {
     const memory = sharedMemory();
     const { exports } = new WebAssembly.Instance(module, { env: { memory } });
     const worker = wasmWorker('exports.bump(0, 200000); return true;', { module, memory });
+    const exited = once(worker, 'exit');
 
     exports.bump(0, 200000);
     await once(worker, 'message');
 
     assert.equal(Atomics.load(new Int32Array(memory.buffer), 0), 400000);
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('memory.atomic.wait in a worker wakes on Atomics.notify from JavaScript', async () => {
@@ -77,6 +82,7 @@ test('memory.atomic.wait in a worker wakes on Atomics.notify from JavaScript', a
         `,
         { module, memory },
     );
+    const exited = once(worker, 'exit');
 
     // Notify only once the worker is about to wait, then until it has been woken.
     while (Atomics.load(words, 2) !== 1) await new Promise((resolve) => setTimeout(resolve, 1));
@@ -88,7 +94,7 @@ test('memory.atomic.wait in a worker wakes on Atomics.notify from JavaScript', a
     }
 
     assert.deepEqual(await woken, [0]);
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('memory.atomic.wait times out on the main thread', () => {
@@ -106,12 +112,13 @@ test('a memory that a worker grows has a longer buffer on the main thread', asyn
     const memory = sharedMemory();
     const before = memory.buffer;
     const worker = wasmWorker('return exports.grow(2);', { module, memory });
+    const exited = once(worker, 'exit');
 
     assert.deepEqual(await once(worker, 'message'), [1]);
     assert.equal(before.byteLength, 65536);
     assert.equal(memory.buffer.byteLength, 3 * 65536);
     assert.notEqual(memory.buffer, before);
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('terminating a worker interrupts memory.atomic.wait', async () => {
@@ -141,10 +148,11 @@ test('memory buffers sent to a worker share the memory', async () => {
         `,
         { eval: true, workerData: { buffer: memory.buffer } },
     );
+    const exited = once(worker, 'exit');
 
     assert.deepEqual(await once(worker, 'message'), [[65536, false]]);
     assert.equal(new Uint8Array(memory.buffer)[8], 42);
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('WebAssembly objects that are not shared cannot be cloned', () => {

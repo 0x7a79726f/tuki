@@ -4,6 +4,9 @@ import { MessageChannel, Worker } from 'node:worker_threads';
 
 import { test } from '../../harness/mod.mjs';
 
+// The tests listen for a worker's exit before awaiting its message, because Node can
+// deliver the last message and emit exit in the same callback.
+
 test('workerData and messages share SharedArrayBuffer memory with a worker', async () => {
     const shared = new SharedArrayBuffer(16);
     const words = new Int32Array(shared);
@@ -49,8 +52,9 @@ test('a SharedArrayBuffer outlives the worker that created it', async () => {
         `,
         { eval: true },
     );
+    const exited = once(worker, 'exit');
     const [shared] = await once(worker, 'message');
-    await once(worker, 'exit');
+    await exited;
 
     assert.deepEqual(Array.from(new Uint8Array(shared)), [3, 3, 3, 3, 3, 3, 3, 3]);
 });

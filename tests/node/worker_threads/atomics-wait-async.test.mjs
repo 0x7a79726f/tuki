@@ -5,6 +5,9 @@ import { Worker } from 'node:worker_threads';
 
 import { test } from '../../harness/mod.mjs';
 
+// The tests listen for a worker's exit before awaiting its message, because Node can
+// deliver the last message and emit exit in the same callback.
+
 // A pending wait does not keep the event loop alive, so the tests hold it open with a timer.
 async function settle(promise) {
     const timer = setTimeout(() => {}, 10_000);
@@ -36,9 +39,10 @@ test('Atomics.waitAsync() resolves when another thread notifies it', async () =>
         `,
         { eval: true, workerData: words.buffer },
     );
+    const exited = once(worker, 'exit');
 
     assert.equal(await settle(value), 'ok');
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('Atomics.waitAsync() resolves when the same thread notifies it', async () => {
