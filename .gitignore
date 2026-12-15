@@ -26,3 +26,6 @@ tools/*-probe
 # Installer copies generated for the static website.
 /apps/website/public/install.sh
 /apps/website/public/install.ps1
+
+# Temporary projects created by tests/npm-smoke/nextjs.mjs
+tests/npm-smoke/.nextjs-*/

@@ -1049,6 +1049,15 @@
     "lines": 37
   },
   {
+    "id": "npm/nextjs.mjs",
+    "suite": "npm",
+    "mode": "npm",
+    "runtimes": ["tuki"],
+    "file": "tests/npm-smoke/nextjs.mjs",
+    "timeout": 600000,
+    "lines": 10
+  },
+  {
     "id": "npm/smoke.cjs",
     "suite": "npm",
     "mode": "npm",

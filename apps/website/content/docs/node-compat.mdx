@@ -280,6 +280,13 @@ lodash now detects the global `Buffer`. nanoid's secure generator uses
 `crypto.getRandomValues()` and matches Node. The suite also covers uuid, crypto-js, and jose
 HS256 signatures and JWT helpers. See [cryptography](/docs/crypto).
 
+The Next.js 16 check builds a small App Router app with Turbopack and serves it with
+`next start`. It covers server and client components, the RSC payload, static and generated
+pages, a proxy, route handlers and a custom Turbopack loader. A `node` shim on `PATH` points
+at the runtime under test, and each page records which runtime rendered it, so the check
+fails if Next.js falls back to Node.js for build workers, loaders or the server. The
+build takes a few minutes, so the scenario has a ten minute timeout.
+
 ```sh
 pnpm test:npm:install
 pnpm test:npm
