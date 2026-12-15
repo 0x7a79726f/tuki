@@ -47,15 +47,22 @@ It does not cancel pending work.
 `snapshot()` returns a function that invokes a supplied callback under the captured stores.
 Tuki also retains its instance `snapshot()` convenience alias.
 
-## `AsyncResource` subset
+## `AsyncResource` and async hooks
 
-`new AsyncResource(type)` captures the current context. `runInAsyncScope()` and instance
-or static `bind()` invoke callbacks with that context and preserve their receiver and
-arguments. They do not emit async hook lifecycle events.
+`new AsyncResource(type, options)` captures the current context and allocates an async ID.
+The `triggerAsyncId` option, or a number in place of the options object, sets its trigger
+ID, which otherwise defaults to `executionAsyncId()`. `runInAsyncScope()` and instance or
+static `bind()` invoke callbacks with that context and preserve their receiver and arguments.
+Inside the callback, `executionAsyncId()`, `triggerAsyncId()` and `executionAsyncResource()`
+report the resource.
 
-Resource IDs, `createHook()`, lifecycle instrumentation, manual destruction, and
-`AsyncResource` constructor options are unsupported. Supplying constructor options throws
-`ERR_NOT_IMPLEMENTED` instead of ignoring them.
+Hooks from `createHook()` receive `init`, `before`, `after` and `destroy` events for
+`AsyncResource` instances. `destroy` is emitted only from `emitDestroy()`, because Tuki does
+not track when a resource is garbage collected, so `requireManualDestroy` has no effect.
+Built-in resources such as promises, timers, sockets and file operations get no IDs of their
+own and emit no events, and `promiseResolve` is never called. Outside an `AsyncResource`
+scope, `executionAsyncId()` returns 1 and `triggerAsyncId()` returns 0, which Node reports
+only for top-level code.
 
 ## Runtime ownership
 

@@ -78,7 +78,7 @@ not updated when `process.exitCode` changes.
 | `exitCode`                                | Validated like Node and reported to the embedder after normal completion.      |
 | `cwd()`                                   | The host working directory. Filesystem APIs resolve relative paths against it. |
 | `uptime()`, `hrtime()`, `hrtime.bigint()` | Monotonic time since the runtime was created.                                  |
-| `memoryUsage()`, `memoryUsage.rss()`      | Host RSS and per-VM heap statistics. See below.                                        |
+| `memoryUsage()`, `memoryUsage.rss()`      | Host RSS and per-VM heap statistics. See below.                                |
 | `nextTick(callback, ...args)`             | See [`process.nextTick`](#processnexttick).                                    |
 | `exit(code)`                              | Requests runtime termination. See [exit](#exit).                               |
 
@@ -357,9 +357,10 @@ timing and Node-exact observer scheduling remain unsupported. See the
 
 `AsyncLocalStorage` captures stores at promise reaction registration and host task scheduling.
 `run()`, `exit()`, `getStore()`, `enterWith()`, `disable()`, static `bind()` and `snapshot()`
-are available, including Tuki's existing instance `snapshot()` alias. `AsyncResource` supports
-`runInAsyncScope()` and `bind()`. Constructor options throw `ERR_NOT_IMPLEMENTED`; hook
-lifecycle and resource ID APIs remain unsupported. See [async context](/docs/async-context)
+are available, including Tuki's existing instance `snapshot()` alias. `createHook()`,
+`executionAsyncId()`, `triggerAsyncId()`, `executionAsyncResource()` and `asyncWrapProviders`
+are available, but only `AsyncResource` instances get their own IDs and emit hook events.
+Promises, timers and I/O do not. See [async context](/docs/async-context)
 for scope behavior and validation boundaries.
 
 ## Timer handles
