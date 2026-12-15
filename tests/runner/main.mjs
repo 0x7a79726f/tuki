@@ -217,7 +217,7 @@ async function runEntry(entry, runtime, options) {
             const node = await execute(
                 process.execPath,
                 [prepared.file, ...(entry.arguments ?? [])],
-                { cwd: prepared.work, timeout: options.timeout },
+                { cwd: prepared.work, timeout: entry.timeout ?? options.timeout },
             );
 
             const { compare } = await import('./compare.mjs');
