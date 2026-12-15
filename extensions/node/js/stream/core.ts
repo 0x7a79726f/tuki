@@ -68,6 +68,21 @@ const noop = () => {};
 let byteHighWaterMark = 64 * 1024;
 let objectHighWaterMark = 16;
 
+/**
+ * Node assigns most stream and HTTP methods to prototypes, so `for...in` lists them. Some
+ * packages rely on that: Next.js copies a buffered Readable onto a request with `for...in`.
+ * Mark the methods Node exposes this way as enumerable, without changing their values.
+ */
+export function enumerableMethods(prototype: object, names: readonly string[]): void {
+    for (let index = 0; index < names.length; index++) {
+        const name = names[index];
+        const descriptor = ObjectGetOwnPropertyDescriptor(prototype, name);
+        if (descriptor === undefined || typeof descriptor.value !== 'function') continue;
+        descriptor.enumerable = true;
+        ObjectDefineProperty(prototype, name, descriptor);
+    }
+}
+
 export function getDefaultHighWaterMark(objectMode: boolean): number {
     return objectMode ? objectHighWaterMark : byteHighWaterMark;
 }
@@ -1480,6 +1495,57 @@ export const PassThrough = legacyCallable(
     withOptions(initLegacyTransform),
 );
 export type PassThrough = PassThroughImpl;
+
+// destroy() lives on Readable and Writable in Node and on the shared base here.
+enumerableMethods(Stream.prototype, ['pipe', 'eventNames', 'destroy', '_destroy']);
+enumerableMethods(Readable.prototype, [
+    'destroy',
+    '_undestroy',
+    '_destroy',
+    'push',
+    'unshift',
+    'isPaused',
+    'setEncoding',
+    'read',
+    '_read',
+    'pipe',
+    'unpipe',
+    'on',
+    'addListener',
+    'removeListener',
+    'off',
+    'removeAllListeners',
+    'resume',
+    'pause',
+    'wrap',
+    'iterator',
+    'compose',
+]);
+enumerableMethods(Writable.prototype, [
+    'pipe',
+    'write',
+    'cork',
+    'uncork',
+    'setDefaultEncoding',
+    '_write',
+    '_writev',
+    'end',
+    'destroy',
+    '_undestroy',
+    '_destroy',
+]);
+enumerableMethods(Duplex.prototype, [
+    'write',
+    'cork',
+    'uncork',
+    'setDefaultEncoding',
+    '_write',
+    '_writev',
+    'end',
+    'destroy',
+]);
+enumerableMethods(Transform.prototype, ['_final', '_transform', '_write', '_read']);
+enumerableMethods(PassThrough.prototype, ['_transform']);
 
 // Duplex streams are Writable instances too, as in Node.
 ObjectDefineProperty(Writable, SymbolHasInstance, {

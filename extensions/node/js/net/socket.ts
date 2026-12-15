@@ -2,6 +2,7 @@ import { primordials } from 'tuki:core/primordials';
 import { capture, inContext } from 'tuki:core/async_context';
 import type { Context } from 'tuki:core/async_context';
 import { Duplex } from 'node:stream';
+import { enumerableMethods } from 'tuki:node-stream/core';
 import { Buffer } from 'node:buffer';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { codedError, invalidArgType } from 'tuki:node/errors';
@@ -732,4 +733,34 @@ export class Socket extends Duplex {
         }
     }
 }
+// Node lists these methods in `for...in`.
+enumerableMethods(Socket.prototype, [
+    '_unrefTimer',
+    '_final',
+    'setTimeout',
+    '_onTimeout',
+    'setNoDelay',
+    'setKeepAlive',
+    'setTypeOfService',
+    'getTypeOfService',
+    'address',
+    '_read',
+    'end',
+    'resetAndDestroy',
+    'pause',
+    'resume',
+    'read',
+    'destroySoon',
+    '_destroy',
+    '_reset',
+    '_getpeername',
+    '_getsockname',
+    '_writeGeneric',
+    '_writev',
+    '_write',
+    'connect',
+    'ref',
+    'unref',
+]);
+
 export { acceptSocket, configureTLS, tlsInfo, upgradeSocket };

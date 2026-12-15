@@ -2,6 +2,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { Buffer } from 'node:buffer';
 import { Readable, Writable } from 'node:stream';
+import { enumerableMethods } from 'tuki:node-stream/core';
 import { EventEmitter } from 'node:events';
 import { URL } from 'node:url';
 import { nextTick } from 'node:process';
@@ -987,3 +988,68 @@ export class ClientRequest extends OutgoingMessage {
         callback(error);
     }
 }
+
+// Node lists these methods in `for...in`. Accessors such as `headersSent` stay hidden.
+enumerableMethods(IncomingMessage.prototype, [
+    'setTimeout',
+    '_read',
+    '_destroy',
+    '_addHeaderLines',
+    '_addHeaderLine',
+    '_addHeaderLineDistinct',
+    '_dumpAndCloseReadable',
+    '_dump',
+]);
+enumerableMethods(OutgoingMessage.prototype, [
+    '_isLenientHeaderValidation',
+    '_renderHeaders',
+    'cork',
+    'uncork',
+    'setTimeout',
+    'destroy',
+    '_send',
+    '_writeRaw',
+    '_storeHeader',
+    'setHeader',
+    'setHeaders',
+    'appendHeader',
+    'getHeader',
+    'getHeaderNames',
+    'getRawHeaderNames',
+    'getHeaders',
+    'hasHeader',
+    'removeHeader',
+    '_implicitHeader',
+    'write',
+    'addTrailers',
+    'end',
+    '_finish',
+    '_flush',
+    '_flushOutput',
+    'flushHeaders',
+    'pipe',
+]);
+enumerableMethods(ServerResponse.prototype, [
+    '_finish',
+    'assignSocket',
+    'detachSocket',
+    'writeInformation',
+    'writeContinue',
+    'writeProcessing',
+    'writeEarlyHints',
+    '_implicitHeader',
+    'writeHead',
+    'writeHeader',
+]);
+enumerableMethods(ClientRequest.prototype, [
+    '_finish',
+    '_implicitHeader',
+    'abort',
+    'destroy',
+    'onSocket',
+    '_deferToConnect',
+    'setTimeout',
+    'setNoDelay',
+    'setSocketKeepAlive',
+    'clearTimeout',
+]);

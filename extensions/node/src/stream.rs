@@ -18,7 +18,7 @@ use tty::{tty_isatty, tty_raw_mode, tty_size, tty_watch_size};
 extension! {
     name = "node-stream",
     dependencies = ["node", "streams", "blob", "events", "encoding", "encoding-streams"],
-    grants = ["node-net", "fs"],
+    grants = ["node-net", "node-http", "fs"],
     state = tty::initialize,
     ops = [repl_import, repl_prepare, ipc_listen, ipc_child, ipc_read, ipc_send, ipc_close, ipc_ref, ipc_serialize, ipc_deserialize, child_spawn, child_spawn_sync, child_read, child_write, child_close_pipe, child_kill, child_ref, stdio_is_terminal, stdio_write, stdio_read, stdio_ref, stdio_cancel, tty_isatty, tty_size, tty_raw_mode, tty_watch_size],
     modules = {
