@@ -57,6 +57,9 @@ test('heap statistics have the fields Node reports', () => {
         'external_memory',
     ]);
     for (const value of Object.values(statistics)) equal(typeof value, 'number');
+    assert(statistics.total_heap_size > 0);
+    assert(statistics.used_heap_size > 0);
+    assert(statistics.used_heap_size <= statistics.total_heap_size);
     assert(statistics.heap_size_limit > 0);
     assert(statistics.heap_size_limit >= statistics.used_heap_size);
     assert(Array.isArray(v8.getHeapSpaceStatistics()));

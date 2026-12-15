@@ -59,7 +59,7 @@ declare module 'tuki:node/ops' {
     export function processSignalStart(number: number): boolean;
     export function processSignalWait(number: number): Promise<boolean>;
     export function processSignalStop(number: number): void;
-    export function processMemoryUsage(): [number, number, number, number];
+    export function processMemoryUsage(): [number, number, number, number, number];
     export function processRss(): number;
     export function processExit(code: number): never;
     export function processSetExitCode(code: number | undefined): void;

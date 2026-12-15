@@ -289,11 +289,18 @@ pub fn process_uptime(ctx: Ctx<'_>) -> Result<f64> {
     Ok(elapsed(ctx)?.as_secs_f64())
 }
 
-/// Host resident set size, then engine heap total, heap used, and external bytes.
-/// LibJS has no public heap statistics API, so the engine values are zero.
+/// Host RSS, followed by per-VM heap capacity, occupied cells, external memory,
+/// and the ArrayBuffer subset of that external memory.
 #[tuki_core::op]
-pub fn process_memory_usage() -> Result<Vec<f64>> {
-    Ok(vec![resident_set_size()? as f64, 0.0, 0.0, 0.0])
+pub fn process_memory_usage(ctx: Ctx<'_>) -> Result<Vec<f64>> {
+    let heap = ctx.heap_statistics();
+    Ok(vec![
+        resident_set_size()? as f64,
+        heap.total as f64,
+        heap.used as f64,
+        heap.external as f64,
+        heap.array_buffers as f64,
+    ])
 }
 
 #[tuki_core::op]

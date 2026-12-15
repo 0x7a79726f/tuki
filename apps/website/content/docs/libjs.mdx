@@ -124,8 +124,9 @@ Native state borrow conflicts return errors. A native object remains rooted whil
 borrow guard exists, including during callback re-entry. Callback arguments are copied
 out of collector-visible lists before JavaScript runs, so no list borrow spans a call.
 
-LibJS has no public API for heap statistics, so `process.memoryUsage()` reports 0 for its
-heap fields. `Tuki::run_gc()` runs a full collection.
+Tuki samples the owning VM's LibGC heap census for heap statistics. The census completes
+pending incremental sweeping and walks allocated cells, so it is intended for diagnostics,
+not hot paths. It does not request a new collection. `Tuki::run_gc()` runs a full collection.
 
 ## LibCore event loop adapter
 
@@ -189,9 +190,6 @@ See [runtime testing](/docs/runtime-testing).
 - Simple built-ins such as `JSON.parse` run without an execution context, so a stack has
   no native frame for them. Affected test:
   `modules/esm/mapped-error-stacks-preserve-names-native-frames-and-original-lines`.
-- There are no heap statistics. Affected test:
-  `process heap statistics are available` in
-  `tests/node/process/process-timing-and-memory-values-are-well-formed.test.mjs`.
 - After an `await` resumes, a stack can list the async function twice instead of V8's
   `at async caller` frame.
 - Linking a module that is still evaluating fails a LibJS assertion and aborts the process.

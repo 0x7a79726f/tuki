@@ -43,3 +43,17 @@ test('process heap statistics are available', () => {
 
     assert(usage.heapUsed > 0 && usage.heapUsed <= usage.heapTotal, 'engine usage');
 });
+
+test('memory usage accounts for ArrayBuffer backing storage separately', () => {
+    const before = process.memoryUsage();
+    const buffer = new ArrayBuffer(8 * 1024 * 1024);
+    const view = new Uint8Array(buffer);
+    view[0] = 42;
+    const after = process.memoryUsage();
+
+    assert(after.heapUsed > 0 && after.heapUsed <= after.heapTotal);
+    assert(after.arrayBuffers >= buffer.byteLength, 'owned buffer backing storage');
+    assert(after.arrayBuffers - before.arrayBuffers >= 4 * 1024 * 1024, 'allocation is visible');
+    assert(after.external >= after.arrayBuffers, 'buffers are a subset of external memory');
+    equal(view[0], 42);
+});

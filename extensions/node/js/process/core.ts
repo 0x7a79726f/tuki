@@ -531,7 +531,6 @@ hrtime.bigint = function bigint(): bigint {
     return BigInt(now[0]) * 1_000_000_000n + BigInt(now[1]);
 };
 
-// LibJS has no public heap statistics, so every field except `rss` is 0.
 export function memoryUsage() {
     const usage = processMemoryUsage();
 
@@ -540,7 +539,7 @@ export function memoryUsage() {
         heapTotal: usage[1],
         heapUsed: usage[2],
         external: usage[3],
-        arrayBuffers: usage[3],
+        arrayBuffers: usage[4],
     };
 }
 

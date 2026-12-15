@@ -1,6 +1,6 @@
-// node:v8 on LibJS. Heap statistics come from the same source as process.memoryUsage(), so
-// engine heap sizes are 0 until LibJS exposes them. LibJS has no fixed heap limit, so the
-// limit is the host's total memory. V8-specific features, such as V8's serialization format,
+// node:v8 on LibJS. Heap statistics come from the same LibGC census as process.memoryUsage().
+// LibJS has no fixed heap limit, so host memory remains a compatibility estimate.
+// V8-specific features, such as V8's serialization format,
 // heap snapshots, coverage and promise hooks, throw ERR_NOT_IMPLEMENTED.
 import { primordials } from 'tuki:core/primordials';
 import { codedError, validateInteger, validateString } from 'tuki:node/errors';
@@ -40,7 +40,7 @@ export function getHeapStatistics() {
         total_heap_size: heapTotal,
         total_heap_size_executable: 0,
         total_physical_size: heapTotal,
-        total_available_size: limit - heapUsed,
+        total_available_size: limit > heapUsed ? limit - heapUsed : 0,
         used_heap_size: heapUsed,
         heap_size_limit: limit,
         malloced_memory: 0,

@@ -5,7 +5,8 @@
  * Tokio reports them due. It mirrors the contract of Ladybird's Qt adapter: weak
  * receiver references and timer generations reject stale deliveries.
  *
- * This bridge concerns LibCore only. All JavaScript embedding uses libjs_rust::api.
+ * JavaScript embedding uses libjs_rust::api. The heap statistics adapter below
+ * also exposes LibGC diagnostics not yet available through its C API.
  */
 
 #include <LibCore/EventLoop.h>
@@ -14,6 +15,10 @@
 
 #include <LibCore/ThreadEventQueue.h>
 #include <LibCore/Timer.h>
+#include <AK/JsonArray.h>
+#include <AK/JsonObject.h>
+#include <LibGC/CAPI.h>
+#include <LibGC/Heap.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -272,5 +277,39 @@ void tuki_core_test_defer_from_thread(void* receiver)
         });
     });
     sender.join();
+}
+}
+
+// LibGC's census includes allocated cells (after completing any pending sweep),
+// external storage reported by each allocator, and its reserved heap blocks.
+// Unlike allocation counters, these values describe the heap now rather than the
+// cumulative allocation rate. No new garbage collection is requested here.
+extern "C" {
+struct TukiHeapStatistics {
+    uint64_t total;
+    uint64_t used;
+    uint64_t external;
+    uint64_t array_buffers;
+};
+
+void tuki_heap_statistics(GCHeap* raw, TukiHeapStatistics* out)
+{
+    auto& heap = *reinterpret_cast<GC::Heap*>(raw);
+    VERIFY(heap.is_on_owner_thread());
+    auto census = heap.census();
+    TukiHeapStatistics statistics {};
+    statistics.total = census.get_u64("block_bytes"sv).value();
+    statistics.used = census.get_u64("live_bytes"sv).value();
+    census.get_array("allocators"sv).value().for_each([&](AK::JsonValue const& value) {
+        auto const& allocator = value.as_object();
+        auto external = allocator.get_u64("external_bytes"sv).value();
+        statistics.external += external;
+        // The pinned LibJS revision isolates ArrayBuffer cells in this named
+        // allocator. Its external-memory callback counts backing-store capacity,
+        // not views or detached storage.
+        if (allocator.get_string("name"sv).value() == "ArrayBuffer"sv)
+            statistics.array_buffers += external;
+    });
+    *out = statistics;
 }
 }
