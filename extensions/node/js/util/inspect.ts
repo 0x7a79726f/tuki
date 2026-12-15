@@ -2307,12 +2307,15 @@ function formatPrimitive(fn, value, ctx) {
             value = StringPrototypeSlice(value, 0, ctx.maxStringLength);
             trailer = `... ${remaining} more character${remaining > 1 ? 's' : ''}`;
         }
+        let width = value.length;
+        if (ctx.unicodeWidth && ctx.compact !== true) {
+            // Only multiline strings can be split here. Measure them once.
+            width = StringPrototypeIncludes(value, '\n') ? getStringWidth(value, false) : 0;
+        }
         if (
             ctx.compact !== true &&
-            StringPrototypeIncludes(value, '\n') &&
-            (ctx.unicodeWidth ? getStringWidth(value, false) : value.length) > kMinLineLength &&
-            (ctx.unicodeWidth ? getStringWidth(value, false) : value.length) >
-                ctx.breakLength - ctx.indentationLvl - 4
+            width > kMinLineLength &&
+            width > ctx.breakLength - ctx.indentationLvl - 4
         ) {
             return (
                 ArrayPrototypeJoin(
