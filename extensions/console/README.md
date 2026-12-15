@@ -10,7 +10,7 @@ The global `console` and the `node:console` module. Like Node, the global consol
 
 Differences from Node:
 
-- Warnings for unknown timer and counter labels are written to stderr as `Warning: ...` lines when they happen. Console warning paths have not yet been wired to `process.emitWarning()`.
+- Warnings for unknown timer and counter labels are written to stderr as `Warning: ...` lines when they happen. These warnings do not go through `process.emitWarning()`.
 - `console.clear()` does nothing, because the global console writes to the process without a terminal stream object.
 - `%o` uses `util.inspect()` with a depth of 4 but without hidden properties, which Tuki's inspector does not support.
 - Write errors on stdout and stderr, such as a closed pipe, are ignored.

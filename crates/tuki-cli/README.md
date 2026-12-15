@@ -7,14 +7,14 @@ The standalone `tuki` executable. It uses the standard runtime, creates a curren
 From the repository root, after preparing the [native build prerequisites](../../apps/website/content/docs/libjs.mdx):
 
 ```sh
-python3 tools/libjs/bootstrap.py
-cargo build --release -p tuki-cli
+python3 tools/libjs/prepare_sources.py
+cargo build --release --locked -p tuki-cli
 ./target/release/tuki example.ts arg1 arg2
 ```
 
 On Windows, use the native build commands in the engine setup guide and run `target\release\tuki.exe`.
 
-Pass `--jitless` before the entrypoint to disable LibJS's optimizing JIT at runtime.
+Pass `--jitless` before the entrypoint to disable the LibJS and LibWasm JITs at runtime.
 
 ```sh
 ./target/release/tuki --jitless example.ts

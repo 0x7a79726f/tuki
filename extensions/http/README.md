@@ -1,7 +1,7 @@
 # HTTP transport
 
 Tuki's Fetch-style server uses Hyper for HTTP/1.1 and HTTP/2. Both
-serve(options) and new Server(options) accept a version option:
+`serve(options)` and `new Server(options)` from `tuki:http` accept a `version` option:
 
 | version     | Plaintext                          | TLS                            |
 | ----------- | ---------------------------------- | ------------------------------ |
@@ -9,10 +9,10 @@ serve(options) and new Server(options) accept a version option:
 | 2           | HTTP/2 prior knowledge (h2c)       | HTTP/2 negotiated with ALPN    |
 | "auto"      | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiates h2 or http/1.1 |
 
-HTTP/1.1 Upgrade to h2c is not supported. The version option determines ALPN
+HTTP/1.1 Upgrade to h2c is not supported. The `version` option determines ALPN
 for the server; custom ALPN settings are rejected. There is no HTTP/3 or QUIC API.
 
-The Node HTTP/1.1 adapter uses the existing Node TCP/TLS sockets and httparse
+The Node HTTP/1.1 adapter uses Node-compatible TCP/TLS sockets and httparse
 for request/response heads. It supports streaming bodies, chunked transfer,
 Content-Length validation, informational responses, and raw socket handoff
 for Upgrade and CONNECT. Server connections support sequential HTTP/1.1 keep-alive. Agent connection reuse,
@@ -27,5 +27,4 @@ Node compatibility are not yet supported. The HTTP/1 fallback of the
 secure HTTP/2 server uses the shared Hyper dispatcher, not the raw socket
 upgrade adapter.
 
-These are initial implementations; npm compatibility must be verified by
-running the actual packages.
+See the [HTTP server guide](https://tuki.js.org/docs/http) and [compatibility reports](https://tuki.js.org/compatibility) for API usage and measured package support.

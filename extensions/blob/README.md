@@ -20,7 +20,6 @@ register `tuki_blob::init()` and, for object URLs, `tuki_blob::url::init()`.
 Blob contents are immutable Rust data shared between blobs, slices, streams, structured
 clones, and object URL entries, so none of these copy bytes. Reading contents into
 JavaScript copies them once. Object URLs belong to their runtime and are released when it
-is dropped. `tuki_blob::resolve_object_url()` returns the contents behind an object URL for
-future URL fetching.
+is dropped. `tuki_blob::resolve_object_url()` resolves object URLs for the Fetch extension.
 
 See [runtime extensions](../../apps/website/content/docs/extensions.mdx).

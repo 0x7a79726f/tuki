@@ -22,7 +22,7 @@ console.log(await request.json());
 console.log(await Response.json({ ok: true }).text());
 ```
 
-Global `fetch()` sends HTTP(S) requests and resolves when response headers arrive.
+Global `fetch()` accepts HTTP(S), `blob:` and `file:` URLs. For HTTP requests it resolves when response headers arrive.
 Request URLs must be absolute because Tuki has no document base URL. HTTP redirects
 can use relative Location values. HTTP serving is provided separately by [`tuki:http`](../http). The
 request and response header guards do not filter forbidden header names, following
@@ -49,9 +49,7 @@ three redirect modes, method rewriting, cross-origin credential stripping and
 a 20-redirect limit. AbortSignal cancels the exchange and errors the body with
 the original abort reason.
 
-Initial implementation limits: uploads are buffered before transmission, including
-ReadableStream bodies. No browser CORS enforcement, ambient cookie jar, cache,
-proxy support, data URLs, or integrity verification.
+Uploads are buffered before transmission, including ReadableStream bodies. Streaming request bodies require `duplex: 'half'`. There is no browser CORS enforcement, ambient cookie jar, cache, proxy support, data URL support or integrity verification.
 Nonempty integrity metadata is rejected. Reqwest may remove Content-Encoding
 and Content-Length when decoding; statusText uses the canonical reason phrase.
 Transport errors reject fetch with TypeError; HTTP error status codes do not.

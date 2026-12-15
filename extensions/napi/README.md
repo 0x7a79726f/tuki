@@ -4,10 +4,7 @@ The extension targets Node-API addons, not V8, NAN, or the Node C++ ABI.
 The standard runtime installs it automatically. Use `require()` or
 `process.dlopen()` without environment flags. Minimal embedders can opt in.
 Tuki supports loading precompiled Node-API addons without recompilation.
-The npm smoke tests for `@napi-rs/canvas` and `@webviewjs/webview` have been
-reported passing on macOS. Node-API coverage is partial, and Tuki does not
-advertise a specific Node-API version until its required APIs and behavior
-have been validated.
+Node-API coverage is partial. Consult the [compatibility reports](https://tuki.js.org/compatibility) for tested packages.
 
 ## Implementation
 
@@ -23,13 +20,9 @@ have been validated.
   and runtime async context snapshots.
 - Unix loading and Windows delay-load-compatible executable exports.
 
-## Limitations and validation
+## Limitations
 
-- The source export inventory is not a conformance result. Do not advertise
-  `process.versions.napi` or claim support for an entire Node-API version
-  until the corresponding ABI and behavioral tests pass.
 - GC-triggered finalizers are processed on owner-thread event-loop checkpoints.
-  Verify finalization and shutdown against Node's tests, including GC stress.
 - LibJS owned backing stores support fixed native data pointers. Arbitrary
   addon-owned backing stores are explicitly rejected with
   `napi_no_external_buffers_allowed`; no silent copy or ownership transfer.
@@ -38,7 +31,7 @@ have been validated.
   failure, not a fake `uv_loop_t` pointer.
 - Version queries and negotiation, legacy constructor registration, async
   cleanup hooks, newer APIs, ESM native addon loading, and full async-hooks
-  semantics still need work. Windows loading requires real delay-load tests.
+  semantics are incomplete.
 - Native addons execute arbitrary machine code in-process; this is not a sandbox.
 
 ## Tests
@@ -61,8 +54,7 @@ Deno's Node-API implementation: https://github.com/denoland/deno/tree/main/ext/n
 (`lib.rs`, `value.rs`, `js_native_api.rs`, `node_api.rs`).
 Deno's V8 handles, weak references, task dispatch, and export list were design
 references. The LibJS implementation is independent; no Deno source was copied.
-When porting upstream code, retain copyright headers and applicable MIT license
-text (https://github.com/denoland/deno/blob/main/LICENSE).
+
 
 Node's public Node-API headers define the ABI signatures, layouts and statuses:
 https://github.com/nodejs/node/tree/main/src.
