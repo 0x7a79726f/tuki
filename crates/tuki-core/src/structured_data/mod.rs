@@ -390,6 +390,15 @@ fn data_clone_error(
     }
 }
 
+/// A "DataCloneError" `DOMException`, for extensions whose objects cannot be cloned.
+pub fn data_clone_exception(ctx: Ctx<'_>, message: &str) -> Error {
+    let interfaces = HostState::get(ctx.vm())
+        .ok()
+        .and_then(|state| state.dom_exception.get());
+
+    data_clone_error(ctx, interfaces, message)
+}
+
 fn stack_overflow(ctx: Ctx<'_>) -> Error {
     let thrown = ctx
         .vm()

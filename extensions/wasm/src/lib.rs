@@ -1,9 +1,10 @@
 //! The WebAssembly JavaScript API over Ladybird's LibWasm engine.
 //!
-//! Uses the same pinned LibGC heap as LibJS. There is no WASI environment.
+//! Uses the same pinned LibGC heap as LibJS. `node:wasi` implements WASI on top of it.
 
 mod agent;
 mod entity;
+mod shared;
 mod values;
 
 use libjs_rust::api::{
@@ -20,9 +21,10 @@ use std::{ptr::NonNull, rc::Rc, sync::Arc};
 use tuki_core::{
     bytes::Bytes,
     extension, op, ops,
+    structured_data::register_shared_interface,
     values::{
-        ArrayBuffer, Ctx, Error, Function, IntoJs, NativeObject, Object, Promise, Result, Value,
-        engine,
+        ArrayBuffer, Ctx, Error, Function, IntoJs, NativeObject, Object, Persistent, Promise,
+        Result, Value, engine,
     },
 };
 
@@ -53,6 +55,25 @@ fn import_kind(description: ImportDescription) -> &'static str {
 fn wasm_set_error_factory(ctx: Ctx<'_>, factory: Function<'_>) -> Result<()> {
     Agent::get(ctx)?.set_error_factory(factory);
     Ok(())
+}
+
+/// Let messages share this runtime's `Module` and shared `Memory` objects. `modules` and
+/// `entities` map the objects to their native handles, and `wrap(kind, handle)` creates a
+/// new object for a handle.
+#[op]
+fn wasm_register_shared(
+    ctx: Ctx<'_>,
+    modules: Object<'_>,
+    entities: Object<'_>,
+    wrap: Function<'_>,
+) -> Result<()> {
+    let objects = shared::WebAssemblyObjects {
+        modules: Persistent::save(modules.as_value()),
+        entities: Persistent::save(entities.as_value()),
+        wrap: Persistent::save(wrap.as_value()),
+    };
+
+    register_shared_interface(ctx, "WebAssembly", Rc::new(objects))
 }
 
 struct Compiled(std::result::Result<Arc<Module>, String>);
@@ -153,13 +174,9 @@ fn wasm_instantiate<'js>(
     if module
         .memory_space
         .iter()
-        .any(|ty| ty.limits.shared || ty.limits.address_type != AddressType::I32)
+        .any(|ty| ty.limits.address_type != AddressType::I32)
     {
-        return Err(agent.error(
-            ctx,
-            "LinkError",
-            "Shared memory and memory64 are not supported",
-        ));
+        return Err(agent.error(ctx, "LinkError", "memory64 is not supported"));
     }
     if module
         .table_space
@@ -326,7 +343,7 @@ fn wasm_invoke<'js>(ctx: Ctx<'js>, function: Value<'js>, args: Object<'js>) -> R
     })
 }
 
-fn limits(initial: u32, maximum: Option<u32>, cap: u32) -> Result<Limits> {
+fn limits(initial: u32, maximum: Option<u32>, cap: u32, shared: bool) -> Result<Limits> {
     if initial > cap || maximum.is_some_and(|maximum| maximum < initial || maximum > cap) {
         return Err(Error::range_error("Invalid WebAssembly limits"));
     }
@@ -334,7 +351,7 @@ fn limits(initial: u32, maximum: Option<u32>, cap: u32) -> Result<Limits> {
         min: u64::from(initial),
         max: maximum.map(u64::from),
         address_type: AddressType::I32,
-        shared: false,
+        shared,
     })
 }
 
@@ -345,13 +362,13 @@ fn wasm_memory_new<'js>(
     maximum: Option<u32>,
     shared: bool,
 ) -> Result<Value<'js>> {
-    if shared {
+    if shared && maximum.is_none() {
         return Err(Error::type_error(
-            "Shared WebAssembly memory is not supported",
+            "WebAssembly.Memory(): If shared is true, maximum property should be defined.",
         ));
     }
     let ty = MemoryType {
-        limits: limits(initial, maximum, 65536)?,
+        limits: limits(initial, maximum, 65536, shared)?,
     };
     Agent::get(ctx)?.with_store(ctx, |store| {
         let address = store
@@ -374,15 +391,23 @@ fn wasm_memory_buffer<'js>(ctx: Ctx<'js>, memory: Value<'js>) -> Result<Value<'j
     // A host import can read memory.buffer during execution. It does not
     // reborrow the store; the engine is stopped at the host-call boundary.
     let instance = unsafe { address.get() };
-    if instance.ty.limits.shared || instance.ty.limits.address_type != AddressType::I32 {
+    if instance.ty.limits.address_type != AddressType::I32 {
         return Err(Error::type_error("Unsupported WebAssembly memory kind"));
     }
-    if let Some(buffer) = agent.buffers.borrow().get(&address).and_then(GcWeak::get) {
+    let size = instance.size();
+    let cached = agent.buffers.borrow().get(&address).and_then(GcWeak::get);
+    // Another thread can grow a shared memory, which leaves the buffer it had at its old
+    // length. The memory then gets a new buffer, as it does when this thread grows it.
+    if let Some(buffer) = cached.filter(|buffer| buffer.byte_length() == size) {
         // The external block traces the same memory cell.
         return Ok(unsafe { engine::wrap(ctx, api::Value::from_object(buffer)) });
     }
+    if instance.ty.limits.shared {
+        let buffer = shared::shared_buffer(ctx, address, size, true)?;
+        agent::cache_buffer(vm, &agent.buffers, address, buffer);
+        return Ok(unsafe { engine::wrap(ctx, api::Value::from_object(buffer)) });
+    }
     let handle = instance.primitive_storage_handle();
-    let size = instance.size();
     let realm = vm
         .current_realm()
         .ok_or_else(|| Error::message("No active realm"))?;
@@ -400,13 +425,7 @@ fn wasm_memory_buffer<'js>(ctx: Ctx<'js>, memory: Value<'js>) -> Result<Value<'j
             vm,
             "WebAssembly.Memory",
         )));
-        {
-            let mut buffers = agent.buffers.borrow_mut();
-            if buffers.len() == buffers.capacity() {
-                buffers.retain(|_, weak| weak.get().is_some());
-            }
-            buffers.insert(address, GcWeak::new(vm.heap(), buffer));
-        }
+        agent::cache_buffer(vm, &agent.buffers, address, buffer);
         Ok(unsafe { engine::wrap(ctx, api::Value::from_object(buffer)) })
     })
 }
@@ -483,7 +502,7 @@ fn wasm_table_new<'js>(
     let element = values::table_type(&name)?;
     let ty = TableType {
         element,
-        limits: limits(initial, maximum, u32::MAX)?,
+        limits: limits(initial, maximum, u32::MAX, false)?,
     };
     Agent::get(ctx)?.with_store(ctx, |store| {
         let value = values::table_ref(store, element, &value)?;
@@ -558,7 +577,7 @@ extension! {
     dependencies = ["encoding"],
     state = agent::initialize,
     ops = [
-        wasm_set_error_factory, wasm_compile, wasm_compile_async, wasm_validate,
+        wasm_set_error_factory, wasm_register_shared, wasm_compile, wasm_compile_async, wasm_validate,
         wasm_module_imports, wasm_module_exports, wasm_custom_sections,
         wasm_instantiate, wasm_instance_exports, wasm_function_length, wasm_invoke,
         wasm_memory_new, wasm_memory_buffer, wasm_memory_grow,

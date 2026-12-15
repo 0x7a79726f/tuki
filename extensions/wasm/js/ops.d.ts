@@ -1,5 +1,10 @@
 declare module 'tuki:wasm/ops' {
     export function wasmSetErrorFactory(factory: (kind: string, message: string) => Error): void;
+    export function wasmRegisterShared(
+        modules: WeakMap<object, unknown>,
+        entities: WeakMap<object, unknown>,
+        wrap: (kind: string, handle: unknown) => object,
+    ): void;
     export function wasmCompile(source: Uint8Array): unknown;
     export function wasmCompileAsync(source: Uint8Array): Promise<unknown>;
     export function wasmValidate(source: Uint8Array): boolean;

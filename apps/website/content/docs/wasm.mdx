@@ -16,6 +16,27 @@ Implemented areas include Module, Instance, Memory, Table, Global, compile, inst
 validate, module reflection, numeric signatures (including i64 BigInt) and multiple
 return values. Instantiation and exported functions execute synchronously on the VM thread.
 
+## Threads and shared memory
+
+A memory created with `shared: true` (which requires `maximum`) is backed by a
+`SharedArrayBuffer`, and modules can import it and use the atomic instructions. Send a
+`WebAssembly.Module` and a shared `WebAssembly.Memory` to a worker with `postMessage()` or
+`workerData` to run the same code over the same memory on several threads:
+
+```js
+import { Worker } from 'node:worker_threads';
+
+const module = await WebAssembly.compile(bytes);
+const memory = new WebAssembly.Memory({ initial: 1, maximum: 16, shared: true });
+const worker = new Worker('./thread.mjs', { workerData: { module, memory } });
+```
+
+`memory.atomic.wait` blocks on every thread, the main thread included, as in Node.
+Terminating a worker interrupts its waits and running code. When a thread grows a shared
+memory, buffers that other threads already hold keep their length, and `memory.buffer`
+returns a new buffer of the new size. Other WebAssembly objects, and memories that are not
+shared, throw a `DataCloneError` when cloned.
+
 The CLI --jitless flag disables both LibJS and LibWasm JITs. The JavaScript bindings
-are experimental. WASI, shared memory, streaming compilation, WASM ESM imports,
+are experimental. Streaming compilation, memory64, `toResizableBuffer()`, WASM ESM imports,
 nonnumeric host signatures and several reference types remain unsupported.

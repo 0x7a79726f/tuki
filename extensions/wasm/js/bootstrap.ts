@@ -3,6 +3,7 @@ import { defineGlobal } from 'tuki:core/bootstrap';
 import { nativeBytes } from 'tuki:encoding/bytes';
 import {
     wasmSetErrorFactory,
+    wasmRegisterShared,
     wasmCompile,
     wasmCompileAsync,
     wasmValidate,
@@ -307,6 +308,11 @@ async function instantiate(source: unknown, imports?: object): Promise<any> {
     const module = fromModule(await wasmCompileAsync(sourceBytes(source)));
     return { module, instance: new Instance(module, imports) };
 }
+
+// Messages to other threads share Module objects and shared Memory objects.
+wasmRegisterShared(modules, entities, (kind: string, handle: unknown) =>
+    kind === 'module' ? fromModule(handle) : wrapEntity('memory', handle),
+);
 
 const WebAssembly = { compile, validate, instantiate };
 for (const [ctor, name] of [

@@ -103,7 +103,9 @@ impl Agent {
             let vm = unsafe { self.vm.as_ref() };
             let mut store = unsafe { Store::with_heap(vm.heap().raw()) };
             store.agent_waiter = Some(vm.agent_waiter().clone());
-            store.can_block = false;
+            // As in Node, memory.atomic.wait may block every thread, the main one too.
+            // Terminating a worker interrupts its waits through the agent waiter.
+            store.can_block = true;
             // SAFETY: Cleared in Drop before the store's context is destroyed.
             unsafe { vm.set_wasm_stack_limit_word(store.stack_limit_word()) };
             let buffers = self.buffers.clone();
@@ -134,10 +136,29 @@ impl Drop for Agent {
 pub(crate) fn invalidate_buffer(vm: &Vm, buffers: &Buffers, memory: MemoryAddress) {
     let previous = buffers.borrow_mut().remove(&memory);
     if let Some(buffer) = previous.and_then(|weak| weak.get()) {
+        // A SharedArrayBuffer keeps its length when its memory grows, and cannot be
+        // detached. The memory gets a new buffer of the new length.
+        if buffer.is_shared_array_buffer() {
+            return;
+        }
         // The key on these buffers prevents user-initiated detachment.
         // This is the engine-owned detach step, invalidating cached views too.
         buffer.detach_buffer(vm);
     }
+}
+
+/// Remember the current `buffer` of a memory. The map holds it weakly.
+pub(crate) fn cache_buffer(
+    vm: &Vm,
+    buffers: &Buffers,
+    memory: MemoryAddress,
+    buffer: libjs_rust::api::Gc<ArrayBuffer>,
+) {
+    let mut buffers = buffers.borrow_mut();
+    if buffers.len() == buffers.capacity() {
+        buffers.retain(|_, weak| weak.get().is_some());
+    }
+    buffers.insert(memory, GcWeak::new(vm.heap(), buffer));
 }
 
 pub(crate) fn initialize(ctx: Ctx<'_>) -> Result<()> {
