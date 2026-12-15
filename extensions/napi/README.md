@@ -25,14 +25,14 @@ Node-API coverage is partial. Consult the [compatibility reports](https://tuki.j
 - GC-triggered finalizers are processed on owner-thread event-loop checkpoints.
 - LibJS owned backing stores support fixed native data pointers. Arbitrary
   addon-owned backing stores are explicitly rejected with
-  `napi_no_external_buffers_allowed`; no silent copy or ownership transfer.
+  `napi_no_external_buffers_allowed` instead of copying or transferring ownership.
   Pointers become invalid when their backing store is detached or destroyed.
 - Libuv is not the runtime event loop. `napi_get_uv_event_loop` returns a
   failure, not a fake `uv_loop_t` pointer.
 - Version queries and negotiation, legacy constructor registration, async
   cleanup hooks, newer APIs, ESM native addon loading, and full async-hooks
   semantics are incomplete.
-- Native addons execute arbitrary machine code in-process; this is not a sandbox.
+- Native addons execute arbitrary machine code in the host process. They are not sandboxed.
 
 ## Tests
 
@@ -53,7 +53,7 @@ loop cannot silently pass.
 Deno's Node-API implementation: https://github.com/denoland/deno/tree/main/ext/napi
 (`lib.rs`, `value.rs`, `js_native_api.rs`, `node_api.rs`).
 Deno's V8 handles, weak references, task dispatch, and export list were design
-references. The LibJS implementation is independent; no Deno source was copied.
+references. The LibJS implementation was written independently without copying Deno source.
 
 
 Node's public Node-API headers define the ABI signatures, layouts and statuses:

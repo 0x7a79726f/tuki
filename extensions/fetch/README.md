@@ -26,7 +26,7 @@ Global `fetch()` accepts HTTP(S), `blob:` and `file:` URLs. For HTTP requests it
 Request URLs must be absolute because Tuki has no document base URL. HTTP redirects
 can use relative Location values. HTTP serving is provided separately by [`tuki:http`](../http). The
 request and response header guards do not filter forbidden header names, following
-other standalone JavaScript runtimes; the immutable and no-CORS guards still apply.
+other standalone JavaScript runtimes. The immutable and no-CORS guards still apply.
 FormData does not accept DOM forms.
 
 ## HTTP transport
@@ -41,18 +41,16 @@ console.log(await response.text());
 
 A lazily initialized reqwest client per runtime pools connections, uses Rustls
 certificate verification, and decodes gzip, deflate, Brotli and Zstandard
-responses. The response body is a native byte source over the HTTP body; the
-existing Web Streams implementation controls demand, BYOB reads and cancellation.
-Response headers are immutable; URL, status, redirect history and duplicate
-Set-Cookie fields are retained. The transport handles relative redirects, the
+responses. A native byte source exposes the HTTP body through Web Streams, which handle backpressure, BYOB reads and cancellation.
+Response headers are immutable. The response retains the URL, status, redirect history and duplicate `Set-Cookie` fields. The transport handles relative redirects, the
 three redirect modes, method rewriting, cross-origin credential stripping and
 a 20-redirect limit. AbortSignal cancels the exchange and errors the body with
 the original abort reason.
 
 Uploads are buffered before transmission, including ReadableStream bodies. Streaming request bodies require `duplex: 'half'`. There is no browser CORS enforcement, ambient cookie jar, cache, proxy support, data URL support or integrity verification.
 Nonempty integrity metadata is rejected. Reqwest may remove Content-Encoding
-and Content-Length when decoding; statusText uses the canonical reason phrase.
-Transport errors reject fetch with TypeError; HTTP error status codes do not.
+and Content-Length when decoding. `statusText` uses the canonical reason phrase.
+Transport errors reject `fetch()` with a `TypeError`. HTTP error status codes resolve to a response.
 
 ## Integration
 

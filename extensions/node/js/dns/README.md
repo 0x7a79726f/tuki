@@ -16,7 +16,7 @@ DNS record queries use Tuki's own wire implementation rather than c-ares. DNSSEC
 search-domain expansion for record queries, EDNS, adaptive retry scheduling,
 complete c-ares error parity and platform-specific resolver configuration
 (such as macOS scoped resolvers) are not covered. Unix default servers are
-read from /etc/resolv.conf; Windows uses adapter DNS server addresses.
+read from `/etc/resolv.conf`. Windows uses adapter DNS server addresses.
 Record lookups do not use a public fallback resolver when no server is configured.
 
 ## node:dns/tuki
@@ -31,10 +31,9 @@ The per-runtime outbound OS lookup cache is shared by TCP, UDP hostname
 resolution and Fetch's reqwest resolver. It holds up to 256 hostname entries
 for 30 seconds, coalesces in-flight lookups and is independent of port.
 Failed lookups are not cached. TCP connection failure invalidates the
-completed entry; Fetch and UDP do not invalidate cache entries on transport errors.
+completed entry. Fetch and UDP do not invalidate cache entries on transport errors.
 Literal IPs bypass the cache. Prefetch does not keep an otherwise idle runtime
-alive. Its return value is void; cache statistics count hostname resolution
+alive. The function returns nothing. Cache statistics count hostname resolution
 requests (including prefetch) rather than HTTP requests or sockets.
 
-The standard Node lookup()/resolve*() APIs bypass this connection cache;
-custom Resolver server settings never change OS connection resolution.
+The standard Node `lookup()` and `resolve*()` APIs bypass this connection cache. Custom `Resolver` server settings do not affect OS connection resolution.

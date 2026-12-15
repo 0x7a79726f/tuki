@@ -10,7 +10,7 @@ Tuki's Fetch-style server uses Hyper for HTTP/1.1 and HTTP/2. Both
 | "auto"      | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiates h2 or http/1.1 |
 
 HTTP/1.1 Upgrade to h2c is not supported. The `version` option determines ALPN
-for the server; custom ALPN settings are rejected. There is no HTTP/3 or QUIC API.
+for the server. Custom ALPN settings are rejected. There is no HTTP/3 or QUIC API.
 
 The Node HTTP/1.1 adapter uses Node-compatible TCP/TLS sockets and httparse
 for request/response heads. It supports streaming bodies, chunked transfer,

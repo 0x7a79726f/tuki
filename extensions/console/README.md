@@ -15,7 +15,7 @@ Differences from Node:
 - `%o` uses `util.inspect()` with a depth of 4 but without hidden properties, which Tuki's inspector does not support.
 - Write errors on stdout and stderr, such as a closed pipe, are ignored.
 
-The extension also installs synchronous terminal dialogs: `alert(message)` waits for a line, `confirm(message)` accepts y/yes (otherwise false), and `prompt(message, defaultValue)` returns the entered string or the default on an empty line. EOF returns null from prompt and false from confirm. These functions block the owning VM thread; they read stdin and flush stdout, including with redirected input.
+The extension also installs synchronous terminal dialogs: `alert(message)` waits for a line, `confirm(message)` accepts y/yes (otherwise false), and `prompt(message, defaultValue)` returns the entered string or the default on an empty line. EOF returns null from prompt and false from confirm. These functions block the VM thread while reading from stdin. They flush stdout even when input is redirected.
 
 ## Integration
 

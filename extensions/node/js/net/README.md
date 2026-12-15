@@ -1,7 +1,6 @@
 # node:net
 
-The TCP adapter uses the private transport from tuki:tcp. Socket is a Duplex;
-Server is an EventEmitter. No separate TCP engine is maintained here.
+The TCP adapter uses the private transport from tuki:tcp. `Socket` is a `Duplex` stream. `Server` is an `EventEmitter`. No separate TCP engine is maintained here.
 
 The adapter supports createServer, createConnection/connect, TCP
 listen/connect overloads, host and family selection, custom single-address
