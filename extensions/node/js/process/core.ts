@@ -61,6 +61,7 @@ const {
     ReflectHas,
     StringPrototypeToUpperCase,
     StringPrototypeStartsWith,
+    StringPrototypeTrimEnd,
     SymbolToStringTag,
 } = primordials;
 
@@ -490,9 +491,10 @@ function printWarning(warning: any): void {
         (warning.name === 'DeprecationWarning' && process.traceDeprecation);
     const prefix =
         '(tuki:' + pid + ') ' + (warning.code === undefined ? '' : '[' + warning.code + '] ');
+    // LibJS stacks hold only frames, so add the `Name: message` line V8 puts first.
     const message =
         trace && typeof warning.stack === 'string'
-            ? warning.stack
+            ? ErrorPrototypeToString(warning) + '\n' + StringPrototypeTrimEnd(warning.stack)
             : ErrorPrototypeToString(warning);
     processPrintWarning(
         prefix + message + (typeof warning.detail === 'string' ? '\n' + warning.detail : ''),

@@ -111,6 +111,7 @@ const primordials = Object.freeze({
     DataViewMethods,
     StringFromCharCode: String.fromCharCode,
     StringPrototypeToLowerCase: uncurryThis(String.prototype.toLowerCase),
+    StringPrototypeTrimEnd: uncurryThis(String.prototype.trimEnd),
     StringPrototypeToUpperCase: uncurryThis(String.prototype.toUpperCase),
     StringPrototypeToWellFormed: uncurryThis(String.prototype.toWellFormed),
     SymbolFor: Symbol.for,
