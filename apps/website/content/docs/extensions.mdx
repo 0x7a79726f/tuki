@@ -302,7 +302,7 @@ and failures settle promises on the owning runtime thread.
 Generated macros resolve the core package through Cargo metadata, including renamed
 dependencies. They reference core's public `values` module and scheduling entry
 point. Extension authors do not need access to event-loop internals. Timer bindings
-use `tuki_core::scheduling`; the timer mechanism itself remains in core.
+use `tuki_core::scheduling`, which delegates to the core timer implementation.
 
 ## Primitive fast operations
 
@@ -324,8 +324,7 @@ on the JavaScript heap. Keep operations that need those capabilities on the ordi
 path. This contract also applies to helpers called by the body.
 
 LibJS checks a hot call's function identity and primitive types before calling the
-Rust ABI entry directly. Fast integer guards initially accept tagged int32 values;
-other JavaScript numbers use the native entry. Both paths retain ordinary op
+Rust ABI entry directly. Fast integer guards accept tagged int32 values. Other JavaScript numbers use the native entry. Both paths retain ordinary op
 conversions: numbers do not coerce strings or objects, integer casts truncate and
 saturate, and NaN becomes zero for integer parameters. Missing or mistyped arguments
 use ordinary conversions and exceptions. Extra arguments are ignored. Without JIT,
@@ -334,8 +333,7 @@ the existing raw native entry unboxes primitives without building Tuki value wra
 Typed arrays need guards for detached, resized and shared storage, plus a lifetime
 that cannot outlive their rooted owner. Strings may need UTF-16 handling or flattening
 rather than an allocating UTF-8 conversion. Runtime state needs an owning VM and
-checked borrows. These are separate extensions to the mechanism; none is accepted by
-the initial macro. The existing state and buffer operations keep their current ownership
+checked borrows. The fast operation macro does not accept these values. The existing state and buffer operations keep their current ownership
 and conversion paths.
 
 The design follows the typed-entry approach in [V8 Fast API Calls](https://chromium.googlesource.com/v8/v8/+/refs/heads/main/include/v8-fast-api-calls.h)
@@ -369,7 +367,7 @@ Extension maps use the same cached structured-frame mapping as user TypeScript.
 
 ## Rust embedding API
 
-Use `tuki_core::Tuki::new()` for the minimal engine and `tuki_runtime::builder().build()` for the standard API set. Register built-in modules through the runtime builder's extension registry. Encoding types live in `tuki-encoding`; native API bindings live in their extension crates.
+Use `tuki_core::Tuki::new()` for the minimal engine and `tuki_runtime::builder().build()` for the standard API set. Register built-in modules through the runtime builder's extension registry. Encoding types live in `tuki-encoding`. Each extension crate contains its own native API bindings.
 
 - `tuki_runtime::ProcessConfig` (from `tuki_node`) supplies `process.argv`, `argv0`,
   `execArgv`, `execPath`, and `env` through `RuntimeBuilder::state`. Embedded runtimes
@@ -393,7 +391,7 @@ Use `tuki_core::Tuki::new()` for the minimal engine and `tuki_runtime::builder()
   calls. Extension initializers and built-in module loaders take `Ctx<'_>` by value. See
   [the JavaScript engine](/docs/libjs).
 
-Extensions are statically linked and selected at runtime construction; dynamic extension loading and runtime unloading are not supported. Package resolution, CommonJS and networking are available in the standard runtime. Extension selection is not a permissions system or a sandbox.
+Extensions are statically linked and selected when constructing the runtime. Dynamic loading and unloading are unsupported. Package resolution, CommonJS and networking are available in the standard runtime. Extension selection is not a permissions system or a sandbox.
 
 See [extension benchmarks](/docs/benchmarks/extension) for measurements and validation boundaries.
 
@@ -408,7 +406,7 @@ The `fetch` Cargo feature installs `Headers`, `Request`, `Response`, and `FormDa
 It enables the blob, URL, and event features and their transitive dependencies. The
 interfaces support local body construction and consumption, including Web Streams and
 multipart form data. The global `fetch()` function uses a pooled Rust HTTP client and native response
-byte streams. Uploads are buffered. HTTP(S), runtime-local blob URLs and file URLs are supported; browser policies are not implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
+byte streams. Uploads are buffered. Fetch supports HTTP(S), runtime-local blob URLs and file URLs. It does not implement browser policies. The minimal builder can register `tuki_fetch::init()` with its dependencies.
 
 When the Node and Blob features are both enabled, the standard runtime also registers `tuki_node::stream::init()` (`node-stream`). It depends on `node`, `streams`, and `blob` and exposes the Node stream family, Web adapters, process stdio, TTY and child processes without changing the WHATWG Streams extension's implementation.
 

@@ -35,7 +35,7 @@ check the staged executable's version before replacing an existing installation.
 
 Official targets: macOS ARM64 and x86-64, Linux GNU ARM64 and x86-64, Windows MSVC x86-64.
 See [engine setup](/docs/libjs) for minimum platform and CPU requirements. Linux releases
-are built on Ubuntu 24.04; older glibc compatibility is not established.
+are built on Ubuntu 24.04. Compatibility with older glibc versions has not been established.
 
 ## Upgrade
 
@@ -52,13 +52,11 @@ selected version even if the version number already matches.
 The CLI downloads the platform archive and SHA256SUMS from GitHub over HTTPS, checks
 the digest and stages only the executable next to the running binary. It runs the
 candidate's version check before replacing the current executable. On Unix the rename
-is atomic. Windows uses a backup and attempts rollback on replacement failure; a locked
-old executable may need manual cleanup after the process exits.
+is atomic. Windows creates a backup and attempts to restore it if replacement fails. If the old executable is locked, you may need to remove it after the process exits.
 
 The command needs write access to the directory containing the running executable.
 It installs the standard release configuration, not a custom source build's features.
-The manifest verifies integrity relative to the published GitHub release; it is not an
-independent signature.
+The manifest verifies files against the published GitHub release. It does not provide an independent signature.
 
 ## Docker
 

@@ -1,7 +1,6 @@
 # Tuki website
 
-The Next.js and Fumadocs application generates the Tuki documentation and compatibility dashboards. Content lives under `content/docs`; shared layouts and report components live
-under `src`. The site uses system fonts and requires no hosted search service.
+The Next.js and Fumadocs application generates the Tuki documentation and compatibility dashboards. Documentation lives in `content/docs`. Shared layouts and report components live in `src`. The site uses system fonts and requires no hosted search service.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -48,7 +47,7 @@ pnpm --dir apps/website build
 Generation acquires and verifies pinned upstream sources. It runs up to eight upstream Node
 files in each of four subsystems, the supported WPT shell projections, and the pinned npm
 smoke fixtures. The full inventories remain visible. Node results are partial. One real
-snapshot appears as a point; later measurements extend the history.
+snapshot appears as a point. Later measurements extend the history.
 
 The URL benchmark uses seven workload rounds and 21 empty-module startup samples per
 runtime, with matching workloads and output checksums. Fresh samples and older recorded

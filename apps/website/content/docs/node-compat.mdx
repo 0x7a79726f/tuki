@@ -54,7 +54,7 @@ runtime. Its supported read-only properties are:
 
 | Property              | Behavior                                                                                                                   |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `hardwareConcurrency` | Available logical processors, using the same native operation as `node:os.availableParallelism()`; cached on first access. |
+| `hardwareConcurrency` | Available logical processors, using the same native operation as `node:os.availableParallelism()`. Cached on first access. |
 | `language`            | The default locale reported by LibJS's `Intl.DateTimeFormat`.                                                              |
 | `languages`           | Frozen array containing the preferred language, cached on first access.                                                    |
 | `platform`            | Node-compatible platform string, such as `MacIntel`, `Win32`, or `Linux x86_64`.                                           |
@@ -121,7 +121,7 @@ arguments after the script. `argv0` is the original first argument, and `execArg
 
 ### Versions
 
-`process.version` reports the fixed Node compatibility version, prefixed with `v`. `process.versions` includes Tuki, LibJS and resolved dependency versions; `process.release.name` is `tuki`. `libjs` is the
+`process.version` reports the fixed Node compatibility version, prefixed with `v`. `process.versions` includes Tuki, LibJS and resolved dependency versions. `process.release.name` is `tuki`. `libjs` is the
 40-character Ladybird commit that Tuki's LibJS was built from. `tukiCommitHash` is
 the full Git commit hash resolved when Tuki was built. It is absent when the build had no
 repository metadata. See [builds and diagnostics](/docs/builds). For npm compatibility,
@@ -138,7 +138,7 @@ and engine identification.
 storage. `arrayBuffers` is that allocator's contribution to external memory. Shared
 backing stores can be counted by multiple wrappers, and storage owned by another native
 cell is attributed to that owner. Other native allocations need not appear in these fields.
-The census walks the heap and completes pending sweeping; `memoryUsage.rss()` avoids it.
+The census walks the heap and completes pending sweeping. `memoryUsage.rss()` avoids the heap walk.
 
 RSS comes from `/proc/self/status` on Linux, `proc_pidinfo` on macOS, and
 `GetProcessMemoryInfo` on Windows. Other platforms throw an error.
@@ -179,10 +179,10 @@ execution fails, is cancelled, or the runtime is dropped. A runtime that never c
 
 Differences from Node:
 
-- Uncaught exceptions and unhandled rejections dispatch process events when listeners exist; otherwise they remain fatal.
+- Uncaught exceptions and unhandled rejections dispatch process events when listeners exist. Without listeners, they remain fatal.
 - Unhandled rejections are checked after each checkpoint instead of inside Node's tick loop.
   Programs that attach a handler within the same checkpoint behave the same way.
-- `AsyncLocalStorage` propagates through JavaScript and host tasks; full `async_hooks` lifecycle instrumentation remains unsupported.
+- `AsyncLocalStorage` propagates through JavaScript and host tasks. Full `async_hooks` lifecycle instrumentation remains unsupported.
 
 ## Exit
 
@@ -229,24 +229,23 @@ WeakSet, boxed primitive and native error predicates.
 
 `format()` and `formatWithOptions()` support `%s`, `%d`, `%i`, `%f`, `%j`, `%o`, `%O`,
 `%c` and `%%`. Console methods use the same formatting. `%o` includes hidden properties
-and uses a depth of four; `%O` uses the supplied inspection options.
+and uses a depth of four. `%O` uses the supplied inspection options.
 
 `inspect()` supports hidden and symbol properties, custom inspection, getters, sorting,
 depth and length limits, colors, numeric separators, circular references, promise state
 and proxy details. It does not invoke proxy traps to inspect the target. Weak collections
 and collection iterators display `<items unknown>` because LibJS does not expose a
 non-consuming preview. Set `unicodeWidth: true` (a Tuki-specific option) to count terminal
-display columns for `breakLength`; it defaults to `false` to preserve Node's UTF-16
+display columns for `breakLength`. The option defaults to `false` to preserve Node's UTF-16
 code-unit wrapping. The shared Unicode width calculation also handles wide characters,
 combining marks, and emoji sequences in table alignment. Actual terminal rendering may
 differ, and `breakLength` remains a formatting heuristic rather than a hard line limit.
 Stack formatting and some constructor labels differ from V8.
-`inspect()` defaults to plain text; console colors follow the rules above.
+`inspect()` defaults to plain text. Console colors follow the rules above.
 
 This is a subset of Node's util API. Some engine-specific predicates, transferable abort
 objects and warning-based helpers remain unsupported. `parseArgs()` covers long/short options, string and
-boolean values, defaults, multiple values, positionals, negation and tokens; full Node
-differential parity has not been established. `styleText()` uses Tuki's console color policy
+boolean values, defaults, multiple values, positionals, negation and tokens. Some differences from Node may remain. `styleText()` uses Tuki's console color policy
 and supports `validateStream: false`, not custom stream color detection.
 `getCallSites()` maps positions through source maps only with `{ sourceMap: true }`, like
 Node without `--enable-source-maps`. LibJS has no script ids, so `scriptId` is always `'0'`.
@@ -264,7 +263,7 @@ support duplicate keys, custom separators and codecs, and key limits. They are k
 separate from modern search-parameter semantics. Node-specific argument validation
 is enabled only when the Node URL descriptor is installed.
 
-Web Blob object URLs are available; legacy deprecation warning parity remains incomplete. Engine-generated
+Web Blob object URLs are available. Legacy deprecation warnings may differ from Node. Engine-generated
 error wording and Node's platform-dependent URLPattern group enumeration can differ.
 See [URLs](/docs/url), [the test manifests](https://github.com/tukijs/tuki/blob/main/tests/node/url/manifest.json), and
 [URL measurements](/docs/benchmarks/url) for exact coverage and limitations.
@@ -305,12 +304,12 @@ scheduling costs.
 The process object inherits EventEmitter methods. Standard streams require the Node Streams
 descriptor. Supported signals, warnings and lifecycle events are described below.
 `title`, `cpuUsage` and `resourceUsage` are not implemented. The credential setters
-(`setuid()` and related functions) are not implemented; the getters are available on
+(`setuid()` and related functions) are not implemented. The getters are available on
 POSIX platforms, as in Node.
 
 ## `node:events`
 
-`EventEmitter` supports ordinary, prepended and once listeners, listener removal and introspection, error events, error monitoring, and captureRejections. `once()` returns a promise and `on()` returns an async iterator. Both support cancellation by AbortSignal. The emitter is independent of Web EventTarget. `listenerCount()` and `getEventListeners()` also accept an EventTarget. Listener limits are stored but warnings are not emitted; iterator backpressure and async-resource integration are not implemented.
+`EventEmitter` supports ordinary, prepended and once listeners, listener removal and introspection, error events, error monitoring, and captureRejections. `once()` returns a promise and `on()` returns an async iterator. Both support cancellation by AbortSignal. The emitter is independent of Web EventTarget. `listenerCount()` and `getEventListeners()` also accept an EventTarget. Listener limits are stored but warnings are not emitted. Iterator backpressure and async-resource integration are unsupported.
 
 ## `node:assert` and `node:assert/strict`
 
@@ -420,7 +419,7 @@ cancellation parity remain incomplete.
 When the Node Streams descriptor is enabled, `process.stdin` is a Readable and
 `process.stdout` / `process.stderr` are Writables backed by the host standard descriptors.
 They expose `fd`, terminal detection via `isTTY`, and share identity with the named
-exports of `node:process`. Reading begins on demand; pause and unref let the runtime
+exports of `node:process`. Reading begins on demand. Pausing or unreferencing the stream lets the runtime
 exit without waiting for input. Destroying a wrapper does not close its descriptor.
 
 Output follows Node's destination-dependent write behavior:
@@ -433,7 +432,7 @@ Output follows Node's destination-dependent write behavior:
 
 Synchronous writes complete before `write()` returns, but write callbacks run later.
 Asynchronous writes preserve chunk order and retry partial native writes. `write()` returns
-`false` when pending bytes reach the high water mark; wait for `drain` before writing more.
+`false` when pending bytes reach the high water mark. Wait for `drain` before writing more.
 Pending referenced writes keep natural termination alive, including when `process.exitCode`
 is set. Explicit `process.exit()` stops immediately and can discard pending asynchronous
 output and callbacks. It does not flush asynchronous streams.
@@ -441,7 +440,7 @@ output and callbacks. It does not flush asynchronous streams.
 Unix pending reads and writes use cancellable readiness waits and leave host descriptor
 flags unchanged. Embedders must coordinate access to shared stdin and pipe output across
 runtimes or other host writers. Windows console encoding and cancellation behavior are
-implementations; terminal mode is handled by `node:tty`.
+implementations. `node:tty` handles terminal mode.
 
 ## `node:readline`
 
@@ -497,8 +496,7 @@ tuki> basename('/work/example.js')
 ```
 
 Imports resolve from the session's working directory and share the runtime's module
-cache and access checks. Static import bindings hold the values read from the namespace;
-they are not live bindings. Awaited declarations remain available to later commands.
+cache and access checks. Static import bindings hold the values read from the namespace rather than live bindings. Awaited declarations remain available to later commands.
 As in Node's REPL, awaiting a `const` initializer makes that binding mutable. Repeated
 lexical declarations follow LibJS script rules and can throw `SyntaxError`.
 
@@ -523,17 +521,17 @@ TypeScript and top-level await can change diagnostic locations.
 Terminal stdin/stdout/stderr are instances of the corresponding TTY classes. ReadStream
 supports boolean raw mode, and WriteStream supports window dimensions, resize events,
 color-depth detection and ANSI cursor/clear methods. Raw mode is restored on normal
-runtime teardown; resize watching is unreferenced. Unix accepts borrowed terminal
-file descriptors; Windows supports standard console descriptors. Exact color detection,
+runtime teardown. Resize watching does not keep the runtime alive. Unix accepts borrowed terminal
+file descriptors. Windows supports standard console descriptors. Exact color detection,
 Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
-The deprecated `node:constants` module merges `os.constants` (`dlopen`, `errno`, `priority`, `signals`) and `fs.constants` into one frozen object, as Node does. Node also merges `crypto.constants`; consult the implementation for the constants exposed by this deprecated module.
+The deprecated `node:constants` module merges `os.constants` (`dlopen`, `errno`, `priority`, `signals`) and `fs.constants` into one frozen object, as Node does. Node also merges `crypto.constants`.
 
 `node:fs` includes synchronous and callback descriptor operations (open, close, read, write, readv, writev, fstat, fsync, fdatasync, ftruncate, fchmod, fchown, futimes) and numeric descriptors for whole-file reads and writes. Descriptor IDs are runtime-local rather than native handles. Use process.stdin for cancellable asynchronous input on fd 0.
 
 Path operations include `chown()`, `lchown()`, `utimes()` and `lutimes()` in synchronous, callback and promise forms. As in Node, `lchmod()` and `lchmodSync()` are defined only on macOS, and `fs.promises.lchmod()` rejects with `ERR_METHOD_NOT_IMPLEMENTED` on other platforms. On Windows, ownership changes succeed without effect, matching libuv.
 
-`cp()`, `cpSync()` and `fs.promises.cp()` follow Node's copy algorithm, including filters, `force`, `errorOnExist`, `dereference`, `verbatimSymlinks`, `preserveTimestamps` and `mode`. The code is loaded on first use. Node runs parts of `cpSync()` in C++; Tuki runs the same checks in JavaScript and reports the same error codes.
+`cp()`, `cpSync()` and `fs.promises.cp()` follow Node's copy algorithm, including filters, `force`, `errorOnExist`, `dereference`, `verbatimSymlinks`, `preserveTimestamps` and `mode`. The code is loaded on first use. Tuki performs the checks in JavaScript rather than C++ and reports the same error codes as Node.
 
 `fs.opendir()`, `fs.opendirSync()` and `fs.promises.opendir()` return an `fs.Dir` that reads entries in batches of `bufferSize`, including the `recursive` option, async iteration and `Symbol.dispose`. As in Node, asynchronous reads queue behind each other, and `readSync()` or `closeSync()` during one throws `ERR_DIR_CONCURRENT_OPERATION`. An invalid `bufferSize` passed to the callback or promise form is reported to the callback or rejects, where Node throws it as an uncaught exception.
 
@@ -550,7 +548,7 @@ are deferred.
 
 `exec`, `execFile`, `execSync`, and `execFileSync` provide buffered subprocess execution with output limits, encoding, callbacks, and `util.promisify` integration for asynchronous execution. Basic JSON IPC is provided by fork and an optional fourth stdio entry.
 
-`fork()` supports basic JSON IPC between Tuki processes, including `child.send()`, `process.send()`, message/disconnect events and channel reference control. It uses an authenticated local transport, not Node's native IPC protocol; advanced serialization uses Tuki's portable structured records, not V8's wire format.
+`fork()` supports basic JSON IPC between Tuki processes, including `child.send()`, `process.send()`, message/disconnect events and channel reference control. It uses an authenticated local transport, rather than Node's native IPC protocol. Advanced serialization uses Tuki's portable structured records instead of V8's wire format.
 It supports cyclic references, BigInt, Date, RegExp, Map, Set, ArrayBuffer, typed arrays
 and Error values (without preserving the original stack). Buffer currently arrives as
 Uint8Array. SharedArrayBuffer, runtime-local platform objects and native handle transfer
@@ -558,15 +556,15 @@ are unsupported. Standard stream forwarding accepts runtime-owned filesystem des
 
 ## Process features, warnings and events
 
-`process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`; the setting is process-wide. Windows does not support changing it. `process.chdir()` follows the same model: the CLI main runtime installs `ProcessChdir`, and other runtimes, including workers, throw `ERR_WORKER_UNSUPPORTED_OPERATION`. The working directory belongs to the whole host process, so embedders with several runtimes should not install it.
+`process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`. The setting is process-wide. Windows does not support changing it. `process.chdir()` follows the same model: the CLI main runtime installs `ProcessChdir`, and other runtimes, including workers, throw `ERR_WORKER_UNSUPPORTED_OPERATION`. The working directory belongs to the whole host process, so embedders with several runtimes should not install it.
 
 `process.kill(pid, signal)` sends OS signals (signal 0 probes the PID). `process.exit()` remains VM-local. Build metadata exposes Ada, ICU4X (`icu4x` and `icu`, not ICU4C), OXC, Tokio and other linked dependency versions. `process.features` reports capabilities without claiming V8, libuv or inspector support. `emitWarning()` supports string/Error warnings, type, code, detail, asynchronous `warning` events and default stderr output. CLI flags include `--no-warnings`, `--trace-warnings`, `--no-deprecation`, `--trace-deprecation` and `--throw-deprecation`. `cached_builtins` is false because Tuki does not use Node-style compiled builtin code caching.
 
-The runtime dispatches `beforeExit`, `exit`, `unhandledRejection`, `rejectionHandled`, `uncaughtException` and `uncaughtExceptionMonitor`, in addition to IPC message/disconnect and warnings. BeforeExit can enqueue more work; exit is synchronous. The standalone CLI also handles common Unix signals and Windows console Ctrl-C/Ctrl-Break through unreferenced native subscriptions. Embedders must explicitly opt in. Worker events and full Node fatal-error policy remain incomplete.
+The runtime dispatches `beforeExit`, `exit`, `unhandledRejection`, `rejectionHandled`, `uncaughtException` and `uncaughtExceptionMonitor`, in addition to IPC message/disconnect and warnings. `beforeExit` can enqueue more work. `exit` runs synchronously. The standalone CLI also handles common Unix signals and Windows console Ctrl-C/Ctrl-Break through unreferenced native subscriptions. Embedders must explicitly opt in. Worker events and full Node fatal-error policy remain incomplete.
 
 ## `node:vm`
 
-Tuki exposes real LibJS realms with independent global environments and intrinsics. `createContext`, `isContext`, `Script`, the three `runIn*Context` functions and `compileFunction` are available. `constants.DONT_CONTEXTIFY` returns the actual realm global. Ordinary sandbox objects synchronize their own properties before and after synchronous script runs; mutations outside those boundaries are not mirrored immediately, but survive the next script execution. Prefer direct contexts when live global identity is required. Scripts are reparsed for every run. Contexts share the runtime's heap and promise jobs, do not receive host globals automatically, and are not a security sandbox. Dynamic imports, timeouts, breakOnSigint, separate microtask queues, code generation restrictions, cached data, module classes and memory measurement are not implemented. Unsupported execution controls throw before running code.
+Tuki exposes real LibJS realms with independent global environments and intrinsics. `createContext`, `isContext`, `Script`, the three `runIn*Context` functions and `compileFunction` are available. `constants.DONT_CONTEXTIFY` returns the actual realm global. Ordinary sandbox objects synchronize their own properties before and after synchronous script runs. Mutations outside those boundaries are not mirrored immediately, but survive the next script execution. Prefer direct contexts when live global identity is required. Scripts are reparsed for every run. Contexts share the runtime's heap and promise jobs, do not receive host globals automatically, and are not a security sandbox. Dynamic imports, timeouts, breakOnSigint, separate microtask queues, code generation restrictions, cached data, module classes and memory measurement are not implemented. Unsupported execution controls throw before running code.
 
 ## `node:wasi`
 
@@ -601,7 +599,7 @@ through emnapi.
 There are a few differences from Node. The `stdin`, `stdout` and `stderr` options take Tuki
 file descriptors, and the guest gets copies of them, so closing one in the guest does not
 close the runtime's descriptor. Without `returnOnExit`, `proc_exit()` in a worker ends that
-worker; in Node it ends the whole process. Directory reading, `fd_fdstat_set_flags()` and
+worker. In Node, it ends the whole process. Directory reading, `fd_fdstat_set_flags()` and
 polling of files are not available on Windows, as with uvwasi there.
 
 ## `node:v8`
@@ -675,8 +673,7 @@ Workers initialize before their entrypoint executes, even without importing clus
 
 On Linux and macOS, nonexclusive TCP, HTTP and HTTPS listeners use SO_REUSEPORT.
 The primary coordinates ephemeral port assignment so matching listen(0) calls share an
-endpoint, and reports worker listening events. Connections are accepted directly by workers;
-distribution depends on the kernel, not Node's primary-owned round-robin algorithm.
+endpoint, and reports worker listening events. Workers accept connections directly. The kernel distributes connections instead of Node's primary-owned round-robin scheduler.
 Exclusive listeners bind independently. Graceful disconnect drains active connections.
 Shared listener handles on Windows, native socket transfer, UDP clustering, inspector
 port allocation are not implemented.
@@ -685,7 +682,7 @@ port allocation are not implemented.
 
 The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `localStorage` (a file configured using `--localstorage-file=FILE`). Accessing localStorage without a configured file throws SecurityError. The globals are installed without feature flags. Storage is synchronous and limited to 10 MiB of UTF-16 key/value data. Local storage is unencrypted. Its database schema is Tuki-specific. Storage events are not implemented.
 
-`--random-seed=SEED` selects a deterministic SplitMix64 sequence for the primary realm's `Math.random()` (not V8's sequence). Cryptographic randomness is unchanged. `--expose-gc` exposes synchronous `gc()`; `-v` is an alias for `--version`.
+`--random-seed=SEED` selects a deterministic SplitMix64 sequence for the primary realm's `Math.random()` (not V8's sequence). Cryptographic randomness is unchanged. `--expose-gc` exposes synchronous `gc()`. `-v` is an alias for `--version`.
 
 `node:punycode` exposes the legacy Node-compatible Punycode.js 2.1.0 API.
 

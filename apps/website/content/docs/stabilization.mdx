@@ -14,8 +14,7 @@ retrieves host state, creates argument wrappers, checks VM ownership and runs `F
 conversions. Primitive arguments do not allocate Rust heap storage in the measured loop.
 
 The tracked Rust engine overlay adds typed leaf metadata to the existing native registry
-and `CallNative` lowering. Guards precede the direct ABI call; failures use the ordinary
-native entry. Fast calls retain the original function class, diagnostics and GC layout.
+and `CallNative` lowering. Guards precede the direct ABI call. If a guard fails, execution uses the ordinary native entry. Fast calls retain the original function class, diagnostics and GC layout.
 The assembly interpreter keeps its existing raw native call path and receives a specialized
 primitive entry. No separate evaluator, scheduler or C++ binding is involved.
 

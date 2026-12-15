@@ -23,10 +23,9 @@ and shared Uint8Array destinations.
 
 `TextDecoder` implements WHATWG labels, replacement or fatal decoding, BOM
 handling, and incremental decoding with `{ stream: true }`. Each decoder owns
-its native state. A final decode flushes incomplete input; a fatal error resets
-state for the next call. ArrayBuffers, SharedArrayBuffers, typed arrays, and
+its native state. A final decode flushes incomplete input. A fatal error resets the decoder for the next call. ArrayBuffers, SharedArrayBuffers, typed arrays, and
 DataViews use their actual byte offsets and lengths. Detached Web inputs have
-zero bytes; detached encoder destinations have zero capacity.
+zero bytes. Detached encoder destinations have zero capacity.
 
 ```js
 const decoder = new TextDecoder();
@@ -38,8 +37,7 @@ output += decoder.decode();
 The native decoder uses `encoding_rs`, the only new direct dependency. The
 standard library and the existing codecs do not provide the WHATWG legacy
 encoding tables or incremental decoder states. JavaScript handles Web IDL
-conversion, brands, options, and the public interfaces; private macro-registered
-Rust operations handle native codecs. Argument conversion uses the shared
+conversion, brands, options and public interfaces. Private Rust operations handle the native codecs. Argument conversion uses the shared
 [Web IDL extension](/docs/webidl), loaded on the first call that converts an argument.
 
 Arguments follow the IDL types. `decode()` accepts `AllowSharedBufferSource`, and
@@ -83,7 +81,7 @@ installs when the `encoding` and `streams` features are enabled.
 
 ## Buffer
 
-Import Buffer explicitly; no global Buffer is installed. The public module and
+Import Buffer explicitly when using the encoding extension without Node compatibility. The public module and
 its bare alias share an identity and are loaded on demand.
 
 ```js
@@ -105,9 +103,9 @@ The `Uint` spelling aliases are included.
 Supported encodings are UTF-8, UTF-16LE/UCS-2, Latin-1/binary, ASCII, base64,
 base64url, and hex, including Node aliases. UTF-16LE preserves lone surrogates and
 ignores an incomplete final byte. Latin-1/ASCII writes truncate UTF-16 code units
-to bytes; ASCII reads clear the high bit. Malformed UTF-8 uses replacement
+to bytes. ASCII reads clear the high bit. Malformed UTF-8 uses replacement
 characters. Base64 accepts non-alphabet characters, URL-safe symbols, and missing
-padding; hex stops at the first invalid pair. The existing Rust Encoding
+padding. Hex decoding stops at the first invalid pair. The existing Rust Encoding
 implementation is reused for compatible conversions. Raw UTF-16 code-unit
 operations stay in JavaScript so conversion through a Rust String cannot destroy
 lone surrogates.
@@ -139,7 +137,7 @@ Rust references to concurrently writable shared memory.
 Async writes take one owned snapshot at the native boundary: no context-bound
 values or pointers enter Tokio tasks. Mutating the source after calling writeFile
 therefore does not affect that write. Node retains the source until completion
-and can observe such mutations; callers should keep it stable until completion
+and can observe such mutations. Keep the source stable until completion
 when writing portable code. The scheduler and operation macros are unchanged.
 
 ## Validation and boundaries
@@ -167,8 +165,7 @@ supported according to WHATWG even though that Node reference rejects its label.
 
 Compatibility boundaries:
 
-- Buffer allocation is unpooled; allocUnsafe and allocUnsafeSlow return zeroed
-  memory. The host allocation limit is 2 GiB minus one byte, and exported maximum
+- Buffer allocation is unpooled. `allocUnsafe()` and `allocUnsafeSlow()` return zeroed memory. The host allocation limit is 2 GiB minus one byte, and exported maximum
   constants differ from Node's platform-dependent limits. Exact Node error codes,
   wording, deprecation warnings, and custom inspector hooks are not reproduced.
 - With the Blob extension enabled, `node:buffer` exports the global `Blob` and `File` constructors. Other Node buffer APIs, including `transcode`, are incomplete.

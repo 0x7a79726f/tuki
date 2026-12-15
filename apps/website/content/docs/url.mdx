@@ -29,8 +29,7 @@ percent-encoded query data also becomes U+FFFD before lookup or serialization.
 `URLPattern` accepts strings, component dictionaries, optional base URLs and
 `ignoreCase`. It supports named and custom regular-expression groups, component
 getters, `hasRegExpGroups`, `test()` and `exec()`. A nonmatch returns `false` or
-`null`. Match results include converted inputs and each component's captures;
-unmatched captures have the value `undefined`.
+`null`. Match results include converted inputs and each component's captures. Unmatched captures have the value `undefined`.
 
 ```js
 const route = new URLPattern({
@@ -97,7 +96,7 @@ unrestricted public native operation.
 A URL and its live search-parameter object retain the same `NativeObject` handle.
 The native slot owns Ada allocations and contains no JavaScript roots. JavaScript
 objects and iterator caches can therefore become unreachable together. LibGC's
-incremental sweep drops those native slots; VM teardown also releases them.
+incremental sweep drops those native slots. VM teardown also releases them.
 Lifetime tests count actual native destructors after repeated construction,
 collection and runtime destruction, including parameters retained after their URL
 wrapper dies.
@@ -119,8 +118,7 @@ uses Node's own algorithms rather than approximating them with WHATWG URLs.
 
 The standard builder installs Node URL behavior only when both `node` and `url`
 are selected. This enables Node error codes and URLPattern argument validation.
-Node's native URLPattern has a writable constructor `prototype` property; the
-standalone Web constructor keeps the Web IDL descriptor. Constructors are selected
+Node's native URLPattern has a writable constructor `prototype` property, unlike the standalone Web constructor, which keeps the Web IDL descriptor. Constructors are selected
 during bootstrap, before user code or public imports.
 
 `fileURLToPathBuffer()` preserves arbitrary percent-decoded bytes, including encoded
@@ -135,8 +133,7 @@ handling, exact package-map targets and file URL validation. Regression tests co
 empty query and fragment markers, encoded filenames and OS symlink traversal before
 URL dot-segment normalization. Existing module tests also run unchanged.
 
-The legacy parser does not emit deprecation warnings through `process.emitWarning()`. URLPattern group records use pattern-name order;
-Node's Ada bridge enumerates a C++ `unordered_map`, whose order depends on its
+The legacy parser does not emit deprecation warnings through `process.emitWarning()`. URLPattern group records use pattern-name order. Node's Ada bridge enumerates a C++ `unordered_map`, whose order depends on its
 standard library. Capture names, values and unmatched groups are preserved. Error
 messages generated directly by the JavaScript engine can differ from V8's wording.
 
@@ -147,12 +144,12 @@ messages generated directly by the JavaScript engine can differ from V8's wordin
 at `ce7aaf1cee78b8cf0ce17364260535c418d3ed26`. Tests, helper scripts and JSON corpora are
 unmodified and SHA-256 checked before execution. Fixture loading is restricted to
 manifest entries and stays offline. The shell runs every include/exclude corpus
-subset once; it does not emulate DOM, workers or network fetching.
+subset once without emulating the DOM, workers or network fetching.
 
 Coverage includes parser corpora, setters, origins, statics, lone surrogates,
 search-parameter constructors and mutation, IDNA, URLPattern constructors and
 matching. Seven IDNA rows in the newer WPT corpus reject hostnames that its fixtures
-expect to accept; pinned Node 24.22.1 rejects the same rows. The older Node snapshot
+expect to accept. Node 24.22.1 also rejects those rows. The older Node snapshot
 passes its IDNA corpus. Exact failures and diagnostics remain in the manifest.
 Other URL-related expected failures require the deferred Request, Response or
 FormData APIs. These are not labeled as LibJS limitations.
@@ -163,7 +160,7 @@ Tests needing `node:vm`, internal modules, warning subprocesses or object URLs h
 specific unsupported reasons. Differential fixtures cover the applicable behavior
 without exposing unsupported internal modules or weakening upstream assertions.
 The group-record comparison sorts names because Node's hash iteration order varies
-by platform; it preserves every captured and unmatched value.
+by platform. The comparison preserves every captured and unmatched value.
 
 References: [URL Standard](https://url.spec.whatwg.org/),
 [URLPattern Standard](https://urlpattern.spec.whatwg.org/),
