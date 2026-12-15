@@ -11,7 +11,7 @@ node tests/compatibility/acquire.mjs node wpt
 
 Git caches pinned sources in `artifacts/compatibility/sources`, outside Cargo output.
 Node uses a shallow partial clone and sparse checkout of `test/`, `tools/`,
-`src/node_version.h`, and `LICENSE`; WPT retains a full shallow checkout for official
+`src/node_version.h`, and `LICENSE`. WPT retains a full shallow checkout for official
 manifest discovery. The complete Node Git index remains available for counts. The pins come
 from the existing Node URL and WPT manifests. Acquisition verifies the origin,
 commit, tracked contents, license, and Node source version. Upstream source and
@@ -19,12 +19,12 @@ license files remain together. Do not commit these checkouts.
 
 If the old `target/compatibility/sources` cache already exists and the new path does
 not, move it to `artifacts/compatibility/sources` to avoid downloading WPT again.
-An existing full Node checkout remains usable; fresh Node acquisitions are sparse.
+You can reuse a full Node checkout. New checkouts use sparse checkout.
 
 Inventory and execution use the acquired files offline. Python 3.9 or newer and Git
 are required. WPT manifest generation uses its vendored libraries and a checksum-pinned copy of
 PyYAML, matching the upstream requirements. Acquisition caches the Python sources
-and license without pip; inventory never downloads a pregenerated manifest. Node discovery calls
+and license without pip. The inventory step does not download a pregenerated manifest. Node discovery calls
 the pinned official runner's suite configurations, including non-parallel suites.
 Native implementation test translation units are recorded separately. Fixture and
 support files contribute to the source-file total, not the test-file denominator.
@@ -68,7 +68,7 @@ Node compatibility value `process.version`. Recognized TypeError or ReferenceErr
 failures at the beginning of the pinned upstream `test/common/index.js` are
 reported as blocked helper initialization, rather than a test assertion failure.
 They remain in the applicable inventory and are not treated as passes. The Node
-helper is unmodified; its assertions and completion checks are still required.
+helper is unmodified. Its assertions and completion checks still apply.
 Before each Node execution shard, both runtimes must pass an isolated smoke test
 loading the upstream common helper and exiting normally. A shared bootstrap or
 exit-hook failure stops the shard before it can produce misleading measurements.
@@ -81,7 +81,7 @@ Node and WPT. The npm job uses the pinned smoke suite and independently verifies
 binary metadata. The benchmark job uses one dedicated runner for URL/startup and
 native HTTP comparisons against Node, Bun, and Deno (actual executable versions
 and hashes are recorded). HTTP uses three trials at 10, 100, 256, 512 and 1024
-connections; it is a same-host comparison, not a server capacity claim.
+connections. The measurements compare runtimes on the same host and do not establish server capacity.
 
 The aggregate job publishes snapshots and the latest benchmark catalog to the
 `compatibility` branch under `data/`. Selecting a different suite preserves

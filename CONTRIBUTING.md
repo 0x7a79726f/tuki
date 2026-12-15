@@ -13,6 +13,6 @@ pnpm typecheck
 pnpm test:runtime --runtime ./target/debug/tuki
 ```
 
-Keep core independent of API extensions. Include regression tests for behavior changes, update affected README files and website documentation, and preserve upstream licenses and attribution. Follow the documentation standards in [AGENTS.md](AGENTS.md). Report the checks you ran in the pull request; keep internal validation notes out of public API guides.
+Keep core independent of API extensions. Include regression tests for behavior changes, update affected README files and website documentation, and preserve upstream licenses and attribution. Follow the documentation standards in [AGENTS.md](AGENTS.md). Report the checks you ran in the pull request. Keep internal validation notes out of public API guides.
 
 See the [testing guide](apps/website/content/docs/runtime-testing.mdx). Do not commit credentials, private logs or personal data. Report vulnerabilities using [SECURITY.md](SECURITY.md).

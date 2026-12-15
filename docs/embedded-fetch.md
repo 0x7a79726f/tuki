@@ -38,8 +38,6 @@ owns routing, HTTP framing (including HEAD), limits, timeouts, and any networkin
 
 `dispatch_fetch()` accepts a buffered request with an absolute HTTP(S) URI and returns a
 buffered response. A stream returned by JavaScript is consumed before Rust receives
-the response; incremental response streaming, per-request cancellation, and worker
-pooling are not included. Unrelated pending tasks are retained, but JavaScript only
+the response. Incremental response streaming, per-request cancellation and worker pooling are unsupported. Unrelated pending tasks are retained, but JavaScript only
 advances when the runtime is driven. If an in-flight dispatch is cancelled, discard
-the runtime. This API does not sandbox untrusted code; choose extensions and isolation
-appropriate for the host.
+the runtime. This API does not sandbox untrusted code. Choose extensions and isolation appropriate for the host.

@@ -24,7 +24,7 @@ let mut runtime = Tuki::builder()
 runtime.execute_main_module("example.js").await?;
 ```
 
-Run this inside an active Tokio runtime on the thread that owns the VM. The minimal builder installs no standard API extensions; use [tuki-runtime](../tuki-runtime) for those. Package resolution is opt-in on the core builder and is not a filesystem sandbox.
+Run this inside an active Tokio runtime on the thread that owns the VM. The minimal builder installs no standard API extensions. Use [tuki-runtime](../tuki-runtime) if you need those APIs. Package resolution is opt-in on the core builder and is not a filesystem sandbox.
 
 The default `typescript` Cargo feature enables runtime TypeScript transformation. Disabling it does not remove build-time compilation of built-ins.
 

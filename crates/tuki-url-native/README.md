@@ -29,7 +29,7 @@ storage, VM state or a JavaScript value. Pattern owners stay on their calling th
 Ada's provider returns booleans or optional captures. A scoped thread-local pointer
 to the current call's error slot preserves regex execution failures across this
 interface. Nested calls restore the previous slot. Rust callbacks catch panics and
-the C ABI catches C++ exceptions; execution limits and native failures propagate as
+the C ABI catches C++ exceptions. Execution limits and native failures propagate as
 errors instead of becoming nonmatches. No `std::regex` provider is enabled.
 
 File helpers convert OS paths separately from URL identities. Core validates module
