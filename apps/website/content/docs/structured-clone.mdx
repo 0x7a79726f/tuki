@@ -101,14 +101,16 @@ after prototype changes. A rejected clone does not detach transfer buffers.
 Some other JavaScript Web API classes, including `TextEncoder` and `CryptoKey`, still clone
 as ordinary objects. A cloned `CryptoKey` is not a usable key.
 
-There are no workers, `MessagePort`, or `postMessage()`. Error stacks are not copied. The
-serialized form is an in-memory record for one runtime, not a storage format.
+The workers extension provides workers, `MessagePort` and `postMessage()`, but the
+`structuredClone()` transfer option does not transfer ports. Error stacks are not copied.
+The serialized form is an in-memory record for one runtime, not a storage format.
 
 ## Reuse from Rust
 
-The algorithms live in core as `tuki_core::structured_data`, so a future message channel can
-use them without depending on the extension. The extension only converts arguments and
-calls them:
+The algorithms live in core as `tuki_core::structured_data`, so other extensions can use
+them without depending on this extension. Worker messaging uses separate thread-safe
+serialization functions in the same core module. The `structured-clone` extension converts
+arguments and calls the transfer-aware functions:
 
 ```rust
 use tuki_core::structured_data::{deserialize_with_transfer, serialize_with_transfer};
