@@ -20,6 +20,7 @@
 //! buffers travel beside it, so a future message channel can carry the same record.
 
 mod record;
+mod shared;
 
 use std::collections::HashMap;
 
@@ -35,6 +36,8 @@ use libjs_rust::api::{
     regexp_create,
 };
 use record::{Reader, Writer};
+use shared::Carried;
+pub use shared::{SharedInterface, SharedState, register_shared_interface};
 
 use crate::{
     runtime::host::{DomExceptionInterfaces, HostState},
@@ -75,9 +78,12 @@ enum Tag {
     Reference,
     /// An instance of an interface that an extension registered as serializable.
     PlatformObject,
+    /// An object over state that a [`SharedInterface`] shares, by its position in the
+    /// carried list.
+    SharedObject,
 }
 
-const TAGS: [Tag; 28] = [
+const TAGS: [Tag; 29] = [
     Tag::Undefined,
     Tag::Null,
     Tag::False,
@@ -106,6 +112,7 @@ const TAGS: [Tag; 28] = [
     Tag::QuotaExceededError,
     Tag::Reference,
     Tag::PlatformObject,
+    Tag::SharedObject,
 ];
 
 impl Tag {
@@ -154,6 +161,7 @@ pub struct SerializedTransfer<'js> {
     record: Vec<u8>,
     shared_buffers: MarkedVec<'js, Gc<ArrayBuffer>>,
     platform_objects: MarkedVec<'js, Gc<Object>>,
+    carried: Vec<Carried>,
     transferred: Vec<TransferredArrayBuffer>,
 }
 
@@ -172,7 +180,7 @@ pub fn serialize_with_transfer<'js>(
     transfer: &Values<'js>,
 ) -> Result<SerializedTransfer<'js>> {
     let ctx = value.ctx();
-    let mut serializer = Serializer::new(ctx)?;
+    let mut serializer = Serializer::new(ctx, false)?;
     let buffers = MarkedVec::<Gc<ArrayBuffer>>::with_capacity(ctx.vm(), transfer.len());
 
     // 2. For each transferable of transferList:
@@ -243,29 +251,71 @@ pub fn serialize_with_transfer<'js>(
         record: serializer.record.into_bytes(),
         shared_buffers: serializer.shared_buffers,
         platform_objects: serializer.platform_objects,
+        carried: serializer.carried,
         transferred,
     })
 }
 
-/// Serialize an ECMAScript value into an owned, VM-independent message record.
-/// Shared memory and registered platform objects require a separate transport.
+/// Serialize an ECMAScript value into an owned, VM-independent message record, for a
+/// message that leaves the process. Shared memory and platform objects cannot be sent.
 pub fn serialize_message(value: &Value<'_>) -> Result<Vec<u8>> {
     let ctx = value.ctx();
-    let mut serializer = Serializer::new(ctx)?;
+    let mut serializer = Serializer::new(ctx, true)?;
     serializer.serialize(value.raw())?;
-    if !serializer.shared_buffers.values().is_empty()
-        || !serializer.platform_objects.values().is_empty()
-    {
-        return Err(serializer.data_clone_error("This value cannot yet be sent between runtimes"));
+    if !serializer.carried.is_empty() || !serializer.platform_objects.values().is_empty() {
+        return Err(serializer.data_clone_error("This value cannot be sent to another process"));
     }
     Ok(serializer.record.into_bytes())
 }
 
-/// Reconstruct a message on the receiving VM's owning thread.
+/// Reconstruct a message from [`serialize_message`] on the receiving VM's owning thread.
 pub fn deserialize_message<'js>(ctx: Ctx<'js>, record: &[u8]) -> Result<Value<'js>> {
+    deserialize_agent_record(ctx, record, &[])
+}
+
+/// A message for another runtime of this process. It names the shared memory and the
+/// shared objects of its value, and keeps them alive until it is dropped.
+pub struct AgentMessage {
+    record: Vec<u8>,
+    carried: Vec<Carried>,
+}
+
+impl AgentMessage {
+    /// Whether the message shares memory or objects with its sender.
+    pub fn is_shared(&self) -> bool {
+        !self.carried.is_empty()
+    }
+}
+
+/// Serialize an ECMAScript value for another runtime of this process. SharedArrayBuffer
+/// objects and the objects of [`SharedInterface`]s are shared with the receiver.
+pub fn serialize_agent_message(value: &Value<'_>) -> Result<AgentMessage> {
+    let ctx = value.ctx();
+    let mut serializer = Serializer::new(ctx, true)?;
+    serializer.serialize(value.raw())?;
+    if !serializer.platform_objects.values().is_empty() {
+        return Err(serializer.data_clone_error("This value cannot yet be sent between runtimes"));
+    }
+    Ok(AgentMessage {
+        record: serializer.record.into_bytes(),
+        carried: serializer.carried,
+    })
+}
+
+/// Reconstruct an [`AgentMessage`] on the receiving VM's owning thread. A message can be
+/// deserialized more than once, as a broadcast is.
+pub fn deserialize_agent_message<'js>(ctx: Ctx<'js>, message: &AgentMessage) -> Result<Value<'js>> {
+    deserialize_agent_record(ctx, &message.record, &message.carried)
+}
+
+fn deserialize_agent_record<'js>(
+    ctx: Ctx<'js>,
+    record: &[u8],
+    carried: &[Carried],
+) -> Result<Value<'js>> {
     let shared = MarkedVec::new(ctx.vm());
     let platform = MarkedVec::new(ctx.vm());
-    let mut deserializer = Deserializer::new(ctx, record, &shared, &platform)?;
+    let mut deserializer = Deserializer::new(ctx, record, &shared, &platform, carried, true)?;
     let value = deserializer.deserialize()?;
     if !deserializer.reader.is_at_end() {
         return Err(deserializer.malformed());
@@ -280,9 +330,17 @@ pub fn deserialize_with_transfer<'js>(serialized: SerializedTransfer<'js>) -> Re
         record,
         shared_buffers,
         platform_objects,
+        carried,
         transferred,
     } = serialized;
-    let mut deserializer = Deserializer::new(ctx, &record, &shared_buffers, &platform_objects)?;
+    let mut deserializer = Deserializer::new(
+        ctx,
+        &record,
+        &shared_buffers,
+        &platform_objects,
+        &carried,
+        false,
+    )?;
     let vm = ctx.vm();
 
     // 5. For each transferDataHolder of serializeWithTransferResult.[[TransferDataHolders]]:
@@ -439,6 +497,11 @@ struct Serializer<'js> {
     memory: SerializationMemory<'js>,
     shared_buffers: MarkedVec<'js, Gc<ArrayBuffer>>,
     platform_objects: MarkedVec<'js, Gc<Object>>,
+    /// The shared state that the record names beside its bytes.
+    carried: Vec<Carried>,
+    /// Whether the record goes to another runtime, which cannot use the buffers in
+    /// `shared_buffers` and so gets their shared state instead.
+    between_runtimes: bool,
     dom_exception: Option<DomExceptionInterfaces>,
 }
 
@@ -588,7 +651,7 @@ fn is_uncloneable(ctx: Ctx<'_>, object: Gc<Object>) -> Result<bool> {
 }
 
 impl<'js> Serializer<'js> {
-    fn new(ctx: Ctx<'js>) -> Result<Self> {
+    fn new(ctx: Ctx<'js>, between_runtimes: bool) -> Result<Self> {
         let vm = ctx.vm();
 
         Ok(Self {
@@ -598,6 +661,8 @@ impl<'js> Serializer<'js> {
             memory: SerializationMemory::new(vm),
             shared_buffers: MarkedVec::new(vm),
             platform_objects: MarkedVec::new(vm),
+            carried: Vec::new(),
+            between_runtimes,
             dom_exception: HostState::get(vm)?.dom_exception.get(),
         })
     }
@@ -612,6 +677,16 @@ impl<'js> Serializer<'js> {
 
     fn tag(&mut self, tag: Tag) {
         self.record.u8(tag as u8);
+    }
+
+    /// Carry shared state beside the record, and return its position there.
+    fn carry(&mut self, carried: Carried) -> Result<u32> {
+        let index = u32::try_from(self.carried.len())
+            .map_err(|_| self.data_clone_error("Too many shared objects"))?;
+
+        self.carried.push(carried);
+
+        Ok(index)
     }
 
     // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal
@@ -757,6 +832,15 @@ impl<'js> Serializer<'js> {
             self.record.u32(identifier);
             self.record.usize(self.platform_objects.len());
             self.platform_objects.push(object);
+        }
+        // An object of an extension that shares its state, such as WebAssembly.Module.
+        else if let Some(carried) =
+            shared::share_object(self.ctx, &crate::values::Object::from_raw(self.ctx, object))?
+        {
+            let index = self.carry(carried)?;
+
+            self.tag(Tag::SharedObject);
+            self.record.u32(index);
         }
         // 21, 23, 24. Platform objects, objects with other internal slots, and exotic objects
         //     cannot be cloned.
@@ -962,6 +1046,23 @@ impl<'js> Serializer<'js> {
             } else {
                 Tag::GrowableSharedArrayBuffer
             };
+
+            // Another runtime gets the shared bytes, which only fixed-length buffers and
+            // those of extensions have outside of the heap that allocated them.
+            if self.between_runtimes {
+                let carried = shared::share_buffer(self.ctx, buffer)?.ok_or_else(|| {
+                    self.data_clone_error(
+                        "This SharedArrayBuffer cannot be shared with another thread",
+                    )
+                })?;
+                let index = self.carry(carried)?;
+
+                self.tag(tag);
+                self.record.u32(index);
+
+                return Ok(());
+            }
+
             let index = u32::try_from(self.shared_buffers.len())
                 .map_err(|_| self.data_clone_error("Too many SharedArrayBuffer objects"))?;
 
@@ -1079,6 +1180,9 @@ struct Deserializer<'a, 'js> {
     memory: MarkedVec<'js, api::Value>,
     shared_buffers: &'a MarkedVec<'js, Gc<ArrayBuffer>>,
     platform_objects: &'a MarkedVec<'js, Gc<Object>>,
+    carried: &'a [Carried],
+    /// Whether the record comes from another runtime, whose buffers are in `carried`.
+    between_runtimes: bool,
     dom_exception: Option<DomExceptionInterfaces>,
 }
 
@@ -1088,6 +1192,8 @@ impl<'a, 'js> Deserializer<'a, 'js> {
         record: &'a [u8],
         shared_buffers: &'a MarkedVec<'js, Gc<ArrayBuffer>>,
         platform_objects: &'a MarkedVec<'js, Gc<Object>>,
+        carried: &'a [Carried],
+        between_runtimes: bool,
     ) -> Result<Self> {
         let vm = ctx.vm();
 
@@ -1099,8 +1205,16 @@ impl<'a, 'js> Deserializer<'a, 'js> {
             memory: MarkedVec::new(vm),
             shared_buffers,
             platform_objects,
+            carried,
+            between_runtimes,
             dom_exception: HostState::get(vm)?.dom_exception.get(),
         })
+    }
+
+    fn carried(&self, index: u32) -> Result<&'a Carried> {
+        self.carried
+            .get(index as usize)
+            .ok_or_else(|| self.malformed())
     }
 
     fn data_clone_error(&self, message: &str) -> Error {
@@ -1203,6 +1317,14 @@ impl<'a, 'js> Deserializer<'a, 'js> {
             }
 
             // 13-16. Buffers.
+            Tag::SharedArrayBuffer | Tag::GrowableSharedArrayBuffer if self.between_runtimes => {
+                let index = self.reader.u32().map_err(|_| self.malformed())?;
+                let growable = tag == Tag::GrowableSharedArrayBuffer;
+                let buffer = shared::revive_buffer(self.ctx, self.carried(index)?, growable)?
+                    .ok_or_else(|| self.data_clone_error("SharedArrayBuffer is out of reach"))?;
+
+                api::Value::from_object(buffer)
+            }
             Tag::SharedArrayBuffer | Tag::GrowableSharedArrayBuffer => {
                 let index = self.reader.u32().map_err(|_| self.malformed())?;
                 let source = self
@@ -1241,6 +1363,19 @@ impl<'a, 'js> Deserializer<'a, 'js> {
 
             Tag::PlatformObject => {
                 let value = self.platform_object()?;
+
+                self.memory.push(value);
+
+                return Ok(value);
+            }
+
+            Tag::SharedObject => {
+                let index = self.reader.u32().map_err(|_| self.malformed())?;
+                let value = shared::revive_object(self.ctx, self.carried(index)?)?
+                    .ok_or_else(|| {
+                        self.data_clone_error("This object cannot be deserialized in this runtime")
+                    })?
+                    .raw();
 
                 self.memory.push(value);
 

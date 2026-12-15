@@ -61,7 +61,11 @@ The worker samples its own LibGC heap from its event loop, so a worker busy in s
 code answers once it returns to the loop. Other worker profiling methods throw
 `ERR_NOT_IMPLEMENTED`.
 
-Transfer lists, transferable ports, cross-VM SharedArrayBuffer transport, remote worker
-scripts, importScripts(), complete browser worker scope behavior, `stdin: true` and
-`SHARE_ENV` remain unsupported. Worker eval uses ES modules rather than Node's CommonJS wrapper.
+Messages and `workerData` share `SharedArrayBuffer` memory with the receiving thread, so
+`Atomics.wait()` and `Atomics.notify()` work across workers. A growable `SharedArrayBuffer`
+(one created with `maxByteLength`) cannot be sent to another thread yet and throws a
+`DataCloneError`.
+
+Transfer lists, transferable ports, remote worker scripts, importScripts(), complete browser
+worker scope behavior, `stdin: true` and `SHARE_ENV` remain unsupported. Worker eval uses ES modules rather than Node's CommonJS wrapper.
 Custom embedders must supply a worker factory that constructs their permitted extension set.

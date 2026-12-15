@@ -1,5 +1,5 @@
-//! Native worker ownership and message queues. Only owned serialization records
-//! cross OS threads; VM-local handles stay on the owner thread.
+//! Native worker ownership and message queues. Only owned serialization records, and
+//! the shared memory they name, cross OS threads; VM-local handles stay on the owner thread.
 use std::{
     any::Any,
     collections::{HashMap, VecDeque},
@@ -17,7 +17,7 @@ use tuki_core::{
     runtime::tuki::InterruptHandle,
     state,
     stdio::{self, StdioRedirect, StdioStream},
-    structured_data::{deserialize_message, serialize_message},
+    structured_data::{AgentMessage, deserialize_agent_message, serialize_agent_message},
     termination,
     values::{Ctx, Error, FromJs, Function, Object, Promise, Result, Uint8Array, Value},
 };
@@ -27,7 +27,8 @@ use crate::locks::{LockClient, LockGroup};
 type Bytes = Vec<u8>;
 type Shared = Arc<Mailbox>;
 enum Packet {
-    Message(Bytes),
+    /// A broadcast delivers one message to every other port of its channel.
+    Message(Arc<AgentMessage>),
     /// Output a Node worker wrote to its standard output or error.
     Stdio(StdioStream, Bytes),
     /// A Node worker's heap total, used and external bytes, for `getHeapStatistics()`.
@@ -223,7 +224,7 @@ pub struct WorkerLaunch {
 pub struct WorkerContext {
     id: u32,
     name: String,
-    data: Bytes,
+    data: Arc<AgentMessage>,
     web: bool,
     resource_limits: Option<Vec<f64>>,
     inbox: Shared,
@@ -235,7 +236,7 @@ pub struct WorkerContext {
 struct Workers {
     id: u32,
     name: String,
-    data: Option<Bytes>,
+    data: Option<Arc<AgentMessage>>,
     web: bool,
     resource_limits: Option<Vec<f64>>,
     parent: Option<u32>,
@@ -328,7 +329,7 @@ pub fn worker_info<'js>(ctx: Ctx<'js>) -> Result<Object<'js>> {
     out.set("parent", parent)?;
     out.set("resourceLimits", resource_limits)?;
     let data = match data {
-        Some(bytes) => deserialize_message(ctx, &bytes)?,
+        Some(message) => deserialize_agent_message(ctx, &message)?,
         None => ctx.null(),
     };
     out.set("data", data)?;
@@ -368,9 +369,9 @@ pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>) -> Result<()> {
             port.broadcast.clone(),
         ))
     })?;
-    let bytes = serialize_message(&value)?;
+    let message = Arc::new(serialize_agent_message(&value)?);
     if let Some(peer) = peer {
-        peer.push(Packet::Message(bytes));
+        peer.push(Packet::Message(message));
     } else if let Some(name) = name {
         let mut registry = broadcasts().lock().unwrap();
         if let Some(entries) = registry.get_mut(&name) {
@@ -379,7 +380,7 @@ pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>) -> Result<()> {
                     return false;
                 };
                 if !Arc::ptr_eq(&target, &inbox) {
-                    target.push(Packet::Message(bytes.clone()));
+                    target.push(Packet::Message(message.clone()));
                 }
                 !target.closed.load(Ordering::Acquire)
             });
@@ -420,9 +421,9 @@ pub fn worker_take<'js>(ctx: Ctx<'js>, id: u32) -> Result<Option<Object<'js>>> {
     };
     let out = Object::new(ctx)?;
     match packet {
-        Packet::Message(bytes) => {
+        Packet::Message(message) => {
             out.set("kind", "message")?;
-            out.set("value", deserialize_message(ctx, &bytes)?)?;
+            out.set("value", deserialize_agent_message(ctx, &message)?)?;
         }
         Packet::Stdio(stream, bytes) => {
             let kind = match stream {
@@ -557,7 +558,7 @@ pub fn spawn_worker<'js>(
         classic,
         resource_limits,
     } = launch;
-    let bytes = serialize_message(&data)?;
+    let data = Arc::new(serialize_agent_message(&data)?);
     let factory = state::with_state(ctx, |state| {
         state
             .get::<WorkerFactory>()
@@ -573,7 +574,7 @@ pub fn spawn_worker<'js>(
     let context = WorkerContext {
         id: thread_id,
         name: name.clone(),
-        data: bytes,
+        data,
         web,
         resource_limits,
         inbox: child.clone(),
