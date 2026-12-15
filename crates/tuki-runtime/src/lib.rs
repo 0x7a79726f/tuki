@@ -52,6 +52,8 @@ pub fn builder() -> RuntimeBuilder {
     let builder = builder.extension(tuki_crypto::init());
     #[cfg(all(feature = "crypto", feature = "node"))]
     let builder = builder.extension(tuki_node::crypto::init());
+    #[cfg(all(feature = "wasm", feature = "node"))]
+    let builder = builder.extension(tuki_node::wasi::init());
 
     #[cfg(all(feature = "streams", feature = "encoding"))]
     let builder = builder.extension(tuki_streams::encoding::init());

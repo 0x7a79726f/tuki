@@ -120,6 +120,10 @@ function entityHandle(value: unknown): unknown {
 function unwrap(value: unknown): unknown {
     return isObject(value) ? (WeakMapPrototypeGet(entities, value) ?? value) : value;
 }
+/** The native handle of a `Memory`, `Table`, `Global`, `Instance` or exported function. */
+export function nativeHandle(value: unknown): unknown {
+    return isObject(value) ? WeakMapPrototypeGet(entities, value) : undefined;
+}
 function register(wrapper: object, handle: unknown): void {
     WeakMapPrototypeSet(entities, wrapper, handle);
     WeakMapPrototypeSet(wrappers, handle as object, wrapper);

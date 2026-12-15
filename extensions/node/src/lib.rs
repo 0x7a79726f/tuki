@@ -28,6 +28,8 @@ pub mod test_runner;
 pub mod tls;
 pub mod url;
 pub mod uv;
+#[cfg(feature = "wasi")]
+pub mod wasi;
 pub mod zlib;
 
 pub use dotenv::parse_env;
@@ -269,7 +271,7 @@ extension! {
     name = "node",
     state = initialize,
     dependencies = ["encoding", "webidl", "blob", "events", "workers"],
-    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-sqlite", "node-test", "node-tls", "node-http", "node-zlib"],
+    grants = ["fs", "node-crypto", "console", "node-url", "node-stream", "node-net", "node-dgram", "node-dns", "node-ffi", "node-sqlite", "node-test", "node-tls", "node-http", "node-zlib", "node-wasi"],
     ops = [
         console_colors_enabled,
         util_type_brand,
@@ -371,7 +373,6 @@ extension! {
             "string_decoder" => ts("string_decoder.ts"),
             "querystring" => ts("querystring/mod.ts"),
             "sys" => ts("legacy/sys.ts"),
-            "wasi" => ts("wasi.ts"),
             Strict "sea" => ts("sea.ts"),
         }
     },

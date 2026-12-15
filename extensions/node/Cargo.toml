@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
 tuki-workers = { path = "../workers" }
+tuki-wasm = { path = "../wasm", optional = true }
 libregex_rust = { workspace = true }
 libregex_compiler = { workspace = true }
 brotli = { version = "9.1.5", default-features = false, features = ["std"] }
@@ -33,6 +34,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_IO",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_ProcessStatus",
+    "Win32_System_Performance",
     "Win32_System_Threading",
     "Win32_System_SystemInformation",
     "Win32_System_Registry",
@@ -42,6 +44,10 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_Networking_WinSock",
     "Win32_UI_Shell",
 ] }
+
+[features]
+# node:wasi, which needs the WebAssembly extension.
+wasi = ["dep:tuki-wasm"]
 
 [build-dependencies]
 tuki-transpiler = { path = "../../crates/tuki-transpiler" }

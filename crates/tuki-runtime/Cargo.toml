@@ -29,7 +29,7 @@ http = ["dep:tuki-http", "fetch"]
 tcp = ["dep:tuki-tcp", "encoding", "timers", "tls"]
 tls = ["dep:tuki-tls", "encoding"]
 udp = ["dep:tuki-udp", "encoding"]
-wasm = ["dep:tuki-wasm", "encoding"]
+wasm = ["dep:tuki-wasm", "encoding", "tuki-node?/wasi"]
 
 [dependencies]
 tuki-core = { path = "../tuki-core", default-features = false }

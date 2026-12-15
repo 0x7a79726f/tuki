@@ -131,6 +131,7 @@
       "node:zlib": ["./extensions/node/js/zlib/mod.ts"],
       "zlib": ["./extensions/node/js/zlib/mod.ts"],
       "tuki:node-zlib/ops": ["./extensions/node/js/zlib/ops.d.ts"],
+      "tuki:node-wasi/ops": ["./extensions/node/js/wasi/ops.d.ts"],
       "node:sqlite": ["./extensions/node/js/sqlite/mod.ts"],
       "node:test": ["./extensions/node/js/test/mod.ts"],
       "tuki:node-test/harness": ["./extensions/node/js/test/harness.ts"],

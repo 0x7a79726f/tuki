@@ -15,6 +15,8 @@ console.log(instance.exports);
 Implemented areas include Module, Instance, Memory, Table, Global, compile, instantiate,
 validate, module reflection, numeric signatures (including i64 BigInt) and multiple
 return values. Instantiation and exported functions execute synchronously on the VM thread.
+Imported JavaScript functions can call back into WebAssembly while they run. WASI modules
+run through [`node:wasi`](/docs/node-compat#nodewasi).
 
 ## Threads and shared memory
 

@@ -4,6 +4,7 @@
 
 mod agent;
 mod entity;
+pub mod memory;
 mod shared;
 mod values;
 
@@ -576,6 +577,7 @@ fn wasm_table_grow(ctx: Ctx<'_>, table: Value<'_>, delta: u32, value: Value<'_>)
 extension! {
     name = "wasm",
     dependencies = ["encoding"],
+    grants = ["node-wasi"],
     state = agent::initialize,
     ops = [
         wasm_set_error_factory, wasm_register_shared, wasm_compile, wasm_compile_async, wasm_validate,
