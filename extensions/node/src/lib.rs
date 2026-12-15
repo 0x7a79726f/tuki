@@ -334,6 +334,7 @@ extension! {
             Private "node/process-core" => ts("process/core.ts"),
             Private "node/stdio-config" => ts("process/stdio_config.ts"),
             Private "node/mime" => ts("util/mime.ts"),
+            Private "node/heap-statistics" => ts("internal/heap_statistics.ts"),
             Private "node/util-brands" => ts("util/brands.ts"),
             Private "node/inspect" => ts("util/inspect.ts"),
             Private "node/domain-context" => ts("internal/domain_context.ts"),

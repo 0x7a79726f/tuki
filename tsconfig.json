@@ -19,6 +19,7 @@
       "node:domain": ["./extensions/node/js/domain.ts"],
       "domain": ["./extensions/node/js/domain.ts"],
       "tuki:node/source-map": ["./extensions/node/js/module/source_map.ts"],
+      "tuki:node/heap-statistics": ["./extensions/node/js/internal/heap_statistics.ts"],
       "tuki:node/domain-context": ["./extensions/node/js/internal/domain_context.ts"],
       "node:punycode": ["./extensions/node/js/punycode.ts"],
       "punycode": ["./extensions/node/js/punycode.ts"],

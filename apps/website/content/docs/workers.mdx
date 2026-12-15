@@ -56,6 +56,10 @@ replaces the worker's environment, and without it the worker gets a copy of the 
 against a list of per-thread options. `resourceLimits` are reported through
 `worker.resourceLimits` and the worker's own `resourceLimits` export, but are not enforced,
 and limits you did not set read as `-1`.
+`worker.getHeapStatistics()` returns the worker's heap in the `v8.getHeapStatistics()` shape.
+The worker samples its own LibGC heap from its event loop, so a worker busy in synchronous
+code answers once it returns to the loop. Other worker profiling methods throw
+`ERR_NOT_IMPLEMENTED`.
 
 Transfer lists, transferable ports, cross-VM SharedArrayBuffer transport, remote worker
 scripts, importScripts(), complete browser worker scope behavior, `stdin: true` and

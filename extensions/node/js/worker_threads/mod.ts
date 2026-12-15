@@ -14,7 +14,9 @@ import {
     workerRef,
     workerClose,
     workerTerminate,
+    workerHeapStatistics,
 } from 'tuki:workers/ops';
+import { heapStatistics } from 'tuki:node/heap-statistics';
 import { workerMarkUncloneable, workerSpawn, queueNextTick } from 'tuki:node/ops';
 const {
     Error,
@@ -35,6 +37,9 @@ const {
     PromisePrototypeThen,
     ObjectKeys,
     ArrayPrototypePush,
+    ArrayPrototypeShift,
+    PromiseReject,
+    PromiseWithResolvers,
     ArrayPrototypeMap,
     MathMax,
     String,
@@ -46,6 +51,9 @@ function unsupported(feature: string): Error {
         'ERR_NOT_IMPLEMENTED',
         'node:worker_threads: ' + feature + ' is not implemented',
     );
+}
+function workerNotRunning(): Error {
+    return codedError(Error, 'ERR_WORKER_NOT_RUNNING', 'Worker instance not running');
 }
 const info = workerInfo();
 export const isMainThread = info.id === 0;
@@ -280,6 +288,8 @@ export class Worker extends Emitter {
     #exitCode = 0;
     #context: Context;
     #resourceLimits: number[];
+    // Pending getHeapStatistics() calls, answered in order.
+    #heapRequests: { resolve: Function; reject: Function }[] = [];
     readonly threadName: string;
     readonly stdin = null;
     readonly stdout: any;
@@ -344,6 +354,11 @@ export class Worker extends Emitter {
             case 'message':
                 this.emit('message', packet.value);
                 break;
+            case 'heapStatistics': {
+                const request = ArrayPrototypeShift(this.#heapRequests);
+                request?.resolve(heapStatistics(packet.value[0], packet.value[1], packet.value[2]));
+                break;
+            }
             case 'stdout':
                 this.stdout.push(packet.value);
                 break;
@@ -359,6 +374,7 @@ export class Worker extends Emitter {
                 workerClose(this.#id);
                 this.stdout.push(null);
                 this.stderr.push(null);
+                this.#rejectHeapRequests();
                 this.emit('exit', packet.value);
                 this.#context = undefined;
                 return;
@@ -389,8 +405,24 @@ export class Worker extends Emitter {
     async getHeapSnapshot(_options?: unknown): Promise<never> {
         throw unsupported('Worker heap snapshots');
     }
-    async getHeapStatistics(): Promise<never> {
-        throw unsupported('Worker heap statistics');
+    getHeapStatistics(): Promise<ReturnType<typeof heapStatistics>> {
+        if (this.#exited || !workerHeapStatistics(this.#id)) {
+            return PromiseReject(workerNotRunning());
+        }
+
+        const { promise, resolve, reject } =
+            PromiseWithResolvers<ReturnType<typeof heapStatistics>>();
+        ArrayPrototypePush(this.#heapRequests, { resolve, reject });
+
+        return promise;
+    }
+    #rejectHeapRequests(): void {
+        const requests = this.#heapRequests;
+        this.#heapRequests = [];
+
+        for (let index = 0; index < requests.length; index++) {
+            requests[index].reject(workerNotRunning());
+        }
     }
     async cpuUsage(_previous?: unknown): Promise<never> {
         throw unsupported('Worker CPU usage');

@@ -13,6 +13,8 @@ declare module 'tuki:workers/ops' {
         held: { name: string; mode: 'exclusive' | 'shared'; clientId: string }[];
         pending: { name: string; mode: 'exclusive' | 'shared'; clientId: string }[];
     };
+    /** Ask a Node worker for a `heapStatistics` packet; false once it is gone. */
+    export function workerHeapStatistics(id: number): boolean;
     export function workerInfo(): {
         id: number;
         name: string;

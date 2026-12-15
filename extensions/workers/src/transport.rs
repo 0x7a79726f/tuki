@@ -19,7 +19,7 @@ use tuki_core::{
     stdio::{self, StdioRedirect, StdioStream},
     structured_data::{deserialize_message, serialize_message},
     termination,
-    values::{Ctx, Error, Object, Promise, Result, Uint8Array, Value},
+    values::{Ctx, Error, FromJs, Function, Object, Promise, Result, Uint8Array, Value},
 };
 
 use crate::locks::{LockClient, LockGroup};
@@ -30,6 +30,8 @@ enum Packet {
     Message(Bytes),
     /// Output a Node worker wrote to its standard output or error.
     Stdio(StdioStream, Bytes),
+    /// A Node worker's heap total, used and external bytes, for `getHeapStatistics()`.
+    HeapStatistics(Vec<f64>),
     Online,
     Error(String),
     Exit(i32),
@@ -137,7 +139,67 @@ impl Drop for Port {
 
 struct Child {
     control: Arc<Control>,
+    heap: Arc<HeapRequests>,
     join: JoinHandle<()>,
+}
+
+/// Requests from the parent for a worker's heap statistics. LibGC's census must run on the
+/// worker's own thread, so the worker answers from an unreferenced task in its event loop.
+#[derive(Default)]
+struct HeapRequests {
+    pending: AtomicU32,
+    wake: Notify,
+}
+
+impl HeapRequests {
+    fn request(&self) {
+        self.pending.fetch_add(1, Ordering::AcqRel);
+        self.wake.notify_one();
+    }
+
+    async fn next(&self) -> u32 {
+        loop {
+            let count = self.pending.swap(0, Ordering::AcqRel);
+
+            if count > 0 {
+                return count;
+            }
+
+            self.wake.notified().await;
+        }
+    }
+}
+
+/// Wait for the next heap requests, answer them and wait again. The task does not keep
+/// the worker alive.
+fn answer_heap_requests(ctx: Ctx<'_>, requests: Arc<HeapRequests>, parent: Shared) -> Result<()> {
+    let waiting = requests.clone();
+    let (promise, _) = ops::spawn_tracked(
+        ctx,
+        async move { Ok::<u32, String>(waiting.next().await) },
+        false,
+    )?;
+
+    let answer = Function::new(ctx, "answerHeapRequests", 1, move |args| {
+        let ctx = args.ctx();
+        let count = u32::from_js(ctx, args.next())?;
+        let heap = ctx.heap_statistics();
+        let values = vec![heap.total as f64, heap.used as f64, heap.external as f64];
+
+        for _ in 0..count {
+            parent.push(Packet::HeapStatistics(values.clone()));
+        }
+
+        answer_heap_requests(ctx, requests.clone(), parent.clone())?;
+
+        Ok(ctx.undefined())
+    })?;
+    // The wait is only cancelled when the runtime shuts down.
+    let ignore = Function::new(ctx, "ignoreHeapRequests", 1, |args| {
+        Ok(args.ctx().undefined())
+    })?;
+
+    promise.observe(answer, ignore)
 }
 
 /// Factory supplied by an embedding application, rather than depending on tuki-runtime.
@@ -167,6 +229,7 @@ pub struct WorkerContext {
     inbox: Shared,
     peer: Shared,
     locks: LockGroup,
+    heap: Arc<HeapRequests>,
 }
 #[derive(Default)]
 struct Workers {
@@ -226,6 +289,8 @@ pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
             // Like Node, a worker thread's stdout and stderr go to the parent thread,
             // which exposes them as `worker.stdout` and `worker.stderr`.
             if !context.web {
+                answer_heap_requests(ctx, context.heap.clone(), context.peer.clone())?;
+
                 let parent = context.peer.clone();
 
                 stdio::redirect(
@@ -368,6 +433,10 @@ pub fn worker_take<'js>(ctx: Ctx<'js>, id: u32) -> Result<Option<Object<'js>>> {
             out.set("kind", kind)?;
             out.set("value", Uint8Array::new(ctx, &bytes)?)?;
         }
+        Packet::HeapStatistics(values) => {
+            out.set("kind", "heapStatistics")?;
+            out.set("value", values)?;
+        }
         Packet::Online => out.set("kind", "online")?,
         Packet::Error(message) => {
             out.set("kind", "error")?;
@@ -407,6 +476,21 @@ pub fn worker_close(ctx: Ctx<'_>, id: u32) -> Result<()> {
         let _ = child.join.join();
     }
     Ok(())
+}
+/// Ask a Node worker for its heap statistics, which arrive as a `heapStatistics` packet.
+/// Returns false when the worker is gone.
+#[op]
+pub fn worker_heap_statistics(ctx: Ctx<'_>, id: u32) -> Result<bool> {
+    state::with_state(ctx, |state| {
+        let workers = state.get::<Workers>()?;
+        let Some(child) = workers.children.get(&id) else {
+            return Ok(false);
+        };
+
+        child.heap.request();
+
+        Ok(true)
+    })
 }
 #[op]
 pub fn worker_terminate(ctx: Ctx<'_>, id: u32) -> Result<()> {
@@ -495,9 +579,11 @@ pub fn spawn_worker<'js>(
         inbox: child.clone(),
         peer: parent.clone(),
         locks,
+        heap: Arc::default(),
     };
     let control = Arc::new(Control::default());
     let stop = control.clone();
+    let heap = context.heap.clone();
     let events = parent.clone();
     let join =
         std::thread::Builder::new()
@@ -556,7 +642,14 @@ pub fn spawn_worker<'js>(
     state::with_state(ctx, |state| {
         let mut workers = state.get_mut::<Workers>()?;
         let id = workers.add(Port::new(parent, Some(child), false))?;
-        workers.children.insert(id, Child { control, join });
+        workers.children.insert(
+            id,
+            Child {
+                control,
+                heap,
+                join,
+            },
+        );
         Ok(vec![id, thread_id])
     })
 }
