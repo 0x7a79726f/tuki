@@ -3,13 +3,13 @@ title: 'URL measurements'
 description: 'URL measurements in Tuki.'
 ---
 
-These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
+Historical results for the recorded revisions and test machine.
 
 Measured on macOS 27.0.1 ARM64 with release executables. Node is pinned to 24.22.1;
 Bun is 1.4.5 and Deno is 2.9.9. These are local microbenchmarks, not general runtime
 performance claims. Linux and Windows were not measured.
 
-The original milestone measurements below use the Rust URLPattern backend. The
+The earlier measurements below use the Rust URLPattern backend. The
 [Ada consolidation comparison](#ada-consolidation) records the subsequent migration.
 
 The [raw results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/url.json) contain binary hashes, versions, all samples,
@@ -307,6 +307,4 @@ TypeScript checking, the 26-group harness self-test, full release runtime tests,
 Node differential tests and all 48 npm observations. Builds without TypeScript and
 core-only, URL-only, URL with Node, and filesystem feature selections also pass.
 The JavaScript-only release passes its runtime suite and both URL WPT snapshots.
-The full formatter check still reports the existing quote style in
-`.github/FUNDING.yml`; changed files and Rust formatting pass. Linux and Windows
-remain unverified locally. Hosted Actions were not run.
+These local measurements did not cover Linux or Windows.

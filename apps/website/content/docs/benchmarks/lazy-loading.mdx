@@ -3,9 +3,9 @@ title: 'Lazy built-in loading measurements'
 description: 'Lazy built-in loading measurements in Tuki.'
 ---
 
-These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
+Historical results for the recorded revisions and test machine.
 
-Baseline commit: `ef0cbf6`, the cryptography milestone. Its release executables were built
+Baseline commit: `ef0cbf6`, the cryptography extension revision. Its release executables were built
 from a `git archive` export. The after executables use the lazy loading working tree. Every
 sample is in [the raw results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/lazy-loading.json). `examples/bench/lazy_loading.py`
 generates the fixtures and runs hyperfine:
@@ -91,8 +91,7 @@ batched `setImmediate()` workload also peaks at 42 MiB and likely has the same c
 was not checked separately.
 
 Every `getRandomValues()` call costs about 118,000 instructions even for an empty array,
-before and after this change. That cost is outside the lazy loading path and was not
-investigated here.
+in both builds. The measurement does not isolate the cause.
 
 ## Limitations
 

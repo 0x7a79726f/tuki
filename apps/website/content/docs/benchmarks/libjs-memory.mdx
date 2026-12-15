@@ -3,7 +3,7 @@ title: 'LibJS memory measurements'
 description: 'LibJS memory measurements in Tuki.'
 ---
 
-These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
+Historical results for the recorded revisions and test machine.
 
 ## Sustained memory
 
@@ -91,7 +91,7 @@ The synchronous workload's median increased 8.6%. Its warmed 20,000-call `proces
 batch increased from 2.72 to 4.31 ms, reflecting the cost of rooting returned arrays.
 Random-fill batches increased from 24.26 to 25.54 ms and byte-length batches from 19.51 to
 20.71 ms. Promise timings have substantial overlapping variability; their process median
-alone does not establish a stable regression. This change prioritizes enforced ownership.
+alone does not establish a stable regression. The ownership changes were intended to enforce VM lifetime rules.
 
 [Timing samples, variability, binary hashes, and configuration](https://github.com/tukijs/tuki/tree/main/docs/benchmarks/migration-stabilization/ownership-final)
 are included. The initial implementation's additional duplicate-root costs are retained

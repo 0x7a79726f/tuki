@@ -3,11 +3,10 @@ title: 'Events measurements'
 description: 'Events measurements in Tuki.'
 ---
 
-These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
+Historical results for the recorded revisions and test machine.
 
 Baseline commit: `f7e9885`. Release executables were built from it before the `events`
-extension was added. The after executables use the working tree with the extension and the
-referenced-timer accounting in the event loop. Binary hashes and every sample are in
+extension was added. The comparison binaries include the extension and referenced-timer accounting in the event loop. Binary hashes and every sample are in
 [the raw results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/events.json). `examples/bench/events.py` generates the
 fixtures and runs the measurements:
 

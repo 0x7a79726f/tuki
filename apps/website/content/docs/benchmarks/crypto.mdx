@@ -1,12 +1,11 @@
 ---
-title: 'Cryptography milestone measurements'
-description: 'Cryptography milestone measurements in Tuki.'
+title: 'Cryptography benchmarks'
+description: 'Cryptography benchmarks in Tuki.'
 ---
 
-These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
+Historical results for the recorded revisions and test machine.
 
-Baseline commit: `d7a479e`. Release executables were built from it before this milestone.
-The after executables use the milestone working tree. Binary hashes and every sample are in
+Baseline commit: `d7a479e`. The baseline binaries use this commit; the comparison binaries include the cryptography extension. Binary hashes and every sample are in
 [the raw results](https://github.com/tukijs/tuki/blob/main/docs/benchmarks/crypto.json). `examples/bench/crypto.py` generates the fixtures
 and runs the measurements:
 
@@ -45,7 +44,7 @@ embedded built-in sources.
 | `node:crypto` import | TypeScript CLI  |         - |     5.79 |              - |          5.84 |
 
 Startup grew by about 0.4 ms and 0.45 MiB. A separate hyperfine run with 1,500 samples
-per binary counted 31.3 million instructions for an empty module before this milestone and
+per binary counted 31.3 million instructions for an empty module before the cryptography changes and
 39.3 million after. A build whose crypto bootstrap evaluated nothing counted 31.5 million,
 so about 7.8 million instructions come from compiling and evaluating the Web Crypto modules.
 Moving the algorithm code to a lazily loaded module reduced that to 2.7 million, but core

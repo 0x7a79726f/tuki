@@ -3,14 +3,14 @@ title: 'Glob matcher evaluation'
 description: 'Glob matcher evaluation in Tuki.'
 ---
 
-These measurements describe the revisions and machine recorded below. They are historical results, not measurements of the current runtime.
+Historical results for the recorded revisions and test machine.
 
 No evaluated crate implements Node 24.22.1's minimatch behavior closely enough to replace
-the matcher directly. Tuki now uses a native Rust port of that bundled minimatch release,
+the matcher directly. The comparison led to a native Rust port of that bundled minimatch release,
 shared by `path.matchesGlob()` and the filesystem glob APIs. It uses Ladybird's existing
 pure Rust LibRegex crates and adds no new third-party algorithm dependency to the runtime.
 
-The replacement fixes behavior, including extglobs, brace ranges, Unicode POSIX classes
+The port improves matching behavior, including extglobs, brace ranges, Unicode POSIX classes
 and Windows path normalization. It costs more than the previous native subset. The
 measurements below include that regression.
 
