@@ -3,7 +3,7 @@ title: 'WebAssembly'
 description: 'Experimental WebAssembly JavaScript API.'
 ---
 
-The standard runtime includes WebAssembly using Ladybird's pinned libwasm_engine.
+The standard runtime includes WebAssembly using Ladybird's LibWasm engine.
 
 ```js
 const bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
@@ -20,7 +20,7 @@ run through [`node:wasi`](/docs/node-compat#nodewasi).
 
 ## Importing WebAssembly files
 
-A `.wasm` file can be imported like an ES module, as in Node. Importing it compiles and
+A `.wasm` file can be imported like an ES module, directly. Importing it compiles and
 instantiates it, and its exports become the module's exports:
 
 ```js
@@ -37,7 +37,7 @@ starts with the WebAssembly magic bytes and its package is not CommonJS.
 
 Names that start with `wasm:` or `wasm-js:` are reserved and fail to link. Source phase
 imports (`import source`), the JS string builtins and globals of reference or `v128` types
-are not supported. Unlike Node, Tuki does not warn that the feature is experimental.
+are not supported. 
 
 ## Threads and shared memory
 
@@ -60,6 +60,6 @@ memory, buffers that other threads already hold keep their length, and `memory.b
 returns a new buffer of the new size. Other WebAssembly objects, and memories that are not
 shared, throw a `DataCloneError` when cloned.
 
-The CLI --jitless flag disables both LibJS and LibWasm JITs. The JavaScript bindings
+The CLI `--jitless` flag disables both LibJS and LibWasm JITs. The JavaScript bindings
 are experimental. Streaming compilation, memory64, `toResizableBuffer()`, nonnumeric host
 signatures and several reference types remain unsupported.

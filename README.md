@@ -1,16 +1,13 @@
 # Tuki
 
-Tuki is an experimental JavaScript and TypeScript runtime written in Rust, powered by
-[Ladybird's LibJS](https://github.com/LadybirdBrowser/ladybird) and Tokio. Run it as a
-standalone executable or embed it in a Rust application with selected API extensions.
+Tuki is a JavaScript and TypeScript runtime built in Rust with [LibJS](https://github.com/LadybirdBrowser/ladybird), the JavaScript engine developed by Ladybird, and Tokio. It runs scripts and servers from the command line and can be embedded in Rust applications.
+
+[Documentation](https://tuki.js.org/docs) · [Compatibility](https://tuki.js.org/compatibility) · [Releases](https://github.com/tukijs/tuki/releases)
 
 > [!WARNING]
-> Tuki is experimental and **not production-ready**. APIs and behavior may change without notice, and compatibility with Node.js and Web standards is incomplete. Do not use Tuki for production workloads or to execute untrusted code.
+> Tuki is experimental. Node.js and Web API compatibility is incomplete. Do not use it for production workloads or to execute untrusted code.
 
-## Install from a release
-
-Once a release has been published, download the appropriate archive from
-[GitHub Releases](https://github.com/tukijs/tuki/releases) or use an installer.
+## Installation
 
 macOS and Linux:
 
@@ -24,24 +21,49 @@ Windows (PowerShell):
 irm https://tuki.js.org/install.ps1 | iex
 ```
 
-Installers verify the release SHA-256 manifest and executable version. They install under
-`~/.tuki/bin` by default and print PATH instructions when needed. You can inspect the
-[shell installer](scripts/install.sh) or [PowerShell installer](scripts/install.ps1) first.
+Prebuilt binaries are also available on [GitHub Releases](https://github.com/tukijs/tuki/releases). The installers verify the release checksums and executable version before installation.
 
 ```sh
 tuki --version
 tuki upgrade
-tuki upgrade --version 0.1.0
 ```
 
-The Docker image, once published, is available as `ghcr.io/tukijs/tuki`.
-See [installation and distribution](apps/website/content/docs/installation.mdx).
+To run Tuki with Docker:
 
-## Build and run
+```sh
+docker run --rm ghcr.io/tukijs/tuki:latest --version
+```
 
-Install the pinned Rust toolchain and the platform compiler and linker described in the
-[build guide](apps/website/content/docs/libjs.mdx). Cargo downloads checksum-verified native
-archives. Node.js and pnpm are not required to build or run Tuki.
+Images are available for Linux AMD64 and ARM64. See the [installation guide](https://tuki.js.org/docs/installation) for version selection and platform requirements.
+
+## Getting started
+
+Save the following as `server.ts`:
+
+```ts
+import { serve } from 'tuki:http';
+
+const server = serve({
+  port: 3000,
+  fetch() {
+    return new Response('Hello from Tuki');
+  },
+});
+
+console.log(server.url.href);
+```
+
+```sh
+tuki server.ts
+```
+
+Tuki supports ES modules, CommonJS, npm package resolution and TypeScript execution without a separate transpilation step. The standard build includes Web APIs such as Fetch, Streams, Web Crypto and WebAssembly, selected Node.js modules, and native HTTP, TCP and UDP APIs.
+
+Tuki does not include a package manager or perform TypeScript type checking at runtime. Use the [compatibility reports](https://tuki.js.org/compatibility) to check support for specific APIs and packages.
+
+## Building from source
+
+Install the pinned Rust toolchain and the platform dependencies listed in the [build guide](https://tuki.js.org/docs/libjs).
 
 ```sh
 git clone https://github.com/tukijs/tuki.git
@@ -51,49 +73,19 @@ cargo build --release --locked -p tuki-cli
 ./target/release/tuki examples/hello-world/index.js
 ```
 
-On Windows, use `.\target\release\tuki.exe`. Add `--no-default-features` when building a
-JavaScript-only executable.
+On Windows, the executable is `target\release\tuki.exe`. Build with `--no-default-features` for a JavaScript-only configuration. Node.js and pnpm are not required to build the runtime.
 
-## Status and documentation
+## Documentation
 
-Tuki implements the following API families:
+- [Getting started](https://tuki.js.org/docs/getting-started)
+- [Modules and TypeScript](https://tuki.js.org/docs/modules)
+- [Node.js compatibility](https://tuki.js.org/docs/node-compat)
+- [Embedding and extensions](https://tuki.js.org/docs/extensions)
+- [HTTP server](https://tuki.js.org/docs/http)
+- [Benchmarks](https://tuki.js.org/docs/benchmarks)
 
-- ES modules, CommonJS, npm package resolution and TypeScript transformation.
-- Fetch, Web Streams, Web Crypto, Blob, URL, workers and WebAssembly.
-- Native HTTP, TCP and UDP APIs, including TLS and HTTP/2.
-- Selected Node.js APIs, including filesystem, networking, streams, child processes, worker threads, async context, SQLite and partial Node-API native addon loading.
-- An embeddable Rust runtime with configurable extensions and host-driven Fetch dispatch.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
-These are implementation areas, not claims of full conformance. Tuki is not a drop-in replacement for Node.js or a browser. It does not provide a package manager, runtime TypeScript typechecking or a hardened security sandbox.
+## License
 
-- [Getting started](apps/website/content/docs/getting-started.mdx)
-- [Modules and TypeScript](apps/website/content/docs/modules.mdx)
-- [Embedding and extensions](apps/website/content/docs/extensions.mdx)
-- [Node.js compatibility](apps/website/content/docs/node-compat.mdx)
-- [Networking](apps/website/content/docs/networking.mdx)
-- [Workers](apps/website/content/docs/workers.mdx)
-- [SQLite and Web Storage](apps/website/content/docs/storage.mdx)
-- [Native addons](apps/website/content/docs/native-addons.mdx)
-- [WebAssembly](apps/website/content/docs/wasm.mdx)
-- [Embedded Fetch dispatch](apps/website/content/docs/embedded-fetch.mdx)
-- [Compatibility reports and scoring](apps/website/content/docs/compatibility-reporting.mdx)
-- [Testing](apps/website/content/docs/runtime-testing.mdx)
-- [Benchmark methods and results](apps/website/content/docs/benchmarks/index.mdx)
-
-The [Fumadocs website](apps/website/README.md) serves documentation at `/docs` and reports at
-`/compatibility`. Reports include missing APIs, failures, blocked tests, and incomplete runs.
-Test success and API implementation coverage are separate measurements.
-
-See [contributing](CONTRIBUTING.md) and [security policy](SECURITY.md).
-
-Tuki is licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
-
-### HTTP server
-
-```ts
-import { serve } from 'tuki:http';
-const server = serve({ port: 3000, fetch: () => new Response('Hello from Tuki') });
-console.log(server.url.href);
-```
-
-The HTTP server supports HTTP/1.1, HTTP/2, TLS and native streaming bodies. See the [HTTP extension](extensions/http/README.md) for scope and lifecycle controls.
+Tuki is licensed under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled dependencies.

@@ -1,7 +1,6 @@
 # Tuki website
 
-The existing Next.js and Fumadocs application exports static documentation and compatibility
-dashboards. Content lives under `content/docs`; shared layouts and report components live
+The Next.js and Fumadocs application generates the Tuki documentation and compatibility dashboards. Content lives under `content/docs`; shared layouts and report components live
 under `src`. The site uses system fonts and requires no hosted search service.
 
 ```sh
@@ -12,8 +11,7 @@ pnpm --dir apps/website build
 ```
 
 The build writes `out`. Serve that directory with a static host. Set `NEXT_PUBLIC_SITE_URL`
-to the final site origin when known, for absolute metadata URLs. No external hosting account
-is configured by this repository change.
+to the deployed site origin for absolute metadata URLs.
 
 ## Compatibility reports
 
@@ -39,7 +37,7 @@ for acquisition, sharding, merging, retention, scoring, and infrastructure limit
 
 ## Generating local chart data
 
-Build a release binary, then run the existing upstream adapters and URL benchmark serially:
+Build a release binary, then run the upstream compatibility adapters and URL benchmark:
 
 ```sh
 cargo build -p tuki-cli --release --locked --jobs 1

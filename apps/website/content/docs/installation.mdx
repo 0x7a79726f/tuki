@@ -3,8 +3,7 @@ title: Installation and distribution
 description: Install, upgrade and publish Tuki.
 ---
 
-Tuki is experimental and not production-ready. Official release binaries are available
-only after a GitHub Release is published.
+Download official binaries from [GitHub Releases](https://github.com/tukijs/tuki/releases), install with the platform script, or run the published Docker image.
 
 ## Install
 
@@ -30,7 +29,7 @@ Invoke-WebRequest https://tuki.js.org/install.ps1 -OutFile install.ps1
 ```
 
 The default prefix is ~/.tuki (on Windows, the user profile's .tuki directory).
-Set TUKI_INSTALL to override it. The executable is installed in the bin subdirectory.
+Set `TUKI_INSTALL` to override it. The executable is installed in the bin subdirectory.
 Add that directory to PATH if the installer asks. Both installers verify SHA-256 and
 check the staged executable's version before replacing an existing installation.
 
@@ -71,11 +70,11 @@ The multi-platform image uses the same Linux executables as GitHub Releases and 
 glibc-based Ubuntu runtime image. It runs as an unprivileged user. For upgrades,
 pull a new image instead of replacing the executable in a container.
 
-## Maintainer release procedure
+## Publishing a release (maintainers)
 
-1. Update root TUKI_VERSION.txt to the desired stable release version and push to main.
-2. Open Actions, select Release, and run the workflow from main.
-3. Leave publish unchecked to create or refresh a draft. Enable publish to build
+1. Update `TUKI_VERSION.txt` to the desired stable release version and push to `main`.
+2. Open Actions, select Release, and run the workflow from `main`.
+3. Leave `publish` unchecked to create or refresh a draft. Enable `publish` to build
    and publish the GHCR image and publish the GitHub release.
 
 No commit-message trigger or manually created tag is required. A published release

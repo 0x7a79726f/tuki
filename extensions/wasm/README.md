@@ -1,40 +1,27 @@
 # WebAssembly
 
-The optional `wasm` runtime feature installs the global WebAssembly API and
-is included in the standard runtime. Tuki uses the pinned Ladybird
-`libwasm_engine`, with its decoder, validator, interpreter and JIT. There is
-no LibWeb dependency, WASI environment or system access granted to modules.
+The `wasm` feature provides the global `WebAssembly` API using Ladybird's LibWasm engine. It is enabled in the standard Tuki build.
 
-The initial implementation includes Module, Instance, Memory, Table, Global,
-compile, instantiate, validate, module reflection, and CompileError, LinkError
-and RuntimeError. Async compilation validates a snapshot of the supplied
-BufferSource on Tokio's blocking pool (two jobs per runtime). Instantiation
-and exported functions execute synchronously on the owning VM thread.
-Numeric signatures (including i64 BigInt) and multiple results are supported.
-Imported numeric JS callbacks are traced by the WASM heap; thrown JS values
-are propagated across the native boundary.
+```js
+const bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+const { instance } = await WebAssembly.instantiate(bytes);
+console.log(instance.exports);
+```
 
-Each runtime has a lazily allocated store in its own LibGC heap. Handles trace
-their underlying cells rather than creating permanent JS roots. Fixed-length
-unshared memory buffers directly reference LibWasm primitive storage and
-keep the memory cell alive. Both JS Memory.grow and WASM memory.grow detach
-old buffers and invalidate views. The store's interrupt word is connected to
-the VM, and cleared at runtime shutdown. The CLI --jitless flag disables
-both LibJS and LibWasm JITs.
+The extension supports module compilation and validation, instantiation, memory, tables, globals, numeric function signatures (including `i64` as BigInt), multiple return values and JavaScript host functions. JavaScript host functions can call back into WebAssembly.
 
-This is an initial JS binding implementation, not full WebAssembly JS API
-parity. Shared memory, memory64, table64, non-numeric host signatures,
-non-null externref values, typed reference conversions, JS exception tags,
-reentrant calls into the same store, JS promise integration, resizable WASM
-buffers, streaming compilation and WASM ESM imports are not implemented.
-Table supports nullable funcref entries; Global supports numeric values.
-No native worker or WASI APIs are exposed. The target engine supports
-execution on x86_64 and AArch64 (except the upstream Windows AArch64
-interpreter limitation). Unsupported operations fail rather than fabricate
-results. Exported function names currently use their export names, and
-constructor/property conversion order and descriptors are not yet fully
-specification-compliant.
+Tuki also supports direct `.wasm` ES module imports. Compiled modules and shared WebAssembly memory can be passed to workers. WASI Preview 1 is available through `node:wasi`.
 
-The tests cover numeric execution, host imports, traps, module reflection,
-memory access/growth and tables. Undici/Discord.js must be tested against
-a rebuilt Tuki before claiming package compatibility.
+## Implementation
+
+Asynchronous compilation validates a snapshot of the input on Tokio's blocking pool. Instantiation and exported functions execute on the owning VM thread. Each runtime owns its WebAssembly store; LibGC traces the JavaScript wrappers and their native handles.
+
+Unshared fixed-length memory buffers reference WebAssembly storage directly. Growing unshared memory detaches the old buffer. Shared memory uses a `SharedArrayBuffer`; previously returned buffers retain their original length after growth.
+
+The CLI's `--jitless` option disables both the LibJS and LibWasm JITs.
+
+## Limitations
+
+Streaming compilation, memory64, resizable WebAssembly buffers, nonnumeric host signatures and several reference types are unsupported. WebAssembly modules have no system access unless the host explicitly supplies imports, such as a WASI environment.
+
+See the [WebAssembly guide](https://tuki.js.org/docs/wasm) for import semantics, worker examples and API limitations.
