@@ -33,9 +33,9 @@ test('inspect measures emoji sequences and combining marks in terminal columns',
                         )
                         .replace(value, 'TOKEN');
                 for (const value of ['界', '🚀', '👩‍💻', '🇳🇵', '1️⃣']) {
-                    equal(render(value), render('aa'));
+                    equal(render(value), render('ZZ'));
                 }
-                equal(render('e\u0301'), render('a'));
+                equal(render('e\u0301'), render('Z'));
             }
         }
     }
