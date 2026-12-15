@@ -44,6 +44,34 @@ import {
     validateUint32,
 } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
+import {
+    KeyObject,
+    constants,
+    createCipheriv,
+    createDecipheriv,
+    createDiffieHellman,
+    createECDH,
+    createPrivateKey,
+    createPublicKey,
+    createSecretKey,
+    createSign,
+    createVerify,
+    diffieHellman,
+    generateKey,
+    generateKeyPair,
+    generateKeyPairSync,
+    generateKeySync,
+    getCiphers,
+    getCurves,
+    getDiffieHellman,
+    privateDecrypt,
+    privateEncrypt,
+    publicDecrypt,
+    publicEncrypt,
+    secretKeyMaterial,
+    sign,
+    verify,
+} from 'tuki:node-crypto/keys';
 import { byteView, isArrayBuffer, nativeBytes } from 'tuki:encoding/bytes';
 import { primordials } from 'tuki:core/primordials';
 
@@ -258,6 +286,12 @@ export class Hash {
 }
 
 function prepareSecretKey(key: unknown, encoding: string | undefined): Uint8Array {
+    const keyObjectBytes = secretKeyMaterial(key);
+
+    if (keyObjectBytes !== undefined) {
+        return keyObjectBytes;
+    }
+
     if (typeof key !== 'string' && !ArrayBufferIsView(key) && !isArrayBuffer(key)) {
         throw invalidArgType('key', KEY_INPUT, key);
     }
@@ -1083,20 +1117,70 @@ export function checkPrimeSync(candidate: unknown, options: unknown = {}): boole
 }
 
 export { webcrypto, subtle, getRandomValues };
+export {
+    KeyObject,
+    constants,
+    createCipheriv,
+    createDecipheriv,
+    createDiffieHellman,
+    createECDH,
+    createPrivateKey,
+    createPublicKey,
+    createSecretKey,
+    createSign,
+    createVerify,
+    diffieHellman,
+    generateKey,
+    generateKeyPair,
+    generateKeyPairSync,
+    generateKeySync,
+    getCiphers,
+    getCurves,
+    getDiffieHellman,
+    privateDecrypt,
+    privateEncrypt,
+    publicDecrypt,
+    publicEncrypt,
+    sign,
+    verify,
+};
 
 export default {
     Hash,
     Hmac,
+    KeyObject,
     checkPrime,
     checkPrimeSync,
+    constants,
+    createCipheriv,
+    createDecipheriv,
+    createDiffieHellman,
+    createECDH,
     createHash,
     createHmac,
-    getHashes,
+    createPrivateKey,
+    createPublicKey,
+    createSecretKey,
+    createSign,
+    createVerify,
+    diffieHellman,
+    generateKey,
+    generateKeyPair,
+    generateKeyPairSync,
+    generateKeySync,
     generatePrime,
     generatePrimeSync,
+    getCiphers,
+    getCurves,
+    getDiffieHellman,
+    getHashes,
     getRandomValues,
     pbkdf2,
     pbkdf2Sync,
+    privateDecrypt,
+    privateEncrypt,
+    publicDecrypt,
+    publicEncrypt,
     randomBytes,
     randomFill,
     randomFillSync,
@@ -1104,7 +1188,9 @@ export default {
     randomUUID,
     scrypt,
     scryptSync,
+    sign,
     subtle,
     timingSafeEqual,
+    verify,
     webcrypto,
 };

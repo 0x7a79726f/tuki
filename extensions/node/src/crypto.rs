@@ -7,7 +7,10 @@ extension! {
     name = "node-crypto",
     dependencies = ["crypto", "encoding", "node"],
     modules = {
-        tuki { Private "node-crypto/util-bootstrap" => ts("util/crypto_bootstrap.ts"), }
+        tuki {
+            Private "node-crypto/util-bootstrap" => ts("util/crypto_bootstrap.ts"),
+            Private "node-crypto/keys" => ts("crypto_keys.ts"),
+        }
         node {
             "crypto" => ts("crypto.ts"),
         }

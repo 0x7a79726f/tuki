@@ -146,6 +146,9 @@ that works without a receiver.
 | `generatePrime(...)`, `generatePrimeSync(...)`  | `safe`, `add`, `rem`, and `bigint` options          |
 | `checkPrime(...)`, `checkPrimeSync(...)`        | Miller-Rabin with `checks` rounds                   |
 | `webcrypto`, `subtle`, `getRandomValues`        | The Web Crypto objects                              |
+| `createSecretKey(key[, encoding])`, `KeyObject` | Secret keys only                                    |
+| `generateKey(...)`, `generateKeySync(...)`      | `hmac` and `aes` secret keys                        |
+| `constants`                                     | The RSA, DH, and point conversion constants         |
 
 The supported digests are MD5, SHA-1, SHA-256, SHA-384, and SHA-512. Names are matched
 without regard to case and include OpenSSL's aliases that Node accepts, such as
@@ -174,6 +177,27 @@ bits). `checkPrime()` uses the same default when `checks` is 0. As in Node, `add
 `rem: 2n`, never finish. The arithmetic uses `num-bigint` rather than OpenSSL's tuned
 routines, so generating a 2048-bit prime takes roughly two to three times as long as in
 Node.
+
+### Keys
+
+Secret `KeyObject`s support `type`, `symmetricKeySize`, `equals()`, and `export()` with the
+`buffer` and `jwk` formats. `createHmac()` accepts them as keys, and
+`util.types.isKeyObject()` recognizes them.
+
+Tuki has no asymmetric cryptography or Node cipher objects yet. These functions exist so
+that packages which reference them while loading, such as jose's Node build, still load.
+Calling one throws an `Error` with code `ERR_NOT_IMPLEMENTED`:
+
+- `generateKeyPair()`, `generateKeyPairSync()`, `createPublicKey()`, and
+  `createPrivateKey()`
+- `sign()`, `verify()`, `createSign()`, and `createVerify()`
+- `publicEncrypt()`, `publicDecrypt()`, `privateEncrypt()`, and `privateDecrypt()`
+- `diffieHellman()`, `createECDH()`, `createDiffieHellman()`, and `getDiffieHellman()`
+- `createCipheriv()` and `createDecipheriv()`
+
+`getCurves()` and `getCiphers()` return empty arrays because none of the curves or
+ciphers can be used through `node:crypto`. `KeyObject.from()` and `toCryptoKey()` are not
+available.
 
 ## Asynchronous work
 

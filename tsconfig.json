@@ -179,6 +179,7 @@
       "tuki:node-net/*": ["./extensions/node/js/net/*"],
       "tuki:node-dns/*": ["./extensions/node/js/dns/*"],
       "tuki:node/util-brands": ["./extensions/node/js/util/brands.ts"],
+      "tuki:node-crypto/keys": ["./extensions/node/js/crypto_keys.ts"],
       "tuki:node-ffi/*": ["./extensions/node/js/ffi/*"],
       "node:net": ["./extensions/node/js/net/mod.ts"],
       "net": ["./extensions/node/js/net/mod.ts"],

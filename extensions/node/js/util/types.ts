@@ -1,5 +1,8 @@
 import { primordials } from 'tuki:core/primordials';
-import { isCryptoKey as cryptoKeyBrand } from 'tuki:node/util-brands';
+import {
+    isCryptoKey as cryptoKeyBrand,
+    isKeyObject as keyObjectBrand,
+} from 'tuki:node/util-brands';
 import { utilTypeBrand } from 'tuki:node/ops';
 const {
     ArrayBufferIsView,
@@ -82,9 +85,9 @@ export const types = {
         );
     },
     isNativeError: isError,
-    // Tuki has no V8 External or Node KeyObject value type.
+    // Tuki has no V8 External value type.
     isExternal: (_value: unknown) => false,
-    isKeyObject: (_value: unknown) => false,
+    isKeyObject: keyObjectBrand,
     isCryptoKey: cryptoKeyBrand,
     isArgumentsObject: (value: unknown) => utilTypeBrand(value, 'isArgumentsObject'),
     isAsyncFunction: (value: unknown) => utilTypeBrand(value, 'isAsyncFunction'),
