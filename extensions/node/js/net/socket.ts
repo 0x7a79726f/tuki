@@ -515,6 +515,9 @@ export class Socket extends Duplex {
         }
         if (data === undefined) {
             this.push(null);
+            // Like Node's onStreamRead, read once more so 'end' is emitted (and the socket
+            // can auto-destroy) even when nobody consumes the readable side.
+            this.read(0);
             return;
         }
         this.#readBytes += tcp.length(data);
