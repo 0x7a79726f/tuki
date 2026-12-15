@@ -101,7 +101,7 @@ lists use canonical names. Filesystem-shaped identities and drive-letter namespa
 
 Selecting extensions controls which native APIs and built-in modules are installed.
 It is not a complete security sandbox. Filesystem source loading remains part of
-core, and LibJS execution/resource limits remain outside this change.
+core. Extension selection does not impose LibJS execution or resource limits.
 
 ## Lazy built-in modules
 
@@ -367,16 +367,9 @@ Extension maps use the same cached structured-frame mapping as user TypeScript.
 `Error.stackTraceLimit` and `Error.prepareStackTrace` overrides apply to them too. See
 [module loading](/docs/modules).
 
-## Rust embedding changes
+## Rust embedding API
 
-- `tuki_core::Tuki::new()` now constructs the minimal engine. This is also true of
-  the core type re-exported by `tuki-runtime`. Use `tuki_runtime::builder().build()`
-  to retain the previous standard API set.
-- The old centralized `get_builtin`/`resolve_builtin` helpers and resolver/loader
-  constructors were replaced by registry construction through the runtime builder.
-- Encoding implementation types moved from core to `tuki-encoding`. Native API
-  bindings moved to their owning extension crates. Private JS identities changed
-  from `tuki:core/*` to owner namespaces. Public module names and aliases did not change.
+Use `tuki_core::Tuki::new()` for the minimal engine and `tuki_runtime::builder().build()` for the standard API set. Register built-in modules through the runtime builder's extension registry. Encoding types live in `tuki-encoding`; native API bindings live in their extension crates.
 
 - `tuki_runtime::ProcessConfig` (from `tuki_node`) supplies `process.argv`, `argv0`,
   `execArgv`, `execPath`, and `env` through `RuntimeBuilder::state`. Embedded runtimes
@@ -394,7 +387,7 @@ Extension maps use the same cached structured-frame mapping as user TypeScript.
 - `tuki_transpiler::build::emit_commit_hash` is the build script helper behind the commit
   metadata.
 
-- The engine is LibJS instead of QuickJS, and the `rquickjs` re-export is gone. Native code
+- Native code
   uses `tuki_core::values`: `Ctx` is a copyable handle passed by value, values carry the
   `'js` lifetime of the call that produced them, and `Persistent` holds a value across
   calls. Extension initializers and built-in module loaders take `Ctx<'_>` by value. See
@@ -415,7 +408,7 @@ The `fetch` Cargo feature installs `Headers`, `Request`, `Response`, and `FormDa
 It enables the blob, URL, and event features and their transitive dependencies. The
 interfaces support local body construction and consumption, including Web Streams and
 multipart form data. The global `fetch()` function uses a pooled Rust HTTP client and native response
-byte streams. Uploads are currently buffered. HTTP(S), runtime-local blob URLs and file URLs are supported; browser policies are not implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
+byte streams. Uploads are buffered. HTTP(S), runtime-local blob URLs and file URLs are supported; browser policies are not implemented. The minimal builder can register `tuki_fetch::init()` with its dependencies.
 
 When the Node and Blob features are both enabled, the standard runtime also registers `tuki_node::stream::init()` (`node-stream`). It depends on `node`, `streams`, and `blob` and exposes the Node stream family, Web adapters, process stdio, TTY and child processes without changing the WHATWG Streams extension's implementation.
 

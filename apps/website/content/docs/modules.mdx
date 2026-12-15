@@ -315,9 +315,7 @@ throw `ERR_NOT_IMPLEMENTED`.
 
 Some exports exist so that code written for Node loads, but they do not have Node's effect:
 
-- Tuki does not apply source maps to stack traces. `getSourceMapsSupport()` reports support
-  as disabled, `setSourceMapsSupport()` validates its arguments and changes nothing, and
-  `findSourceMap()` returns `undefined`, as Node does without `--enable-source-maps`.
+- The Node source map control APIs are incomplete: `getSourceMapsSupport()` reports support as disabled, `setSourceMapsSupport()` validates arguments without changing state, and `findSourceMap()` returns `undefined`. Tuki's own [native source mapping](#native-source-mapping) operates independently of these APIs.
 - `register()` and `registerHooks()` validate their arguments, warn once, and install no
   hooks.
 - There is no compile cache. `enableCompileCache()` returns the `FAILED` status,
@@ -363,8 +361,7 @@ Local untyped files without wrapper references default to ESM for compatibility 
 existing Tuki applications. Node treats them as CommonJS. Format detection uses Oxc's
 grammar, so it can accept syntax LibJS later rejects. TypeScript
 under `node_modules` is supported by Tuki when runtime transpilation is enabled; Node's
-own TypeScript loader has different restrictions. JSX and decorator configuration remain
-outside this milestone.
+own TypeScript loader has different restrictions. Tuki does not read JSX or decorator configuration from TypeScript project files.
 
 `import.meta.resolve` currently requires package targets to exist. Node can return a
 missing exported target URL. Nonexistent relative targets do match Node's behavior.
@@ -414,8 +411,7 @@ until there is an explicit user-facing configuration. There is no implicit JSX
 runtime or React dependency.
 
 The Oxc APIs used here accept programmatic options, not a native tsconfig file
-reader. Tuki does not discover `tsconfig.json`, resolve `paths` aliases, or introduce
-a separate config parser in this phase.
+reader. Tuki does not discover `tsconfig.json` or resolve `paths` aliases.
 
 ```sh
 # Default: runtime TypeScript support enabled.

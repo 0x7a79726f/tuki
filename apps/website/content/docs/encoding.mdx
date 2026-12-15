@@ -171,9 +171,6 @@ Compatibility boundaries:
   memory. The host allocation limit is 2 GiB minus one byte, and exported maximum
   constants differ from Node's platform-dependent limits. Exact Node error codes,
   wording, deprecation warnings, and custom inspector hooks are not reproduced.
-- The module does not implement Blob, File, transcode, resolveObjectURL, or the
-  newer Node.js 26 stringLength API. This is not full node:buffer compatibility.
-- The existing filesystem subset still uses string paths and does not implement
-  descriptors, URL/Buffer paths, AbortSignal, or the full filesystem option set.
-- Validation was performed on macOS arm64 with Node.js 24.22.1. Linux and Windows
-  execution remain unverified.
+- With the Blob extension enabled, `node:buffer` exports the global `Blob` and `File` constructors. Other Node buffer APIs, including `transcode`, are incomplete.
+- Filesystem paths accept strings, UTF-8 Buffer or Uint8Array values, and `file:` URLs. See [Node.js compatibility](/docs/node-compat) for filesystem descriptor support and limitations.
+

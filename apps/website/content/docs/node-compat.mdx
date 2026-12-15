@@ -441,7 +441,7 @@ output and callbacks. It does not flush asynchronous streams.
 Unix pending reads and writes use cancellable readiness waits and leave host descriptor
 flags unchanged. Embedders must coordinate access to shared stdin and pipe output across
 runtimes or other host writers. Windows console encoding and cancellation behavior are
-initial implementations; terminal mode is handled by `node:tty`.
+implementations; terminal mode is handled by `node:tty`.
 
 ## `node:readline`
 
@@ -527,7 +527,7 @@ runtime teardown; resize watching is unreferenced. Unix accepts borrowed termina
 file descriptors; Windows supports standard console descriptors. Exact color detection,
 Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
-The deprecated `node:constants` module merges `os.constants` (`dlopen`, `errno`, `priority`, `signals`) and `fs.constants` into one frozen object, as Node does. Node also merges `crypto.constants`, which Tuki does not have yet, so those keys are missing.
+The deprecated `node:constants` module merges `os.constants` (`dlopen`, `errno`, `priority`, `signals`) and `fs.constants` into one frozen object, as Node does. Node also merges `crypto.constants`; consult the implementation for the constants exposed by this deprecated module.
 
 `node:fs` includes synchronous and callback descriptor operations (open, close, read, write, readv, writev, fstat, fsync, fdatasync, ftruncate, fchmod, fchown, futimes) and numeric descriptors for whole-file reads and writes. Descriptor IDs are runtime-local rather than native handles. Use process.stdin for cancellable asynchronous input on fd 0.
 
@@ -546,7 +546,7 @@ File streams (`fs.createReadStream`, `fs.createWriteStream`, and corresponding F
 the descriptor. Custom filesystem implementations and exact Node stream lifecycle parity
 are deferred.
 
-`node:child_process` provides initial `spawn`, `spawnSync` and `ChildProcess` implementations with streamed stdio, lifecycle events and process control. Standard streams can forward runtime-owned filesystem descriptors.
+`node:child_process` provides `spawn`, `spawnSync` and `ChildProcess` implementations with streamed stdio, lifecycle events and process control. Standard streams can forward runtime-owned filesystem descriptors.
 
 `exec`, `execFile`, `execSync`, and `execFileSync` provide buffered subprocess execution with output limits, encoding, callbacks, and `util.promisify` integration for asynchronous execution. Basic JSON IPC is provided by fork and an optional fourth stdio entry.
 
@@ -668,7 +668,7 @@ implemented.
 
 ## `node:cluster`
 
-The Node Streams descriptor includes initial process clustering built on child_process
+The Node Streams descriptor includes process clustering built on child_process
 fork and JSON IPC. Primary and worker identity, worker creation, setup, messages,
 online/fork/disconnect/exit events and graceful disconnection are supported.
 Workers initialize before their entrypoint executes, even without importing cluster.

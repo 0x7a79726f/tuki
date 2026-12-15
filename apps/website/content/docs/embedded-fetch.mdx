@@ -39,7 +39,7 @@ module state and run sequentially on the owning VM thread. Handler rejections an
 invalid responses become Rust errors rather than automatic 500 responses. The host
 owns routing, HTTP framing (including HEAD), limits, timeouts, and any networking.
 
-The first API accepts a buffered request with an absolute HTTP(S) URI and returns a
+`dispatch_fetch()` accepts a buffered request with an absolute HTTP(S) URI and returns a
 buffered response. A stream returned by JavaScript is consumed before Rust receives
 the response; incremental response streaming, per-request cancellation, and worker
 pooling are not included. Unrelated pending tasks are retained, but JavaScript only

@@ -1,45 +1,9 @@
 ---
-title: December stabilization
-description: Audit scope, verified fixes and remaining validation limits.
+title: Native call performance
+description: Native operation benchmarks recorded on December 14, 2026.
 ---
 
-The December 14 pass began at `b16a8d1`, covering the preceding 349 commits after
-`8c44ec4`. That history changed 675 files. The scope includes transports, Fetch,
-streams, filesystem descriptors, cryptography, async context, workers, subprocesses,
-IPC, SQLite, native addons, CLI execution, module loading and compatibility tooling.
-
-The review follows resource ownership, native invocation, cancellation and callback
-boundaries. Passing focused regressions does not establish complete compatibility or
-prove the absence of memory and concurrency defects throughout that history.
-
-## Corrections
-
-- Gzip decompression reads every concatenated member and checks later members for
-  truncation, invalid data and output limits.
-- Destroying an HTTP response releases its socket. Complete unsent responses infer
-  their byte length without adding chunk framing.
-- Writable finalization follows the checked Node ordering while keeping finish events
-  and user callbacks deferred.
-- Message ports, workers, IPC and UDP restore their resource context for each delivery.
-- Closing the last broadcast port removes its name from the native registry.
-- Native async work retains its creation context until completion.
-- Type checking resolves the recently registered modules and their native declarations.
-  Worker conformance cases register with the test harness instead of producing an empty run.
-
-## HTTP work
-
-Fixed text responses avoid probing ArrayBuffer getters with caught exceptions and
-avoid an encoded JavaScript buffer round trip. Synchronous TCP writes and HTTP head
-parsing borrow rooted, nonshared buffers only while native code uses them. TLS writes
-and asynchronous transport boundaries still take owned snapshots.
-
-HTTP head serialization runs in Rust and validates Latin-1 values before sending.
-Response date, header-map and validation operations use captured intrinsics. Persistent
-handles share their existing revocable root when restored instead of registering a new one.
-
-Short local diagnostics check these paths with verified response bytes. They are not
-the published HTTP benchmark and do not establish the 100,000 requests per second target.
-Use the [published measurements](/docs/benchmarks) for the controlled runtime comparison.
+This page records a historical measurement of Tuki's typed native operation path on December 14, 2026. For current implementation details, see [primitive fast operations](/docs/extensions#primitive-fast-operations).
 
 ## Fast native calls
 
@@ -55,9 +19,9 @@ native entry. Fast calls retain the original function class, diagnostics and GC 
 The assembly interpreter keeps its existing raw native call path and receives a specialized
 primitive entry. No separate evaluator, scheduler or C++ binding is involved.
 
-The console clock and FFI type probes now use `#[op(fast)]`. The renamed-dependency
+In the measured revision, the console clock and FFI type probes used `#[op(fast)]`. The renamed-dependency
 extension fixture verifies the same macro path. Context-dependent HTTP operations keep
-ordinary registration. Strings, typed arrays and runtime state are outside the initial
+ordinary registration. Strings, typed arrays and runtime state are outside the measured
 fast signature support. See [primitive fast operations](/docs/extensions#primitive-fast-operations)
 for the leaf contract and supported types.
 
@@ -89,25 +53,4 @@ cargo build -p tuki-core --example native_calls --release --locked
 LIBJS_JIT=off ./target/release/examples/native_calls 1000000 9
 ```
 
-## Validation limits
-
-Local validation uses focused regressions, native ownership tests, formatting, type
-checking and release builds with and without runtime TypeScript. It does not run the
-upstream Node or WPT suites, the npm compatibility suite or the long HTTP benchmark.
-Those remain CI responsibilities and publish through the compatibility branch.
-
-The strict workspace Clippy check now passes with and without TypeScript support. To
-preserve the public API, `Object::define_descriptor` keeps its signature with an
-argument-count allowance. Other allowances are limited to private operations whose
-parameters mirror their JavaScript call and to Windows-only casts.
-
-The Windows fixes for `readdir()` on a file and JavaScript-form `realpath()` errors follow
-libuv and Node's observed CI results but were not run locally. Known divergences remain:
-`structuredClone()` cannot transfer a `MessagePort`, and on Windows an empty
-`USERPROFILE` makes `os.homedir()` return an empty string where Node throws `ENOENT`.
-
-Both AArch64 and x86-64 fast-call lowering compile in the focused JIT regression.
-Native execution is checked locally on macOS ARM64. Linux, Windows, native x86-64
-execution, prolonged stress, native allocator analysis and
-sanitizer coverage require separate validation. HTTP timeout options, diagnostics
-instrumentation and Node-API support retain their documented partial scope.
+The measured implementation ran natively on macOS ARM64. The results do not establish native execution performance on Linux, Windows or x86-64. The focused JIT regression compiled lowering for both AArch64 and x86-64.

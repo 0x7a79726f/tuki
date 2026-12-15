@@ -11,11 +11,12 @@ Windows SDK, and the MSVC toolchain. See [engine setup](/docs/libjs) for platfor
 ```sh
 git clone https://github.com/tukijs/tuki.git
 cd tuki
+python tools/libjs/prepare_sources.py
 cargo build --release --locked -p tuki-cli
 ```
 
 Cargo downloads checksum-verified native archives through `libjs-sys`. Building Tuki does
-not require Node.js, pnpm, or a separate native dependency bootstrap.
+not require Node.js, pnpm, or a native dependency source build.
 
 Create `example.ts`:
 
@@ -70,7 +71,7 @@ Running without a file, `--eval`, or `--print` starts the interactive
 [REPL](/docs/node-compat#noderepl). Enter `.exit` or press Ctrl+D to close it.
 
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the
-file to disable LibJS's optimizing JIT and run in the interpreter. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
+file to disable both the LibJS and LibWasm JITs. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
 and package.json script execution. It does not generally accept all Node.js runtime flags. `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies
 the engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.
 

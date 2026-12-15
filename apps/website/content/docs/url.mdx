@@ -135,7 +135,7 @@ handling, exact package-map targets and file URL validation. Regression tests co
 empty query and fragment markers, encoded filenames and OS symlink traversal before
 URL dot-segment normalization. Existing module tests also run unchanged.
 
-The legacy parser has not yet been wired to emit its deprecation warnings through `process.emitWarning()`. URLPattern group records use pattern-name order;
+The legacy parser does not emit deprecation warnings through `process.emitWarning()`. URLPattern group records use pattern-name order;
 Node's Ada bridge enumerates a C++ `unordered_map`, whose order depends on its
 standard library. Capture names, values and unmatched groups are preserved. Error
 messages generated directly by the JavaScript engine can differ from V8's wording.

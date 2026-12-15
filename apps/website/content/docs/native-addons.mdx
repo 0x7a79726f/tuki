@@ -3,13 +3,13 @@ title: 'Native addons (Node-API)'
 description: 'Partial native addon loading and ABI compatibility.'
 ---
 
-The standard runtime installs the Node-API extension. CommonJS require() and
-process.dlopen() can load supported precompiled Node-API addons. Tuki does not support
+The standard runtime installs the Node-API extension. CommonJS `require()` and
+`process.dlopen()` can load supported precompiled Node-API addons. Tuki does not support
 V8, NAN or the Node C++ ABI, and does not claim full Node-API conformance.
 
 The implementation covers portions of registration, handles, primitive and object
 values, functions, classes, references, exceptions, typed arrays, promises, native
-work and thread-safe callbacks. Node-API coverage is partial.
+work and thread-safe callbacks.
 
 Async work completion uses the context captured by `napi_create_async_work()`, even
 when the addon queues the work from another context. Context roots stay on the VM

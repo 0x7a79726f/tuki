@@ -121,8 +121,7 @@ let copy = deserialize_with_transfer(serialized)?;
 
 `serialize_with_transfer` returns a `SerializedTransfer`: the byte record, the data of the
 transferred buffers, the shared buffers it refers to, and the serializable platform objects it
-recorded. It is tied to its runtime's
-lifetime, so it cannot yet cross threads. The implementation adapts Ladybird's LibWeb
+recorded. The record is tied to its runtime's lifetime and cannot cross threads. The implementation adapts Ladybird's LibWeb
 `structured_serialize` module at revision `6a723286c2e4fe07ae6b2029812530e47e8799e7`,
 under its BSD-2-Clause license, without linking LibWeb.
 
