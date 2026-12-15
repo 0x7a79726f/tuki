@@ -1058,6 +1058,15 @@
     "lines": 10
   },
   {
+    "id": "npm/wasi.mjs",
+    "suite": "npm",
+    "mode": "npm",
+    "runtimes": ["tuki"],
+    "file": "tests/npm-smoke/wasi.mjs",
+    "timeout": 120000,
+    "lines": 4
+  },
+  {
     "id": "npm/smoke.cjs",
     "suite": "npm",
     "mode": "npm",
