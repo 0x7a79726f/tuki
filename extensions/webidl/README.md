@@ -8,9 +8,7 @@ No public JavaScript globals or native operations. The private modules `tuki:web
 
 ## Integration
 
-Runtime extension name: `webidl`. No required extensions.
-
-Included by the standard runtime through its `webidl` Cargo feature. Embedders using the minimal core builder must register `tuki_webidl::init()` and all required dependencies (including transitive ones).
+Runtime extension name and Cargo feature: `webidl`. It has no extension dependencies. The standard runtime enables it through its dependent APIs. Minimal embedders register `tuki_webidl::init()` explicitly.
 
 Used by crypto, encoding, events, structured cloning, and Fetch. The MIME parser is shared with the Node extension, so `node:util` does not need Fetch installed. API implementations call converters in the order specified by their IDL declarations. Node-specific argument validation remains separate. There is no IDL parser or binding generator.
 

@@ -46,14 +46,14 @@ Do not mix manual placeholders with template interpolations or interpolate
 identifiers, operators, keywords or other SQL fragments. The tag is for data
 values only. Use a string with manually bound parameters for other queries.
 
-## Coverage
+## Supported operations
 
-Implemented: database lifecycle, string paths, transactions, prepared statements,
+The module supports database lifecycle, string paths, transactions, prepared statements,
 positional and named bindings, row objects and arrays, BigInts, BLOBs, lazy
 iteration, SQL and column metadata, timeout, foreign-key and defensive options,
 and opt-in SQLite extension loading.
 
-Not implemented yet: user-defined scalar/aggregate/window functions, session
+Unsupported operations include user-defined scalar/aggregate/window functions, session
 changesets, backup, authorizer callbacks, SQLTagStore, URL/Buffer database paths,
-and full Node.js conformance. All operations are synchronous and can block the
+and other Node-specific APIs. All operations are synchronous and can block the
 runtime thread.

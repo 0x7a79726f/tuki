@@ -11,9 +11,9 @@ Execute on the owning thread inside an active Tokio runtime.
 
 ## Cargo features
 
-The default features are `standard` and `typescript`. The former selects console, crypto, encoding, events, structured cloning, timers, filesystem and Node compatibility. Web IDL is enabled transitively.
+The default features are `standard` and `typescript`. The `standard` feature selects the Web, Node.js and Tuki API extensions, including workers, Node-API, WebAssembly, Fetch, HTTP, TCP, UDP and filesystem APIs. Web IDL and TLS are enabled through dependencies. The `typescript` feature enables runtime TypeScript transformation.
 
-For a smaller build, disable default features and enable individual extension features. Cargo resolves their dependencies; for instance, `fs` enables `node` and `encoding`, and `encoding` enables `webidl`. The `node-crypto` descriptor is installed only when both `node` and `crypto` are enabled.
+For a smaller build, disable default features and enable individual extension features. Cargo resolves their dependencies; for instance, `fs` enables `node`, `encoding`, `url` and `blob`; `encoding` enables `webidl`. The `node-crypto` descriptor is installed only when both `node` and `crypto` are enabled.
 
 Cargo features decide what is compiled into the runtime. For different API sets per instance, register descriptors using the core builder instead. Neither approach constitutes a security sandbox.
 

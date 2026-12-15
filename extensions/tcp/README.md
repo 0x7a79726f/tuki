@@ -48,11 +48,10 @@ ends the write side on remote EOF; set allowHalfOpen to true to opt out.
 Server.stop() stops accepting and waits for existing connections; stop(true)
 terminates them. A socket and its listener have independent ref/unref state.
 
-The private tuki:tcp/private module defines the pull-based byte transport for
+The private `tuki:tcp/private` module defines the pull-based byte transport for
 the node:net adapter. It is not a user-facing API. OS errors retain their
 native errno, error kind and syscall; translation to libuv error codes belongs
-in the Node adapter. TLS is supported through shared Rustls configuration. Unix sockets, named pipes,
-custom lookup, connect cancellation and Happy Eyeballs remain incomplete.
+in the Node adapter. TLS is supported through shared Rustls configuration. The public `tuki:tcp` API does not expose the full Node socket option set. For IPC sockets and Node-specific behavior, see [`node:net`](../node/js/net).
 
 For one-shot use, `listen(options)` and `await connect(options)` are
 convenience functions equivalent to constructing a Server or Client and

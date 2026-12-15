@@ -23,8 +23,7 @@ All extension modules and native operations are private. Trusted dependents use
 `tuki:url/private` through a dependency and a grant. There is no public `tuki:url`
 module because applications use the standardized globals.
 
-Object URL creation and revocation are deferred until Blob exists. Neither method
-is exposed. See [URL behavior and backend choices](../../apps/website/content/docs/url.mdx),
+When the Blob extension is enabled, its `blob-url` descriptor adds `URL.createObjectURL()` and `URL.revokeObjectURL()`. Object URLs are local to the runtime. See [URL behavior and backend choices](../../apps/website/content/docs/url.mdx),
 [Node compatibility](../../apps/website/content/docs/node-compat.mdx), and [measurements](../../apps/website/content/docs/benchmarks/url.mdx).
 
 The extension shares Ada with the module loader through `tuki-url-native`. Ada's

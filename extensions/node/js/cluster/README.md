@@ -9,10 +9,9 @@ On Linux and macOS, nonexclusive TCP, HTTP and HTTPS listeners share ports via S
 The primary coordinates endpoint selection, including listen(0), and reports listening events.
 Each worker accepts connections directly from the kernel; distribution is OS-dependent, not
 Node's primary-owned round-robin scheduling. Exclusive listeners bind independently. Shared
-ports are not supported on Windows or other targets yet. Native handle passing, UDP clustering,
+ports are unsupported on Windows and other targets. Native handle passing, UDP clustering,
 and inspector port allocation remain unsupported.
 
 The advanced serialization option uses Tuki's structured records for cyclic object graphs,
-BigInt, Date, RegExp, Map, Set, ArrayBuffer, typed arrays and Error values. Buffer currently
-arrives as Uint8Array. SharedArrayBuffer, runtime-local platform objects, native handles and
+BigInt, Date, RegExp, Map, Set, ArrayBuffer, typed arrays and Error values. Buffer values arrive as Uint8Array. SharedArrayBuffer, runtime-local platform objects, native handles and
 V8 wire interoperability are not supported.
