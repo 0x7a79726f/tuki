@@ -3,14 +3,24 @@
 //! The extension has no Node.js dependency. `node:crypto` lives in the `node-crypto`
 //! extension, which reuses these operations through a private-access grant.
 
+pub mod asymmetric;
 pub mod digest;
 pub mod gcm;
 mod jobs;
 pub mod kdf;
+mod key_ops;
 mod ops;
 pub mod prime;
 pub mod random;
 
+use key_ops::{
+    asymmetric_decrypt, asymmetric_encrypt, asymmetric_generate, asymmetric_generate_async,
+    asymmetric_key_curve, asymmetric_key_equals, asymmetric_key_export_der,
+    asymmetric_key_export_jwk, asymmetric_key_export_pem, asymmetric_key_from_der,
+    asymmetric_key_from_jwk, asymmetric_key_from_pem, asymmetric_key_is_private,
+    asymmetric_key_modulus_length, asymmetric_key_public, asymmetric_key_public_exponent,
+    asymmetric_key_type, asymmetric_sign, asymmetric_verify,
+};
 use ops::{
     aes_gcm_decrypt, aes_gcm_encrypt, create_hash, create_hmac, digest_async, digest_copy,
     digest_final, digest_length, digest_update, hmac_sign, hmac_verify, key_byte_length,
@@ -70,6 +80,25 @@ extension! {
         prime_generate_async,
         prime_check_sync,
         prime_check_async,
+        asymmetric_key_from_pem,
+        asymmetric_key_from_der,
+        asymmetric_key_from_jwk,
+        asymmetric_key_public,
+        asymmetric_key_is_private,
+        asymmetric_key_type,
+        asymmetric_key_curve,
+        asymmetric_key_modulus_length,
+        asymmetric_key_public_exponent,
+        asymmetric_key_export_der,
+        asymmetric_key_export_pem,
+        asymmetric_key_export_jwk,
+        asymmetric_key_equals,
+        asymmetric_sign,
+        asymmetric_verify,
+        asymmetric_encrypt,
+        asymmetric_decrypt,
+        asymmetric_generate,
+        asymmetric_generate_async,
     ],
     modules = {
         tuki {

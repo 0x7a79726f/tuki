@@ -10,6 +10,7 @@ extension! {
         tuki {
             Private "node-crypto/util-bootstrap" => ts("util/crypto_bootstrap.ts"),
             Private "node-crypto/keys" => ts("crypto_keys.ts"),
+            Private "node-crypto/asymmetric" => ts("crypto_asymmetric.ts"),
         }
         node {
             "crypto" => ts("crypto.ts"),

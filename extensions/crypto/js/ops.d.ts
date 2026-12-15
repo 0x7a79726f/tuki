@@ -10,6 +10,82 @@ declare module 'tuki:crypto/ops' {
         readonly [keyBrand]: true;
     }
 
+    const asymmetricKeyBrand: unique symbol;
+
+    /** An RSA, EC or Ed25519 key owned by a `KeyObject`. */
+    export interface NativeAsymmetricKey {
+        readonly [asymmetricKeyBrand]: true;
+    }
+
+    export function asymmetricKeyFromPem(text: string): NativeAsymmetricKey;
+    export function asymmetricKeyFromDer(
+        data: Uint8Array,
+        encoding: string,
+        isPrivate: boolean,
+    ): NativeAsymmetricKey;
+    /** Members are kty, crv, n, e, d, p, q, x and y, with empty strings when absent. */
+    export function asymmetricKeyFromJwk(members: string[]): NativeAsymmetricKey;
+    export function asymmetricKeyPublic(key: NativeAsymmetricKey): NativeAsymmetricKey;
+    export function asymmetricKeyIsPrivate(key: NativeAsymmetricKey): boolean;
+    export function asymmetricKeyType(key: NativeAsymmetricKey): string;
+    /** The OpenSSL curve name, or an empty string for keys other than EC keys. */
+    export function asymmetricKeyCurve(key: NativeAsymmetricKey): string;
+    /** The modulus length in bits, or 0 for keys other than RSA keys. */
+    export function asymmetricKeyModulusLength(key: NativeAsymmetricKey): number;
+    export function asymmetricKeyPublicExponent(key: NativeAsymmetricKey): Uint8Array;
+    export function asymmetricKeyExportDer(key: NativeAsymmetricKey, encoding: string): Uint8Array;
+    export function asymmetricKeyExportPem(key: NativeAsymmetricKey, encoding: string): string;
+    /** Alternating member names and values. */
+    export function asymmetricKeyExportJwk(key: NativeAsymmetricKey): string[];
+    export function asymmetricKeyEquals(
+        left: NativeAsymmetricKey,
+        right: NativeAsymmetricKey,
+    ): boolean;
+    /** An empty digest selects the key type's default. */
+    export function asymmetricSign(
+        key: NativeAsymmetricKey,
+        digest: string,
+        data: Uint8Array,
+        pss: boolean,
+        saltLength: number,
+        p1363: boolean,
+    ): Uint8Array;
+    export function asymmetricVerify(
+        key: NativeAsymmetricKey,
+        digest: string,
+        data: Uint8Array,
+        signature: Uint8Array,
+        pss: boolean,
+        saltLength: number,
+        p1363: boolean,
+    ): boolean;
+    export function asymmetricEncrypt(
+        key: NativeAsymmetricKey,
+        data: Uint8Array,
+        oaep: boolean,
+        oaepDigest: string,
+        label: Uint8Array,
+    ): Uint8Array;
+    export function asymmetricDecrypt(
+        key: NativeAsymmetricKey,
+        data: Uint8Array,
+        oaep: boolean,
+        oaepDigest: string,
+        label: Uint8Array,
+    ): Uint8Array;
+    export function asymmetricGenerate(
+        type: string,
+        modulusLength: number,
+        publicExponent: Uint8Array,
+        curve: string,
+    ): NativeAsymmetricKey;
+    export function asymmetricGenerateAsync(
+        type: string,
+        modulusLength: number,
+        publicExponent: Uint8Array,
+        curve: string,
+    ): Promise<NativeAsymmetricKey>;
+
     export function randomFill(view: Uint8Array): void;
     export function randomBytes(size: number): Uint8Array;
     export function randomBytesAsync(size: number): Promise<Uint8Array>;

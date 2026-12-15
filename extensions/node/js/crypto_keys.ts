@@ -1,8 +1,19 @@
-// Node's KeyObject API. Only secret keys are supported because Tuki has no asymmetric
-// cryptography or Node cipher objects yet. The unsupported functions exist so that
-// packages which reference them at load time, such as `promisify(crypto.generateKeyPair)`
-// in jose, still load. They throw ERR_NOT_IMPLEMENTED when called.
-import { randomBytes as nativeRandomBytes } from 'tuki:crypto/ops';
+// Node's KeyObject classes for secret, RSA, EC and Ed25519 keys. Diffie-Hellman, ECDH,
+// raw RSA and cipher functions are not implemented. They exist so that packages which
+// reference them while loading still load, and they throw ERR_NOT_IMPLEMENTED when called.
+import {
+    asymmetricKeyCurve,
+    asymmetricKeyEquals,
+    asymmetricKeyExportDer,
+    asymmetricKeyExportJwk,
+    asymmetricKeyExportPem,
+    asymmetricKeyIsPrivate,
+    asymmetricKeyModulusLength,
+    asymmetricKeyPublicExponent,
+    asymmetricKeyType,
+    randomBytes as nativeRandomBytes,
+} from 'tuki:crypto/ops';
+import type { NativeAsymmetricKey } from 'tuki:crypto/ops';
 import { bufferFrom, bufferToString, fromBytes } from 'tuki:node/buffer';
 import {
     codedError,
@@ -20,6 +31,7 @@ import { isArrayBuffer, nativeBytes } from 'tuki:encoding/bytes';
 import { primordials } from 'tuki:core/primordials';
 
 const {
+    BigInt,
     Error,
     Uint8Array,
     ArrayBufferIsView,
@@ -34,13 +46,22 @@ const SECRET_KEY_INPUT = 'an instance of ArrayBuffer, Buffer, TypedArray, or Dat
 
 let isKeyObjectValue: (value: unknown) => boolean;
 let secretKeyBytes: (key: SecretKeyObject) => Uint8Array;
+let nativeKeyOf: (key: AsymmetricKeyObject) => NativeAsymmetricKey;
 
-// Only this module can create the handle, so user code cannot construct keys directly.
+// Only this module can create handles, so user code cannot construct keys directly.
 class SecretKeyHandle {
     readonly bytes: Uint8Array;
 
     constructor(bytes: Uint8Array) {
         this.bytes = bytes;
+    }
+}
+
+class AsymmetricKeyHandle {
+    readonly native: NativeAsymmetricKey;
+
+    constructor(native: NativeAsymmetricKey) {
+        this.native = native;
     }
 }
 
@@ -56,7 +77,10 @@ export class KeyObject {
             throw invalidArgValue('type', type, 'is invalid');
         }
 
-        if (!(handle instanceof SecretKeyHandle) || type !== 'secret') {
+        const secret = handle instanceof SecretKeyHandle;
+        const asymmetric = handle instanceof AsymmetricKeyHandle;
+
+        if ((type === 'secret' && !secret) || (type !== 'secret' && !asymmetric)) {
             throw invalidArgType('handle', 'of type object', handle);
         }
 
@@ -74,8 +98,15 @@ export class KeyObject {
 
         const other = otherKeyObject as KeyObject;
 
-        if (other.type !== this.#type || this.#type !== 'secret') {
+        if (other.type !== this.#type) {
             return false;
+        }
+
+        if (this.#type !== 'secret') {
+            return asymmetricKeyEquals(
+                nativeKeyOf(this as unknown as AsymmetricKeyObject),
+                nativeKeyOf(other as AsymmetricKeyObject),
+            );
         }
 
         const left = secretKeyBytes(this as unknown as SecretKeyObject);
@@ -144,6 +175,173 @@ class SecretKeyObject extends KeyObject {
 
         return fromBytes(copyBytes(this.#bytes));
     }
+}
+
+type JwkObject = Record<string, string>;
+
+function exportJwk(native: NativeAsymmetricKey): JwkObject {
+    const members = asymmetricKeyExportJwk(native);
+    const jwk: JwkObject = {};
+
+    for (let index = 0; index < members.length; index += 2) {
+        jwk[members[index]] = members[index + 1];
+    }
+
+    return jwk;
+}
+
+function bigIntFromBytes(bytes: Uint8Array): bigint {
+    let value = BigInt(0);
+
+    for (let index = 0; index < bytes.length; index++) {
+        value = value * BigInt(256) + BigInt(bytes[index]);
+    }
+
+    return value;
+}
+
+const PUBLIC_ENCODINGS = ['spki', 'pkcs1'];
+const PRIVATE_ENCODINGS = ['pkcs1', 'pkcs8', 'sec1'];
+
+/**
+ * Validate a `{ format, type }` key encoding as Node's `parseKeyEncoding` does. `name` is the
+ * option path used in error messages, such as `options` or `options.publicKeyEncoding`.
+ */
+export function validateKeyEncoding(
+    encoding: object,
+    isPrivate: boolean,
+    keyType: string | undefined,
+    name: string,
+): void {
+    const format = encoding['format'];
+
+    if (format === 'jwk') {
+        return;
+    }
+
+    if (format !== 'pem' && format !== 'der') {
+        throw invalidArgValue(`${name}.format`, format, 'is invalid');
+    }
+
+    const type = encoding['type'];
+    const allowed = isPrivate ? PRIVATE_ENCODINGS : PUBLIC_ENCODINGS;
+    let known = false;
+
+    for (let index = 0; index < allowed.length; index++) {
+        if (allowed[index] === type) {
+            known = true;
+        }
+    }
+
+    if (!known) {
+        throw invalidArgValue(`${name}.type`, type, 'is invalid');
+    }
+
+    if (keyType !== undefined && type === 'pkcs1' && keyType !== 'rsa') {
+        throw codedError(
+            Error,
+            'ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS',
+            'The selected key encoding pkcs1 can only be used for RSA keys.',
+        );
+    }
+
+    if (keyType !== undefined && type === 'sec1' && keyType !== 'ec') {
+        throw codedError(
+            Error,
+            'ERR_CRYPTO_INCOMPATIBLE_KEY_OPTIONS',
+            'The selected key encoding sec1 can only be used for EC keys.',
+        );
+    }
+
+    if (isPrivate && (encoding['cipher'] !== undefined || encoding['passphrase'] !== undefined)) {
+        throw codedError(Error, 'ERR_NOT_IMPLEMENTED', 'Encrypting private keys is not supported');
+    }
+}
+
+class AsymmetricKeyObject extends KeyObject {
+    #native: NativeAsymmetricKey;
+
+    static {
+        nativeKeyOf = (key) => key.#native;
+    }
+
+    constructor(type: string, handle: AsymmetricKeyHandle) {
+        super(type, handle);
+        this.#native = handle.native;
+    }
+
+    get asymmetricKeyType(): string {
+        return asymmetricKeyType(this.#native);
+    }
+
+    get asymmetricKeyDetails(): Record<string, unknown> {
+        const keyType = asymmetricKeyType(this.#native);
+
+        if (keyType === 'rsa') {
+            return {
+                modulusLength: asymmetricKeyModulusLength(this.#native),
+                publicExponent: bigIntFromBytes(asymmetricKeyPublicExponent(this.#native)),
+            };
+        }
+
+        if (keyType === 'ec') {
+            return { namedCurve: asymmetricKeyCurve(this.#native) };
+        }
+
+        return {};
+    }
+
+    export(options?: unknown): string | Uint8Array | JwkObject {
+        validateObject(options, 'options');
+
+        const isPrivate = this.type === 'private';
+
+        validateKeyEncoding(options, isPrivate, asymmetricKeyType(this.#native), 'options');
+
+        const format = options['format'];
+
+        if (format === 'jwk') {
+            return exportJwk(this.#native);
+        }
+
+        if (format === 'pem') {
+            return asymmetricKeyExportPem(this.#native, options['type']);
+        }
+
+        return fromBytes(asymmetricKeyExportDer(this.#native, options['type']));
+    }
+}
+
+class PublicKeyObject extends AsymmetricKeyObject {
+    constructor(handle: AsymmetricKeyHandle) {
+        super('public', handle);
+    }
+}
+
+class PrivateKeyObject extends AsymmetricKeyObject {
+    constructor(handle: AsymmetricKeyHandle) {
+        super('private', handle);
+    }
+}
+
+/** Wrap a native key in the KeyObject class that matches its type. */
+export function asymmetricKeyObject(native: NativeAsymmetricKey): KeyObject {
+    const handle = new AsymmetricKeyHandle(native);
+
+    if (asymmetricKeyIsPrivate(native)) {
+        return new PrivateKeyObject(handle);
+    }
+
+    return new PublicKeyObject(handle);
+}
+
+/** The native key of a public or private KeyObject, or undefined for any other value. */
+export function asymmetricKeyMaterial(value: unknown): NativeAsymmetricKey | undefined {
+    if (!isKeyObjectValue(value) || (value as KeyObject).type === 'secret') {
+        return undefined;
+    }
+
+    return nativeKeyOf(value as AsymmetricKeyObject);
 }
 
 function copyBytes(source: Uint8Array): Uint8Array {
@@ -226,52 +424,12 @@ function notImplemented(name: string): never {
     throw codedError(Error, 'ERR_NOT_IMPLEMENTED', `crypto.${name} is not implemented`);
 }
 
-export function generateKeyPair(): void {
-    notImplemented('generateKeyPair');
-}
-
-export function generateKeyPairSync(): never {
-    notImplemented('generateKeyPairSync');
-}
-
-export function createPublicKey(): never {
-    notImplemented('createPublicKey');
-}
-
-export function createPrivateKey(): never {
-    notImplemented('createPrivateKey');
-}
-
-export function sign(): never {
-    notImplemented('sign');
-}
-
-export function verify(): never {
-    notImplemented('verify');
-}
-
-export function createSign(): never {
-    notImplemented('createSign');
-}
-
-export function createVerify(): never {
-    notImplemented('createVerify');
-}
-
-export function publicEncrypt(): never {
-    notImplemented('publicEncrypt');
-}
-
 export function publicDecrypt(): never {
     notImplemented('publicDecrypt');
 }
 
 export function privateEncrypt(): never {
     notImplemented('privateEncrypt');
-}
-
-export function privateDecrypt(): never {
-    notImplemented('privateDecrypt');
 }
 
 export function diffieHellman(): never {
@@ -298,11 +456,12 @@ export function createDecipheriv(): never {
     notImplemented('createDecipheriv');
 }
 
-// Empty because none of the curves or ciphers can be used through node:crypto.
+/** The curves that EC keys can use, by their OpenSSL names. */
 export function getCurves(): string[] {
-    return [];
+    return ['prime256v1', 'secp384r1', 'secp521r1'];
 }
 
+// Empty because no cipher can be used through node:crypto.
 export function getCiphers(): string[] {
     return [];
 }

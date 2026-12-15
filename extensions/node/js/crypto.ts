@@ -51,27 +51,31 @@ import {
     createDecipheriv,
     createDiffieHellman,
     createECDH,
-    createPrivateKey,
-    createPublicKey,
     createSecretKey,
-    createSign,
-    createVerify,
     diffieHellman,
     generateKey,
-    generateKeyPair,
-    generateKeyPairSync,
     generateKeySync,
     getCiphers,
     getCurves,
     getDiffieHellman,
-    privateDecrypt,
     privateEncrypt,
     publicDecrypt,
-    publicEncrypt,
     secretKeyMaterial,
+} from 'tuki:node-crypto/keys';
+import {
+    Sign,
+    Verify,
+    createPrivateKey,
+    createPublicKey,
+    createSign,
+    createVerify,
+    generateKeyPair,
+    generateKeyPairSync,
+    privateDecrypt,
+    publicEncrypt,
     sign,
     verify,
-} from 'tuki:node-crypto/keys';
+} from 'tuki:node-crypto/asymmetric';
 import { byteView, isArrayBuffer, nativeBytes } from 'tuki:encoding/bytes';
 import { primordials } from 'tuki:core/primordials';
 
@@ -1119,6 +1123,8 @@ export function checkPrimeSync(candidate: unknown, options: unknown = {}): boole
 export { webcrypto, subtle, getRandomValues };
 export {
     KeyObject,
+    Sign,
+    Verify,
     constants,
     createCipheriv,
     createDecipheriv,
@@ -1149,6 +1155,8 @@ export default {
     Hash,
     Hmac,
     KeyObject,
+    Sign,
+    Verify,
     checkPrime,
     checkPrimeSync,
     constants,
