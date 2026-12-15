@@ -11,6 +11,9 @@ declare module 'tuki:tcp/ops' {
     }
     export type Connection = [unknown, Address, Address, TLSInfo?];
     export type Listener = [unknown, Address];
+    // Unix domain sockets have no IP addresses. A pipe server reports its path instead.
+    export type PipeConnection = [unknown, undefined, undefined];
+    export type PipeListener = [unknown, string];
     export type Outcome<T> = [T, null] | [undefined, [string, number | undefined, string]];
     export function tcpTlsUpgrade(
         handle: unknown,
@@ -38,9 +41,21 @@ declare module 'tuki:tcp/ops' {
         referenced: boolean,
         attemptTimeout: number,
     ): [unknown, Promise<Outcome<Connection | undefined>>];
+    export function tcpBindPath(
+        path: string,
+        backlog: number,
+        readableAll: boolean,
+        writableAll: boolean,
+    ): Promise<Outcome<PipeListener>>;
+    export function tcpConnectPathStart(
+        path: string,
+        referenced: boolean,
+    ): [unknown, Promise<Outcome<PipeConnection | undefined>>];
     export function tcpConnectCancel(handle: unknown): void;
     export function tcpConnectRef(handle: unknown, referenced: boolean): void;
-    export function tcpAccept(handle: unknown): Promise<Outcome<Connection | undefined>>;
+    export function tcpAccept(
+        handle: unknown,
+    ): Promise<Outcome<Connection | PipeConnection | undefined>>;
     export function tcpListenerClose(handle: unknown): void;
     export function tcpListenerRef(handle: unknown, referenced: boolean): void;
     export function tcpHold(handle: unknown): void;

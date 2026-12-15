@@ -688,7 +688,8 @@ export class Agent extends Emitter {
             ':' +
             (opts.port ?? this.defaultPort) +
             ':' +
-            (opts.localAddress ?? '')
+            (opts.localAddress ?? '') +
+            (opts.socketPath ? ':' + opts.socketPath : '')
         );
     }
     _track(socket: any): void {
@@ -728,8 +729,6 @@ function requestOptions(input: any, options: any, protocol: string): any {
     validateHeaderName(result.method);
     if (typeof result.path !== 'string' || /[^\x21-\xff]/.test(result.path))
         throw httpError('ERR_UNESCAPED_CHARACTERS', 'Invalid request path');
-    if (result.socketPath)
-        throw httpError('ERR_NOT_IMPLEMENTED', 'HTTP Unix socket paths are not implemented');
     return result;
 }
 export class ClientRequest extends OutgoingMessage {
@@ -795,11 +794,11 @@ export class ClientRequest extends OutgoingMessage {
                         ...opts,
                         host: opts.hostname,
                         port: opts.port,
-                        path: undefined,
+                        // HTTP paths are not net.connect IPC paths, but socketPath is.
+                        path: opts.socketPath,
                         servername: opts.servername ?? opts.hostname,
                         ALPNProtocols: protocol === 'https:' ? ['http/1.1'] : undefined,
                     };
-                    // HTTP paths are not net.connect IPC paths.
                     delete connectOpts.headers;
                     const attach = (socket: any) => {
                         if (this.socket) return;

@@ -30,7 +30,7 @@ export class Server extends Emitter {
     #opts: any;
     #tls: TLSHooks | undefined;
     #handle: unknown = null;
-    #address: tcp.Address | undefined;
+    #address: tcp.Address | string | undefined;
     #starting = false;
     #closing = false;
     #acceptDone = true;
@@ -61,7 +61,10 @@ export class Server extends Emitter {
         return this.#handle !== null && !this.#closing;
     }
     address() {
-        return this.listening && this.#address ? addressObject(this.#address) : null;
+        if (!this.listening || this.#address === undefined) return null;
+        // Pipe servers report their path.
+        if (typeof this.#address === 'string') return this.#address;
+        return addressObject(this.#address);
     }
     listen(...args: any[]): this {
         if (this.#starting || this.#handle !== null || this.#closing || this.#closeScheduled)
@@ -71,8 +74,12 @@ export class Server extends Emitter {
                 'Listen method has been called more than once without closing',
             );
         const [opts, callback] = options(args, true);
-        if (opts.path !== undefined || opts.fd !== undefined || opts.handle !== undefined)
-            unsupported('IPC and inherited server handles');
+        if (opts.fd !== undefined || opts.handle !== undefined)
+            unsupported('Inherited server handles');
+        if (opts.path !== undefined) {
+            this.#listenPath(opts, callback);
+            return this;
+        }
         const shared =
             getWorker() !== undefined && opts.exclusive !== true && opts.reusePort !== true;
         const reusePort = shared || opts.reusePort === true;
@@ -83,10 +90,7 @@ export class Server extends Emitter {
         const p = port(opts.port ?? 0);
         const host = opts.host ?? '::';
         if (typeof host !== 'string') throw invalidArgType('host', 'of type string', host);
-        let backlog = opts.backlog ?? 511;
-        if (!NumberIsInteger(backlog) || backlog < 0 || backlog > 0x7fffffff)
-            throw codedError(TypeError, 'ERR_OUT_OF_RANGE', 'Invalid backlog');
-        if (backlog === 0) backlog = 511;
+        const backlog = this.#backlog(opts.backlog);
         registerClusterServer(this);
         this.#listenCallback = callback;
         if (callback !== undefined) this.once('listening', callback);
@@ -103,20 +107,46 @@ export class Server extends Emitter {
                 reusePort,
             ),
             noop,
-            (error) => {
-                this.#starting = false;
-                this.#acceptDone = true;
-                unregisterClusterServer(this, error);
-                if (this.#closing) {
-                    this.#settle();
-                    return;
-                }
-                if (callback !== undefined) this.removeListener('listening', callback);
-                this.#listenCallback = undefined;
-                queueNextTick(() => this.emit('error', systemError(error, 'listen', host, p)));
-            },
+            (error) => this.#listenFailed(error, callback, host, p),
         );
         return this;
+    }
+    #listenPath(opts: any, callback: Function | undefined) {
+        const path = opts.path;
+        if (typeof path !== 'string') throw invalidArgType('options.path', 'of type string', path);
+        if (platform === 'win32') unsupported('Windows named pipe servers');
+        if (getWorker() !== undefined) unsupported('IPC servers in cluster workers');
+        if (opts.signal !== undefined) unsupported('Server listen signal');
+        const backlog = this.#backlog(opts.backlog);
+        const readableAll = opts.readableAll === true;
+        const writableAll = opts.writableAll === true;
+        this.#listenCallback = callback;
+        if (callback !== undefined) this.once('listening', callback);
+        this.#starting = true;
+        this.#acceptDone = false;
+        PromisePrototypeThen(
+            tcp.bindPath(path, backlog, readableAll, writableAll),
+            (bound) => this.#bound(bound[0], bound[1], false),
+            (error) => this.#listenFailed(error, callback, path),
+        );
+    }
+    #backlog(value: any): number {
+        const backlog = value ?? 511;
+        if (!NumberIsInteger(backlog) || backlog < 0 || backlog > 0x7fffffff)
+            throw codedError(TypeError, 'ERR_OUT_OF_RANGE', 'Invalid backlog');
+        return backlog === 0 ? 511 : backlog;
+    }
+    #listenFailed(error: unknown, callback: Function | undefined, address: string, p?: number) {
+        this.#starting = false;
+        this.#acceptDone = true;
+        unregisterClusterServer(this, error);
+        if (this.#closing) {
+            this.#settle();
+            return;
+        }
+        if (callback !== undefined) this.removeListener('listening', callback);
+        this.#listenCallback = undefined;
+        queueNextTick(() => this.emit('error', systemError(error, 'listen', address, p)));
     }
     async #listen(
         host: string,
@@ -140,11 +170,14 @@ export class Server extends Emitter {
             if (!fallback) throw error;
             bound = await tcp.bindOptions('0.0.0.0', p, backlog, false, reusePort);
         }
-        this.#starting = false;
         const [handle, address] = bound;
+        clusterServerBound(this, address);
+        this.#bound(handle, address, shared);
+    }
+    #bound(handle: unknown, address: tcp.Address | string, shared: boolean) {
+        this.#starting = false;
         this.#handle = handle;
         this.#address = address;
-        clusterServerBound(this, address);
         if (this.#closing) {
             tcp.closeListener(handle);
             this.#handle = null;
@@ -169,7 +202,7 @@ export class Server extends Emitter {
             if (this.listening) {
                 this.#listenCallback = undefined;
                 this.emit('listening');
-                if (shared) clusterServerListening(address);
+                if (shared) clusterServerListening(address as tcp.Address);
             }
         });
     }
@@ -183,15 +216,15 @@ export class Server extends Emitter {
             }
             if (this.maxConnections !== undefined && this.#connections >= this.maxConnections) {
                 tcp.closeSocket(connection[0]);
-                const local = connection[1],
-                    remote = connection[2];
+                const local = connection[1];
+                const remote = connection[2];
                 this.emit('drop', {
-                    localAddress: local[0],
-                    localPort: local[1],
-                    localFamily: local[2],
-                    remoteAddress: remote[0],
-                    remotePort: remote[1],
-                    remoteFamily: remote[2],
+                    localAddress: local?.[0],
+                    localPort: local?.[1],
+                    localFamily: local?.[2],
+                    remoteAddress: remote?.[0],
+                    remotePort: remote?.[1],
+                    remoteFamily: remote?.[2],
                 });
                 continue;
             }

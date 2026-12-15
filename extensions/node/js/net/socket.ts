@@ -6,6 +6,7 @@ import { Buffer } from 'node:buffer';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import * as tcp from 'tuki:tcp/private';
+import { platform } from 'tuki:node/process-core';
 import type { PreparedTLS } from 'tuki:tls/private';
 import {
     addressObject,
@@ -42,7 +43,11 @@ let upgradeSocket: (
 ) => void;
 let configureTLS: (socket: Socket, context: PreparedTLS) => void;
 let tlsInfo: (socket: Socket) => tcp.TLSInfo | undefined;
-let acceptSocket: (socket: Socket, connection: tcp.Connection, onClose: () => void) => void;
+let acceptSocket: (
+    socket: Socket,
+    connection: tcp.Connection | tcp.PipeConnection,
+    onClose: () => void,
+) => void;
 
 export class Socket extends Duplex {
     connecting = false;
@@ -134,7 +139,7 @@ export class Socket extends Duplex {
     address() {
         return this.#local === undefined ? {} : addressObject(this.#local);
     }
-    #attach(connection: tcp.Connection) {
+    #attach(connection: tcp.Connection | tcp.PipeConnection) {
         if (this.destroyed) {
             tcp.closeSocket(connection[0]);
             return;
@@ -169,7 +174,10 @@ export class Socket extends Duplex {
         if (this.connecting) return this;
         if (this.#handle !== null || this.destroyed) unsupported('Reconnecting an existing Socket');
         const [opts, callback] = options(args);
-        if (opts.path !== undefined) unsupported('IPC sockets');
+        if (opts.path !== undefined) {
+            this.#connectPathWith(opts, callback);
+            return this;
+        }
         if (opts.port === undefined)
             throw codedError(
                 TypeError,
@@ -226,6 +234,36 @@ export class Socket extends Duplex {
             },
         );
         return this;
+    }
+    #connectPathWith(opts: any, callback: Function | undefined) {
+        const path = opts.path;
+        if (typeof path !== 'string') throw invalidArgType('options.path', 'of type string', path);
+        if (platform === 'win32') unsupported('Windows named pipes');
+        if (this.#tls !== undefined) unsupported('TLS over IPC sockets');
+        if (opts.onread !== undefined) unsupported('Socket onread');
+        if (opts.timeout !== undefined) this.setTimeout(opts.timeout);
+        if (callback !== undefined) this.once('connect', callback as any);
+        this.connecting = true;
+        this.#context = capture();
+        this.#touch();
+        PromisePrototypeThen(this.#connectPath(path), noop, (error) => {
+            if (!this.destroyed) this.destroy(systemError(error, 'connect', path));
+        });
+    }
+    async #connectPath(path: string) {
+        const pending = tcp.startConnectPath(path, this.#referenced);
+        this.#pendingConnect = pending.handle;
+        const connection = await pending.result;
+        this.#pendingConnect = null;
+        if (connection === undefined) return;
+        if (this.destroyed) {
+            tcp.closeSocket(connection[0]);
+            return;
+        }
+        this.#attach(connection);
+        this.emit('connect');
+        if (!this.destroyed) this.emit('ready');
+        if (!this.destroyed && this.readableFlowing !== false) this.read(0);
     }
     async #connect(
         host: string,

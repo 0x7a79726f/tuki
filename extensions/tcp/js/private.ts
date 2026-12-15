@@ -10,6 +10,8 @@ import {
     tcpBindOptions,
     tcpConnect,
     tcpConnectStart,
+    tcpBindPath,
+    tcpConnectPathStart,
     tcpConnectCancel,
     tcpConnectRef,
     tcpAccept,
@@ -25,7 +27,7 @@ import {
     tcpNoDelay,
     tcpKeepAlive,
 } from 'tuki:tcp/ops';
-import type { Connection, Listener, Outcome } from 'tuki:tcp/ops';
+import type { Connection, Listener, Outcome, PipeConnection } from 'tuki:tcp/ops';
 
 const {
     Error,
@@ -38,7 +40,14 @@ const {
     TypedArrayByteLength,
 } = primordials;
 
-export type { Address, Connection, Listener, TLSInfo } from 'tuki:tcp/ops';
+export type {
+    Address,
+    Connection,
+    Listener,
+    PipeConnection,
+    PipeListener,
+    TLSInfo,
+} from 'tuki:tcp/ops';
 import type { PreparedTLS } from 'tuki:tls/private';
 export async function upgrade(
     connection: Connection,
@@ -139,12 +148,24 @@ export function startConnect(
     );
     return { handle, result: unwrapConnect(result) };
 }
-async function unwrapConnect(result: Promise<Outcome<Connection | undefined>>) {
+async function unwrapConnect<T>(result: Promise<Outcome<T>>) {
     return unwrap(await result, 'connect');
+}
+export async function bindPath(
+    path: string,
+    backlog: number,
+    readableAll: boolean,
+    writableAll: boolean,
+) {
+    return unwrap(await tcpBindPath(path, backlog, readableAll, writableAll), 'listen');
+}
+export function startConnectPath(path: string, referenced: boolean) {
+    const [handle, result] = tcpConnectPathStart(path, referenced);
+    return { handle, result: unwrapConnect(result) };
 }
 export const cancelConnect = tcpConnectCancel;
 export const refConnect = tcpConnectRef;
-export async function accept(handle: unknown): Promise<Connection | undefined> {
+export async function accept(handle: unknown): Promise<Connection | PipeConnection | undefined> {
     return unwrap(await tcpAccept(handle), 'accept');
 }
 export const closeListener = tcpListenerClose;

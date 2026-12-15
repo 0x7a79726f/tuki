@@ -39,10 +39,12 @@ impl<'js, T: IntoJs<'js>> IntoJs<'js> for Io<T> {
 }
 
 mod secure;
+mod stream;
 use secure::{PrefixedStream, SecureConnected, SecureIo};
+use stream::{Connected, Listener, Stream};
 
 struct SocketHandle {
-    stream: Option<Arc<TcpStream>>,
+    stream: Option<Arc<Stream>>,
     secure: Option<Arc<SecureIo>>,
     read_cancel: watch::Sender<()>,
     handshake: Option<TaskId>,
@@ -58,10 +60,10 @@ impl SocketHandle {
             let _ = secure.control.shutdown(Shutdown::Both);
         }
         if let Some(stream) = self.stream.take() {
-            let _ = SockRef::from(&*stream).shutdown(Shutdown::Both);
+            let _ = stream.socket().shutdown(Shutdown::Both);
         }
     }
-    fn stream(&self) -> Result<Arc<TcpStream>> {
+    fn stream(&self) -> Result<Arc<Stream>> {
         self.stream
             .clone()
             .ok_or_else(|| Error::message("Socket is closed"))
@@ -75,7 +77,7 @@ impl Drop for SocketHandle {
 }
 
 struct ListenerHandle {
-    listener: Option<Arc<TcpListener>>,
+    listener: Option<Arc<Listener>>,
     closed: watch::Sender<bool>,
     task: Option<TaskId>,
     referenced: bool,
@@ -95,27 +97,10 @@ fn address<'js>(ctx: Ctx<'js>, addr: SocketAddr) -> Result<Value<'js>> {
     .into_js(ctx)
 }
 
-struct Connected {
-    stream: TcpStream,
-    local: SocketAddr,
-    peer: SocketAddr,
-}
-
-impl Connected {
-    fn new(stream: TcpStream) -> io::Result<Self> {
-        let peer = stream.peer_addr()?;
-        Self::accepted(stream, peer)
-    }
-
-    fn accepted(stream: TcpStream, peer: SocketAddr) -> io::Result<Self> {
-        // Snapshot addresses before dispatching to JS. A queued connection may have
-        // been reset by then, and getpeername can fail even though accept succeeded.
-        let local = stream.local_addr()?;
-        Ok(Self {
-            stream,
-            local,
-            peer,
-        })
+fn optional_address<'js>(ctx: Ctx<'js>, addr: Option<SocketAddr>) -> Result<Value<'js>> {
+    match addr {
+        Some(addr) => address(ctx, addr),
+        None => Ok(ctx.undefined()),
     }
 }
 
@@ -135,20 +120,27 @@ impl<'js> IntoJs<'js> for Connected {
         )?;
         vec![
             handle.into_js(ctx)?,
-            address(ctx, self.local)?,
-            address(ctx, self.peer)?,
+            optional_address(ctx, self.local)?,
+            optional_address(ctx, self.peer)?,
         ]
         .into_js(ctx)
     }
 }
 
-struct Bound(TcpListener);
+struct Bound(Listener);
 impl<'js> IntoJs<'js> for Bound {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
-        let local = self
-            .0
-            .local_addr()
-            .map_err(|e| Error::message(e.to_string()))?;
+        // Pipe servers report their path where TCP servers report an address.
+        let local = match &self.0 {
+            Listener::Tcp(listener) => {
+                let local = listener
+                    .local_addr()
+                    .map_err(|e| Error::message(e.to_string()))?;
+                address(ctx, local)?
+            }
+            #[cfg(unix)]
+            Listener::Unix { path, .. } => path.to_string_lossy().into_js(ctx)?,
+        };
         let handle = NativeObject::new(
             ctx,
             ListenerHandle {
@@ -158,7 +150,7 @@ impl<'js> IntoJs<'js> for Bound {
                 referenced: true,
             },
         )?;
-        vec![handle.into_js(ctx)?, address(ctx, local)?].into_js(ctx)
+        vec![handle.into_js(ctx)?, local].into_js(ctx)
     }
 }
 
@@ -189,7 +181,7 @@ fn bind_address(
     socket.bind(&address.into())?;
     socket.listen(backlog.min(i32::MAX as u32) as i32)?;
     socket.set_nonblocking(true)?;
-    TcpListener::from_std(socket.into()).map(Bound)
+    TcpListener::from_std(socket.into()).map(|listener| Bound(Listener::Tcp(listener)))
 }
 
 fn bind_addresses(
@@ -423,7 +415,7 @@ fn tcp_accept<'js>(
                 Some(listener) if !*closed.borrow() => tokio::select! {
                     biased;
                     _ = closed.changed() => Ok(None),
-                    result = listener.accept() => result.and_then(|(stream, peer)| Connected::accepted(stream, peer).map(Some)),
+                    result = listener.accept() => result.map(Some),
                 },
                 _ => Ok(None),
             };
@@ -516,7 +508,12 @@ fn tcp_tls_upgrade<'js>(
             .ok_or_else(|| Error::message("Socket is not an idle plaintext connection"))?;
 
         let stream = match Arc::try_unwrap(stream) {
-            Ok(stream) => stream,
+            Ok(Stream::Tcp(stream)) => stream,
+            #[cfg(unix)]
+            Ok(stream @ Stream::Unix(_)) => {
+                h.stream = Some(Arc::new(stream));
+                return Err(Error::message("TLS over IPC sockets is not supported"));
+            }
             Err(stream) => {
                 h.stream = Some(stream);
                 return Err(Error::message("Cannot upgrade a socket with active I/O"));
@@ -696,7 +693,7 @@ fn tcp_shutdown<'js>(
                     _ = closed.changed() => Ok(false),
                     result = async {
                         if let Some(secure) = secure { secure.shutdown().await.map(|_|true) }
-                        else { SockRef::from(&*stream.ok_or_else(||io::Error::from(io::ErrorKind::NotConnected))?).shutdown(Shutdown::Write).map(|_|true) }
+                        else { stream.ok_or_else(||io::Error::from(io::ErrorKind::NotConnected))?.socket().shutdown(Shutdown::Write).map(|_|true) }
                     } => result,
                 }
             };
@@ -723,7 +720,10 @@ fn tcp_no_delay<'js>(
     let result = if let Some(secure) = &h.secure {
         secure.control.set_tcp_nodelay(enabled)
     } else {
-        h.stream()?.set_nodelay(enabled)
+        match h.stream()?.tcp() {
+            Some(stream) => stream.set_nodelay(enabled),
+            None => Ok(()),
+        }
     };
     Io(result.map(|_| true)).into_js(ctx)
 }
@@ -740,11 +740,13 @@ fn tcp_keep_alive<'js>(
     let socket = if let Some(secure) = &h.secure {
         SockRef::from(&secure.control)
     } else {
-        SockRef::from(
-            &**stream
-                .as_ref()
-                .ok_or_else(|| Error::message("Socket is closed"))?,
-        )
+        let stream = stream
+            .as_ref()
+            .ok_or_else(|| Error::message("Socket is closed"))?;
+        match stream.tcp() {
+            Some(stream) => SockRef::from(stream),
+            None => return Io(Ok(true)).into_js(ctx),
+        }
     };
     let result = socket.set_keepalive(enabled).and_then(|_| {
         if enabled && delay_ms != 0 {
@@ -758,11 +760,52 @@ fn tcp_keep_alive<'js>(
     Io(result.map(|_| true)).into_js(ctx)
 }
 
+#[op]
+fn tcp_bind_path<'js>(
+    ctx: Ctx<'js>,
+    path: String,
+    backlog: u32,
+    readable_all: bool,
+    writable_all: bool,
+) -> Result<Promise<'js>> {
+    ops::spawn(ctx, async move {
+        let result = stream::bind_path(&path, backlog, readable_all, writable_all).map(Bound);
+        Ok::<_, String>(Io(result))
+    })
+}
+
+#[op]
+fn tcp_connect_path_start<'js>(
+    ctx: Ctx<'js>,
+    path: String,
+    referenced: bool,
+) -> Result<Value<'js>> {
+    let (cancel, mut closed) = watch::channel(false);
+    let (promise, task) = ops::spawn_tracked(
+        ctx,
+        async move {
+            let result = if *closed.borrow() {
+                Ok(None)
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = closed.changed() => Ok(None),
+                    result = stream::connect_path(&path) => result.map(Some),
+                }
+            };
+            Ok::<_, String>(Io(result))
+        },
+        referenced,
+    )?;
+    let handle = NativeObject::new(ctx, PendingConnect { cancel, task })?;
+    vec![handle.into_js(ctx)?, promise.into_js(ctx)?].into_js(ctx)
+}
+
 extension! {
     name = "tcp",
     dependencies = ["encoding", "timers", "tls"],
     grants = ["node-net", "node-tls"],
-    ops = [tcp_tls_upgrade, tcp_cancel_read, tcp_bind, tcp_bind_options, tcp_connect, tcp_connect_start, tcp_connect_cancel, tcp_connect_ref, tcp_accept, tcp_listener_close, tcp_listener_ref,
+    ops = [tcp_tls_upgrade, tcp_cancel_read, tcp_bind, tcp_bind_options, tcp_connect, tcp_connect_start, tcp_connect_cancel, tcp_connect_ref, tcp_bind_path, tcp_connect_path_start, tcp_accept, tcp_listener_close, tcp_listener_ref,
         tcp_hold, tcp_socket_ref, tcp_read, tcp_write, tcp_writable, tcp_shutdown,
         tcp_close, tcp_no_delay, tcp_keep_alive],
     modules = {
