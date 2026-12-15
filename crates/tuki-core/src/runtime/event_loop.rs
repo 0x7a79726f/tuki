@@ -1,15 +1,17 @@
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap, VecDeque},
+    ffi::c_void,
     fmt::Display,
     future::Future,
     rc::Rc,
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
-use libjs_rust::api::{self, HeapFunction, Vm};
+use libjs_rust::api::{self, AsyncWaitHostHooks, AsyncWaitQueue, Gc, HeapFunction, Realm, Vm};
 use tokio::{
-    sync::mpsc,
+    sync::{Notify, mpsc},
     task::JoinHandle,
     time::{Instant, sleep_until},
 };
@@ -60,6 +62,8 @@ struct TimerSlot {
 enum PendingKind {
     Timer(TimerKind),
     Async,
+    /// The timeout of an `Atomics.waitAsync()` wait, by the engine's wait ID.
+    AsyncWaitTimeout(u64),
 }
 
 struct PendingTask {
@@ -220,9 +224,24 @@ where
     }
 }
 
+/// Queues of `Atomics.waitAsync()` waits that another thread completed. The engine hands
+/// them over from that thread, and the loop dispatches them on its own.
+#[derive(Default)]
+struct AsyncWaitWakeups {
+    queues: Mutex<Vec<AsyncWaitQueue>>,
+    notify: Notify,
+}
+
+impl AsyncWaitWakeups {
+    fn take(&self) -> Vec<AsyncWaitQueue> {
+        core::mem::take(&mut *self.queues.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
 pub struct EventLoop {
     state: Rc<LoopState>,
     rx: mpsc::UnboundedReceiver<Completion>,
+    async_waits: Arc<AsyncWaitWakeups>,
 }
 
 impl EventLoop {
@@ -243,6 +262,33 @@ impl EventLoop {
                 immediates: VecDeque::new(),
             }))),
             rx,
+            async_waits: Arc::default(),
+        }
+    }
+
+    /// Has `vm` schedule the jobs of `Atomics.waitAsync()` on this loop. Pending waits do
+    /// not keep the loop alive, as in Node.
+    pub(crate) fn install_async_wait_hooks(&self, vm: &Vm) {
+        let wakeups = Arc::into_raw(self.async_waits.clone());
+        let hooks = AsyncWaitHostHooks {
+            data: wakeups.cast_mut().cast(),
+            wake: wake_async_waits,
+            destroy: destroy_async_wait_wakeups,
+            enqueue_resolution: resolve_async_wait,
+            schedule_timeout: schedule_async_wait_timeout,
+            cancel_timeout: cancel_async_wait_timeout,
+        };
+
+        // SAFETY: The wakeups are synchronized, so wake() can run on any thread, and the
+        // hooks own the reference passed as their data until destroy(). The hooks queue
+        // no realm: a timeout keeps only the wait ID, which the engine looks up.
+        unsafe { vm.set_async_wait_hooks(hooks) };
+    }
+
+    /// Complete the waits that other threads notified.
+    fn dispatch_async_waits(&self) {
+        for queue in self.async_waits.take() {
+            queue.dispatch();
         }
     }
 
@@ -674,9 +720,16 @@ impl EventLoop {
         let Some(pending) = self.state.0.borrow_mut().remove(id) else {
             return Ok(());
         };
-        let PendingKind::Timer(kind) = pending.kind else {
-            // Task IDs are unique, so the timer queues only hold timers.
-            return Ok(());
+        let kind = match pending.kind {
+            PendingKind::Timer(kind) => kind,
+            PendingKind::AsyncWaitTimeout(wait) => {
+                // The engine checks the deadline itself, and schedules another timeout if
+                // the loop's whole-millisecond clock fired this one early.
+                ctx.vm().async_wait_timer_fired(wait);
+                ctx.vm().timeout_async_wait(wait);
+                return Ok(());
+            }
+            PendingKind::Async => return Ok(()),
         };
         let context = if matches!(kind, TimerKind::Interval(_)) {
             host.task_contexts.borrow().get(&id).copied()
@@ -951,6 +1004,7 @@ impl EventLoop {
                         None
                     }
                     _ = engine.adapter().wait() => None,
+                    _ = self.async_waits.notify.notified() => None,
                 }
             };
 
@@ -973,6 +1027,11 @@ impl EventLoop {
                 }
 
                 let mut processed = 0;
+
+                if !stop() {
+                    self.dispatch_async_waits();
+                    checkpoint(ctx)?;
+                }
 
                 if let Some(mut completion) = first {
                     loop {
@@ -1103,6 +1162,75 @@ impl EventLoop {
         );
 
         Ok((promise, id))
+    }
+}
+
+unsafe fn wake_async_waits(data: *mut c_void, queue: AsyncWaitQueue) {
+    // SAFETY: The data is the reference that install_async_wait_hooks() gave the hooks,
+    // which stays alive until destroy().
+    let wakeups = unsafe { &*data.cast_const().cast::<AsyncWaitWakeups>() };
+
+    wakeups
+        .queues
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(queue);
+    wakeups.notify.notify_one();
+}
+
+unsafe fn destroy_async_wait_wakeups(data: *mut c_void) {
+    // SAFETY: The engine calls this once, after the last wake(), with the reference that
+    // install_async_wait_hooks() gave the hooks.
+    drop(unsafe { Arc::from_raw(data.cast_const().cast::<AsyncWaitWakeups>()) });
+}
+
+fn resolve_async_wait(vm: &Vm, id: u64, _realm: Gc<Realm>) {
+    // The loop dispatches notified waits between its tasks, so the resolution already runs
+    // as a task of its own. The main realm's context stays current on Tuki's VMs.
+    vm.resolve_async_wait(id);
+}
+
+fn schedule_async_wait_timeout(vm: &Vm, wait: u64, _realm: Gc<Realm>, milliseconds: f64) -> i32 {
+    let Ok(state) = host::loop_state(vm) else {
+        // The runtime is shutting down, so the wait can never time out.
+        return 0;
+    };
+    let Ok(id) = state.next_id() else {
+        return 0;
+    };
+    let delay =
+        Duration::try_from_secs_f64(milliseconds.max(0.0).ceil() / 1000.0).unwrap_or(Duration::MAX);
+    let mut inner = state.0.borrow_mut();
+    let start = inner.clock();
+    let timer = inner.arm_timer(id, start, delay);
+
+    inner.insert(
+        id,
+        PendingTask {
+            kind: PendingKind::AsyncWaitTimeout(wait),
+            timer: Some(timer),
+            handle: None,
+            referenced: false,
+        },
+    );
+
+    // The engine hands the timer back to cancel_async_wait_timeout(), which reverses this.
+    i32::from_ne_bytes(id.to_ne_bytes())
+}
+
+fn cancel_async_wait_timeout(vm: &Vm, _realm: Gc<Realm>, timer: i32) {
+    let Ok(state) = host::loop_state(vm) else {
+        return;
+    };
+    let id = TaskId::from_ne_bytes(timer.to_ne_bytes());
+    let mut inner = state.0.borrow_mut();
+
+    if inner
+        .pending
+        .get(&id)
+        .is_some_and(|task| matches!(task.kind, PendingKind::AsyncWaitTimeout(_)))
+    {
+        inner.remove(id);
     }
 }
 

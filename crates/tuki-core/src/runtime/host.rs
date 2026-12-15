@@ -323,7 +323,12 @@ fn upgrade<T>(service: &Weak<T>) -> Result<Rc<T>> {
 }
 
 pub(crate) fn event_loop(ctx: Ctx<'_>) -> Result<Rc<LoopState>> {
-    upgrade(&HostState::get(ctx.vm())?.services()?.event_loop)
+    loop_state(ctx.vm())
+}
+
+/// The loop state for host hooks that receive only the VM.
+pub(crate) fn loop_state(vm: &Vm) -> Result<Rc<LoopState>> {
+    upgrade(&HostState::get(vm)?.services()?.event_loop)
 }
 
 pub(crate) fn state(ctx: Ctx<'_>) -> Result<Rc<State>> {

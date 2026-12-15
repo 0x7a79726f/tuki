@@ -98,6 +98,7 @@ impl Tuki {
             },
         )
         .map_err(|error| TukiError::Engine(error.to_string()))?;
+        event_loop.install_async_wait_hooks(engine.vm());
         loader::install(engine.vm());
 
         // From here on, Drop releases whatever a failed initialization retained.
