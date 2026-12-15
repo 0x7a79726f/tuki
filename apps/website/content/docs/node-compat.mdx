@@ -637,4 +637,8 @@ The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `local
 
 `node:punycode` exposes the legacy Node-compatible Punycode.js 2.1.0 API.
 
+Node's legacy module names resolve as well. `sys` is `node:util` and warns with DEP0025. `_stream_duplex`, `_stream_passthrough`, `_stream_readable`, `_stream_transform` and `_stream_writable` export the matching `node:stream` class. The `_http_*` and `_tls_*` modules re-export the public HTTP and TLS classes that Tuki implements. They do not include Node's llhttp parser internals. `_http_common` provides the header checks, method list and expressions. `_stream_wrap` warns with DEP0125, and constructing its `JSStreamSocket` throws ERR_NOT_IMPLEMENTED.
+
+Some modules exist only so that imports resolve. `node:sea` always reports `isSea()` as false, and its asset functions throw ERR_NOT_IN_SINGLE_EXECUTABLE_APPLICATION. Constructing `WASI` from `wasi` throws ERR_NOT_IMPLEMENTED. The `node:test/reporters` functions throw ERR_NOT_IMPLEMENTED, because Tuki's `node:test` prints spec output directly and has no reporter event stream.
+
 `node:domain` implements the legacy Domain/EventEmitter APIs with AsyncLocalStorage context, emitter association and error routing at timer, microtask and promise-rejection checkpoints. This is a compatibility implementation, not a safe recovery mechanism for arbitrary fatal errors. Native callback and VM-context behavior does not yet have full Node parity.

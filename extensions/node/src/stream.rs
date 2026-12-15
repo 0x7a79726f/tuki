@@ -45,6 +45,12 @@ extension! {
             "stream/promises" => ts("stream/promises.ts"),
             "stream/consumers" => ts("stream/consumers.ts"),
             "stream/web" => ts("stream/web.ts"),
+            "_stream_duplex" => ts("legacy/stream_duplex.ts"),
+            "_stream_passthrough" => ts("legacy/stream_passthrough.ts"),
+            "_stream_readable" => ts("legacy/stream_readable.ts"),
+            "_stream_transform" => ts("legacy/stream_transform.ts"),
+            "_stream_writable" => ts("legacy/stream_writable.ts"),
+            "_stream_wrap" => ts("legacy/stream_wrap.ts"),
         }
     },
     bootstrap = ["tuki:node-stream/bootstrap"],

@@ -10,6 +10,9 @@ extension! {
             Private "node-test/mock" => ts("test/mock.ts"),
             Private "node-test/mock-timers" => ts("test/mock_timers.ts"),
         }
-        node { Strict "test" => ts("test/mod.ts"), }
+        node {
+            Strict "test" => ts("test/mod.ts"),
+            Strict "test/reporters" => ts("legacy/test_reporters.ts"),
+        }
     },
 }
