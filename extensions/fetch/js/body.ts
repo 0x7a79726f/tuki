@@ -28,6 +28,7 @@ import type { FormData } from 'tuki:fetch/interfaces';
 import {
     createBytesReadableStream,
     createNativeReadableStream,
+    createReadableStreamFromIterable,
     createTransformStream,
     enqueue,
     isReadableStream,
@@ -48,8 +49,10 @@ const {
     PromiseReject,
     PromiseResolve,
     PromiseWithResolvers,
+    ReflectApply,
     StringPrototypeCharCodeAt,
     StringPrototypeSlice,
+    SymbolAsyncIterator,
     TypeError,
     TypedArrayBuffer,
     TypedArrayByteLength,
@@ -104,7 +107,69 @@ export function toBodyInit(value: unknown, context: string): unknown {
         return value;
     }
 
+    // Like Node's fetch, accept any async iterable, such as a Node Readable. Next.js
+    // passes incoming Node requests to Request this way.
+    const iteratorMethod = (value as any)[SymbolAsyncIterator];
+
+    if (typeof iteratorMethod === 'function') {
+        return iterableStream(value, iteratorMethod, context);
+    }
+
     return convert.toUSVString(value, context);
+}
+
+function iterableChunk(chunk: unknown, context: string): Uint8Array {
+    if (typeof chunk === 'string') return encodeUtf8(chunk);
+
+    const convert = conversions();
+
+    if (chunk !== null && typeof chunk === 'object' && convert.isBufferSource(chunk)) {
+        // Copy, because the producer may reuse its buffer after yielding it.
+        return new Uint8Array(convert.bufferSourceView(chunk as ArrayBufferView | ArrayBuffer));
+    }
+
+    throw new TypeError(`${context}: An async iterable body must yield strings or bytes`);
+}
+
+// Undici's ReadableStreamFrom: each chunk becomes a Uint8Array and empty chunks are skipped.
+function iterableStream(
+    iterable: unknown,
+    iteratorMethod: Function,
+    context: string,
+): ReadableStream {
+    const iterator = ReflectApply(iteratorMethod, iterable, []);
+
+    if (iterator === null || typeof iterator !== 'object') {
+        throw new TypeError(`${context}: The body's async iterator is not an object`);
+    }
+
+    const next = iterator.next;
+    const bytes = {
+        async next() {
+            while (true) {
+                const result: IteratorResult<unknown> = await ReflectApply(next, iterator, []);
+
+                if (result.done) return { done: true, value: undefined };
+
+                const chunk = iterableChunk(result.value, context);
+
+                if (TypedArrayByteLength(chunk) !== 0) return { done: false, value: chunk };
+            }
+        },
+        async return(reason: unknown) {
+            const close = iterator.return;
+
+            if (close !== undefined) await ReflectApply(close, iterator, [reason]);
+
+            return { done: true, value: undefined };
+        },
+    };
+
+    return createReadableStreamFromIterable({
+        [SymbolAsyncIterator]() {
+            return bytes;
+        },
+    });
 }
 
 function lazyBody(source: string | Uint8Array | Blob): BodyRecord {
