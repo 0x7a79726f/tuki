@@ -100,9 +100,9 @@ export class IncomingMessage extends Readable {
     httpVersionMinor = 1;
     complete = false;
     aborted = false;
-    headers: any = Object.create(null);
+    headers: any = {};
     rawHeaders: string[] = [];
-    trailers: any = Object.create(null);
+    trailers: any = {};
     rawTrailers: string[] = [];
     method: string | undefined;
     url: string | undefined;

@@ -145,6 +145,7 @@ const primordials = Object.freeze({
     ObjectIs: Object.is,
     ObjectAssign: Object.assign,
     ObjectKeys: Object.keys,
+    ObjectHasOwn: Object.hasOwn,
     ObjectEntries: Object.entries,
     ObjectValues: Object.values,
     ObjectCreate: Object.create,

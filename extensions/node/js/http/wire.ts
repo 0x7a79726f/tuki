@@ -3,7 +3,13 @@ import { Buffer } from 'node:buffer';
 import { primordials } from 'tuki:core/primordials';
 import { parseHead, serializeHead } from 'tuki:http/ops';
 
-const { RegExpPrototypeExec } = primordials;
+const {
+    ArrayPrototypeIncludes,
+    ArrayPrototypePush,
+    ObjectHasOwn,
+    RegExpPrototypeExec,
+    StringPrototypeToLowerCase,
+} = primordials;
 const headerNamePattern = /^[!#$%&'*+\-.^_\x60|~0-9A-Za-z]+$/;
 const invalidHeaderValuePattern = /[^\t\x20-\x7e\x80-\xff]/;
 const decimalPattern = /^[0-9]+$/;
@@ -25,38 +31,55 @@ export function validateHeaderValue(name: string, value: any): void {
     if (RegExpPrototypeExec(invalidHeaderValuePattern, String(value)) !== null)
         throw httpError('ERR_INVALID_CHAR', 'Invalid character in header ' + name);
 }
+// Node joins repeated headers with ", " except for these, where it keeps the first value.
+const singleValueHeaders = [
+    'age',
+    'authorization',
+    'content-length',
+    'content-type',
+    'etag',
+    'expires',
+    'from',
+    'host',
+    'if-modified-since',
+    'if-unmodified-since',
+    'last-modified',
+    'location',
+    'max-forwards',
+    'proxy-authorization',
+    'referer',
+    'retry-after',
+    'server',
+    'user-agent',
+];
+
+/**
+ * `message.headers`. Like Node, this is an ordinary object, so code may call
+ * `headers.hasOwnProperty()`. Names that match Object.prototype members are stored as own
+ * properties, and a `__proto__` header is dropped.
+ */
 export function headerObject(pairs: string[]): any {
-    const result = Object.create(null);
-    for (let i = 0; i < pairs.length; i += 2) {
-        const name = pairs[i].toLowerCase(),
-            value = pairs[i + 1];
-        if (name === 'set-cookie') (result[name] ??= []).push(value);
-        else if (result[name] === undefined) result[name] = value;
-        else if (name === 'cookie') result[name] += '; ' + value;
-        else if (
-            ![
-                'age',
-                'authorization',
-                'content-length',
-                'content-type',
-                'etag',
-                'expires',
-                'from',
-                'host',
-                'if-modified-since',
-                'if-unmodified-since',
-                'last-modified',
-                'location',
-                'max-forwards',
-                'proxy-authorization',
-                'referer',
-                'retry-after',
-                'server',
-                'user-agent',
-            ].includes(name)
-        )
+    const result = {};
+
+    for (let index = 0; index < pairs.length; index += 2) {
+        const name = StringPrototypeToLowerCase(pairs[index]);
+        const value = pairs[index + 1];
+
+        if (name === '__proto__') {
+            continue;
+        }
+
+        if (!ObjectHasOwn(result, name)) {
+            result[name] = name === 'set-cookie' ? [value] : value;
+        } else if (name === 'set-cookie') {
+            ArrayPrototypePush(result[name], value);
+        } else if (name === 'cookie') {
+            result[name] += '; ' + value;
+        } else if (!ArrayPrototypeIncludes(singleValueHeaders, name)) {
             result[name] += ', ' + value;
+        }
     }
+
     return result;
 }
 export function tokens(value: any): string[] {
