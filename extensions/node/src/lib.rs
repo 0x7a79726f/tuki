@@ -371,8 +371,8 @@ extension! {
             "string_decoder" => ts("string_decoder.ts"),
             "querystring" => ts("querystring/mod.ts"),
             "sys" => ts("legacy/sys.ts"),
-            "wasi" => ts("legacy/wasi.ts"),
-            Strict "sea" => ts("legacy/sea.ts"),
+            "wasi" => ts("wasi.ts"),
+            Strict "sea" => ts("sea.ts"),
         }
     },
     bootstrap = ["tuki:node/bootstrap"],
