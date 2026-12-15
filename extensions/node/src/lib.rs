@@ -64,6 +64,10 @@ fn read_env_file(ctx: Ctx<'_>, path: String) -> values::Result<String> {
 // Unicode sequences across them. ANSI escape sequences are stripped in JS.
 #[op]
 fn util_string_width(value: String) -> u32 {
+    terminal_columns(&value)
+}
+
+fn terminal_columns(value: &str) -> u32 {
     use unicode_width::UnicodeWidthStr;
 
     value
@@ -372,7 +376,7 @@ extension! {
 
 #[cfg(test)]
 mod tests {
-    use super::{console_size_name, teamcity_supports_color, util_string_width};
+    use super::{console_size_name, teamcity_supports_color, terminal_columns};
 
     #[test]
     fn unicode_terminal_columns() {
@@ -386,7 +390,7 @@ mod tests {
             ("1️⃣", 2),
             ("\u{1b}a\n\u{85}", 1),
         ] {
-            assert_eq!(util_string_width(text.to_owned()), width, "{text:?}");
+            assert_eq!(terminal_columns(text), width, "{text:?}");
         }
     }
 
