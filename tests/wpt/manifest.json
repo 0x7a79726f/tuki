@@ -209,8 +209,8 @@
       "environment": "shell",
       "expectedFailures": {
         "Growable SharedArrayBuffer": {
-          "reason": "common/sab.js creates shared buffers with WebAssembly.Memory, which Tuki does not implement",
-          "includes": "null is not a constructor"
+          "reason": "Tuki clones the SharedArrayBuffer, as Node does, but the test compares the copy with compare_ArrayBuffer(), which requires an ArrayBuffer",
+          "includes": "instanceof ArrayBuffer expected true got false"
         },
         "MessagePort": {
           "reason": "Tuki's structuredClone() cannot transfer MessagePort objects",
