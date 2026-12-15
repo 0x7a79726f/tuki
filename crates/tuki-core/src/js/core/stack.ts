@@ -79,6 +79,53 @@ class CallSite {
         return null;
     }
 
+    getFunction(): Function | undefined {
+        frameOf(this);
+        return undefined;
+    }
+
+    // Frames have no receiver, so they count as top-level like V8 frames whose receiver
+    // is undefined.
+    isToplevel(): boolean {
+        frameOf(this);
+        return true;
+    }
+
+    isConstructor(): boolean {
+        frameOf(this);
+        return false;
+    }
+
+    isAsync(): boolean {
+        frameOf(this);
+        return false;
+    }
+
+    isPromiseAll(): boolean {
+        frameOf(this);
+        return false;
+    }
+
+    getPromiseIndex(): number | null {
+        frameOf(this);
+        return null;
+    }
+
+    getEnclosingLineNumber(): number | null {
+        frameOf(this);
+        return null;
+    }
+
+    getEnclosingColumnNumber(): number | null {
+        frameOf(this);
+        return null;
+    }
+
+    getScriptHash(): string {
+        frameOf(this);
+        return '';
+    }
+
     getScriptNameOrSourceURL(): string | null {
         return frameOf(this).file;
     }

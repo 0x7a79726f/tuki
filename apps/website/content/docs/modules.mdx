@@ -500,8 +500,12 @@ Limitations:
 - `error.stack` contains only the frames, without V8's leading `Error: message` line.
   This matches Tuki's earlier behavior. Uncaught errors are printed with the heading.
 - Overriding `Error.prepareStackTrace` replaces Tuki's automatic formatter. CallSites
-  provide `getFileName`, `getFunctionName`, `getLineNumber`, `getColumnNumber`, `isNative`,
-  and `toString`. There is no `getFunction` or `getThis`, because LibJS does not save them.
+  report the file name, function name, line, column and whether the frame is native.
+  LibJS does not save receivers, functions, eval origins or async state, so the other V8
+  CallSite methods exist but return the values V8 uses for a strict-mode top-level frame:
+  `getThis()` and `getFunction()` return undefined, `isToplevel()` returns true,
+  `isConstructor()`, `isAsync()`, `isEval()` and `isPromiseAll()` return false, and the
+  enclosing line and column are null.
 - Some simple built-ins, such as `JSON.parse`, run without their own execution context
   in LibJS, so errors they throw have no native frame for them.
 - After an `await` resumes, LibJS can report the async function twice instead of V8's

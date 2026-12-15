@@ -38,3 +38,31 @@ test('structured stacks expose the location and optional metadata used by depd',
         Error.prepareStackTrace = previous;
     }
 });
+
+test('structured stacks expose the rest of the V8 CallSite API', () => {
+    const previous = Error.prepareStackTrace;
+
+    try {
+        Error.prepareStackTrace = (_error, sites) => sites;
+
+        function capture() {
+            return new Error().stack[0];
+        }
+        const site = capture();
+
+        // Stack formatters such as the one in Next.js's dev server call these on every frame.
+        equal(site.isConstructor(), false);
+        equal(site.isToplevel(), true);
+        equal(site.isAsync(), false);
+        equal(site.isPromiseAll(), false);
+        equal(site.getPromiseIndex(), null);
+        equal(site.getFunction(), undefined);
+        equal(typeof site.getScriptHash(), 'string');
+        for (const name of ['getEnclosingLineNumber', 'getEnclosingColumnNumber']) {
+            const value = site[name]();
+            assert(value === null || typeof value === 'number', name);
+        }
+    } finally {
+        Error.prepareStackTrace = previous;
+    }
+});
