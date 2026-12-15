@@ -4,7 +4,9 @@ import {
     scheduleImmediate,
     cancelTimer,
     setTimerReferenced,
+    setTimerStart,
     timerHasRef,
+    timerStart,
 } from 'tuki:timers/ops';
 
 import { primordials } from 'tuki:core/primordials';
@@ -66,26 +68,49 @@ class Timeout {
     #run: () => void;
     #delay: number;
     #repeat: boolean;
+    #start: unknown = 0;
 
     constructor(callback: () => void, delay: number, repeat: boolean) {
         this.#callback = callback;
         this.#delay = delay;
         this.#repeat = repeat;
         this.#run = () => {
-            if (!this.#repeat) MapPrototypeDelete(activeTimeouts, this.#id);
+            if (this.#repeat) {
+                // The interval was rearmed natively before this callback.
+                this.#start = timerStart(this.#id);
+            } else {
+                MapPrototypeDelete(activeTimeouts, this.#id);
+            }
             const callback = this.#callback;
             if (callback !== undefined) ReflectApply(callback, global, []);
         };
         this.#id = scheduleTimer(this.#run, delay, repeat);
+        this.#start = timerStart(this.#id);
         MapPrototypeSet(activeTimeouts, this.#id, this);
     }
 
     refresh(): this {
         if (this.#callback !== undefined) {
             refreshTimer(this.#id, this.#run, this.#delay, this.#repeat, this.#referenced);
+            this.#start = timerStart(this.#id);
             MapPrototypeSet(activeTimeouts, this.#id, this);
         }
         return this;
+    }
+
+    // Node's loop time in milliseconds when the timer was armed. A timer runs once loop
+    // time reaches `_idleStart` plus its delay, so assigning it moves the deadline.
+    // Next.js copies it between timers so that they run in the same timers phase.
+    get _idleStart(): unknown {
+        return this.#start;
+    }
+
+    set _idleStart(value: unknown) {
+        this.#start = value;
+
+        if (typeof value === 'number') {
+            setTimerStart(this.#id, value);
+        }
     }
 
     static cancel(value: unknown): void {

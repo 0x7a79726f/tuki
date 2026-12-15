@@ -372,7 +372,11 @@ for scope behavior and validation boundaries.
 
 ## Timer handles
 
-Global and `node:timers` callbacks return lightweight Timeout or Immediate handles. `ref()` and `unref()` return the same handle and control whether pending work keeps the runtime alive. `hasRef()` reports the reference flag. Unreferenced callbacks may still execute while referenced work is pending. Existing numeric and string IDs remain accepted by clear functions. The `node:timers/promises` timeout, interval and immediate APIs also accept `{ ref: false }`. Callback `this` remains the global object, and `refresh()` and disposal are not implemented.
+Global and `node:timers` callbacks return lightweight Timeout or Immediate handles. `ref()` and `unref()` return the same handle and control whether pending work keeps the runtime alive. `hasRef()` reports the reference flag. Unreferenced callbacks may still execute while referenced work is pending. Existing numeric and string IDs remain accepted by clear functions. The `node:timers/promises` timeout, interval and immediate APIs also accept `{ ref: false }`. Callback `this` remains the global object. `refresh()` restarts a timeout or interval, and disposal is not implemented.
+
+The event loop runs Node's phases in order on each iteration. First it runs every timeout and interval that is due, then native completions such as I/O, then the immediates that were queued before that step began. An immediate queued by an immediate runs on the next iteration, and an immediate queued from an I/O callback runs before a zero delay timeout queued there. Timeouts and intervals are kept in a deadline-ordered queue inside the loop rather than as separate Tokio sleeps, and timers that are due at the same millisecond run in the order they were created.
+
+Each Timeout has Node's `_idleStart`, the loop time in milliseconds when it was armed. A timer runs once the loop time reaches `_idleStart` plus its delay, so assigning `_idleStart` moves the deadline. Next.js copies it between timers so they run in the same timers phase. Tuki defines `_idleStart` as an accessor on the prototype, so it is not an own property as in Node, and the other `_idle*` fields are not available.
 
 Dotenv parsing follows Node 24's native parser, not a shell interpreter. Values remain strings. The parser accepts some keys outside Node's documented recommended name grammar to match Node's actual behavior.
 

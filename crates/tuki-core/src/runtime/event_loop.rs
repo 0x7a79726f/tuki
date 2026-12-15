@@ -1,5 +1,10 @@
 use std::{
-    cell::RefCell, collections::HashMap, fmt::Display, future::Future, rc::Rc, time::Duration,
+    cell::RefCell,
+    collections::{BTreeMap, HashMap, VecDeque},
+    fmt::Display,
+    future::Future,
+    rc::Rc,
+    time::Duration,
 };
 
 use libjs_rust::api::{self, HeapFunction, Vm};
@@ -37,9 +42,19 @@ pub enum TimerKind {
     Immediate,
 }
 
-enum Task {
-    Timer(TaskId, TaskId),
-    Async(TaskId, Box<dyn AsyncCompletion>),
+/// A finished native operation, sent from its Tokio task to the event loop.
+struct Completion(TaskId, Box<dyn AsyncCompletion>);
+
+/// A timer's deadline in loop milliseconds, then its arming order, so timers with equal
+/// deadlines run in the order they were armed.
+type TimerKey = (u64, u64);
+
+/// Where an armed timeout or interval sits in the timer queue.
+#[derive(Clone, Copy)]
+struct TimerSlot {
+    /// Loop milliseconds when the timer was armed. Node exposes this as `_idleStart`.
+    start: u64,
+    key: TimerKey,
 }
 
 enum PendingKind {
@@ -49,8 +64,8 @@ enum PendingKind {
 
 struct PendingTask {
     kind: PendingKind,
-    // A refreshed timer retains its public ID but invalidates queued completions.
-    timer_generation: TaskId,
+    /// Set for armed timeouts and intervals.
+    timer: Option<TimerSlot>,
     handle: Option<JoinHandle<()>>,
     /// Whether the task keeps the event loop alive.
     referenced: bool,
@@ -62,10 +77,18 @@ struct Inner {
     pending: HashMap<TaskId, PendingTask>,
     /// How many pending tasks do not keep the event loop alive.
     unreferenced: usize,
-    tx: mpsc::UnboundedSender<Task>,
+    tx: mpsc::UnboundedSender<Completion>,
     /// Set by an exit request. Execution stops at the next host boundary.
     exit: Option<i32>,
     exit_code: Option<i32>,
+    /// The zero point of loop time, which counts whole milliseconds like libuv's.
+    origin: Instant,
+    /// Armed timeouts and intervals. The loop runs them itself instead of spawning a
+    /// sleep for each, so every timer that is due runs in the same timers phase.
+    timers: BTreeMap<TimerKey, TaskId>,
+    timer_sequence: u64,
+    /// Immediates in scheduling order. Cancelled ones are skipped when popped.
+    immediates: VecDeque<TaskId>,
 }
 
 impl Inner {
@@ -88,7 +111,45 @@ impl Inner {
             self.unreferenced -= 1;
         }
 
+        if let Some(timer) = task.timer {
+            self.timers.remove(&timer.key);
+        }
+
         Some(task)
+    }
+
+    /// Milliseconds since the loop was created.
+    fn clock(&self) -> u64 {
+        u64::try_from(self.origin.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+
+    fn arm_timer(&mut self, id: TaskId, start: u64, delay: Duration) -> TimerSlot {
+        let delay = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+
+        self.timer_sequence += 1;
+
+        let key = (start.saturating_add(delay), self.timer_sequence);
+
+        self.timers.insert(key, id);
+
+        TimerSlot { start, key }
+    }
+
+    /// The earliest timer due at or before `now`, removed from the queue.
+    fn pop_due_timer(&mut self, now: u64) -> Option<TaskId> {
+        let entry = self.timers.first_entry()?;
+
+        if entry.key().0 > now {
+            return None;
+        }
+
+        Some(entry.remove())
+    }
+
+    fn next_deadline(&self) -> Option<Instant> {
+        let (&(deadline, _), _) = self.timers.first_key_value()?;
+
+        Some(self.origin + Duration::from_millis(deadline))
     }
 }
 
@@ -113,6 +174,8 @@ impl LoopState {
             let mut inner = self.0.borrow_mut();
 
             inner.unreferenced = 0;
+            inner.timers.clear();
+            inner.immediates.clear();
             inner.pending.drain().collect()
         };
 
@@ -159,7 +222,7 @@ where
 
 pub struct EventLoop {
     state: Rc<LoopState>,
-    rx: mpsc::UnboundedReceiver<Task>,
+    rx: mpsc::UnboundedReceiver<Completion>,
 }
 
 impl EventLoop {
@@ -174,6 +237,10 @@ impl EventLoop {
                 tx,
                 exit: None,
                 exit_code: None,
+                origin: Instant::now(),
+                timers: BTreeMap::new(),
+                timer_sequence: 0,
+                immediates: VecDeque::new(),
             }))),
             rx,
         }
@@ -406,16 +473,20 @@ impl EventLoop {
         let state = host::event_loop(ctx)?;
         let host = HostState::get(ctx.vm())?;
         let id = state.next_id()?;
-        let tx = state.0.borrow().tx.clone();
-        let handle = match kind {
-            TimerKind::Timeout(delay) | TimerKind::Interval(delay) => {
-                Some(spawn_timer(tx, id, id, delay)?)
-            }
-            TimerKind::Immediate => {
-                tx.send(Task::Timer(id, id))
-                    .map_err(|_| Error::message("Event loop is closed"))?;
+        let timer = {
+            let mut inner = state.0.borrow_mut();
 
-                None
+            match kind {
+                TimerKind::Timeout(delay) | TimerKind::Interval(delay) => {
+                    let start = inner.clock();
+
+                    Some(inner.arm_timer(id, start, delay))
+                }
+                TimerKind::Immediate => {
+                    inner.immediates.push_back(id);
+
+                    None
+                }
             }
         };
 
@@ -425,13 +496,51 @@ impl EventLoop {
             id,
             PendingTask {
                 kind: PendingKind::Timer(kind),
-                timer_generation: id,
-                handle,
+                timer,
+                handle: None,
                 referenced: true,
             },
         );
 
         Ok(id)
+    }
+
+    /// The loop time at which a pending timeout or interval was armed.
+    pub(crate) fn timer_start(ctx: Ctx<'_>, id: TaskId) -> values::Result<Option<u64>> {
+        let state = host::event_loop(ctx)?;
+        let inner = state.0.borrow();
+
+        Ok(inner
+            .pending
+            .get(&id)
+            .and_then(|task| task.timer)
+            .map(|timer| timer.start))
+    }
+
+    /// Move a pending timeout or interval so it is due `delay` milliseconds after `start`,
+    /// as assigning Node's `_idleStart` does. Other timers are ignored.
+    pub(crate) fn set_timer_start(ctx: Ctx<'_>, id: TaskId, start: u64) -> values::Result<()> {
+        let state = host::event_loop(ctx)?;
+        let mut inner = state.0.borrow_mut();
+        let Some(task) = inner.pending.get(&id) else {
+            return Ok(());
+        };
+        let (PendingKind::Timer(TimerKind::Timeout(delay) | TimerKind::Interval(delay)), Some(old)) =
+            (&task.kind, task.timer)
+        else {
+            return Ok(());
+        };
+        let delay = *delay;
+
+        inner.timers.remove(&old.key);
+
+        let slot = inner.arm_timer(id, start, delay);
+
+        if let Some(task) = inner.pending.get_mut(&id) {
+            task.timer = Some(slot);
+        }
+
+        Ok(())
     }
 
     /// Restart a timeout or interval without changing its public ID.
@@ -465,18 +574,13 @@ impl EventLoop {
                 return Err(Error::type_error("Invalid timeout handle"));
             }
         }
-        // IDs are never recycled. Use a fresh sequence number to distinguish
-        // the replacement sleep from a completion already in the queue.
-        let generation = state.next_id()?;
-        let tx = state.0.borrow().tx.clone();
-        let handle = spawn_timer(tx, id, generation, delay)?;
-        let previous = state.0.borrow_mut().remove(id);
-        let was_pending = previous.is_some();
-        if let Some(previous) = previous
-            && let Some(handle) = previous.handle
-        {
-            handle.abort();
-        }
+        let (was_pending, timer) = {
+            let mut inner = state.0.borrow_mut();
+            let was_pending = inner.remove(id).is_some();
+            let start = inner.clock();
+
+            (was_pending, inner.arm_timer(id, start, delay))
+        };
         host.timers.borrow_mut(ctx.vm()).insert(id, callback.raw());
         if !was_pending {
             host.capture_task_context(ctx.vm(), id);
@@ -485,8 +589,8 @@ impl EventLoop {
             id,
             PendingTask {
                 kind: PendingKind::Timer(kind),
-                timer_generation: generation,
-                handle: Some(handle),
+                timer: Some(timer),
+                handle: None,
                 referenced,
             },
         );
@@ -564,82 +668,78 @@ impl EventLoop {
         cancel_all(&self.state, vm);
     }
 
-    fn dispatch(&self, ctx: Ctx<'_>, task: Task) -> Result<()> {
-        let id = match &task {
-            Task::Timer(id, _) | Task::Async(id, _) => *id,
-        };
+    /// Run a timeout, interval or immediate taken from its queue. Cancelled ones are skipped.
+    fn run_timer(&self, ctx: Ctx<'_>, id: TaskId) -> Result<()> {
         let host = HostState::get(ctx.vm())?;
-        let pending = {
-            let mut inner = self.state.0.borrow_mut();
-            if let Task::Timer(_, generation) = &task
-                && inner
-                    .pending
-                    .get(&id)
-                    .is_some_and(|pending| pending.timer_generation != *generation)
-            {
-                // The old sleep may have queued its completion before refresh.
-                return Ok(());
-            }
-            inner.remove(id)
-        };
-        let Some(pending) = pending else {
-            // A stale completion from a cancelled task.
+        let Some(pending) = self.state.0.borrow_mut().remove(id) else {
             return Ok(());
         };
-
-        let context = if matches!(pending.kind, PendingKind::Timer(TimerKind::Interval(_))) {
+        let PendingKind::Timer(kind) = pending.kind else {
+            // Task IDs are unique, so the timer queues only hold timers.
+            return Ok(());
+        };
+        let context = if matches!(kind, TimerKind::Interval(_)) {
             host.task_contexts.borrow().get(&id).copied()
         } else {
             host.task_contexts.borrow_mut(ctx.vm()).remove(&id)
         };
         let _guard = host.enter_context(context);
+        let callback = match kind {
+            TimerKind::Interval(delay) => {
+                // Rearm before the callback, so it can clear or refresh its own interval.
+                let mut inner = self.state.0.borrow_mut();
+                let start = inner.clock();
+                let timer = inner.arm_timer(id, start, delay);
 
-        match (task, pending.kind) {
-            (Task::Timer(_, generation), PendingKind::Timer(kind)) => {
-                let callback = match kind {
-                    TimerKind::Interval(delay) => {
-                        // Rearm on dispatch, so blocked JavaScript cannot build a backlog.
-                        let tx = self.state.0.borrow().tx.clone();
-                        let handle = spawn_timer(tx, id, generation, delay)?;
-
-                        self.state.0.borrow_mut().insert(
-                            id,
-                            PendingTask {
-                                kind: PendingKind::Timer(kind),
-                                timer_generation: generation,
-                                handle: Some(handle),
-                                referenced: pending.referenced,
-                            },
-                        );
-                        host.timers.borrow().get(&id).copied()
-                    }
-                    _ => host.timers.borrow_mut(ctx.vm()).remove(&id),
-                };
-                let Some(callback) = callback else {
-                    return Ok(());
-                };
-                let callback = Function::from_raw(ctx, callback);
-                let this = ctx.global()?.as_value();
-
-                if let Err(error) = callback.call(this, &[]) {
-                    handle_exception(ctx, error, "uncaughtException")?;
-                }
+                inner.insert(
+                    id,
+                    PendingTask {
+                        kind: PendingKind::Timer(kind),
+                        timer: Some(timer),
+                        handle: None,
+                        referenced: pending.referenced,
+                    },
+                );
+                drop(inner);
+                host.timers.borrow().get(&id).copied()
             }
-            (Task::Async(_, completion), PendingKind::Async) => {
-                let promise = host.promises.borrow_mut(ctx.vm()).remove(&id);
-                let Some(promise) = promise else {
-                    return Ok(());
-                };
+            _ => host.timers.borrow_mut(ctx.vm()).remove(&id),
+        };
+        let Some(callback) = callback else {
+            return Ok(());
+        };
+        let callback = Function::from_raw(ctx, callback);
+        let this = ctx.global()?.as_value();
 
-                completion
-                    .settle(ctx, Promise::from_raw(ctx, promise))
-                    .map_err(|error| exception(ctx, error))?;
-            }
-            // Task IDs are unique, so a completion always matches its pending kind.
-            _ => {}
+        if let Err(error) = callback.call(this, &[]) {
+            handle_exception(ctx, error, "uncaughtException")?;
         }
 
         Ok(())
+    }
+
+    fn settle(&self, ctx: Ctx<'_>, completion: Completion) -> Result<()> {
+        let Completion(id, result) = completion;
+        let host = HostState::get(ctx.vm())?;
+        let Some(pending) = self.state.0.borrow_mut().remove(id) else {
+            // A stale completion from a cancelled task.
+            return Ok(());
+        };
+
+        if !matches!(pending.kind, PendingKind::Async) {
+            return Ok(());
+        }
+
+        let context = host.task_contexts.borrow_mut(ctx.vm()).remove(&id);
+        let _guard = host.enter_context(context);
+        let promise = host.promises.borrow_mut(ctx.vm()).remove(&id);
+        let Some(promise) = promise else {
+            return Ok(());
+        };
+
+        result
+            .settle(ctx, Promise::from_raw(ctx, promise))
+            .map_err(|error| exception(ctx, error))
     }
 
     /// Drive the entrypoint's evaluation and all host work it schedules.
@@ -747,6 +847,7 @@ impl EventLoop {
         };
         let main_completed = std::cell::Cell::new(false);
         let state = self.state.clone();
+        let stop = || (preload && main_completed.get()) || state.exit_requested().is_some();
         // An explicitly awaited host request can depend on unref'ed work.
         let has_work = || {
             if embedded {
@@ -832,41 +933,84 @@ impl EventLoop {
                 break;
             }
 
-            let first = tokio::select! {
-                biased;
-                task = self.rx.recv() => Some(task.ok_or(TukiError::EventLoopClosed)?),
-                _ = engine.adapter().wait() => None,
+            let (immediates_ready, deadline) = {
+                let inner = self.state.0.borrow();
+
+                (!inner.immediates.is_empty(), inner.next_deadline())
+            };
+            let first = if immediates_ready {
+                // The check phase has work, so poll for I/O without blocking. Yielding lets
+                // other Tokio tasks on this thread make progress first.
+                tokio::task::yield_now().await;
+                self.rx.try_recv().ok()
+            } else {
+                tokio::select! {
+                    biased;
+                    task = self.rx.recv() => Some(task.ok_or(TukiError::EventLoopClosed)?),
+                    _ = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
+                        None
+                    }
+                    _ = engine.adapter().wait() => None,
+                }
             };
 
             // Collector maintenance runs between host tasks, never inside a callback.
             engine.adapter().dispatch()?;
 
-            let Some(first) = first else {
-                continue;
-            };
-
+            // One iteration runs libuv's phases in order: due timers, I/O completions,
+            // then the immediates that were queued before the check phase began.
             let processed = engine.with(|ctx| -> Result<usize> {
-                let mut task = first;
+                let now = self.state.0.borrow().clock();
+
+                while !stop() {
+                    let id = self.state.0.borrow_mut().pop_due_timer(now);
+                    let Some(id) = id else {
+                        break;
+                    };
+
+                    self.run_timer(ctx, id)?;
+                    checkpoint(ctx)?;
+                }
+
                 let mut processed = 0;
 
-                loop {
-                    self.dispatch(ctx, task)?;
-                    checkpoint(ctx)?;
+                if let Some(mut completion) = first {
+                    loop {
+                        if stop() {
+                            break;
+                        }
 
-                    processed += 1;
+                        self.settle(ctx, completion)?;
+                        checkpoint(ctx)?;
 
-                    if processed == BATCH_SIZE
-                        || (preload && main_completed.get())
-                        || !has_work()
-                        || self.exit_requested().is_some()
-                    {
+                        processed += 1;
+
+                        if processed == BATCH_SIZE || !has_work() {
+                            break;
+                        }
+
+                        match self.rx.try_recv() {
+                            Ok(next) => completion = next,
+                            Err(_) => break,
+                        }
+                    }
+                }
+
+                // Immediates queued by these callbacks wait for the next iteration.
+                let queued = self.state.0.borrow().immediates.len();
+
+                for _ in 0..queued {
+                    if stop() {
                         break;
                     }
 
-                    match self.rx.try_recv() {
-                        Ok(next) => task = next,
-                        Err(_) => break,
-                    }
+                    let id = self.state.0.borrow_mut().immediates.pop_front();
+                    let Some(id) = id else {
+                        break;
+                    };
+
+                    self.run_timer(ctx, id)?;
+                    checkpoint(ctx)?;
                 }
 
                 Ok(processed)
@@ -952,7 +1096,7 @@ impl EventLoop {
             id,
             PendingTask {
                 kind: PendingKind::Async,
-                timer_generation: 0,
+                timer: None,
                 handle: Some(handle),
                 referenced,
             },
@@ -966,23 +1110,6 @@ impl Default for EventLoop {
     fn default() -> Self {
         Self::new()
     }
-}
-
-fn spawn_timer(
-    tx: mpsc::UnboundedSender<Task>,
-    id: TaskId,
-    generation: TaskId,
-    delay: Duration,
-) -> values::Result<JoinHandle<()>> {
-    let runtime = tokio::runtime::Handle::try_current()
-        .map_err(|_| Error::message("No active Tokio runtime"))?;
-    let deadline = Instant::now() + delay;
-
-    Ok(runtime.spawn(async move {
-        sleep_until(deadline).await;
-
-        let _ = tx.send(Task::Timer(id, generation));
-    }))
 }
 
 /// Invoke an optional VM-owned lifecycle dispatcher without touching mutable globals.
@@ -1080,7 +1207,7 @@ fn cancel_all(state: &LoopState, vm: &Vm) {
 
 struct CompletionGuard {
     id: TaskId,
-    tx: mpsc::UnboundedSender<Task>,
+    tx: mpsc::UnboundedSender<Completion>,
     completed: bool,
 }
 
@@ -1088,7 +1215,7 @@ impl CompletionGuard {
     fn complete(mut self, result: Box<dyn AsyncCompletion>) {
         self.completed = true;
 
-        let _ = self.tx.send(Task::Async(self.id, result));
+        let _ = self.tx.send(Completion(self.id, result));
     }
 }
 
@@ -1098,7 +1225,7 @@ impl Drop for CompletionGuard {
             let result: std::result::Result<(), String> =
                 Err("Asynchronous operation terminated".into());
 
-            let _ = self.tx.send(Task::Async(self.id, Box::new(result)));
+            let _ = self.tx.send(Completion(self.id, Box::new(result)));
         }
     }
 }
@@ -1445,7 +1572,7 @@ mod tests {
 
     #[tokio::test]
     async fn pending_timer_context_is_traced_and_released() {
-        let (engine, mut event_loop, _state) = setup();
+        let (engine, event_loop, _state) = setup();
         let id = engine.with(|ctx| {
             let host = HostState::get(ctx.vm()).unwrap();
             let frame = Object::new(ctx).unwrap();
@@ -1464,9 +1591,16 @@ mod tests {
             id
         });
         engine.collect_garbage();
-        let completion = event_loop.rx.recv().await.unwrap();
         engine.with(|ctx| {
-            event_loop.dispatch(ctx, completion).unwrap();
+            let queued = event_loop
+                .state
+                .0
+                .borrow_mut()
+                .immediates
+                .pop_front()
+                .unwrap();
+            assert_eq!(queued, id);
+            event_loop.run_timer(ctx, queued).unwrap();
             let host = HostState::get(ctx.vm()).unwrap();
             assert!(host.async_context.get().is_none());
             assert!(!host.task_contexts.borrow().contains_key(&id));
@@ -1489,9 +1623,21 @@ mod tests {
         });
     }
 
+    /// Wait until the timer with `id` is due, then take it from the timer queue.
+    async fn take_due_timer(event_loop: &EventLoop, id: TaskId) {
+        let deadline = event_loop.state.0.borrow().next_deadline().unwrap();
+
+        tokio::time::sleep_until(deadline).await;
+
+        let mut inner = event_loop.state.0.borrow_mut();
+        let now = inner.clock();
+
+        assert_eq!(inner.pop_due_timer(now), Some(id));
+    }
+
     #[tokio::test]
-    async fn recurring_timers_do_not_accumulate_completions_before_dispatch() {
-        let (engine, mut event_loop, _state) = setup();
+    async fn recurring_timers_stay_armed_once_while_javascript_is_blocked() {
+        let (engine, event_loop, _state) = setup();
         let id = engine.with(|ctx| {
             let callback = Function::new(ctx, "callback", 0, |arguments| {
                 Ok(arguments.ctx().undefined())
@@ -1501,32 +1647,28 @@ mod tests {
             EventLoop::schedule_timer(ctx, callback, TimerKind::Interval(Duration::from_millis(1)))
                 .unwrap()
         });
-        let completion = tokio::time::timeout(Duration::from_secs(5), event_loop.rx.recv())
-            .await
-            .unwrap()
-            .unwrap();
 
-        // An interval is rearmed by dispatch, so blocked JS cannot build a timer backlog.
+        // An overdue interval is one queue entry, so blocked JS cannot build a backlog.
         tokio::time::sleep(Duration::from_millis(20)).await;
-        assert!(event_loop.rx.is_empty());
+        assert_eq!(event_loop.state.0.borrow().timers.len(), 1);
 
-        engine.with(|ctx| {
-            EventLoop::cancel_timer(ctx, id, false).unwrap();
-            event_loop.dispatch(ctx, completion).unwrap();
-        });
+        take_due_timer(&event_loop, id).await;
+        engine.with(|ctx| event_loop.run_timer(ctx, id).unwrap());
+        assert_eq!(event_loop.state.0.borrow().timers.len(), 1);
+
+        engine.with(|ctx| EventLoop::cancel_timer(ctx, id, false).unwrap());
+        assert!(event_loop.state.0.borrow().timers.is_empty());
         assert!(!event_loop.has_pending_tasks());
     }
 
     #[tokio::test]
-    async fn refresh_discards_an_already_queued_completion() {
-        let (engine, mut event_loop, _state) = setup();
+    async fn refresh_replaces_the_queued_deadline() {
+        let (engine, event_loop, _state) = setup();
         let id = engine.with(|ctx| {
             schedule_callback(ctx, "stale", TimerKind::Timeout(Duration::from_millis(1)))
         });
-        let old = tokio::time::timeout(Duration::from_secs(5), event_loop.rx.recv())
-            .await
-            .unwrap()
-            .unwrap();
+
+        tokio::time::sleep(Duration::from_millis(5)).await;
 
         engine.with(|ctx| {
             let replacement = Function::new(ctx, "replacement", 0, |arguments| {
@@ -1543,32 +1685,106 @@ mod tests {
                 false,
             )
             .unwrap();
-            event_loop.dispatch(ctx, old).unwrap();
-            assert!(event_loop.state.0.borrow().pending.contains_key(&id));
+            assert_eq!(event_loop.state.0.borrow().timers.len(), 1);
             assert_eq!(event_loop.state.0.borrow().unreferenced, 1);
-            assert_eq!(
-                ctx.global().unwrap().get::<Option<bool>>("stale").unwrap(),
-                None
-            );
-            assert_eq!(
-                ctx.global()
-                    .unwrap()
-                    .get::<Option<bool>>("refreshed")
-                    .unwrap(),
-                None
-            );
         });
 
-        let new = tokio::time::timeout(Duration::from_secs(5), event_loop.rx.recv())
-            .await
-            .unwrap()
-            .unwrap();
+        take_due_timer(&event_loop, id).await;
         engine.with(|ctx| {
-            event_loop.dispatch(ctx, new).unwrap();
-            let refreshed: Option<bool> = ctx.global().unwrap().get("refreshed").unwrap();
-            assert_eq!(refreshed, Some(true));
+            event_loop.run_timer(ctx, id).unwrap();
+            let global = ctx.global().unwrap();
+            assert_eq!(global.get::<Option<bool>>("stale").unwrap(), None);
+            assert_eq!(global.get::<Option<bool>>("refreshed").unwrap(), Some(true));
         });
+        assert!(event_loop.state.0.borrow().timers.is_empty());
         assert!(!event_loop.has_pending_tasks());
+    }
+
+    #[tokio::test]
+    async fn moving_the_start_moves_the_deadline() {
+        let (engine, event_loop, _state) = setup();
+
+        engine.with(|ctx| {
+            let first =
+                schedule_callback(ctx, "first", TimerKind::Timeout(Duration::from_secs(60)));
+            let second =
+                schedule_callback(ctx, "second", TimerKind::Timeout(Duration::from_secs(60)));
+            let start = EventLoop::timer_start(ctx, first).unwrap().unwrap();
+
+            EventLoop::set_timer_start(ctx, second, start + 5).unwrap();
+            assert_eq!(
+                EventLoop::timer_start(ctx, second).unwrap(),
+                Some(start + 5)
+            );
+
+            let inner = event_loop.state.0.borrow();
+            let deadlines: Vec<_> = inner.timers.iter().map(|(key, id)| (key.0, *id)).collect();
+
+            assert_eq!(
+                deadlines,
+                [(start + 60_000, first), (start + 60_005, second)]
+            );
+        });
+    }
+
+    /// Append `name` to the comma separated `order` global.
+    fn record(ctx: Ctx<'_>, name: &str) -> values::Result<()> {
+        let global = ctx.global()?;
+        let order: String = global.get("order")?;
+
+        global.set("order", format!("{order}{name},"))
+    }
+
+    #[tokio::test]
+    async fn due_timers_run_before_immediates_they_schedule() {
+        let (engine, mut event_loop, _state) = setup();
+        let evaluation = evaluate(&engine, "file:///main.mjs", "");
+
+        engine.with(|ctx| {
+            ctx.global().unwrap().set("order", "").unwrap();
+
+            let first = Function::new(ctx, "first", 0, |arguments| {
+                let ctx = arguments.ctx();
+                let immediate = Function::new(ctx, "immediate", 0, |arguments| {
+                    record(arguments.ctx(), "immediate")?;
+                    Ok(arguments.ctx().undefined())
+                })?;
+
+                record(ctx, "first")?;
+                EventLoop::schedule_timer(ctx, immediate, TimerKind::Immediate)?;
+                Ok(ctx.undefined())
+            })
+            .unwrap();
+            let second = Function::new(ctx, "second", 0, |arguments| {
+                record(arguments.ctx(), "second")?;
+                Ok(arguments.ctx().undefined())
+            })
+            .unwrap();
+            let delay = TimerKind::Timeout(Duration::from_millis(1));
+            let first = EventLoop::schedule_timer(ctx, first, delay).unwrap();
+
+            // Arm the second timer in a later millisecond, then give it the first one's start.
+            std::thread::sleep(Duration::from_millis(3));
+
+            let second = EventLoop::schedule_timer(ctx, second, delay).unwrap();
+            let start = EventLoop::timer_start(ctx, first).unwrap().unwrap();
+
+            EventLoop::set_timer_start(ctx, second, start).unwrap();
+        });
+
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            run(&engine, &mut event_loop, &evaluation),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+
+        engine.with(|ctx| {
+            let order: String = ctx.global().unwrap().get("order").unwrap();
+
+            assert_eq!(order, "first,second,immediate,");
+        });
     }
 
     fn schedule_callback(ctx: Ctx<'_>, global: &'static str, kind: TimerKind) -> TaskId {

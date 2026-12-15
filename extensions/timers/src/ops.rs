@@ -47,6 +47,21 @@ pub fn schedule_immediate<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> Result
 }
 
 #[op]
+pub fn timer_start(ctx: Ctx<'_>, id: TaskId) -> Result<Option<f64>> {
+    Ok(scheduling::timer_start(ctx, id)?.map(|start| start as f64))
+}
+
+#[op]
+pub fn set_timer_start(ctx: Ctx<'_>, id: TaskId, start: f64) -> Result<()> {
+    // Node stores any number. Only finite, non-negative values can move the deadline.
+    if start.is_finite() && start >= 0.0 {
+        scheduling::set_timer_start(ctx, id, start as u64)?;
+    }
+
+    Ok(())
+}
+
+#[op]
 pub fn cancel_timer<'js>(ctx: Ctx<'js>, id: TaskId, immediate: bool) -> Result<()> {
     scheduling::cancel_timer(ctx, id, immediate)
 }

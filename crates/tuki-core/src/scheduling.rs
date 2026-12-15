@@ -24,6 +24,18 @@ pub fn refresh_timer<'js>(
     EventLoop::refresh_timer(ctx, id, callback, kind, referenced)
 }
 
+/// The loop time in milliseconds at which a pending timeout or interval was armed, as
+/// Node's `_idleStart` reports it. `None` for immediates and timers that are not pending.
+pub fn timer_start(ctx: Ctx<'_>, id: TaskId) -> Result<Option<u64>> {
+    EventLoop::timer_start(ctx, id)
+}
+
+/// Make a pending timeout or interval due its delay after `start`, as assigning Node's
+/// `_idleStart` does. Other timers are ignored.
+pub fn set_timer_start(ctx: Ctx<'_>, id: TaskId, start: u64) -> Result<()> {
+    EventLoop::set_timer_start(ctx, id, start)
+}
+
 pub fn cancel_timer(ctx: Ctx<'_>, id: TaskId, immediate: bool) -> Result<()> {
     EventLoop::cancel_timer(ctx, id, immediate)
 }
