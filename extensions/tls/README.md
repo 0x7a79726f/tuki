@@ -47,14 +47,13 @@ certificate chains and CA bundles may be arrays. Only one private key and ASCII 
 SNI on clients, and ALPN on raw sockets are supported.
 
 node:tls derives TLSSocket from node:net.Socket and Server from
-node:net.Server. Initial support covers connect/createServer, SecureContext,
+node:net.Server. The adapter supports connect/createServer, SecureContext,
 secureConnect/secureConnection/tlsClientError, peer metadata and stream I/O.
 Dynamic SNI certificate selection,
 encrypted PEM keys, PFX, custom checkServerIdentity callbacks, optional
 unverified client certificates, session APIs, OpenSSL-specific configuration,
 full X509 certificate fields and HTTP-specific servername
-overrides are not implemented. Do not infer Node parity from the initial API
-shape. An omitted or null session option is accepted; serialized Node/OpenSSL
+overrides are not implemented. An omitted or null session option is accepted; serialized Node/OpenSSL
 sessions are not supported. UDP requires DTLS and rejects a non-false tls option.
 
 ## STARTTLS
@@ -72,4 +71,4 @@ upgrading. If a data event contains extra ciphertext, call socket.unshift()
 with the unread suffix before the upgrade. Socket upgrades require an
 already connected, open byte-mode net.Socket without a decoder, active
 pipes, or corked writes. Generic Duplex, upgrading a connecting socket,
-and full Node lifecycle parity are not yet supported.
+and some Node lifecycle behaviors are unsupported.

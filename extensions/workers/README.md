@@ -11,7 +11,6 @@ Workers receive a global self, postMessage, close, and event target operations.
 Relative worker paths are resolved against the process working directory; use
 new URL('./worker.mjs', import.meta.url) for module-relative paths.
 
-This is an experimental implementation. Remote scripts, importScripts,
-transfer lists, SharedArrayBuffer transport, complete worker global scope
-interfaces and browser origin isolation are not implemented. The Web and Node
-frontends have separate JS interfaces; both use the same broadcast registry.
+Workers can share fixed-length `SharedArrayBuffer` memory. Compiled WebAssembly modules and shared WebAssembly memory can also be passed between workers. Remote scripts, `importScripts()`, transfer lists, growable shared memory and browser origin isolation are unsupported. Web and Node workers share the broadcast registry and native transport.
+
+See the [workers guide](https://tuki.js.org/docs/workers).

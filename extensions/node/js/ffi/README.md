@@ -18,10 +18,6 @@ do not root or pin a JS allocation. Native calls run synchronously on the VM
 thread and can block it. Only the caller knows the correct ABI and lifetimes.
 
 Callbacks (registerCallback/unregisterCallback/refCallback/unrefCallback) and
-zero-copy foreign ArrayBuffer/Buffer views are explicitly unsupported in this
-first implementation. copy:false throws rather than silently copying. Those
-require a separate LibJS re-entry and external-memory ownership design.
+zero-copy foreign ArrayBuffer/Buffer views are unsupported. `copy: false` throws instead of copying.
 Resizable and shared JS backing stores are rejected for direct pointer use.
-The initial call path uses libffi's generic CIF machinery, not Node's optimized
-assembly trampolines. System-specific error messages and the complete Node
-differential suite remain unverified.
+Calls use libffi's generic CIF machinery rather than Node's assembly trampolines. System-specific error messages may differ from Node.

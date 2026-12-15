@@ -3,7 +3,7 @@
 The TCP adapter uses the private transport from tuki:tcp. Socket is a Duplex;
 Server is an EventEmitter. No separate TCP engine is maintained here.
 
-Supported in this first pass: createServer, createConnection/connect, TCP
+The adapter supports createServer, createConnection/connect, TCP
 listen/connect overloads, host and family selection, custom single-address
 lookup, local bind options, pre-connect writes, stream backpressure, FIN and
 half-open connections, server close and connection counts, timeout, ref/unref,
@@ -15,10 +15,9 @@ or custom lookup, the transport alternates address families and applies the
 configured timeout to each attempt except the last. A per-connect option can
 override the timeout. This is not full Node autoSelectFamily parity.
 
-Not yet supported: Unix sockets, Windows named pipes, inherited handles,
+On Linux and macOS, servers and clients also support Unix domain sockets. Windows named pipes, inherited handles,
 BlockList, SocketAddress, reconnecting the same Socket, onread, reusePort,
 server listen AbortSignal, and Node's exact autoSelectFamily race and
-connectionAttempt event semantics. System resolver errors and exact callback
-ordering still need differential validation. TCP is not TLS.
+connectionAttempt event semantics are unsupported. Resolver errors and callback ordering may differ from Node.
 
 The private module remains inaccessible to ordinary scripts.

@@ -39,17 +39,15 @@ callbacks receive Uint8Array, source port and address. Empty packets are valid.
 
 sendMany() accepts a flat array of data/port/IP triples for an unconnected
 socket, or an array of payloads for a connected socket. It returns the count
-of accepted packets. This initial version loops over nonblocking sends; it
-does not implement sendmmsg or recvmmsg batching.
+of accepted packets. It loops over nonblocking sends rather than using `sendmmsg` or `recvmmsg`.
 
 Socket options include broadcast, TTL, multicast TTL and loopback, membership,
 multicast interface, source-specific IPv4 membership, ref/unref and close.
 IPv6 multicast interfaces use a numeric interface index or numeric zone ID.
 reusePort depends on the platform. Source-specific IPv6 multicast, jumbograms,
-native batch syscalls and exact Node error/lifecycle parity remain future work.
+native batch syscalls are unsupported. Error and lifecycle behavior may differ from Node.
 
 node:dgram provides Socket/createSocket, bind, implicit binding, connect,
 disconnect, send overloads, callbacks, message events with Buffer/rinfo,
 address/remoteAddress, send queue counters, multicast and buffer options.
-Inherited handles, cluster sharing, exact queue metrics, and full differential
-coverage are not implemented.
+Inherited handles, cluster sharing and exact queue metrics are unsupported.

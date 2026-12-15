@@ -12,7 +12,7 @@ questions, reply sources, compression pointers and RDATA lengths, and retries
 truncated UDP responses over TCP. Internationalized hostname conversion, IPv4/IPv6 server addresses and custom DNS
 ports are supported.
 
-The initial DNS wire implementation is not c-ares. DNSSEC validation,
+DNS record queries use Tuki's own wire implementation rather than c-ares. DNSSEC validation,
 search-domain expansion for record queries, EDNS, adaptive retry scheduling,
 complete c-ares error parity and platform-specific resolver configuration
 (such as macOS scoped resolvers) are not covered. Unix default servers are
@@ -31,7 +31,7 @@ The per-runtime outbound OS lookup cache is shared by TCP, UDP hostname
 resolution and Fetch's reqwest resolver. It holds up to 256 hostname entries
 for 30 seconds, coalesces in-flight lookups and is independent of port.
 Failed lookups are not cached. TCP connection failure invalidates the
-completed entry; Fetch and UDP do not yet invalidate on transport errors.
+completed entry; Fetch and UDP do not invalidate cache entries on transport errors.
 Literal IPs bypass the cache. Prefetch does not keep an otherwise idle runtime
 alive. Its return value is void; cache statistics count hostname resolution
 requests (including prefetch) rather than HTTP requests or sockets.

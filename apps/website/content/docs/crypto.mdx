@@ -311,9 +311,7 @@ and format text, because `Uuid::new_v4()` panics when the RNG fails.
 - Passing a `KeyObject` or `CryptoKey` to `createHmac()`.
 - Extendable-output digests and `outputLength` values other than the digest size.
 - SHA-224, SHA-3, BLAKE2, RIPEMD, and other OpenSSL digests.
-- Ciphers, RSA, ECDSA, ECDH, Ed25519, X25519, HKDF, AES, key pairs, `KeyObject`,
-  `X509Certificate`, `Sign`, `Verify`, `Cipheriv`, Diffie-Hellman, and
-  `crypto.constants`.
+- Algorithms and Node-specific APIs outside the supported operations listed above, including ECDH, X25519 and Diffie-Hellman.
 - Web Crypto algorithms other than those listed above, including AES-CBC, AES-CTR, AES-KW,
   RSA and elliptic curves, and `wrapKey` and `unwrapKey`. These validate arguments and
   reject with `NotSupportedError`.
