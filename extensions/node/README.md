@@ -4,7 +4,7 @@ Selected Node.js compatibility APIs and process configuration.
 
 ## API
 
-The `Buffer`, `process`, `global`, `Navigator`, and `navigator` globals. The crate provides `node:buffer`, `node:process`, `node:module`, `node:os`, `node:path` (including `node:path/posix` and `node:path/win32`), `node:querystring`, `node:events`, and `node:util`. The crate also contains the separate `node-crypto` and `node-url` extensions for `node:crypto` and `node:url`.
+The extension installs the `Buffer`, `process`, `global`, `Navigator` and `navigator` globals. It provides `node:buffer`, `node:process`, `node:module`, `node:os`, `node:path` (including `node:path/posix` and `node:path/win32`), `node:querystring`, `node:events`, and `node:util`. The crate also contains the separate `node-crypto` and `node-url` extensions for `node:crypto` and `node:url`.
 
 ## Integration
 

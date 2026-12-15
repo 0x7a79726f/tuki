@@ -525,7 +525,7 @@ runtime teardown. Resize watching does not keep the runtime alive. Unix accepts 
 file descriptors. Windows supports standard console descriptors. Exact color detection,
 Windows console encoding and `net.Socket` inheritance are not yet compatible.
 
-The deprecated `node:constants` module merges `os.constants` (`dlopen`, `errno`, `priority`, `signals`) and `fs.constants` into one frozen object, as Node does. Node also merges `crypto.constants`.
+The deprecated `node:constants` module merges `os.constants` (`dlopen`, `errno`, `priority`, `signals`) and `fs.constants` into one frozen object, as Node does. Unlike Node, this module does not include `crypto.constants`.
 
 `node:fs` includes synchronous and callback descriptor operations (open, close, read, write, readv, writev, fstat, fsync, fdatasync, ftruncate, fchmod, fchown, futimes) and numeric descriptors for whole-file reads and writes. Descriptor IDs are runtime-local rather than native handles. Use process.stdin for cancellable asynchronous input on fd 0.
 

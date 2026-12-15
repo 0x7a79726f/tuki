@@ -81,8 +81,7 @@ installs when the `encoding` and `streams` features are enabled.
 
 ## Buffer
 
-Import Buffer explicitly when using the encoding extension without Node compatibility. The public module and
-its bare alias share an identity and are loaded on demand.
+The Node extension installs `Buffer` globally and exports it from `node:buffer`. The module and its bare alias share an identity and load on demand.
 
 ```js
 import { Buffer } from 'node:buffer'; // 'buffer' is an alias
