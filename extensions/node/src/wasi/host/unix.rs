@@ -50,6 +50,8 @@ fn retry(mut call: impl FnMut() -> isize) -> HostResult<usize> {
     }
 }
 
+// mode_t is u32 on Linux and u16 on macOS.
+#[allow(clippy::unnecessary_cast)]
 fn mode_filetype(mode: u32) -> Filetype {
     match mode & libc::S_IFMT as u32 {
         mode if mode == libc::S_IFREG as u32 => FILETYPE_REGULAR_FILE,
@@ -387,7 +389,8 @@ pub fn advise(file: &File, offset: u64, len: u64, advice: u8) -> HostResult<()> 
         ADVICE_NORMAL => libc::POSIX_FADV_NORMAL,
         ADVICE_RANDOM => libc::POSIX_FADV_RANDOM,
         ADVICE_SEQUENTIAL => libc::POSIX_FADV_SEQUENTIAL,
-        _ => libc::POSIX_FADV_WILLNEED,
+        ADVICE_WILLNEED => libc::POSIX_FADV_WILLNEED,
+        _ => return Err(EINVAL),
     };
     // SAFETY: posix_fadvise() only passes a hint about the descriptor.
     let result = unsafe {
