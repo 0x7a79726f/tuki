@@ -1,7 +1,13 @@
 //! A store belongs to exactly one Tuki VM and its LibGC heap.
 //! No store, JS values, or engine handles are sent to worker threads.
 
-use std::{cell::RefCell, collections::HashMap, ptr::NonNull, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    ptr::NonNull,
+    rc::Rc,
+    sync::Arc,
+};
 
 use libjs_rust::api::{self, ArrayBuffer, GcWeak, Vm};
 use libwasm_engine::runtime::{MemoryAddress, Store, Trap};
@@ -13,11 +19,15 @@ use tuki_core::{
 
 pub(crate) type Buffers = Rc<RefCell<HashMap<MemoryAddress, GcWeak<ArrayBuffer>>>>;
 
+/// The store a running host function got from the engine, if one runs.
+pub(crate) type ActiveStore = Rc<Cell<Option<NonNull<Store>>>>;
+
 pub(crate) struct Agent {
     vm: NonNull<Vm>,
     store: RefCell<Option<Store>>,
     pub buffers: Buffers,
     pub pending: Rc<RefCell<Option<Error>>>,
+    pub active: ActiveStore,
     pub jobs: Arc<Semaphore>,
     error_factory: RefCell<Option<Persistent>>,
 }
@@ -30,6 +40,7 @@ impl Agent {
             store: RefCell::new(None),
             buffers: Default::default(),
             pending: Default::default(),
+            active: Default::default(),
             jobs: Arc::new(Semaphore::new(2)),
             error_factory: RefCell::new(None),
         }
@@ -79,8 +90,6 @@ impl Agent {
         ctx: Ctx<'_>,
         operation: impl FnOnce(&mut Store) -> Result<R>,
     ) -> Result<R> {
-        // The engine calls back into JS synchronously. A second invocation of
-        // the same store is not supported yet; never alias its mutable borrow.
         if !cfg!(any(
             target_arch = "x86_64",
             all(target_arch = "aarch64", not(windows))
@@ -90,6 +99,17 @@ impl Agent {
                 "RuntimeError",
                 "WebAssembly execution is not supported on this target",
             ));
+        }
+        // JavaScript that a WebAssembly import runs may use the store again, as emnapi
+        // does. It goes through the store the engine gave the import, which the engine
+        // does not touch until the import returns.
+        if let Some(mut active) = self.active.get() {
+            drop(self.pending.borrow_mut().take());
+            // SAFETY: Host::call() sets this for as long as its store reference lives,
+            // and the engine leaves the store alone while the host function runs.
+            let result = operation(unsafe { active.as_mut() });
+            drop(self.pending.borrow_mut().take());
+            return result;
         }
         let mut slot = self.store.try_borrow_mut().map_err(|_| {
             self.error(

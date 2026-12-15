@@ -102,6 +102,34 @@ test('numeric exports, imported callbacks, traps and instance identity', async (
     equal(second.exports.callHost(21), 22);
 });
 
+test('imported callbacks can call back into WebAssembly', async () => {
+    let exports;
+    const { instance } = await WebAssembly.instantiate(binary, {
+        env: {
+            callback(value) {
+                if (value === 0) throw new Error('inner failure');
+                // Recurse through the host, then use memory and another export.
+                const inner = value > 1 ? exports.callHost(value - 1) : 0;
+                exports.store(0, value);
+                return exports.add(inner, exports.load(0));
+            },
+        },
+    });
+    exports = instance.exports;
+
+    equal(exports.callHost(4), 10);
+
+    // A trap in a nested call reaches the callback, which can catch it.
+    let caught;
+    try {
+        exports.callHost(0);
+    } catch (error) {
+        caught = error;
+    }
+    equal(caught.message, 'inner failure');
+    equal(exports.callHost(2), 3);
+});
+
 test('linear memory is visible to both JS and WebAssembly and grows without copies', async () => {
     let instance;
     const result = await WebAssembly.instantiate(binary, {

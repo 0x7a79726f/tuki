@@ -1,7 +1,7 @@
 //! Numeric JS/WASM conversions and synchronous imported functions.
 
 use crate::{
-    agent::vm,
+    agent::{ActiveStore, vm},
     entity::{self, Entity},
 };
 use libjs_rust::api::{self, BigInt, Gc, Vm};
@@ -119,6 +119,26 @@ pub(crate) struct Host {
     pub function: Gc<api::Object>,
     pub ty: FuncType,
     pub pending: Rc<RefCell<Option<Error>>>,
+    pub active: ActiveStore,
+}
+
+/// Makes the store of a host call the active one, until dropped.
+struct ActiveGuard<'a> {
+    active: &'a ActiveStore,
+    previous: Option<NonNull<Store>>,
+}
+
+impl<'a> ActiveGuard<'a> {
+    fn new(active: &'a ActiveStore, store: &mut Store) -> Self {
+        let previous = active.replace(Some(NonNull::from(store)));
+        Self { active, previous }
+    }
+}
+
+impl Drop for ActiveGuard<'_> {
+    fn drop(&mut self) {
+        self.active.set(self.previous);
+    }
 }
 
 impl Host {
@@ -163,10 +183,13 @@ impl Host {
 impl HostFunction for Host {
     fn call(
         &self,
-        _: &mut Store,
+        store: &mut Store,
         arguments: &[WasmValue],
     ) -> std::result::Result<HostOutcome, Trap> {
-        match self.invoke(arguments) {
+        let guard = ActiveGuard::new(&self.active, store);
+        let result = self.invoke(arguments);
+        drop(guard);
+        match result {
             Ok(result) => Ok(HostOutcome::Return(result)),
             Err(error) => {
                 // Preserve the actual thrown JavaScript value through the

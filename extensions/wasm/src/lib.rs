@@ -236,6 +236,7 @@ fn wasm_instantiate<'js>(
                                 function: raw.as_object(),
                                 ty: ty.clone(),
                                 pending: agent.pending.clone(),
+                                active: agent.active.clone(),
                             };
                             ExternValue::Function(store.allocate_host_function(ty, Rc::new(host)))
                         }
