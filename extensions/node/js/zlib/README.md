@@ -15,7 +15,7 @@ Each native operation has a default 64 MiB output bound, configurable through
 maxOutputLength (the bound is per operation on streams, not per lifetime).
 Stream output is buffered per operation before pushing to the readable side.
 The chunkSize option is validated but does not control emitted chunk sizes.
-Reset replaces the codec; use it after a completed flush, not during a write.
+Reset replaces the codec. Call it after a completed flush, not during a write.
 Decompressors honor rejectGarbageAfterEnd. Brotli decode errors are mapped to
 Node's ERR__ERROR_* codes, and crc32 uses crc32fast. Exact bytesWritten
 accounting for trailing bytes, dictionaries, non-default strategy and memLevel,

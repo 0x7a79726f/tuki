@@ -31,7 +31,7 @@ if (!client.send('hello')) {
 ```
 
 udpSocket() returns a promise for a bound Socket. With connect, the kernel
-associates the socket with the resolved peer; there is no TCP-style handshake.
+associates the socket with the resolved peer without a TCP-style handshake.
 An unconnected socket uses send(data, port, IP), while a connected socket uses
 send(data). Send returns true if the entire datagram was accepted by the OS,
 or false on backpressure. It never resolves DNS or splits a packet. Receive

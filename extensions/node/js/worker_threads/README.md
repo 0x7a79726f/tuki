@@ -7,5 +7,4 @@ Workers, message channels and broadcast channels use OS-thread-owned Tuki runtim
 including cyclic graphs and typed arrays, are sent as VM-independent records. Workers can share fixed-length SharedArrayBuffer memory and send compiled WebAssembly modules and shared WebAssembly memory.
 
 Transfer lists, transferable ports, growable SharedArrayBuffer across VMs, worker `stdin`, `SHARE_ENV`, enforced resource limits and cross-thread profiling other than `getHeapStatistics()` are unsupported. The shared lock manager supports the documented locks API. The eval entry is evaluated as an ES module, not Node's
-CommonJS eval wrapper. The standard runtime provides a worker factory; embedders
-must opt in explicitly. See the [workers guide](https://tuki.js.org/docs/workers) for options and messaging semantics.
+CommonJS eval wrapper. The standard runtime provides a worker factory. Custom embedders must supply one. See the [workers guide](https://tuki.js.org/docs/workers) for options and messaging semantics.

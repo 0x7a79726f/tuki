@@ -32,14 +32,14 @@ tuki --watch --watch-path ../shared main.ts
 tuki --run build -- --flag
 ```
 
-- `-e`/`--eval` evaluates inline JavaScript as an ES module; `-p`/`--print`
+- `-e`/`--eval` evaluates inline JavaScript as an ES module. `-p`/`--print`
   prints the completion value of a JavaScript script using direct eval. The inline modes
   do not implement Node's full CommonJS/ESM input-type selection.
 - Repeatable `-r`/`--require` preloads run before repeatable `--import` preloads.
   Both resolve relative to the current working directory and share the entrypoint VM.
 - Environment files are processed in command-line order. The last file wins for duplicate
   keys, but the host environment wins over all files. Missing optional files are ignored.
-  Environment values populate ProcessConfig; Node-specific startup options are not applied.
+  Environment values populate `ProcessConfig`. Node-specific startup options are ignored.
 - `--watch` restarts a child process on changes to JavaScript, TypeScript or JSON files
   under the entrypoint directory, excluding .git, node_modules and target. It also
   watches explicit paths and env files. This is polling, not Node's loaded-module graph.

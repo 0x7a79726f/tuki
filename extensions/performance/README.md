@@ -11,9 +11,7 @@ The same objects are exported by `node:perf_hooks` and its bare alias.
 Supports `now()`, `timeOrigin`, marks, measures, querying and clearing the timeline,
 and mark/measure observation (including buffered entries). Detail values use the
 core structured serialization implementation. Observer delivery uses the runtime
-microtask queue; observer callback ordering may differ from Node. Native clock
-resolution is retained; browser clock coarsening and shared Event.timeStamp origin
-are not implemented. Resource timing, GC observations, event loop utilization,
+microtask queue. Callback ordering may differ from Node. The clock retains native resolution. Browser clock coarsening and a shared `Event.timeStamp` origin are unsupported. Resource timing, GC observations, event loop utilization,
 histograms, timerify, nodeTiming and other engine-specific metrics are unsupported.
 
 Mark and measure options follow Web IDL dictionary conversion. Members are read once

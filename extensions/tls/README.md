@@ -2,8 +2,7 @@
 
 There is no public tuki:tls module. The private tuki:tls/private module
 normalizes configuration and builds reusable Rustls contexts. TCP, HTTP,
-Fetch and node:tls use those contexts. TCP/HTTP handshakes are nonblocking; TCP accepts at most 128 simultaneous pending handshakes per listener,
-and HTTPS is passed to Hyper's HTTP/1.1 or HTTP/2 dispatcher according to the negotiated protocol.
+Fetch and node:tls use those contexts. TCP and HTTP use nonblocking TLS handshakes. Each TCP listener allows up to 128 pending handshakes. Hyper handles HTTPS using the negotiated HTTP/1.1 or HTTP/2 protocol.
 
 ```js
 import { readFileSync } from 'node:fs';
@@ -42,8 +41,7 @@ policy. Default Fetch pooling and verification remain unchanged. By default,
 clients verify both certificate chains and hostnames against WebPKI roots.
 Custom CA material replaces the default roots. Explicit rejectUnauthorized:
 false disables identity verification, but not proof-of-possession checks.
-Use it only in controlled tests. PEM material may be strings or buffer views;
-certificate chains and CA bundles may be arrays. Only one private key and ASCII ALPN identifiers are supported. TLS 1.2 and 1.3, strict mTLS,
+Use it only in controlled tests. PEM material may be supplied as strings or buffer views. Certificate chains and CA bundles also accept arrays. Only one private key and ASCII ALPN identifiers are supported. TLS 1.2 and 1.3, strict mTLS,
 SNI on clients, and ALPN on raw sockets are supported.
 
 node:tls derives TLSSocket from node:net.Socket and Server from
@@ -53,14 +51,12 @@ Dynamic SNI certificate selection,
 encrypted PEM keys, PFX, custom checkServerIdentity callbacks, optional
 unverified client certificates, session APIs, OpenSSL-specific configuration,
 full X509 certificate fields and HTTP-specific servername
-overrides are not implemented. An omitted or null session option is accepted; serialized Node/OpenSSL
-sessions are not supported. UDP requires DTLS and rejects a non-false tls option.
+overrides are not implemented. You can omit the session option or pass `null`. Serialized Node/OpenSSL sessions are unsupported. UDP requires DTLS and rejects a non-false tls option.
 
 ## STARTTLS
 
 `tls.connect({ socket, ca, servername })` upgrades an already connected
-plaintext net.Socket; `new tls.TLSSocket(socket, { isServer: true, key, cert })`
-performs the server-side upgrade. Both reuse the existing TCP connection.
+plaintext `net.Socket`. Use `new tls.TLSSocket(socket, { isServer: true, key, cert })` for the server-side upgrade. Both reuse the existing TCP connection.
 The original socket stops plaintext reads and writes immediately, flushes
 queued writes, and transfers unread bytes to TLS in order. Closing either
 socket closes the underlying connection. Do not continue using the original

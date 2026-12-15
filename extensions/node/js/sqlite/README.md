@@ -28,7 +28,7 @@ combined with `readOnly: true`. WAL persists in the database file after closing.
 
 Tuki also exports `sql`, which is not a Node.js API. Interpolated values become
 bound parameters instead of being concatenated into SQL. The tag returns a
-frozen object with `text` and `values`; pass it to `prepare()` or `exec()`.
+frozen object with `text` and `values` that you can pass to `prepare()` or `exec()`.
 
 ```js
 import { DatabaseSync, sql } from 'node:sqlite';

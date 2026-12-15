@@ -23,7 +23,7 @@ Included by the standard runtime through its `streams` Cargo feature. Embedders 
 minimal core builder must register `tuki_streams::init()` and all required dependencies
 (including transitive ones).
 
-Interface shells initialize at bootstrap; the stream algorithms load on first use. Extensions
+The runtime initializes stream interfaces at startup and loads their algorithms on first use. Extensions
 that the streams extension grants can create and inspect streams through the private
 `tuki:streams/private` module. User code cannot import it.
 
