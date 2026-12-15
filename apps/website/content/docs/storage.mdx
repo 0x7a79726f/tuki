@@ -20,8 +20,7 @@ Use a filesystem path for persistence. The optional `{ wal: true }` enables writ
 logging for a file-backed database. The default leaves the journal mode unchanged.
 WAL cannot be enabled for an in-memory or read-only database.
 
-Tuki also exports a nonstandard sql template tag. Interpolated values become bound
-parameters; identifiers and SQL syntax cannot be interpolated.
+Tuki also exports a `sql` template tag. It binds interpolated values as SQL parameters. It cannot interpolate identifiers or SQL syntax.
 
 ```js
 import { DatabaseSync, sql } from 'node:sqlite';

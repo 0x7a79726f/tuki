@@ -6,12 +6,12 @@ description: 'The JavaScript engine in Tuki.'
 Tuki uses Ladybird's LibJS through its Rust embedding API at revision
 `6a723286c2e4fe07ae6b2029812530e47e8799e7`. Tuki prepares the matching Rust sources with a tracked native-call overlay, and
 [libjs-sys](https://github.com/tukijs/libjs-sys) downloads the exact immutable native
-archives matching that base revision. The overlay changes only Rust invocation metadata and JIT lowering; it leaves the native C++ ABI unchanged.
+archives matching that base revision. The overlay changes only Rust invocation metadata and JIT lowering without changing the native C++ ABI.
 
 ## Default build
 
 Install Rust 1.98.0, Clang, and the platform linker and SDK. Linux uses Clang 22 and
-LLD in Tuki CI; macOS uses the Xcode command line tools. Windows requires clang-cl
+LLD in Tuki CI. macOS uses the Xcode command line tools. Windows requires clang-cl
 and the MSVC toolchain. Then run:
 
 ```sh
@@ -22,7 +22,7 @@ cargo build --release -p tuki-cli
 Cargo builds LibJS's Rust crates and the small LibCore/Tokio bridge locally. It does
 not compile ICU or upstream C++ dependencies on the default path. The downloaded
 archives are SHA-256 verified and cached under `$CARGO_HOME/libjs-cache` (or
-`~/.cargo/libjs-cache`); `LIBJS_CACHE_DIR` overrides that location.
+`~/.cargo/libjs-cache`). Set `LIBJS_CACHE_DIR` to use another location.
 `LIBJS_OFFLINE=1` prevents archive downloads, provided the cache is populated.
 Cargo's own offline mode also requires its Rust dependencies to be cached.
 
@@ -79,7 +79,7 @@ Prepare the Tuki checkout before using its crates from an external Rust project.
 workspace dependencies point to the prepared source tree, so external builds use the
 same patched engine without another Cargo patch table. Their root
 workspace must supply a suitable compiler/linker and Rust toolchain. On Windows,
-the executable should reserve an 8 MiB stack (e.g. `-C link-arg=/STACK:8388608`);
+the executable should reserve an 8 MiB stack (e.g. `-C link-arg=/STACK:8388608`).
 Tuki's own root Cargo configuration is not inherited by dependents. For faster
 interpreter generation, embedders can set `[profile.dev.package.flapc]` and
 `[profile.release.package.flapc]` to `opt-level = 3`. If building with a local
@@ -91,7 +91,7 @@ math implementation. Tuki's independent-workspace CI exercises this path.
 `tuki_core::engine::version()` returns the pinned Ladybird base commit, and `ENGINE_NAME` is
 `LibJS`. With the `node` extension, `process.versions.libjs` reports the same commit. Tuki
 also records its own build commit, which identifies the tracked engine overlay. Tuki
-also exposes fixed Node and V8 compatibility version fields for npm packages. They do not identify the engine; LibJS is the only JavaScript engine.
+also exposes fixed Node and V8 compatibility version fields for npm packages. These fields exist for npm compatibility. LibJS is the only JavaScript engine.
 
 ## Threads and garbage collection
 
@@ -203,8 +203,8 @@ See [runtime testing](/docs/runtime-testing).
   with `new RegExp('^' + source + '$', 'i')`. On the audited macOS release build,
   depths 10, 14 and 18 took about 0.15 ms, 2.0 ms and 33 ms respectively, before matching.
   Deeper inputs can exhaust the engine's allocation zone. Native glob segment regexes
-  use this compiler too; minimatch's flattening does not fix the general engine limitation.
+  use this compiler too. Minimatch's flattening does not fix the general engine limitation.
 
 ## VM contexts
 
-LibJS supports multiple realms inside one VM. Tuki's initial `node:vm` implementation uses real realms and GC-traced handles. LibJS script records are single-use, so reusable `vm.Script` wrappers parse again for each evaluation. `Vm::request_interrupt()` permanently stops the entire VM, including its interpreter and JIT. Recoverable per-script timeouts and breakOnSigint cannot use that operation. The main module registry and host job queue are VM-wide; separate realm module loading and microtask queues are deferred.
+LibJS supports multiple realms inside one VM. Tuki's initial `node:vm` implementation uses real realms and GC-traced handles. LibJS script records are single-use, so reusable `vm.Script` wrappers parse again for each evaluation. `Vm::request_interrupt()` permanently stops the entire VM, including its interpreter and JIT. Recoverable per-script timeouts and breakOnSigint cannot use that operation. All realms in the VM share the main module registry and host job queue. Separate module loading and microtask queues are unsupported.

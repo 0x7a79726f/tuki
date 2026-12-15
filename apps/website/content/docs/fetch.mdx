@@ -51,4 +51,4 @@ See [runtime extensions](/docs/extensions) and the [HTTP server](/docs/http).
 
 ### Local URL fetching
 
-Fetch accepts runtime-local `blob:` object URLs and `file:` URLs for regular local files. Object URL responses retain the Blob content type and length; file responses stream from disk with an inferred content type. Blob URLs support GET, and file URLs support GET and HEAD. Single byte ranges are supported for GET. Revoked URLs, missing files, unsupported methods and invalid ranges reject. HTTP(S) redirects cannot redirect into either local scheme. File fetching is a Tuki extension.
+Fetch accepts runtime-local `blob:` object URLs and `file:` URLs for regular local files. Object URL responses retain the Blob content type and length. File responses stream from disk with an inferred content type. Blob URLs support GET, and file URLs support GET and HEAD. Single byte ranges are supported for GET. Revoked URLs, missing files, unsupported methods and invalid ranges reject. HTTP(S) redirects cannot redirect into either local scheme. File fetching is a Tuki extension.

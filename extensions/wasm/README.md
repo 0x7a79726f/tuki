@@ -14,9 +14,9 @@ Tuki also supports direct `.wasm` ES module imports. Compiled modules and shared
 
 ## Implementation
 
-Asynchronous compilation validates a snapshot of the input on Tokio's blocking pool. Instantiation and exported functions execute on the owning VM thread. Each runtime owns its WebAssembly store; LibGC traces the JavaScript wrappers and their native handles.
+Asynchronous compilation validates a snapshot of the input on Tokio's blocking pool. Instantiation and exported functions execute on the owning VM thread. Each runtime has its own WebAssembly store. LibGC traces the JavaScript wrappers and their native handles.
 
-Unshared fixed-length memory buffers reference WebAssembly storage directly. Growing unshared memory detaches the old buffer. Shared memory uses a `SharedArrayBuffer`; previously returned buffers retain their original length after growth.
+Unshared fixed-length memory buffers reference WebAssembly storage directly. Growing unshared memory detaches the old buffer. Shared memory uses a `SharedArrayBuffer`. Growing shared memory leaves previously returned buffers at their original length.
 
 The CLI's `--jitless` option disables both the LibJS and LibWasm JITs.
 

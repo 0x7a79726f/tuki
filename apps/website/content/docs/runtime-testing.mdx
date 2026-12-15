@@ -273,8 +273,7 @@ exit status, signals, complete output, and test records, normalizing only tempor
 repository file URL prefixes and line endings. A timeout, panic, changed assertion, or
 unexpected pass fails validation. The process heap-statistics assertion has its own test,
 so the remaining timing and memory checks still execute. The Rust crypto conformance test
-retains its JavaScript assertions and requires the exact known top-level await exception;
-an upstream fix requires removing that expectation.
+retains its JavaScript assertions and requires the exact known top-level await exception. Remove that expectation when upstream fixes the error.
 
 `pnpm format` and `pnpm format:check` include JavaScript and package fixture trees,
 including committed `node_modules` fixtures. Only deliberately malformed inputs,
@@ -286,14 +285,14 @@ The machine-readable [migration inventory](https://github.com/tukijs/tuki/blob/m
 URL coverage adds the WPT URL and URLPattern corpora, and Node 24.22.1's snapshot of
 those suites. Additional upstream prefixes and revisions are recorded in
 `tests/wpt/manifest.json`. JSON fixture reads are a test-only loader restricted to
-checksummed manifest entries; they never access the network or implement production
+checksummed manifest entries. They never access the network or implement production
 Fetch. The manifests retain exact expected failures for unsupported platform objects and seven
 IDNA rows also rejected by pinned Node. Resolved Fetch, FormData and Blob expectations
 were removed after the corresponding upstream assertions passed.
 
 Unmodified Node parallel URL tests live in `tests/node/url/vendor`. Their manifest
 pins the Node commit, every file's SHA-256 and unsupported-test reasons. The existing
-runner expands the manifest into isolated test processes; `tests/upstream/node.mjs`
+runner expands the manifest into isolated test processes. `tests/upstream/node.mjs`
 adapts the assertions and common helpers to the runtime-neutral harness. It does not
 make Node internal modules public. Run the adapter against pinned Node to verify
 its own behavior:
@@ -319,7 +318,7 @@ suites, not a measure of complete Node.js or Web API compatibility.
 | Node differential fixtures               | 31 passed, 1 expected failure                                   |
 | Pinned WPT subset                        | 10,946 passed, 15 expected failures                             |
 | Pinned npm smoke checks                  | 50 passed, including Hono streaming and request context storage |
-| Unmodified User Timing shell tests       | 81 passed in 20 files; 18 files blocked                         |
+| Unmodified User Timing shell tests       | 81 passed in 20 files, 18 files blocked                         |
 | Runtime feature selections               | 18 initialized successfully                                     |
 
 Formatting, TypeScript checking, strict Clippy with and without default features, harness

@@ -51,11 +51,11 @@ reserved internal entrypoint identity `tuki:main`. Callers cannot supply a trust
 | --------------------------- | ----------------------- | -------------------------------------------------------------------------- |
 | `.js`                       | JavaScript              | Package type, or syntax detection without one                              |
 | `.mjs`                      | JavaScript              | ESM                                                                        |
-| `.ts`                       | TypeScript              | Package type, or syntax detection; requires runtime TypeScript             |
+| `.ts`                       | TypeScript              | Package type or syntax detection. Requires runtime TypeScript.             |
 | `.mts`                      | TypeScript              | ESM with runtime TypeScript enabled                                        |
 | `.cjs`                      | JavaScript              | CommonJS                                                                   |
 | `.cts`                      | TypeScript              | CommonJS with runtime TypeScript enabled                                   |
-| `.jsx`, `.tsx`              | JSX, TSX                | Recognized; runtime execution requires a future explicit JSX configuration |
+| `.jsx`, `.tsx`              | JSX, TSX                | Recognized, but JSX execution is unsupported |
 | `.d.ts`, `.d.mts`, `.d.cts` | TypeScript declarations | Never executable                                                           |
 | `.json`                     | JSON                    | Default export with `type: 'json'` import attribute                        |
 | `.yaml`, `.yml`             | YAML                    | Recognized but not executable                                              |
@@ -140,7 +140,7 @@ and fragments distinguish module instances. `file:///app/value.mjs?one` and
 
 The `url` crate handles file URL encoding and platform path conversions. Filesystem
 access excludes queries and fragments. Encoded separators, malformed percent escapes,
-and invalid file URL hosts are rejected. CLI paths are filesystem paths; use a file URL
+and invalid file URL hosts are rejected. CLI paths are filesystem paths. Use a file URL
 when specifying a URL query or fragment. In-memory source with a filesystem origin uses
 the same URL identity and package lookup rules.
 
@@ -353,14 +353,14 @@ the `typescript` feature like other TypeScript.
 
 ## Compatibility boundaries
 
-Resolution success does not guarantee a package can execute. Native addons may require unsupported ABI functions; runtime APIs beyond the installed extensions are unavailable. There is no package manager or
+Resolution success does not guarantee a package can execute. Native addons may require unsupported ABI functions. Runtime APIs beyond the installed extensions are unavailable. There is no package manager or
 automatic installation. Package tests create local fixtures and do not contact a package
 registry. The opt-in npm smoke suite is the exception.
 
 Local untyped files without wrapper references default to ESM for compatibility with
 existing Tuki applications. Node treats them as CommonJS. Format detection uses Oxc's
 grammar, so it can accept syntax LibJS later rejects. TypeScript
-under `node_modules` is supported by Tuki when runtime transpilation is enabled; Node's
+under `node_modules` is supported by Tuki when runtime transpilation is enabled. Node's
 own TypeScript loader has different restrictions. Tuki does not read JSX or decorator configuration from TypeScript project files.
 
 `import.meta.resolve` currently requires package targets to exist. Node can return a
@@ -377,7 +377,7 @@ query/fragment identities are supported.
 Node v24.22 can skip unsupported attribute checks on an already cached JSON module.
 Tuki validates every request, as required by its loader contract. Platform-specific path
 conversion uses the URL and filesystem libraries. The automated symlink fixtures run on
-Unix; Windows behavior has not been exercised on this machine.
+Unix. The recorded comparison did not cover Windows.
 
 Filesystem identities and stack filenames now use file URLs in the Rust embedding API.
 Missing entrypoints return `TukiError::Resolution` with a code, replacing the former
@@ -560,4 +560,4 @@ and immediate scheduling results and methodology.
 
 ### CommonJS extension handlers
 
-`require.extensions` and `Module._extensions` share the runtime-local extension handler registry. The default handlers delegate to Tuki's existing CommonJS loader. Custom handlers can load a file and call `module._compile(source, filename)` or assign `module.exports`; registered extensions also participate in extensionless require resolution. These hooks apply to CommonJS loading, not arbitrary ESM sources.
+`require.extensions` and `Module._extensions` share the runtime-local extension handler registry. The default handlers delegate to Tuki's existing CommonJS loader. Custom handlers can load a file and call `module._compile(source, filename)` or assign `module.exports`. Registered extensions also participate in extensionless require resolution. These hooks apply to CommonJS loading, not arbitrary ESM sources.

@@ -23,8 +23,7 @@ const server = listen({
 ```
 
 The TCP extension provides Server, Client, Socket, listen() and connect(). Data arrives as
-Uint8Array chunks, not messages. write() returns the number of bytes accepted; retain and retry
-the remainder on drain. stop() waits for existing connections; stop(true) terminates them.
+Uint8Array chunks, not messages. `write()` returns the number of bytes accepted. Retain any remaining bytes and retry them on `drain`. `stop()` waits for existing connections to close. Pass `true` to terminate them immediately.
 
 ## UDP
 

@@ -70,7 +70,7 @@ pnpm test:compatibility --suite wpt \
 ```
 
 Start with one worker on a workstation. Node fixture copies use native recursive
-copy-on-write where supported; the reference copy is deleted before the runtime copy.
+copy-on-write where supported. The reference copy is deleted before the runtime copy.
 They can still cause substantial CPU, filesystem activity, and temporary disk usage.
 The runner displays classified-file progress on stderr. CI limits CPU, memory, and process counts
 inside a disposable container. Fixture preparation and cleanup are included in the reported
@@ -115,7 +115,7 @@ The limited URL regression adapter in `tests/upstream/node.mjs` is preserved for
 tests. Its hand-written assertions and helper implementations are not used for comprehensive
 measurement. Upstream common helpers can require modules such as `assert`, `net`, and
 `worker_threads` before the nominal API assertions run. Missing dependencies are reported
-as unsupported modules; a subsystem's result does not establish the behavior of its API
+as unsupported modules. A subsystem's result does not establish the behavior of its API
 behind that barrier. No Node internal modules or test-only production APIs are installed.
 
 Node tests needing unverified CLI flags, environment metadata, the official message-output
@@ -133,10 +133,10 @@ harness adapter and currently remain blocked.
 
 Comprehensive WPT execution never installs the curated adapter's fixture `fetch` replacement
 or placeholder constructors. Fetch interface assertions exercise the installed native runtime
-interfaces; assertions requiring the global `fetch()` function exercise network fetching,
+interfaces. Assertions requiring the global `fetch()` function exercise network fetching,
 which now uses the HTTP(S) transport. Tests that rely on browser origins, non-HTTP schemes,
 or unsupported browser policies may still fail. A completed official harness status and valid result protocol are
-required before a file can pass. Harness errors are blocked; process timeouts and crashes
+required before a file can pass. Harness errors are classified as blocked. Process timeouts and crashes
 remain distinct. A missing global is labeled unsupported only when the diagnostic identifies
 a recognized Web API. Other assertion failures remain failures.
 
@@ -170,7 +170,7 @@ before registration has an unknown full subtest inventory. Observed subtest pass
 therefore describe the registered subset, not the complete upstream subtest inventory.
 Every percentage contains its exact numerator and denominator. Zero denominators produce
 `null`, not an invented percentage. Public API coverage is unavailable until a reliable
-versioned API inventory exists; test-file counts are not a substitute.
+versioned API inventory exists. Test-file counts are not a substitute.
 
 ## Report format
 
@@ -194,7 +194,7 @@ Statuses are `passed`, `failed`, `expected-failure`, `unexpected-pass`, `unsuppo
 Results retain their raw outcome independently of expectations. Public reasons use
 controlled descriptions. Raw stdout, stderr, process commands, local paths, and diagnostic
 messages remain in the diagnostic log directory, not in exported website data. Actions
-artifacts in a public repository are not private; do not upload secrets or sensitive logs.
+artifacts in a public repository are not private. Do not upload secrets or sensitive logs.
 
 `completeness.run: complete` means every applicable file received an outcome or explicit
 barrier. `completeness.execution: partial` still applies when some files could not execute.
@@ -216,7 +216,7 @@ node tests/compatibility/import-npm.mjs target/compatibility/npm-raw.json \
 
 The importer compares the binary hashes recorded by the strict runner and companion
 measurement. Its inventory contains only selected smoke fixtures. It never presents that selected
-pass rate as overall npm compatibility. Keep raw runner reports private; export the imported
+pass rate as overall npm compatibility. Keep raw runner reports private. Export the imported
 schema version 1 report for the website. Import timing does not measure npm test execution.
 
 ## Static reports and history
@@ -240,8 +240,7 @@ This runs up to eight Node files in each of Buffer, filesystem, streams, and URL
 supported WPT shell projections and pinned npm fixtures. It also collects release URL and
 startup samples. Node remains a partial measurement. The report directory is
 `artifacts/reports`, outside Cargo output. Website builds use those local exports when
-explicit data paths are absent. A single observation is plotted as one point; no past
-snapshots are inferred.
+explicit data paths are absent. A single observation is plotted as one point. The dashboard does not infer past snapshots.
 
 The exporter writes a compact catalog, aggregate summaries, and separate detail chunks of
 up to 250 files. The website loads details on demand. It does not bundle upstream test
@@ -256,17 +255,17 @@ A completed run can still have partial execution coverage, which the dashboard d
 The dedicated `compatibility.yml` workflow supports `node`, `wpt`, `npm`, `benchmark`,
 and `all` selections, plus weekly all-suite measurements. Shard and filter apply only to
 Node and WPT. The benchmark job runs URL/startup and native HTTP comparisons against
-Node, Bun, and Deno on its own runner; executable versions and hashes are recorded. It builds one binary for all shards, verifies cached
+Node, Bun, and Deno on its own runner. Executable versions and hashes are recorded. It builds one binary for all shards, verifies cached
 sources, and runs tests offline in containers without network access or publishing
 credentials. No compatibility test receives the checkout token, host home, proxies,
 `NODE_OPTIONS`, or registry credentials. Local execution uses controlled environments and
-temporary directories; these are not an operating-system security sandbox.
+temporary directories. These are not an operating-system security sandbox.
 
 Compatibility failures become report data. Orchestration failures still fail the job.
 Reports and journals upload even after a failed step. Raw logs are separate artifacts with
-14-day retention; reports use 90-day retention. Aggregation restores data from the `compatibility` branch and retains up to 52 recent
+14-day retention. Reports use 90-day retention. Aggregation restores data from the `compatibility` branch and retains up to 52 recent
 snapshots per series, plus the latest completed snapshot. A completed benchmark suite
-replaces `data/benchmarks/catalog.json`; other suites preserve it.
+replaces `data/benchmarks/catalog.json`. Other suites preserve it.
 
 For longer retention, maintain the exported directory in a separate data branch or external
 static storage and supply it through `COMPATIBILITY_DATA_DIR`. Generated data is ignored in

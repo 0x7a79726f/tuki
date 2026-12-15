@@ -40,7 +40,7 @@ an explicit `undefined` store, including when the constructor specifies `default
 The constructor also accepts `name`.
 
 `disable()` removes the store from the current shared context. As in Node 24, captures
-of that same context observe the removal; captures of older contexts retain their stores.
+of that same context observe the removal. Older captured contexts retain their stores.
 It does not cancel pending work.
 
 `AsyncLocalStorage.bind(callback)` captures all current stores in a function. Static
@@ -75,5 +75,4 @@ Regression tests compare storage scopes and asynchronous boundaries against Node
 They also cover concurrent HTTP requests, runtime isolation, pending callbacks during
 garbage collection, cancellation cleanup, and execution with JIT enabled and disabled.
 
-These checks cover the implemented subset; they do not establish full `async_hooks`
-compatibility.
+Full `async_hooks` instrumentation remains unsupported.
