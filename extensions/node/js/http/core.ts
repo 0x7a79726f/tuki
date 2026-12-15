@@ -164,11 +164,34 @@ export class OutgoingMessage extends Writable {
     protected expected: number | undefined;
     protected written = 0;
     protected outgoingTrailers: string[] = [];
+    #renderedHead: any = null;
+    #renderedHeadText: string | null = null;
     constructor() {
         super({ autoDestroy: false });
         this.on('finish', () => {
             this.finished = true;
         });
+    }
+    // Node's rendered header block, or null before the headers are committed.
+    // Middleware such as `compression` checks it to decide whether to send headers.
+    get _header(): string | null {
+        if (this.#renderedHead === null) return null;
+
+        const head = this.#renderedHead;
+
+        this.#renderedHeadText ??= Buffer.from(
+            head.buffer,
+            head.byteOffset,
+            head.byteLength,
+        ).toString('latin1');
+
+        return this.#renderedHeadText;
+    }
+    _implicitHeader(): void {
+        throw httpError(
+            'ERR_METHOD_NOT_IMPLEMENTED',
+            'The _implicitHeader() method is not implemented',
+        );
     }
     setHeader(name: string, value: any): this {
         if (this.headersSent)
@@ -277,7 +300,8 @@ export class OutgoingMessage extends Writable {
         this.chunked = chunked && this.bodyAllowed;
         this.expected = this.bodyAllowed ? length : undefined;
         this.headersSent = true;
-        return headBytes(line, pairs);
+        this.#renderedHead = headBytes(line, pairs);
+        return this.#renderedHead;
     }
     protected frame(chunk: any): any {
         if (!this.bodyAllowed) return Buffer.alloc(0);
@@ -344,6 +368,9 @@ export class ServerResponse extends OutgoingMessage {
     }
     _onDone(done: () => void) {
         this.done = done;
+    }
+    _implicitHeader(): void {
+        this.writeHead(this.statusCode);
     }
     writeHead(code: number, message?: any, headers?: any): this {
         if (this.headersSent) throw httpError('ERR_HTTP_HEADERS_SENT', 'Headers already sent');
