@@ -6,8 +6,6 @@ import { codedError, invalidArgType, validateObject } from 'tuki:node/errors';
 import { commonjsBuiltin } from 'tuki:core/ops';
 import {
     workerInfo,
-    workerChannel,
-    workerBroadcast,
     workerSend,
     workerWait,
     workerTake,
@@ -17,22 +15,19 @@ import {
     workerHeapStatistics,
 } from 'tuki:workers/ops';
 import { heapStatistics } from 'tuki:node/heap-statistics';
+import {
+    BroadcastChannel,
+    MessageChannel,
+    MessagePort,
+    createMessagePort,
+    receiveMessage,
+} from 'tuki:workers/interfaces';
 import { workerMarkUncloneable, workerSpawn, queueNextTick } from 'tuki:node/ops';
 const {
     Error,
     TypeError,
     Symbol,
-    WeakMap,
-    WeakMapPrototypeSet,
-    WeakMapPrototypeDelete,
-    WeakMapPrototypeGet,
-    Map,
-    MapPrototypeHas,
-    MapPrototypeSet,
-    MapPrototypeGet,
-    MapPrototypeDelete,
     ArrayIsArray,
-    ReflectApply,
     PromiseResolve,
     PromisePrototypeThen,
     ObjectKeys,
@@ -147,140 +142,13 @@ function forwardStdio(stream: any, destination: 'stdout' | 'stderr'): void {
         nodeProcess()[destination].write(chunk);
     });
 }
-const token = Symbol('MessagePort');
-const handles = new WeakMap<object, number>();
 function validateTransfer(list?: unknown) {
     if (list !== undefined && (!ArrayIsArray(list) || list.length !== 0))
         throw unsupported('transfer lists');
 }
-export class MessagePort extends Emitter {
-    #id: number;
-    #closed = false;
-    #started = false;
-    #referenced: boolean;
-    #context: Context;
-    #onmessage: Function | null = null;
-    onmessageerror: Function | null = null;
-    constructor(key: symbol, id: number, referenced = false) {
-        super();
-        if (key !== token) throw new TypeError('Illegal constructor');
-        this.#id = id;
-        this.#referenced = referenced;
-        this.#context = capture();
-        WeakMapPrototypeSet(handles, this, id);
-        workerRef(id, referenced);
-        this.on('newListener', (name: string) => {
-            if (name === 'message') {
-                this.ref();
-                this.start();
-            }
-        });
-        this.on('removeListener', (name: string) => {
-            if (name === 'message' && !this.listenerCount('message') && !this.#onmessage)
-                this.unref();
-        });
-    }
-    get onmessage() {
-        return this.#onmessage;
-    }
-    set onmessage(listener: Function | null) {
-        this.#onmessage = typeof listener === 'function' ? listener : null;
-        if (this.#onmessage) {
-            this.ref();
-            this.start();
-        } else if (!this.listenerCount('message')) this.unref();
-    }
-    postMessage(value: unknown, transferList?: unknown): void {
-        if (this.#closed) return;
-        validateTransfer(transferList);
-        workerSend(this.#id, value);
-    }
-    start(): void {
-        if (this.#closed || this.#started) return;
-        this.#started = true;
-        PromisePrototypeThen(this.#pump(), undefined, (error: unknown) => {
-            if (!this.#closed)
-                queueNextTick(() => {
-                    throw error;
-                });
-        });
-    }
-    async #pump(): Promise<void> {
-        while (!this.#closed && (await workerWait(this.#id))) {
-            if (this.#closed) return;
-            const packet = workerTake(this.#id);
-            if (packet?.kind !== 'message') continue;
-            // Listener changes to the current context belong to this delivery.
-            // The next native message must enter the port's original context.
-            inContext(this.#context, this.#dispatchMessage, this, [packet.value]);
-        }
-        if (!this.#closed) this.close();
-    }
-    #dispatchMessage(value: unknown): void {
-        this.emit('message', value);
-        if (this.#onmessage !== null) {
-            ReflectApply(this.#onmessage, this, [{ type: 'message', data: value, target: this }]);
-        }
-    }
-    close(): void {
-        if (this.#closed) return;
-        this.#closed = true;
-        this.#referenced = false;
-        WeakMapPrototypeDelete(handles, this);
-        this.#context = undefined;
-        workerClose(this.#id);
-        queueNextTick(() => this.emit('close'));
-    }
-    ref(): this {
-        if (!this.#closed) {
-            this.#referenced = true;
-            workerRef(this.#id, true);
-        }
-        return this;
-    }
-    unref(): this {
-        this.#referenced = false;
-        if (!this.#closed) workerRef(this.#id, false);
-        return this;
-    }
-    hasRef(): boolean {
-        return this.#referenced;
-    }
-    #listeners = new Map<Function, Function>();
-    addEventListener(name: string, listener: Function): void {
-        if (typeof listener !== 'function' || MapPrototypeHas(this.#listeners, listener)) return;
-        const wrapped = (value: unknown) =>
-            ReflectApply(listener, this, [{ type: name, data: value, target: this }]);
-        MapPrototypeSet(this.#listeners, listener, wrapped);
-        this.on(name, wrapped);
-    }
-    removeEventListener(name: string, listener: Function): void {
-        const wrapped = MapPrototypeGet(this.#listeners, listener);
-        if (wrapped) {
-            MapPrototypeDelete(this.#listeners, listener);
-            this.removeListener(name, wrapped);
-        }
-    }
-}
-export const parentPort = info.parent === undefined ? null : new MessagePort(token, info.parent);
-export class MessageChannel {
-    readonly port1: MessagePort;
-    readonly port2: MessagePort;
-    constructor() {
-        const [a, b] = workerChannel();
-        this.port1 = new MessagePort(token, a);
-        this.port2 = new MessagePort(token, b);
-    }
-}
-export class BroadcastChannel extends MessagePort {
-    readonly name: string;
-    constructor(name: string) {
-        const text = String(name);
-        super(token, workerBroadcast(text), true);
-        this.name = text;
-        this.start();
-    }
-}
+// The global MessagePort, MessageChannel and BroadcastChannel, as in Node.
+export { MessagePort, MessageChannel, BroadcastChannel };
+export const parentPort = info.parent === undefined ? null : createMessagePort(info.parent);
 export class Worker extends Emitter {
     #id: number;
     #threadId: number;
@@ -454,10 +322,7 @@ export function moveMessagePortToContext(_port: MessagePort, _context: unknown):
 export function receiveMessageOnPort(
     port: MessagePort | BroadcastChannel,
 ): { message: unknown } | undefined {
-    const id = WeakMapPrototypeGet(handles, port);
-    if (id === undefined) return undefined;
-    const packet = workerTake(id);
-    if (packet?.kind === 'message') return { message: packet.value };
+    return receiveMessage(port);
 }
 export async function postMessageToThread(
     _id: number,

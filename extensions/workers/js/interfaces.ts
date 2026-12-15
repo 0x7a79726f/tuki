@@ -1,7 +1,13 @@
 import { primordials } from 'tuki:core/primordials';
 import { capture, inContext } from 'tuki:core/async_context';
 import type { Context } from 'tuki:core/async_context';
-import { Event, EventTarget, registerGlobalEventTarget } from 'tuki:events/interfaces';
+import {
+    CustomEvent,
+    Event,
+    EventTarget,
+    registerGlobalEventTarget,
+    targetState,
+} from 'tuki:events/interfaces';
 import {
     fireTrustedEvent,
     getEventHandler,
@@ -26,16 +32,37 @@ import { queueMicrotask } from 'tuki:core/microtasks';
 
 const {
     ArrayIsArray,
+    ArrayPrototypeIndexOf,
+    ArrayPrototypePush,
     ArrayPrototypeSlice,
+    ArrayPrototypeSplice,
+    Map,
+    MapPrototypeDelete,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    NumberIsNaN,
     ObjectFreeze,
     ObjectDefineProperty,
     PromisePrototypeThen,
+    RangeError,
     ReflectApply,
     TypeError,
+    WeakMap,
+    WeakMapPrototypeGet,
+    WeakMapPrototypeHas,
+    WeakMapPrototypeSet,
     DOMException,
     String,
 } = primordials;
 const { addEventListener, removeEventListener, dispatchEvent } = EventTarget.prototype;
+
+// What listeners added with Node's on() receive for an event that a port received or
+// emit() dispatched. For other events they receive the event itself, as in Node.
+const nodeValues = new WeakMap<Event, unknown>();
+
+function nodeListenerValue(event: Event): unknown {
+    return WeakMapPrototypeHas(nodeValues, event) ? WeakMapPrototypeGet(nodeValues, event) : event;
+}
 
 export class MessageEvent extends Event {
     #data: unknown;
@@ -110,13 +137,15 @@ type Packet = { kind: string; value?: any };
 class Receiver {
     #id: number;
     #receive: (packet: Packet) => void;
+    #onClose: (() => void) | undefined;
     #started = false;
     #closed = false;
     #referenced = false;
     #context: Context;
-    constructor(id: number, receive: (packet: Packet) => void) {
+    constructor(id: number, receive: (packet: Packet) => void, onClose?: () => void) {
         this.#id = id;
         this.#receive = receive;
+        this.#onClose = onClose;
         this.#context = capture();
     }
     get closed() {
@@ -165,20 +194,197 @@ class Receiver {
         this.#closed = true;
         this.#context = undefined;
         workerClose(this.#id);
+        if (this.#onClose !== undefined) queueMicrotask(this.#onClose);
+    }
+    // Takes the next message without waiting, for Node's receiveMessageOnPort().
+    take(): Packet | undefined {
+        if (this.#closed) return undefined;
+        return workerTake(this.#id);
     }
 }
 function dispatchMessage(target: EventTarget, packet: Packet) {
-    if (packet.kind === 'message' || packet.kind === 'messageerror')
-        fireTrustedEvent(target, new MessageEvent(packet.kind, { data: packet.value }));
+    if (packet.kind !== 'message' && packet.kind !== 'messageerror') return;
+    const event = new MessageEvent(packet.kind, { data: packet.value });
+    WeakMapPrototypeSet(nodeValues, event, packet.value);
+    fireTrustedEvent(target, event);
 }
+type NodeListener = { listener: Function; wrapper: (event: Event) => void };
+
+// The EventEmitter methods that Node adds to MessagePort. Listeners added with them run
+// as event listeners, and receive the data of a message instead of its event.
+class NodeEventTarget extends EventTarget {
+    #nodeListeners = new Map<string, NodeListener[]>();
+    #maxListeners = 10;
+
+    #addNodeListener(type: unknown, listener: unknown, once: boolean): this {
+        if (typeof listener !== 'function') {
+            throw new TypeError('The "listener" argument must be of type function');
+        }
+        const name = String(type);
+        const entry: NodeListener = {
+            listener,
+            wrapper: (event: Event) => {
+                if (once) this.#removeNodeListener(name, entry);
+                ReflectApply(listener, this, [nodeListenerValue(event)]);
+            },
+        };
+        let entries = MapPrototypeGet(this.#nodeListeners, name);
+        if (entries === undefined) {
+            entries = [];
+            MapPrototypeSet(this.#nodeListeners, name, entries);
+        }
+        ArrayPrototypePush(entries, entry);
+        this.addEventListener(name, entry.wrapper);
+        return this;
+    }
+    on(type: unknown, listener: unknown): this {
+        return this.#addNodeListener(type, listener, false);
+    }
+    addListener(type: unknown, listener: unknown): this {
+        return this.#addNodeListener(type, listener, false);
+    }
+    once(type: unknown, listener: unknown): this {
+        return this.#addNodeListener(type, listener, true);
+    }
+    #removeNodeListener(name: string, entry: NodeListener): void {
+        const entries = MapPrototypeGet(this.#nodeListeners, name);
+        const index = entries === undefined ? -1 : ArrayPrototypeIndexOf(entries, entry);
+        if (index === -1) return;
+        ArrayPrototypeSplice(entries!, index, 1);
+        if (entries!.length === 0) MapPrototypeDelete(this.#nodeListeners, name);
+        this.removeEventListener(name, entry.wrapper);
+    }
+    // Like EventEmitter, this removes the most recently added match.
+    removeListener(type: unknown, listener: unknown): this {
+        const name = String(type);
+        const entries = MapPrototypeGet(this.#nodeListeners, name);
+        if (entries === undefined) return this;
+        for (let index = entries.length - 1; index >= 0; index--) {
+            if (entries[index].listener === listener) {
+                this.#removeNodeListener(name, entries[index]);
+                break;
+            }
+        }
+        return this;
+    }
+    off(type: unknown, listener: unknown): this {
+        return this.removeListener(type, listener);
+    }
+    // Like Node, this removes listeners added with addEventListener() as well. Event
+    // handler attributes such as onmessage stay.
+    removeAllListeners(type?: unknown): this {
+        const { listeners, handlers } = targetState(this);
+        if (listeners === null) return this;
+        const names: string[] = [];
+        if (type === undefined) {
+            for (const [name] of listeners) ArrayPrototypePush(names, name);
+        } else {
+            ArrayPrototypePush(names, String(type));
+        }
+        for (const name of names) {
+            const list = MapPrototypeGet(listeners, name);
+            if (list === undefined) continue;
+            const handler = handlers === null ? undefined : MapPrototypeGet(handlers, name);
+            for (const listener of ArrayPrototypeSlice(list)) {
+                if (listener.removed || listener === handler?.listener) continue;
+                this.removeEventListener(name, listener.callback, { capture: listener.capture });
+            }
+            MapPrototypeDelete(this.#nodeListeners, name);
+        }
+        return this;
+    }
+    // Like Node, event listeners receive `value` as the data of a message event, or as the
+    // detail of a CustomEvent for other types.
+    emit(type: unknown, value?: unknown): boolean {
+        const name = String(type);
+        const listened = this.listenerCount(name) > 0;
+        const event =
+            name === 'message' || name === 'messageerror'
+                ? new MessageEvent(name, { data: value })
+                : new CustomEvent(name, { detail: value });
+        WeakMapPrototypeSet(nodeValues, event, value);
+        this.dispatchEvent(event);
+        return listened;
+    }
+    listenerCount(type: unknown): number {
+        const { listeners } = targetState(this);
+        const list = listeners === null ? undefined : MapPrototypeGet(listeners, String(type));
+        if (list === undefined) return 0;
+        let count = 0;
+        for (const listener of list) {
+            if (!listener.removed) count++;
+        }
+        return count;
+    }
+    eventNames(): string[] {
+        const { listeners } = targetState(this);
+        const names: string[] = [];
+        if (listeners === null) return names;
+        for (const [name] of listeners) {
+            if (this.listenerCount(name) > 0) ArrayPrototypePush(names, name);
+        }
+        return names;
+    }
+    setMaxListeners(count: unknown): this {
+        const value = Number(count);
+        if (NumberIsNaN(value) || value < 0) {
+            throw new RangeError(
+                'The value of "n" is out of range. It must be a non-negative number.',
+            );
+        }
+        this.#maxListeners = value;
+        return this;
+    }
+    getMaxListeners(): number {
+        return this.#maxListeners;
+    }
+}
+
 const portToken = ObjectFreeze({});
-export class MessagePort extends EventTarget {
+// Assigned by the static blocks of the classes, which can read their receivers.
+let receiverOfPort: (value: object) => Receiver | undefined;
+let receiverOfBroadcastChannel: (value: object) => Receiver | undefined;
+export class MessagePort extends NodeEventTarget {
     #receiver: Receiver;
+    // Whether the port has message listeners, which keep it referenced as in Node.
+    #listening = false;
     constructor(token?: object, id?: number) {
         super();
         if (token !== portToken || id === undefined) throw new TypeError('Illegal constructor');
         workerRef(id, false);
-        this.#receiver = new Receiver(id, (packet) => dispatchMessage(this, packet));
+        this.#receiver = new Receiver(
+            id,
+            (packet) => {
+                dispatchMessage(this, packet);
+                // A once listener may have been the last one.
+                this.#updateListening();
+            },
+            () => fireTrustedEvent(this, new Event('close')),
+        );
+    }
+    static {
+        receiverOfPort = (value) => (#receiver in value ? value.#receiver : undefined);
+    }
+    // Like Node, adding the first message listener refs and starts the port, and removing
+    // the last one unrefs it.
+    #updateListening() {
+        const listening = this.listenerCount('message') > 0;
+        if (listening === this.#listening) return;
+        this.#listening = listening;
+        if (listening) {
+            this.#receiver.ref(true);
+            this.#receiver.start();
+        } else {
+            this.#receiver.ref(false);
+        }
+    }
+    addEventListener(type: unknown, _callback: unknown, _options: unknown = undefined) {
+        ReflectApply(addEventListener, this, arguments);
+        if (String(type) === 'message') this.#updateListening();
+    }
+    removeEventListener(type: unknown, _callback: unknown, _options: unknown = undefined) {
+        ReflectApply(removeEventListener, this, arguments);
+        if (String(type) === 'message') this.#updateListening();
     }
     postMessage(message: unknown, options?: unknown) {
         requiredArguments(arguments.length, 1, "Failed to execute 'postMessage' on 'MessagePort'");
@@ -207,6 +413,7 @@ export class MessagePort extends EventTarget {
     set onmessage(value: unknown) {
         setEventHandler(this, 'message', value);
         this.#receiver.start();
+        this.#updateListening();
     }
     get onmessageerror() {
         return getEventHandler(this, 'messageerror');
@@ -215,6 +422,22 @@ export class MessagePort extends EventTarget {
         setEventHandler(this, 'messageerror', value);
     }
 }
+
+// The port of Node's worker_threads.parentPort.
+export function createMessagePort(id: number): MessagePort {
+    return new MessagePort(portToken, id);
+}
+
+// Node's receiveMessageOnPort().
+export function receiveMessage(port: unknown): { message: unknown } | undefined {
+    if (typeof port !== 'object' || port === null) return undefined;
+    const receiver = receiverOfPort(port) ?? receiverOfBroadcastChannel(port);
+    if (receiver === undefined) return undefined;
+    const packet = receiver.take();
+    if (packet?.kind === 'message') return { message: packet.value };
+    return undefined;
+}
+
 export class MessageChannel {
     #port1: MessagePort;
     #port2: MessagePort;
@@ -242,8 +465,20 @@ export class BroadcastChannel extends EventTarget {
         );
         this.#receiver.start();
     }
+    static {
+        receiverOfBroadcastChannel = (value) => (#receiver in value ? value.#receiver : undefined);
+    }
     get name() {
         return this.#name;
+    }
+    // Node's methods. An open channel keeps the event loop alive until it is unref'ed.
+    ref(): this {
+        this.#receiver.ref(true);
+        return this;
+    }
+    unref(): this {
+        this.#receiver.ref(false);
+        return this;
     }
     postMessage(message: unknown) {
         requiredArguments(

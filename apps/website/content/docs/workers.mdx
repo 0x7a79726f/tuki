@@ -42,6 +42,13 @@ if (isMainThread) {
 }
 ```
 
+As in Node, `node:worker_threads` exports the global `MessageChannel`, `MessagePort` and
+`BroadcastChannel` classes. A `MessagePort` is an `EventTarget` that also has Node's `on()`,
+`once()`, `off()` and `emit()` methods. Listeners added with `on()` receive the message data,
+and listeners added with `addEventListener()` receive a `MessageEvent`. Adding a `message`
+listener either way starts the port and keeps the process alive until the last one is
+removed or the port is closed.
+
 Both interfaces use native queues and structured serialization, including ordinary cyclic
 graphs and typed arrays. Broadcast channels share the native registry. navigator.locks
 and node:worker_threads.locks share a lock manager within a runtime family.
