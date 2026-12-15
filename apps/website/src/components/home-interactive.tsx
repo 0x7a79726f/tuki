@@ -24,7 +24,14 @@ function CopyButton({ value }: { value: string }) {
     return (
         <button type="button" className="tuki-copy" onClick={copy} aria-label="Copy code">
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                {status === 'Copied' ? <path d="M3 8l3 3 7-7" /> : <><rect x="5" y="5" width="8" height="8" rx="1.5" /><path d="M10 3H4a1 1 0 0 0-1 1v6" /></>}
+                {status === 'Copied' ? (
+                    <path d="M3 8l3 3 7-7" />
+                ) : (
+                    <>
+                        <rect x="5" y="5" width="8" height="8" rx="1.5" />
+                        <path d="M10 3H4a1 1 0 0 0-1 1v6" />
+                    </>
+                )}
             </svg>
             <span aria-live="polite">{status}</span>
         </button>
@@ -46,16 +53,32 @@ export function InstallCommand() {
             <div className="tuki-install-top">
                 <span>Install Tuki</span>
                 <div className="tuki-choice" role="group" aria-label="Installation platform">
-                    <button type="button" aria-pressed={platform === 'unix'} onClick={() => setPlatform('unix')}>macOS / Linux</button>
-                    <button type="button" aria-pressed={platform === 'windows'} onClick={() => setPlatform('windows')}>Windows</button>
+                    <button
+                        type="button"
+                        aria-pressed={platform === 'unix'}
+                        onClick={() => setPlatform('unix')}
+                    >
+                        macOS / Linux
+                    </button>
+                    <button
+                        type="button"
+                        aria-pressed={platform === 'windows'}
+                        onClick={() => setPlatform('windows')}
+                    >
+                        Windows
+                    </button>
                 </div>
             </div>
             <div className="tuki-command">
-                <span className="tuki-prompt" aria-hidden="true">{platform === 'unix' ? '$' : '>'}</span>
+                <span className="tuki-prompt" aria-hidden="true">
+                    {platform === 'unix' ? '$' : '>'}
+                </span>
                 <code>{commands[platform]}</code>
                 <CopyButton value={commands[platform]} />
             </div>
-            <Link className="tuki-install-details" href="/docs/installation">Other installation options ↗</Link>
+            <Link className="tuki-install-details" href="/docs/installation">
+                Other installation options ↗
+            </Link>
         </div>
     );
 }
@@ -88,7 +111,7 @@ const examples = [
     {
         name: 'Rust embedding',
         file: 'main.rs',
-        code: "// Use the standard runtime.\nlet runtime = tuki_runtime::builder().build()?;\n\n// Or select only the extensions you need.\nlet minimal = tuki_core::Tuki::builder()\n    .extension(tuki_timers::init())\n    .build()?;",
+        code: '// Use the standard runtime.\nlet runtime = tuki_runtime::builder().build()?;\n\n// Or select only the extensions you need.\nlet minimal = tuki_core::Tuki::builder()\n    .extension(tuki_timers::init())\n    .build()?;',
         command: 'cargo build',
         output: 'Configure the runtime with Cargo features\nand extension descriptors.',
         note: 'A construction snippet for embedding Tuki inside a Rust application.',
@@ -98,11 +121,31 @@ const examples = [
 // These are fixed examples, not arbitrary user input. Keep highlighting local
 // so the static site needs neither a syntax-highlighting service nor a dependency.
 function Highlight({ line }: { line: string }) {
-    const tokens = line.split(/(\/\/.*$|'[^']*'|"[^"]*"|\b(?:import|from|const|interface|let|new|return)\b|\b\d+\b)/g);
-    return <>{tokens.map((token, index) => {
-        const kind = token.startsWith('//') ? 'comment' : /^['"]/.test(token) ? 'string' : /^(import|from|const|interface|let|new|return)$/.test(token) ? 'keyword' : /^\d+$/.test(token) ? 'number' : '';
-        return kind ? <span key={index} className={'tuki-token-' + kind}>{token}</span> : token;
-    })}</>;
+    const tokens = line.split(
+        /(\/\/.*$|'[^']*'|"[^"]*"|\b(?:import|from|const|interface|let|new|return)\b|\b\d+\b)/g,
+    );
+    return (
+        <>
+            {tokens.map((token, index) => {
+                const kind = token.startsWith('//')
+                    ? 'comment'
+                    : /^['"]/.test(token)
+                      ? 'string'
+                      : /^(import|from|const|interface|let|new|return)$/.test(token)
+                        ? 'keyword'
+                        : /^\d+$/.test(token)
+                          ? 'number'
+                          : '';
+                return kind ? (
+                    <span key={index} className={'tuki-token-' + kind}>
+                        {token}
+                    </span>
+                ) : (
+                    token
+                );
+            })}
+        </>
+    );
 }
 
 export function CodeDemo() {
@@ -113,28 +156,87 @@ export function CodeDemo() {
             <div className="tuki-demo-top">
                 <span className="tuki-kicker">Try the runtime</span>
                 <div className="tuki-demo-tabs" role="group" aria-label="Code example">
-                    {examples.map((item, index) => <button key={item.name} type="button" aria-pressed={active === index} onClick={() => setActive(index)}>{item.name}</button>)}
+                    {examples.map((item, index) => (
+                        <button
+                            key={item.name}
+                            type="button"
+                            aria-pressed={active === index}
+                            onClick={() => setActive(index)}
+                        >
+                            {item.name}
+                        </button>
+                    ))}
                 </div>
             </div>
             <div className="tuki-demo-body">
                 <div className="tuki-editor">
-                    <div className="tuki-pane-heading"><span><i className="tuki-file-dot" />{example.file}</span><CopyButton value={example.code} /></div>
-                    <pre tabIndex={0} aria-label={example.file}><code>{example.code.split('\n').map((line, index) => <span className="tuki-code-line" key={index}><span className="tuki-line-number" aria-hidden="true">{index + 1}</span><Highlight line={line} />{'\n'}</span>)}</code></pre>
+                    <div className="tuki-pane-heading">
+                        <span>
+                            <i className="tuki-file-dot" />
+                            {example.file}
+                        </span>
+                        <CopyButton value={example.code} />
+                    </div>
+                    <pre tabIndex={0} aria-label={example.file}>
+                        <code>
+                            {example.code.split('\n').map((line, index) => (
+                                <span className="tuki-code-line" key={index}>
+                                    <span className="tuki-line-number" aria-hidden="true">
+                                        {index + 1}
+                                    </span>
+                                    <Highlight line={line} />
+                                    {'\n'}
+                                </span>
+                            ))}
+                        </code>
+                    </pre>
                 </div>
                 <div className="tuki-terminal">
-                    <div className="tuki-pane-heading"><span><i className="tuki-terminal-dot" />Terminal</span><span className="tuki-example-label">{active === 3 ? 'Usage' : 'Example output'}</span></div>
-                    <pre tabIndex={0}><code><span className="tuki-terminal-command">$ {example.command}</span>{'\n\n'}{example.output}</code></pre>
+                    <div className="tuki-pane-heading">
+                        <span>
+                            <i className="tuki-terminal-dot" />
+                            Terminal
+                        </span>
+                        <span className="tuki-example-label">
+                            {active === 3 ? 'Usage' : 'Example output'}
+                        </span>
+                    </div>
+                    <pre tabIndex={0}>
+                        <code>
+                            <span className="tuki-terminal-command">$ {example.command}</span>
+                            {'\n\n'}
+                            {example.output}
+                        </code>
+                    </pre>
                 </div>
             </div>
-            <div className="tuki-demo-note">{example.note}<Link href="/docs/getting-started">Get started ↗</Link></div>
+            <div className="tuki-demo-note">
+                {example.note}
+                <Link href="/docs/getting-started">Get started ↗</Link>
+            </div>
         </div>
     );
 }
 
 const suites = [
-    { id: 'node', title: 'Node.js', description: 'Upstream Node.js test inventory', href: '/compatibility/node' },
-    { id: 'wpt', title: 'Web standards', description: 'Web Platform Tests', href: '/compatibility/web' },
-    { id: 'npm', title: 'npm packages', description: 'Selected package smoke tests', href: '/compatibility/npm' },
+    {
+        id: 'node',
+        title: 'Node.js',
+        description: 'Upstream Node.js test inventory',
+        href: '/compatibility/node',
+    },
+    {
+        id: 'wpt',
+        title: 'Web standards',
+        description: 'Web Platform Tests',
+        href: '/compatibility/web',
+    },
+    {
+        id: 'npm',
+        title: 'npm packages',
+        description: 'Selected package smoke tests',
+        href: '/compatibility/npm',
+    },
 ] as const;
 
 export function CompatibilityPreview() {
@@ -143,38 +245,83 @@ export function CompatibilityPreview() {
     useEffect(() => {
         const controller = new AbortController();
         fetch(dataUrl('catalog.json'), { signal: controller.signal })
-            .then(response => {
+            .then((response) => {
                 if (!response.ok) throw new Error('Catalog unavailable');
                 return response.json() as Promise<Catalog>;
             })
-            .then(value => {
-                if (value.schemaVersion !== 1 || !Array.isArray(value.reports)) throw new Error('Invalid catalog');
+            .then((value) => {
+                if (value.schemaVersion !== 1 || !Array.isArray(value.reports))
+                    throw new Error('Invalid catalog');
                 if (!controller.signal.aborted) setCatalog(value);
             })
-            .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+            .catch(() => {
+                if (!controller.signal.aborted) setFailed(true);
+            });
         return () => controller.abort();
     }, []);
 
-    return <div className="tuki-report-grid">
-        {suites.map(suite => {
-            // Use only a snapshot explicitly selected by the publisher as latest.
-            // Do not replace a completed run with a more recent partial run.
-            const snapshot = catalog?.reports.filter(report => report.suite === suite.id && catalog.latest[report.key] === report.snapshotId)
-                .sort((a, b) => b.generatedAt.localeCompare(a.generatedAt) || a.key.localeCompare(b.key))[0];
-            const ratio = snapshot?.totals.metrics.overallProgress;
-            const percent = ratio?.percent;
-            return (
-                <Link href={suite.href} className="tuki-report" key={suite.id}>
-                    <div className="tuki-report-title"><strong>{suite.title}</strong><span aria-hidden="true">↗</span></div>
-                    <span className="tuki-report-description">{suite.description}</span>
-                    {snapshot && ratio && typeof percent === 'number' && Number.isFinite(percent) ? <>
-                        <div className="tuki-report-value">{percent.toFixed(1)}<small>%</small></div>
-                        <div className="tuki-report-track" aria-hidden="true"><span style={{ width: Math.min(100, Math.max(0, percent)) + '%' }} /></div>
-                        <span className="tuki-report-description">{ratio.numerator.toLocaleString('en-US')} / {ratio.denominator.toLocaleString('en-US')} applicable files passing</span>
-                        <span className="tuki-report-provenance">{snapshot.platform} · {snapshot.architecture} · {snapshot.build.configuration} · {snapshot.generatedAt.slice(0, 10)}</span>
-                    </> : <div className="tuki-report-empty">{failed ? 'Report catalog unavailable' : catalog ? 'No published latest result' : 'Loading published reports…'}</div>}
-                </Link>
-            );
-        })}
-    </div>;
+    return (
+        <div className="tuki-report-grid">
+            {suites.map((suite) => {
+                // Use only a snapshot explicitly selected by the publisher as latest.
+                // Do not replace a completed run with a more recent partial run.
+                const snapshot = catalog?.reports
+                    .filter(
+                        (report) =>
+                            report.suite === suite.id &&
+                            catalog.latest[report.key] === report.snapshotId,
+                    )
+                    .sort(
+                        (a, b) =>
+                            b.generatedAt.localeCompare(a.generatedAt) ||
+                            a.key.localeCompare(b.key),
+                    )[0];
+                const ratio = snapshot?.totals.metrics.overallProgress;
+                const percent = ratio?.percent;
+                return (
+                    <Link href={suite.href} className="tuki-report" key={suite.id}>
+                        <div className="tuki-report-title">
+                            <strong>{suite.title}</strong>
+                            <span aria-hidden="true">↗</span>
+                        </div>
+                        <span className="tuki-report-description">{suite.description}</span>
+                        {snapshot &&
+                        ratio &&
+                        typeof percent === 'number' &&
+                        Number.isFinite(percent) ? (
+                            <>
+                                <div className="tuki-report-value">
+                                    {percent.toFixed(1)}
+                                    <small>%</small>
+                                </div>
+                                <div className="tuki-report-track" aria-hidden="true">
+                                    <span
+                                        style={{ width: Math.min(100, Math.max(0, percent)) + '%' }}
+                                    />
+                                </div>
+                                <span className="tuki-report-description">
+                                    {ratio.numerator.toLocaleString('en-US')} /{' '}
+                                    {ratio.denominator.toLocaleString('en-US')} applicable files
+                                    passing
+                                </span>
+                                <span className="tuki-report-provenance">
+                                    {snapshot.platform} · {snapshot.architecture} ·{' '}
+                                    {snapshot.build.configuration} ·{' '}
+                                    {snapshot.generatedAt.slice(0, 10)}
+                                </span>
+                            </>
+                        ) : (
+                            <div className="tuki-report-empty">
+                                {failed
+                                    ? 'Report catalog unavailable'
+                                    : catalog
+                                      ? 'No published latest result'
+                                      : 'Loading published reports…'}
+                            </div>
+                        )}
+                    </Link>
+                );
+            })}
+        </div>
+    );
 }

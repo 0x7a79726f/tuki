@@ -27,9 +27,11 @@ test('inspect measures emoji sequences and combining marks in terminal columns',
             for (const breakLength of [18, 24, 30, 36, 42, 60, 80]) {
                 const options = { unicodeWidth: true, compact, colors, breakLength };
                 const render = (value) =>
-                    util.stripVTControlCharacters(
-                        util.inspect({ nested: { value, plain: 'x' } }, options),
-                    ).replace(value, 'TOKEN');
+                    util
+                        .stripVTControlCharacters(
+                            util.inspect({ nested: { value, plain: 'x' } }, options),
+                        )
+                        .replace(value, 'TOKEN');
                 for (const value of ['界', '🚀', '👩‍💻', '🇳🇵', '1️⃣']) {
                     equal(render(value), render('aa'));
                 }
