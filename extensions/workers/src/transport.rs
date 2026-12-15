@@ -100,6 +100,9 @@ struct Port {
     broadcast: Option<String>,
     referenced: bool,
     pending: Option<u32>,
+    /// Releases the task that keeps the event loop alive for a referenced port that
+    /// waits for no message.
+    hold: Option<Arc<Notify>>,
     close_peer: bool,
 }
 impl Port {
@@ -110,12 +113,16 @@ impl Port {
             broadcast: None,
             referenced: true,
             pending: None,
+            hold: None,
             close_peer,
         }
     }
 }
 impl Drop for Port {
     fn drop(&mut self) {
+        if let Some(hold) = self.hold.take() {
+            hold.notify_one();
+        }
         self.inbox.close();
         if let Some(name) = &self.broadcast {
             let mut registry = broadcasts().lock().unwrap();
@@ -452,18 +459,47 @@ pub fn worker_take<'js>(ctx: Ctx<'js>, id: u32) -> Result<Option<Object<'js>>> {
 }
 #[op]
 pub fn worker_ref(ctx: Ctx<'_>, id: u32, referenced: bool) -> Result<()> {
-    let pending = state::with_state(ctx, |state| {
+    let (pending, released, needs_hold) = state::with_state(ctx, |state| {
         let mut workers = state.get_mut::<Workers>()?;
         let Some(port) = workers.ports.get_mut(&id) else {
-            return Ok(None);
+            return Ok((None, None, false));
         };
         port.referenced = referenced;
-        Ok(port.pending)
+        let released = if referenced { None } else { port.hold.take() };
+        let needs_hold = referenced && port.pending.is_none() && port.hold.is_none();
+        Ok((port.pending, released, needs_hold))
     })?;
+    if let Some(hold) = released {
+        hold.notify_one();
+    }
     if let Some(task) = pending {
         ops::set_referenced(ctx, task, referenced)?;
     }
+    if needs_hold {
+        hold_port(ctx, id)?;
+    }
     Ok(())
+}
+/// Keep the event loop alive for a referenced port that is not waiting for a message,
+/// as Node's MessagePort handle does, until the port is unreferenced or closed.
+fn hold_port(ctx: Ctx<'_>, id: u32) -> Result<()> {
+    let hold = Arc::new(Notify::new());
+    let released = hold.clone();
+    ops::spawn_tracked(
+        ctx,
+        async move {
+            released.notified().await;
+            Ok::<(), String>(())
+        },
+        true,
+    )?;
+    state::with_state(ctx, |state| {
+        match state.get_mut::<Workers>()?.ports.get_mut(&id) {
+            Some(port) => port.hold = Some(hold),
+            None => hold.notify_one(),
+        }
+        Ok(())
+    })
 }
 #[op]
 pub fn worker_close(ctx: Ctx<'_>, id: u32) -> Result<()> {

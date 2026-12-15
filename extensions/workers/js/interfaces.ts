@@ -112,6 +112,7 @@ class Receiver {
     #receive: (packet: Packet) => void;
     #started = false;
     #closed = false;
+    #referenced = false;
     #context: Context;
     constructor(id: number, receive: (packet: Packet) => void) {
         this.#id = id;
@@ -124,7 +125,7 @@ class Receiver {
     start() {
         if (this.#closed || this.#started) return;
         this.#started = true;
-        workerRef(this.#id, true);
+        this.ref(true);
         PromisePrototypeThen(this.#pump(), undefined, reportException);
     }
     async #pump() {
@@ -142,6 +143,14 @@ class Receiver {
             if (packet) inContext(this.#context, this.#receive, undefined, [packet]);
         }
         if (!this.#closed) this.close();
+    }
+    get referenced() {
+        return this.#referenced && !this.#closed;
+    }
+    ref(referenced: boolean) {
+        if (this.#closed) return;
+        this.#referenced = referenced;
+        workerRef(this.#id, referenced);
     }
     send(value: unknown, options?: unknown) {
         if (this.#closed) return;
@@ -180,6 +189,17 @@ export class MessagePort extends EventTarget {
     }
     close() {
         this.#receiver.close();
+    }
+    // Node's MessagePort methods. Like a libuv handle, a referenced port keeps the
+    // event loop alive, even without listeners.
+    ref() {
+        this.#receiver.ref(true);
+    }
+    unref() {
+        this.#receiver.ref(false);
+    }
+    hasRef() {
+        return this.#receiver.referenced;
     }
     get onmessage() {
         return getEventHandler(this, 'message');
