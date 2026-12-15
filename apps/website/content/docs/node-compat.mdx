@@ -231,7 +231,9 @@ and uses a depth of four; `%O` uses the supplied inspection options.
 depth and length limits, colors, numeric separators, circular references, promise state
 and proxy details. It does not invoke proxy traps to inspect the target. Weak collections
 and collection iterators display `<items unknown>` because LibJS does not expose a
-non-consuming preview. Stack formatting and some constructor labels differ from V8.
+non-consuming preview. Set `unicodeWidth: true` to count terminal display columns for
+`breakLength`; it defaults to `false` to preserve Node's UTF-16 code-unit behavior. Stack
+formatting and some constructor labels differ from V8.
 `inspect()` defaults to plain text; console colors follow the rules above.
 
 This is a subset of Node's util API. Some engine-specific predicates, transferable abort

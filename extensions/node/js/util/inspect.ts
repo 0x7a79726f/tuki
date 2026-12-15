@@ -276,6 +276,12 @@ function removeColors(text) {
     return RegExpPrototypeSymbolReplace(colorRegExp, text, '');
 }
 
+function getDisplayWidth(str, removeControlChars) {
+    if (removeControlChars) str = stripVTControlCharacters(str);
+    if (RegExpPrototypeExec(nonAsciiRegExp, str) === null) return str.length;
+    return getStringWidth(str, false);
+}
+
 function join(output, separator) {
     let result = '';
 
@@ -400,6 +406,7 @@ const inspectDefaultOptions = ObjectSeal({
     sorted: false,
     getters: false,
     numericSeparator: false,
+    unicodeWidth: false,
 });
 
 const kObjectType = 0;
@@ -419,6 +426,7 @@ const strEscapeSequencesReplacerSingle =
 
 const keyStrRegExp = /^[a-zA-Z_][a-zA-Z_0-9]*$/;
 const numberRegExp = /^(0|[1-9][0-9]*)$/;
+const nonAsciiRegExp = /[^\x00-\x7f]/;
 
 const coreModuleRegExp = /^ {4}at (?:[^/\\(]+ \(|)node:(.+):\d+:\d+\)?$/;
 
@@ -622,6 +630,7 @@ function getUserOptions(ctx, isCrossContext) {
         sorted: ctx.sorted,
         getters: ctx.getters,
         numericSeparator: ctx.numericSeparator,
+        unicodeWidth: ctx.unicodeWidth,
         ...ctx.userOptions,
     };
 
@@ -684,6 +693,7 @@ function inspect(value, opts?) {
         sorted: inspectDefaultOptions.sorted,
         getters: inspectDefaultOptions.getters,
         numericSeparator: inspectDefaultOptions.numericSeparator,
+        unicodeWidth: inspectDefaultOptions.unicodeWidth,
     };
     if (arguments.length > 1) {
         // Legacy...
@@ -2602,9 +2612,6 @@ function isBelowBreakLength(ctx, output, start, base) {
     // Each entry is separated by at least a comma. Thus, we start with a total
     // length of at least `output.length`. In addition, some cases have a
     // whitespace in-between each other that is added to the total as well.
-    // TODO(BridgeAR): Add unicode support. Use the readline getStringWidth
-    // function. Check the performance overhead and make it an opt-in in case it's
-    // significant.
     // allow the single-line format if the length limit is infinite and no items have newlines
     if (ctx.breakLength === Infinity) {
         if (base !== '' && StringPrototypeIncludes(base, '\n')) return false;
@@ -2616,14 +2623,26 @@ function isBelowBreakLength(ctx, output, start, base) {
     }
     let totalLength = output.length + start;
     if (totalLength + output.length > ctx.breakLength) return false;
-    for (let i = 0; i < output.length; i++) {
-        if (ctx.colors) {
-            totalLength += removeColors(output[i]).length;
-        } else {
-            totalLength += output[i].length;
+    if (ctx.unicodeWidth) {
+        for (let i = 0; i < output.length; i++) {
+            totalLength += getDisplayWidth(output[i], ctx.colors);
+            if (totalLength > ctx.breakLength) {
+                return false;
+            }
         }
-        if (totalLength > ctx.breakLength) {
-            return false;
+    } else if (ctx.colors) {
+        for (let i = 0; i < output.length; i++) {
+            totalLength += removeColors(output[i]).length;
+            if (totalLength > ctx.breakLength) {
+                return false;
+            }
+        }
+    } else {
+        for (let i = 0; i < output.length; i++) {
+            totalLength += output[i].length;
+            if (totalLength > ctx.breakLength) {
+                return false;
+            }
         }
     }
     // Do not line up properties on the same line if `base` contains line breaks.
@@ -2659,8 +2678,16 @@ function reduceToSingleString(ctx, output, base, braces, extrasType, recurseTime
                 // Line up all entries on a single line in case the entries do not
                 // exceed `breakLength`. Add 10 as constant to start next to all other
                 // factors that may reduce `breakLength`.
-                const start =
+                let start =
                     output.length + ctx.indentationLvl + braces[0].length + base.length + 10;
+                if (ctx.unicodeWidth) {
+                    start =
+                        output.length +
+                        ctx.indentationLvl +
+                        getDisplayWidth(braces[0], ctx.colors) +
+                        getDisplayWidth(base, ctx.colors) +
+                        10;
+                }
                 if (isBelowBreakLength(ctx, output, start, base)) {
                     const joinedOutput = join(output, ', ');
                     if (!StringPrototypeIncludes(joinedOutput, '\n')) {
