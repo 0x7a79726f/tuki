@@ -39,3 +39,26 @@ test('console.table renders columns, missing values and primitive rows', () => {
     assertStrictEquals(output, 'hello');
     assertThrows(() => console.table([], 'bad'), { code: 'ERR_INVALID_ARG_TYPE' });
 });
+
+test('console.table aligns emoji sequences by terminal columns', () => {
+    let output;
+    const console = new Console({
+        write(chunk) {
+            output = chunk.slice(0, -1);
+        },
+    });
+
+    console.table([{ v: '👩‍💻' }, { v: '🇳🇵' }, { v: 'ab' }]);
+    assertStrictEquals(
+        output,
+        [
+            '┌─────────┬──────┐',
+            '│ (index) │ v    │',
+            '├─────────┼──────┤',
+            "│ 0       │ '👩‍💻' │",
+            "│ 1       │ '🇳🇵' │",
+            "│ 2       │ 'ab' │",
+            '└─────────┴──────┘',
+        ].join('\n'),
+    );
+});

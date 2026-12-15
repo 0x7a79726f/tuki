@@ -60,6 +60,18 @@ fn read_env_file(ctx: Ctx<'_>, path: String) -> values::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+// Terminal columns, not UTF-16 units. Ignore C0/C1 controls without joining
+// Unicode sequences across them. ANSI escape sequences are stripped in JS.
+#[op]
+fn util_string_width(value: String) -> u32 {
+    use unicode_width::UnicodeWidthStr;
+
+    value
+        .split(char::is_control)
+        .map(UnicodeWidthStr::width)
+        .sum::<usize>() as u32
+}
+
 #[op]
 fn util_type_brand(value: values::Value<'_>, kind: String) -> bool {
     value.has_util_brand(&kind)
@@ -257,6 +269,7 @@ extension! {
     ops = [
         console_colors_enabled,
         util_type_brand,
+        util_string_width,
         util_promise_details,
         util_proxy_details,
         util_system_errors,
@@ -359,7 +372,23 @@ extension! {
 
 #[cfg(test)]
 mod tests {
-    use super::{console_size_name, teamcity_supports_color};
+    use super::{console_size_name, teamcity_supports_color, util_string_width};
+
+    #[test]
+    fn unicode_terminal_columns() {
+        for (text, width) in [
+            ("ASCII", 5),
+            ("界", 2),
+            ("e\u{301}", 1),
+            ("🚀", 2),
+            ("👩‍💻", 2),
+            ("🇳🇵", 2),
+            ("1️⃣", 2),
+            ("\u{1b}a\n\u{85}", 1),
+        ] {
+            assert_eq!(util_string_width(text.to_owned()), width, "{text:?}");
+        }
+    }
 
     #[test]
     fn console_size_names_follow_node_pattern() {

@@ -19,6 +19,7 @@ import {
 } from 'tuki:node/ops';
 import { MIMEType, MIMEParams } from 'tuki:node/mime';
 import { format, formatWithOptions, inspect, stripVTControlCharacters } from 'tuki:node/inspect';
+export type { InspectOptions } from 'tuki:node/inspect';
 import { TextDecoder, TextEncoder } from 'tuki:encoding/mod';
 
 const {

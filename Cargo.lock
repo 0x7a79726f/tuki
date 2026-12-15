@@ -3397,6 +3397,7 @@ dependencies = [
  "tuki-core",
  "tuki-transpiler",
  "tuki-workers",
+ "unicode-width",
  "windows-sys 0.61.2",
 ]
 

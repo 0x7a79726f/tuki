@@ -1,4 +1,5 @@
 import { primordials } from 'tuki:core/primordials';
+import { inspect, formatWithOptions, type InspectOptions } from 'node:util';
 import { enqueueMicrotask } from 'tuki:core/ops';
 import { createTextDecoder, nodeEncode, textDecode } from 'tuki:encoding/ops';
 import { readFileAsync } from 'tuki:fs/ops';
@@ -81,3 +82,14 @@ export function rejectInvalidNativeArguments() {
 
 // @ts-expect-error Unsupported modules must not resolve through a wildcard declaration.
 export type MissingModule = typeof import('node:module-that-does-not-exist');
+
+export function inspectOptionTypes() {
+    const options: InspectOptions = { unicodeWidth: true, breakLength: 40 };
+    const value: string = inspect({ wide: '界' }, options);
+    formatWithOptions(options, '%O', value);
+    inspect.defaultOptions.unicodeWidth = false;
+
+    // @ts-expect-error Unicode width is a boolean option.
+    inspect(value, { unicodeWidth: 'yes' });
+    return value;
+}

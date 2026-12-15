@@ -4,7 +4,7 @@ import types from 'node:util/types';
 import { isBuiltinModule } from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
 import { invalidArgType, validateObject, validateString } from 'tuki:node/errors';
-import { processCwd, utilPromiseDetails, utilProxyDetails } from 'tuki:node/ops';
+import { processCwd, utilPromiseDetails, utilProxyDetails, utilStringWidth } from 'tuki:node/ops';
 
 const {
     Array,
@@ -24,7 +24,6 @@ const {
     ObjectSeal,
     RegExpPrototypeSymbolReplace,
     RegExpPrototypeSymbolSplit,
-    StringPrototypeNormalize,
     StringPrototypePadEnd,
     StringPrototypePadStart,
     SymbolPrototypeToString,
@@ -91,7 +90,6 @@ const {
     SetIteratorPrototypeNext,
     String,
     StringPrototypeCharCodeAt,
-    StringPrototypeCodePointAt,
     StringPrototypeEndsWith,
     StringPrototypeIncludes,
     StringPrototypeIndexOf,
@@ -276,12 +274,6 @@ function removeColors(text) {
     return RegExpPrototypeSymbolReplace(colorRegExp, text, '');
 }
 
-function getDisplayWidth(str, removeControlChars) {
-    if (removeControlChars) str = stripVTControlCharacters(str);
-    if (RegExpPrototypeExec(nonAsciiRegExp, str) === null) return str.length;
-    return getStringWidth(str, false);
-}
-
 function join(output, separator) {
     let result = '';
 
@@ -426,7 +418,7 @@ const strEscapeSequencesReplacerSingle =
 
 const keyStrRegExp = /^[a-zA-Z_][a-zA-Z_0-9]*$/;
 const numberRegExp = /^(0|[1-9][0-9]*)$/;
-const nonAsciiRegExp = /[^\x00-\x7f]/;
+const nonPrintableAsciiRegExp = /[^\x20-\x7e]/;
 
 const coreModuleRegExp = /^ {4}at (?:[^/\\(]+ \(|)node:(.+):\d+:\d+\)?$/;
 
@@ -613,8 +605,6 @@ const ansi = new RegExp(
     'g',
 );
 
-let getStringWidth;
-
 function getUserOptions(ctx, isCrossContext) {
     const ret = {
         stylize: ctx.stylize,
@@ -673,7 +663,13 @@ function getUserOptions(ctx, isCrossContext) {
  * @param {object} opts Optional options object that alters the output.
  */
 /* Legacy: value, showHidden, depth, colors */
-function inspect(value, opts?) {
+// Unknown options are forwarded to custom inspectors.
+export interface InspectOptions {
+    unicodeWidth?: boolean;
+    [key: string]: unknown;
+}
+
+function inspect(value: unknown, opts?: InspectOptions | boolean) {
     // Default options
     const ctx: any = {
         budget: {},
@@ -733,9 +729,12 @@ function inspect(value, opts?) {
     return formatValue(ctx, value, 0);
 }
 inspect.custom = customInspectSymbol;
+inspect.defaultOptions = inspectDefaultOptions;
 
 ObjectDefineProperty(inspect, 'defaultOptions', {
     __proto__: null,
+    enumerable: false,
+    configurable: false,
     get() {
         return inspectDefaultOptions;
     },
@@ -2137,7 +2136,7 @@ function groupArrayElements(ctx, output, value) {
     // entries length of all output entries. We have to remove colors first,
     // otherwise the length would not be calculated properly.
     for (; i < outputLength; i++) {
-        const len = getStringWidth(output[i], ctx.colors);
+        const len = getStringWidth(output[i], ctx.unicodeWidth || ctx.colors);
         dataLen[i] = len;
         totalLength += len + separatorSpace;
         if (maxLength < len) maxLength = len;
@@ -2310,11 +2309,10 @@ function formatPrimitive(fn, value, ctx) {
         }
         if (
             ctx.compact !== true &&
-            // We do not support handling unicode characters width with
-            // the readline getStringWidth function as there are
-            // performance implications.
-            value.length > kMinLineLength &&
-            value.length > ctx.breakLength - ctx.indentationLvl - 4
+            StringPrototypeIncludes(value, '\n') &&
+            (ctx.unicodeWidth ? getStringWidth(value, false) : value.length) > kMinLineLength &&
+            (ctx.unicodeWidth ? getStringWidth(value, false) : value.length) >
+                ctx.breakLength - ctx.indentationLvl - 4
         ) {
             return (
                 ArrayPrototypeJoin(
@@ -2548,7 +2546,7 @@ function formatProperty(ctx, value, recurseTimes, key, type, desc?, original = v
         const diff = ctx.compact !== true || type !== kObjectType ? 2 : 3;
         ctx.indentationLvl += diff;
         str = formatValue(ctx, desc.value, recurseTimes);
-        if (diff === 3 && ctx.breakLength < getStringWidth(str, ctx.colors)) {
+        if (diff === 3 && ctx.breakLength < getStringWidth(str, ctx.unicodeWidth || ctx.colors)) {
             extra = `\n${StringPrototypeRepeat(' ', ctx.indentationLvl)}`;
         }
         ctx.indentationLvl -= diff;
@@ -2625,7 +2623,7 @@ function isBelowBreakLength(ctx, output, start, base) {
     if (totalLength + output.length > ctx.breakLength) return false;
     if (ctx.unicodeWidth) {
         for (let i = 0; i < output.length; i++) {
-            totalLength += getDisplayWidth(output[i], ctx.colors);
+            totalLength += getStringWidth(output[i]);
             if (totalLength > ctx.breakLength) {
                 return false;
             }
@@ -2684,8 +2682,8 @@ function reduceToSingleString(ctx, output, base, braces, extrasType, recurseTime
                     start =
                         output.length +
                         ctx.indentationLvl +
-                        getDisplayWidth(braces[0], ctx.colors) +
-                        getDisplayWidth(base, ctx.colors) +
+                        getStringWidth(braces[0]) +
+                        getStringWidth(base) +
                         10;
                 }
                 if (isBelowBreakLength(ctx, output, start, base)) {
@@ -2708,7 +2706,13 @@ function reduceToSingleString(ctx, output, base, braces, extrasType, recurseTime
     }
     // Line up all entries on a single line in case the entries do not exceed
     // `breakLength`.
-    if (isBelowBreakLength(ctx, output, 0, base)) {
+    const start = ctx.unicodeWidth
+        ? output.length +
+          getStringWidth(braces[0]) +
+          getStringWidth(braces[1]) +
+          (base ? getStringWidth(base) + 1 : 0)
+        : 0;
+    if (isBelowBreakLength(ctx, output, start, base)) {
         return `${braces[0]}${base ? ` ${base}` : ''} ${join(output, ', ')} ` + braces[1];
     }
     const indentation = StringPrototypeRepeat(' ', ctx.indentationLvl);
@@ -2801,7 +2805,7 @@ function format(...args) {
     return formatWithOptionsInternal(undefined, args);
 }
 
-function formatWithOptions(inspectOptions, ...args) {
+function formatWithOptions(inspectOptions: InspectOptions | unknown[], ...args) {
     validateInspectOptions(inspectOptions, 'inspectOptions', kValidateObjectAllowArray);
     return formatWithOptionsInternal(inspectOptions, args);
 }
@@ -2959,90 +2963,13 @@ function formatWithOptionsInternal(inspectOptions, args) {
     return str;
 }
 
-function isZeroWidthCodePoint(code) {
-    return (
-        code <= 0x1f || // C0 control codes
-        (code >= 0x7f && code <= 0x9f) || // C1 control codes
-        (code >= 0x300 && code <= 0x36f) || // Combining Diacritical Marks
-        (code >= 0x200b && code <= 0x200f) || // Modifying Invisible Characters
-        // Combining Diacritical Marks for Symbols
-        (code >= 0x20d0 && code <= 0x20ff) ||
-        (code >= 0xfe00 && code <= 0xfe0f) || // Variation Selectors
-        (code >= 0xfe20 && code <= 0xfe2f) || // Combining Half Marks
-        (code >= 0xe0100 && code <= 0xe01ef)
-    ); // Variation Selectors
-}
-
-/* Tuki has no ICU width table, so it uses Node's fallback for builds without Intl. */
-/**
- * @param {string} str
- * @param {boolean} [removeControlChars]
- * @returns {number} number of columns required to display the given string.
- */
-getStringWidth = function getStringWidth(str, removeControlChars = true) {
-    let width = 0;
-
+// Shared by inspect and console.table. Keep ordinary printable ASCII in JS;
+// Unicode and control characters use the native Unicode width tables.
+function getStringWidth(str: string, removeControlChars = true): number {
     if (removeControlChars) str = stripVTControlCharacters(str);
-    str = StringPrototypeNormalize(str, 'NFC');
-    for (let i = 0; i < str.length; i++) {
-        const code = StringPrototypeCodePointAt(str, i);
-        if (code > 0xffff) {
-            i++;
-        }
-        if (isFullWidthCodePoint(code)) {
-            width += 2;
-        } else if (!isZeroWidthCodePoint(code)) {
-            width++;
-        }
-    }
-
-    return width;
-};
-
-/**
- * Returns true if the character represented by a given
- * Unicode code point is full-width. Otherwise returns false.
- * @param {string} code
- * @returns {boolean}
- */
-const isFullWidthCodePoint = (code) => {
-    // Code points are partially derived from:
-    // https://www.unicode.org/Public/UNIDATA/EastAsianWidth.txt
-    return (
-        code >= 0x1100 &&
-        (code <= 0x115f || // Hangul Jamo
-            code === 0x2329 || // LEFT-POINTING ANGLE BRACKET
-            code === 0x232a || // RIGHT-POINTING ANGLE BRACKET
-            // CJK Radicals Supplement .. Enclosed CJK Letters and Months
-            (code >= 0x2e80 && code <= 0x3247 && code !== 0x303f) ||
-            // Enclosed CJK Letters and Months .. CJK Unified Ideographs Extension A
-            (code >= 0x3250 && code <= 0x4dbf) ||
-            // CJK Unified Ideographs .. Yi Radicals
-            (code >= 0x4e00 && code <= 0xa4c6) ||
-            // Hangul Jamo Extended-A
-            (code >= 0xa960 && code <= 0xa97c) ||
-            // Hangul Syllables
-            (code >= 0xac00 && code <= 0xd7a3) ||
-            // CJK Compatibility Ideographs
-            (code >= 0xf900 && code <= 0xfaff) ||
-            // Vertical Forms
-            (code >= 0xfe10 && code <= 0xfe19) ||
-            // CJK Compatibility Forms .. Small Form Variants
-            (code >= 0xfe30 && code <= 0xfe6b) ||
-            // Halfwidth and Fullwidth Forms
-            (code >= 0xff01 && code <= 0xff60) ||
-            (code >= 0xffe0 && code <= 0xffe6) ||
-            // Kana Supplement
-            (code >= 0x1b000 && code <= 0x1b001) ||
-            // Enclosed Ideographic Supplement
-            (code >= 0x1f200 && code <= 0x1f251) ||
-            // Miscellaneous Symbols and Pictographs 0x1f300 - 0x1f5ff
-            // Emoticons 0x1f600 - 0x1f64f
-            (code >= 0x1f300 && code <= 0x1f64f) ||
-            // CJK Unified Ideographs Extension B .. Tertiary Ideographic Plane
-            (code >= 0x20000 && code <= 0x3fffd))
-    );
-};
+    if (RegExpPrototypeExec(nonPrintableAsciiRegExp, str) === null) return str.length;
+    return utilStringWidth(str);
+}
 
 /**
  * Remove all VT control characters. Use to estimate displayed string width.
@@ -3072,5 +2999,4 @@ export {
     formatWithOptions,
     getStringWidth,
     stripVTControlCharacters,
-    isZeroWidthCodePoint,
 };

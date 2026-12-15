@@ -13,6 +13,7 @@ declare module 'tuki:node/ops' {
     ): [number, number];
     export function consoleColorsEnabled(): boolean;
     export function utilTypeBrand(value: unknown, kind: string): boolean;
+    export function utilStringWidth(value: string): number;
     export function utilSystemErrors(): any[];
     /** `[state, result]` with state 0 pending, 1 fulfilled, 2 rejected; empty for non-promises. */
     export function utilPromiseDetails(value: unknown): [number, unknown?] | [];
