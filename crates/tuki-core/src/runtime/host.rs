@@ -159,6 +159,8 @@ pub(crate) struct HostState {
     pub facades: GcRefCell<HashMap<String, Gc<Module>>>,
     /// The `tuki:core/commonjs` namespace, once loaded.
     pub commonjs_loader: Cell<Option<Gc<Object>>>,
+    /// Compiles and instantiates imported WebAssembly modules, once registered.
+    pub webassembly_loader: Cell<Option<Gc<Object>>>,
     /// JSON values parsed for ESM imports, shared with the first CommonJS require.
     pub json: GcRefCell<HashMap<String, api::Value>>,
     /// Registered by `tuki:core/dom-exception` during bootstrap.
@@ -187,6 +189,7 @@ unsafe impl Trace for HostState {
         self.modules.trace(visitor);
         self.facades.trace(visitor);
         self.commonjs_loader.trace(visitor);
+        self.webassembly_loader.trace(visitor);
         self.json.trace(visitor);
         self.dom_exception.trace(visitor);
     }
@@ -215,6 +218,7 @@ impl HostState {
             modules: GcRefCell::default(),
             facades: GcRefCell::default(),
             commonjs_loader: Cell::new(None),
+            webassembly_loader: Cell::new(None),
             json: GcRefCell::default(),
             dom_exception: Cell::new(None),
             services: OnceCell::new(),
@@ -304,6 +308,7 @@ impl HostState {
         self.modules.borrow_mut(vm).clear();
         self.facades.borrow_mut(vm).clear();
         self.commonjs_loader.set(None);
+        self.webassembly_loader.set(None);
         self.json.borrow_mut(vm).clear();
         self.dom_exception.set(None);
         self.lifecycle.set(None);

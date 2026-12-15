@@ -15,7 +15,7 @@ use microtasks::enqueue_microtask;
 use modules::{
     builtin_modules, commonjs_builtin, commonjs_compile, commonjs_identity, commonjs_load,
     commonjs_lookup_paths, commonjs_require_module, commonjs_resolve, commonjs_resolve_extensions,
-    is_builtin_module, strip_typescript_types,
+    is_builtin_module, register_webassembly_loader, strip_typescript_types,
 };
 use stack::{capture_stack_frames, map_stack_frames, stack_frames};
 
@@ -35,6 +35,7 @@ generate_ops_module!(
         builtin_modules,
         is_builtin_module,
         strip_typescript_types,
+        register_webassembly_loader,
         stack_frames,
         capture_stack_frames,
         map_stack_frames,

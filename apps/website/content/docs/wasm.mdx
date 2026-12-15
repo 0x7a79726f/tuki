@@ -18,6 +18,27 @@ return values. Instantiation and exported functions execute synchronously on the
 Imported JavaScript functions can call back into WebAssembly while they run. WASI modules
 run through [`node:wasi`](/docs/node-compat#nodewasi).
 
+## Importing WebAssembly files
+
+A `.wasm` file can be imported like an ES module, as in Node. Importing it compiles and
+instantiates it, and its exports become the module's exports:
+
+```js
+import { add } from './math.wasm';
+
+console.log(add(2, 3));
+```
+
+The module's own imports are imports of other modules: an import from the module named
+`./env.js` reads the export of that name from `./env.js`. An exported global becomes its
+value, and another WebAssembly module that imports it gets the global itself, so that it
+can import mutable globals. A file without an extension is imported as WebAssembly when it
+starts with the WebAssembly magic bytes and its package is not CommonJS.
+
+Names that start with `wasm:` or `wasm-js:` are reserved and fail to link. Source phase
+imports (`import source`), the JS string builtins and globals of reference or `v128` types
+are not supported. Unlike Node, Tuki does not warn that the feature is experimental.
+
 ## Threads and shared memory
 
 A memory created with `shared: true` (which requires `maximum`) is backed by a
@@ -40,5 +61,5 @@ returns a new buffer of the new size. Other WebAssembly objects, and memories th
 shared, throw a `DataCloneError` when cloned.
 
 The CLI --jitless flag disables both LibJS and LibWasm JITs. The JavaScript bindings
-are experimental. Streaming compilation, memory64, `toResizableBuffer()`, WASM ESM imports,
-nonnumeric host signatures and several reference types remain unsupported.
+are experimental. Streaming compilation, memory64, `toResizableBuffer()`, nonnumeric host
+signatures and several reference types remain unsupported.

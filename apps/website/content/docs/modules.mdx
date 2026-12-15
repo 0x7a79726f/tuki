@@ -60,7 +60,7 @@ reserved internal entrypoint identity `tuki:main`. Callers cannot supply a trust
 | `.json`                     | JSON                    | Default export with `type: 'json'` import attribute                        |
 | `.yaml`, `.yml`             | YAML                    | Recognized but not executable                                              |
 | `.txt`, `.text`             | Text                    | Recognized but not executable                                              |
-| `.wasm`                     | WebAssembly             | Recognized but not executable                                              |
+| `.wasm`                     | WebAssembly             | ESM: a WebAssembly module instance (see [WebAssembly](/docs/wasm))         |
 | Other extensions            | Unknown                 | Rejected                                                                   |
 
 Extension detection is case-insensitive and checks declaration suffixes first.
@@ -515,7 +515,7 @@ Limitations:
 - There is no external/inline source-map discovery or chained-map composition yet.
   The registry and prepared-map layer can accommodate these later.
 - There is no TypeScript type checking, persistent transpilation cache, JSX runtime
-  configuration, HTTP loading, or YAML/WebAssembly execution.
+  configuration, HTTP loading, or YAML execution.
 - CommonJS wrappers share their first line with the wrapper header. The built-in
   formatter subtracts the header width from first-line columns.
 

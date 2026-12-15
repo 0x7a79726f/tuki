@@ -1,5 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { defineGlobal } from 'tuki:core/bootstrap';
+import { registerWebassemblyLoader } from 'tuki:core/ops';
 import { nativeBytes } from 'tuki:encoding/bytes';
 import {
     wasmSetErrorFactory,
@@ -41,6 +42,13 @@ const {
     NumberIsFinite,
     MathTrunc,
     ArrayPrototypePush,
+    ArrayPrototypeIncludes,
+    Map,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    MapPrototypeDelete,
+    ObjectAssign,
+    StringPrototypeStartsWith,
 } = primordials;
 
 class CompileError extends Error {}
@@ -317,6 +325,107 @@ async function instantiate(source: unknown, imports?: object): Promise<any> {
 wasmRegisterShared(modules, entities, (kind: string, handle: unknown) =>
     kind === 'module' ? fromModule(handle) : wrapEntity('memory', handle),
 );
+
+// WebAssembly files imported as ES modules, following Node's translator. Core declares a
+// facade module for each file and calls these to compile and instantiate it.
+interface Imported {
+    module: Module;
+    globalImports: { module: string; name: string }[];
+    exports: { name: string; kind: string }[];
+}
+const importedModules = new Map<string, Imported>();
+// The exports of the instance behind each facade namespace, so that a module can import
+// another one's globals as WebAssembly.Global objects instead of their values.
+const importedInstances = new WeakMap<object, Record<string, unknown>>();
+
+function isReservedName(name: string): boolean {
+    return StringPrototypeStartsWith(name, 'wasm:') || StringPrototypeStartsWith(name, 'wasm-js:');
+}
+
+function describeImported(
+    identity: string,
+    filename: string,
+    bytes: Uint8Array,
+): [string[], string[]] {
+    let module: Module;
+    try {
+        module = new Module(bytes);
+    } catch (error) {
+        if (error instanceof Error) error.message = `${filename}: ${error.message}`;
+        throw error;
+    }
+
+    const moduleNames: string[] = [];
+    const globalImports: { module: string; name: string }[] = [];
+    for (const entry of Module.imports(module)) {
+        // Prefixes the ESM integration reserves.
+        if (StringPrototypeStartsWith(entry.module, 'wasm-js:'))
+            throw new LinkError(`Invalid Wasm import "${entry.module}" in ${identity}`);
+        if (isReservedName(entry.name))
+            throw new LinkError(`Invalid Wasm import name "${entry.name}" in ${identity}`);
+        if (entry.kind === 'global')
+            ArrayPrototypePush(globalImports, { module: entry.module, name: entry.name });
+        if (!ArrayPrototypeIncludes(moduleNames, entry.module))
+            ArrayPrototypePush(moduleNames, entry.module);
+    }
+
+    const exports = Module.exports(module);
+    const exportNames: string[] = [];
+    for (const entry of exports) {
+        if (isReservedName(entry.name))
+            throw new LinkError(`Invalid Wasm export name "${entry.name}" in ${identity}`);
+        ArrayPrototypePush(exportNames, entry.name);
+    }
+
+    MapPrototypeSet(importedModules, identity, { module, globalImports, exports });
+    return [moduleNames, exportNames];
+}
+
+function instantiateImported(
+    identity: string,
+    namespaces: Record<string, object>,
+    namespace: object,
+) {
+    const imported = MapPrototypeGet(importedModules, identity) as Imported;
+    MapPrototypeDelete(importedModules, identity);
+
+    const importObject: Record<string, object> = { __proto__: null } as any;
+    for (const name in namespaces) {
+        const source = namespaces[name];
+        const instance = WeakMapPrototypeGet(importedInstances, source);
+        if (instance === undefined) {
+            importObject[name] = source;
+            continue;
+        }
+        const wrapped: Record<string, unknown> = ObjectAssign({ __proto__: null }, source);
+        for (const entry of imported.globalImports) {
+            if (entry.module === name) wrapped[entry.name] = instance[entry.name];
+        }
+        importObject[name] = wrapped;
+    }
+
+    // In a cycle, a module that has not been instantiated yet leaves its exports in their
+    // temporal dead zone, and reading them here throws a ReferenceError, as in Node.
+    const { exports } = new Instance(imported.module, importObject);
+    WeakMapPrototypeSet(importedInstances, namespace, exports);
+
+    const values: unknown[] = [];
+    for (const entry of imported.exports) {
+        let value = exports[entry.name];
+        if (entry.kind === 'global') {
+            try {
+                value = (value as Global).value;
+            } catch {
+                // A v128 global has no JavaScript value.
+                value = undefined;
+            }
+        }
+        ArrayPrototypePush(values, value);
+    }
+    return values;
+}
+
+registerWebassemblyLoader({ describe: describeImported, instantiate: instantiateImported });
 
 const WebAssembly = { compile, validate, instantiate };
 for (const [ctor, name] of [

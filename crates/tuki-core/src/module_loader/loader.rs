@@ -16,7 +16,7 @@ use libjs_rust::api::{
 use super::{
     commonjs, lazy,
     resolver::{ModuleResolution, ResolutionError, ResolveMode, validate_attributes},
-    source,
+    source, webassembly,
 };
 use crate::{
     runtime::host::{self, HostState},
@@ -129,6 +129,14 @@ pub(crate) fn load_module(
         return cached_or_create(ctx, &provider, |ctx| lazy::declare(ctx, &provider));
     }
 
+    if specifier == webassembly::INSTANCE_SPECIFIER
+        && webassembly::is_webassembly(&resolution, base)
+    {
+        let name = webassembly::instance_module_name(base);
+
+        return cached_or_create(ctx, &name, |ctx| webassembly::declare_instance(ctx, &name));
+    }
+
     let identity = resolution.resolve(base, specifier, ResolveMode::Import, false)?;
 
     // Attributes are validated on every request, including cached modules.
@@ -146,6 +154,10 @@ pub(crate) fn module_for_identity(
     cached_or_create(ctx, identity, |ctx| {
         if let Some(module) = resolution.registry.get(identity) {
             return module.load(ctx);
+        }
+
+        if webassembly::is_webassembly(resolution, identity) {
+            return webassembly::declare(ctx, identity);
         }
 
         if identity.starts_with("file:") {

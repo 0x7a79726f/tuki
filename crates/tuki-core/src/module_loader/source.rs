@@ -307,7 +307,7 @@ pub fn declare_builtin_script<'js>(
     )
 }
 
-fn declare_javascript(
+pub(crate) fn declare_javascript(
     ctx: Ctx<'_>,
     identity: &str,
     javascript: &str,

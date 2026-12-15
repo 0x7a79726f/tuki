@@ -143,3 +143,10 @@ pub fn strip_typescript_types(
         vec!["unavailable".to_owned()]
     }
 }
+
+/// Register the loader of WebAssembly ES modules. See
+/// [`crate::module_loader::webassembly::register_loader`].
+#[op]
+pub fn register_webassembly_loader(ctx: Ctx<'_>, loader: Object<'_>) -> Result<()> {
+    crate::module_loader::webassembly::register_loader(ctx, loader)
+}

@@ -49,4 +49,10 @@ declare module 'tuki:core/ops' {
         quotaExceededError: Function,
         fields: WeakMap<object, object>,
     ): void;
+
+    /** Register the loader that compiles and instantiates imported WebAssembly modules. */
+    export function registerWebassemblyLoader(loader: {
+        describe(identity: string, filename: string, bytes: Uint8Array): [string[], string[]];
+        instantiate(identity: string, namespaces: object, namespace: object): unknown[];
+    }): void;
 }
