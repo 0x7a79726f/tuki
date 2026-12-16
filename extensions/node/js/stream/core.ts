@@ -5,6 +5,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { bufferFrom, bufferConcat, bufferSlice, encodingName } from 'tuki:node/buffer';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
+import { peekStdio } from 'tuki:node/stdio-config';
 import {
     ReadableStream,
     WritableStream,
@@ -97,6 +98,11 @@ function waterMark(options, side, mode) {
         options[side + 'HighWaterMark'] ?? options.highWaterMark ?? getDefaultHighWaterMark(mode);
     if (!NumberIsInteger(value) || value < 0) throw new RangeError('Invalid highWaterMark');
     return value;
+}
+// A destination that is process.stdout or process.stderr already exists, so peeking
+// neither creates the streams nor reads the replaceable `process` global.
+function isProcessOutput(stream) {
+    return stream === peekStdio(1) || stream === peekStdio(2);
 }
 function streamError(code: string, message: string) {
     return codedError(Error, code, message);
@@ -876,7 +882,8 @@ function pipe(source, destination, options) {
         if (!s.awaitingDrain.length) source.resume();
     }
     function end() {
-        if (options?.end !== false) destination.end();
+        // Like Node, piping never ends the process's stdout or stderr.
+        if (options?.end !== false && !isProcessOutput(destination)) destination.end();
         else cleanup();
     }
     function failed(error) {
