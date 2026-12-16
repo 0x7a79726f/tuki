@@ -1625,6 +1625,34 @@ fn pending_deprecation_warns_for_buffer_calls_inside_node_modules() {
     );
 }
 
+/// The global console writes natively until a script observes the process streams, then
+/// through them. Output written both ways keeps its order.
+#[test]
+fn console_output_keeps_its_order_with_process_stream_writes() {
+    let script = Script::new(
+        r#"
+        console.log('native');
+        process.stdout.write('stream\n');
+        console.log('after stream');
+        process.stdout.cork();
+        process.stdout.write('corked\n');
+        console.log('while corked');
+        process.nextTick(() => process.stdout.uncork());
+        const write = process.stdout.write;
+        process.stdout.write = (chunk) => write.call(process.stdout, `[${chunk.trim()}]\n`);
+        setTimeout(() => console.log('hijacked'));
+    "#,
+    );
+
+    let output = execute(env!("CARGO_BIN_EXE_tuki"), &script.0);
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "native\nstream\nafter stream\ncorked\nwhile corked\n[hijacked]\n"
+    );
+}
+
 // POSIX terminals write synchronously. Windows console writes are asynchronous and
 // need a ConPTY test on Windows instead of this POSIX pseudo-terminal fixture.
 #[cfg(unix)]

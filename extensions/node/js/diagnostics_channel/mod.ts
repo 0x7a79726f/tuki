@@ -1,6 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { invalidArgType } from 'tuki:node/errors';
-import { nextTick } from 'tuki:node/process-core';
+import { commonjsBuiltin } from 'tuki:core/ops';
 
 const {
     Map,
@@ -47,6 +47,9 @@ function lookup(name: Name): Channel | undefined {
 }
 
 function report(error: unknown): void {
+    // The global console loads this module at startup, before anything needs the process.
+    const { nextTick } = commonjsBuiltin('node:process') as typeof import('node:process');
+
     nextTick(() => {
         throw error;
     });

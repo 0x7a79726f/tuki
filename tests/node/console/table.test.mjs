@@ -2,17 +2,28 @@
 import { Console } from 'node:console';
 import { test, assertStrictEquals, assertThrows } from '../../harness/mod.mjs';
 
-test('console.table renders columns, missing values and primitive rows', () => {
-    let output;
-    const console = new Console({
+// Node's Console manages error listeners on the streams it writes to.
+function createStream() {
+    return {
+        output: undefined,
         write(chunk) {
-            output = chunk.slice(0, -1);
+            this.output = chunk.slice(0, -1);
         },
-    });
+        once() {},
+        removeListener() {},
+        listenerCount() {
+            return 0;
+        },
+    };
+}
+
+test('console.table renders columns, missing values and primitive rows', () => {
+    const stream = createStream();
+    const console = new Console(stream);
 
     console.table([{ a: 1, b: 'x' }, { b: 'yy' }]);
     assertStrictEquals(
-        output,
+        stream.output,
         [
             '┌─────────┬───┬──────┐',
             '│ (index) │ a │ b    │',
@@ -25,7 +36,7 @@ test('console.table renders columns, missing values and primitive rows', () => {
 
     console.table([1, 2], ['missing']);
     assertStrictEquals(
-        output,
+        stream.output,
         [
             '┌─────────┬─────────┐',
             '│ (index) │ missing │',
@@ -36,21 +47,17 @@ test('console.table renders columns, missing values and primitive rows', () => {
         ].join('\n'),
     );
     console.table('hello');
-    assertStrictEquals(output, 'hello');
+    assertStrictEquals(stream.output, 'hello');
     assertThrows(() => console.table([], 'bad'), { code: 'ERR_INVALID_ARG_TYPE' });
 });
 
 test('console.table aligns emoji sequences by terminal columns', () => {
-    let output;
-    const console = new Console({
-        write(chunk) {
-            output = chunk.slice(0, -1);
-        },
-    });
+    const stream = createStream();
+    const console = new Console(stream);
 
     console.table([{ v: '👩‍💻' }, { v: '🇳🇵' }, { v: 'ab' }]);
     assertStrictEquals(
-        output,
+        stream.output,
         [
             '┌─────────┬──────┐',
             '│ (index) │ v    │',

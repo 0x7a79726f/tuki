@@ -25,7 +25,7 @@ import {
 } from 'tuki:node/ops';
 import { EventEmitter } from 'node:events';
 import { activeDomain, setActiveDomain, dispatchDomainError } from 'tuki:node/domain-context';
-import { getStdio } from 'tuki:node/stdio-config';
+import { getStdio, getWarningWriter } from 'tuki:node/stdio-config';
 import { setWarningEmitter } from 'tuki:node/warnings';
 import {
     commonjsBuiltin,
@@ -504,9 +504,16 @@ function printWarning(warning: any): void {
         trace && typeof warning.stack === 'string'
             ? ErrorPrototypeToString(warning) + '\n' + StringPrototypeTrimEnd(warning.stack)
             : ErrorPrototypeToString(warning);
-    processPrintWarning(
-        prefix + message + (typeof warning.detail === 'string' ? '\n' + warning.detail : ''),
-    );
+    const text =
+        prefix + message + (typeof warning.detail === 'string' ? '\n' + warning.detail : '');
+
+    const writer = getWarningWriter();
+
+    if (writer === undefined) {
+        processPrintWarning(text);
+    } else {
+        writer(text);
+    }
 }
 
 export function hrtime(time?: [number, number]): [number, number] {

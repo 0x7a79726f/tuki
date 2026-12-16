@@ -27,12 +27,16 @@ test('compiled builtin stacks map back to typescript', async () => {
 
     assert(constructorStack.includes('extensions/console/js/console.ts:'), constructorStack);
 
+    const { Writable } = await import('stream');
     let trace;
-    const logger = new Console({
-        write(text) {
-            trace = text;
-        },
-    });
+    const logger = new Console(
+        new Writable({
+            write(chunk, _encoding, callback) {
+                trace = String(chunk);
+                callback();
+            },
+        }),
+    );
 
     logger.trace('trace marker');
 

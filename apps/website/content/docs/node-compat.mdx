@@ -216,7 +216,8 @@ runtime and build a new one instead.
 
 ## Terminal colors
 
-`console` colors its output when Node would, using the runtime's `process.env`:
+Until a script reads `process.stdout` or `process.stderr`, the global `console` colors its
+output when Node would, using the runtime's environment:
 
 1. `FORCE_COLOR` set to an empty string, `1`, `2`, `3`, or `true` enables colors, even for
    pipes. Any other value, including `0`, disables them.
@@ -225,6 +226,11 @@ runtime and build a new one instead.
 3. Otherwise Tuki follows Node's `getColorDepth()`: Windows, `TMUX`, supported CI services,
    TeamCity 9.1 or later, known `TERM_PROGRAM` values, `COLORTERM`, and Node's list of `TERM`
    names enable colors.
+
+Once the process streams exist, the console asks the stream it writes to, as Node does. A
+set `FORCE_COLOR` still decides first, and otherwise the stream's `isTTY` and
+`getColorDepth()` decide. `tty.WriteStream#getColorDepth()` and `hasColors()` follow Node's
+detection rules.
 
 An embedded runtime with an empty environment colors terminal output only through these
 rules, so it usually prints plain text. Tests cover pipes on every platform and a
@@ -452,6 +458,13 @@ Asynchronous writes preserve chunk order and retry partial native writes. `write
 Pending referenced writes keep natural termination alive, including when `process.exitCode`
 is set. Explicit `process.exit()` stops immediately and can discard pending asynchronous
 output and callbacks. It does not flush asynchronous streams.
+
+The global `console` reads its streams lazily from `process.stdout` and `process.stderr`,
+like Node. Until a script reads those properties, console output goes straight to the host
+descriptors without creating stream objects. Afterwards the console writes through the
+streams whenever that is observable, for example when `write` was replaced, chunks are
+queued or the stream is corked. Assigning `console._stdout` or `console._stderr` redirects
+the global console. Process warnings are written with `console.error()`, as in Node.
 
 Unix pending reads and writes use cancellable readiness waits and leave host descriptor
 flags unchanged. Embedders must coordinate access to shared stdin and pipe output across
