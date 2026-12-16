@@ -56,6 +56,10 @@ static `bind()` invoke callbacks with that context and preserve their receiver a
 Inside the callback, `executionAsyncId()`, `triggerAsyncId()` and `executionAsyncResource()`
 report the resource.
 
+`EventEmitterAsyncResource` from `node:events` associates an emitter with an
+`AsyncResource`. Its `emit()` method runs listeners in that resource's async scope, and
+`asyncId`, `triggerAsyncId`, and `asyncResource` expose the associated resource details.
+
 Hooks from `createHook()` receive `init`, `before`, `after` and `destroy` events for
 `AsyncResource` instances. `destroy` is emitted only from `emitDestroy()`, because Tuki does
 not track when a resource is garbage collected, so `requireManualDestroy` has no effect.

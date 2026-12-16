@@ -3,7 +3,7 @@ import { capture, get, has, install, inContext, withValue, disable } from 'tuki:
 import type { Context } from 'tuki:core/async_context';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
-import { emitWarning } from 'tuki:node/process-core';
+import { emitWarning } from 'tuki:node/warnings';
 
 const {
     ArrayIsArray,
