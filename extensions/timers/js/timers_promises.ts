@@ -13,7 +13,7 @@ const { PromiseWithResolvers, TypeError, Error, ArrayIsArray, ObjectCreate } = p
 
 function invalid(name: string, expected: string, value: unknown) {
     const received = value === null ? 'null' : typeof value;
-    const error = new TypeError(
+    const error: TypeError & { code?: string } = new TypeError(
         'The "' + name + '" argument must be ' + expected + '. Received ' + received,
     );
     error.code = 'ERR_INVALID_ARG_TYPE';
@@ -21,7 +21,9 @@ function invalid(name: string, expected: string, value: unknown) {
 }
 
 function abortError(signal) {
-    const error = new Error('The operation was aborted', { cause: signal?.reason });
+    const error: Error & { code?: string } = new Error('The operation was aborted', {
+        cause: signal?.reason,
+    });
     error.name = 'AbortError';
     error.code = 'ABORT_ERR';
     return error;
@@ -134,14 +136,16 @@ export async function* setInterval(delay = 1, value?, options?: Options) {
 }
 
 function invalidThis() {
-    const error = new TypeError('Value of "this" must be of type Scheduler');
+    const error: TypeError & { code?: string } = new TypeError(
+        'Value of "this" must be of type Scheduler',
+    );
     error.code = 'ERR_INVALID_THIS';
     return error;
 }
 
 class Scheduler {
     constructor() {
-        const error = new TypeError('Illegal constructor');
+        const error: TypeError & { code?: string } = new TypeError('Illegal constructor');
         error.code = 'ERR_ILLEGAL_CONSTRUCTOR';
         throw error;
     }

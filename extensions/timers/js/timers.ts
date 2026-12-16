@@ -59,7 +59,9 @@ function normalizeDelay(delay) {
 
 function validateCallback(callback) {
     if (typeof callback !== 'function') {
-        const error = new TypeError('The "callback" argument must be of type function');
+        const error: TypeError & { code?: string } = new TypeError(
+            'The "callback" argument must be of type function',
+        );
         error.code = 'ERR_INVALID_ARG_TYPE';
         throw error;
     }

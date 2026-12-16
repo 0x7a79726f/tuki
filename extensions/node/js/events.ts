@@ -108,12 +108,13 @@ class EventEmitterReferencingAsyncResource extends AsyncResource {
 export class EventEmitterAsyncResource extends EventEmitterConstructor {
     #asyncResource: EventEmitterReferencingAsyncResource;
 
-    constructor(options?: EventEmitterAsyncResourceOptions | string) {
+    constructor(input?: EventEmitterAsyncResourceOptions | string) {
         let name: string;
-        if (typeof options === 'string') {
-            name = options;
-            options = undefined;
+        let options: EventEmitterAsyncResourceOptions | undefined;
+        if (typeof input === 'string') {
+            name = input;
         } else {
+            options = input;
             if (new.target === EventEmitterAsyncResource) {
                 validateString(options?.name, 'options.name');
             }

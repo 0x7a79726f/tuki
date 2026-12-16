@@ -195,6 +195,23 @@ function assertionMessage(actual, expected, operator, message, diff) {
     return a + ' ' + operator + ' ' + b;
 }
 
+interface AssertionErrorOptions {
+    actual?: unknown;
+    expected?: unknown;
+    operator?: string;
+    message?: string | Error;
+    details?: {
+        message?: unknown;
+        actual?: unknown;
+        expected?: unknown;
+        operator?: string;
+        stack?: unknown;
+    }[];
+    diff?: string;
+    stackStartFn?: Function;
+    stackStartFunction?: Function;
+}
+
 export class AssertionError extends Error {
     actual: unknown;
     expected: unknown;
@@ -203,7 +220,7 @@ export class AssertionError extends Error {
     code = 'ERR_ASSERTION';
     diff: string;
 
-    constructor(options) {
+    constructor(options: AssertionErrorOptions) {
         validateObject(options, 'options');
         const {
             actual,
@@ -688,7 +705,8 @@ export class CallTracker {
     }
 
     calls(fn?, expected = 1) {
-        if (process._exiting)
+        // Node sets _exiting while 'exit' listeners run. Tuki's process has no such flag.
+        if ((process as { _exiting?: boolean })._exiting)
             throw codedError(
                 Error,
                 'ERR_UNAVAILABLE_DURING_EXIT',
@@ -702,7 +720,8 @@ export class CallTracker {
         validateUint32(expected, 'expected', true);
         if (typeof fn !== 'function') throw invalidArgType('fn', 'of type function', fn);
         const check = { expected, name: fn.name || 'calls', stack: new Error(), calls: [] };
-        const tracked = new Proxy(fn, {
+        // A null prototype keeps traps from being inherited from Object.prototype.
+        const tracked = new Proxy(fn, <ProxyHandler<any>>{
             __proto__: null,
             apply(target, thisArg, args) {
                 ArrayPrototypePush(
