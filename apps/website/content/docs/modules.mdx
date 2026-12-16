@@ -47,21 +47,21 @@ from in-memory source. With no path, source is treated as JavaScript under the
 reserved internal entrypoint identity `tuki:main`. Callers cannot supply a trusted
 `node:` or `tuki:` entrypoint name.
 
-| Extensions                  | Media type              | Format and support                                                         |
-| --------------------------- | ----------------------- | -------------------------------------------------------------------------- |
-| `.js`                       | JavaScript              | Package type, or syntax detection without one                              |
-| `.mjs`                      | JavaScript              | ESM                                                                        |
-| `.ts`                       | TypeScript              | Package type or syntax detection. Requires runtime TypeScript.             |
-| `.mts`                      | TypeScript              | ESM with runtime TypeScript enabled                                        |
-| `.cjs`                      | JavaScript              | CommonJS                                                                   |
-| `.cts`                      | TypeScript              | CommonJS with runtime TypeScript enabled                                   |
-| `.jsx`, `.tsx`              | JSX, TSX                | Recognized, but JSX execution is unsupported |
-| `.d.ts`, `.d.mts`, `.d.cts` | TypeScript declarations | Never executable                                                           |
-| `.json`                     | JSON                    | Default export with `type: 'json'` import attribute                        |
-| `.yaml`, `.yml`             | YAML                    | Recognized but not executable                                              |
-| `.txt`, `.text`             | Text                    | Recognized but not executable                                              |
-| `.wasm`                     | WebAssembly             | ESM: a WebAssembly module instance (see [WebAssembly](/docs/wasm))         |
-| Other extensions            | Unknown                 | Rejected                                                                   |
+| Extensions                  | Media type              | Format and support                                                 |
+| --------------------------- | ----------------------- | ------------------------------------------------------------------ |
+| `.js`                       | JavaScript              | Package type, or syntax detection without one                      |
+| `.mjs`                      | JavaScript              | ESM                                                                |
+| `.ts`                       | TypeScript              | Package type or syntax detection. Requires runtime TypeScript.     |
+| `.mts`                      | TypeScript              | ESM with runtime TypeScript enabled                                |
+| `.cjs`                      | JavaScript              | CommonJS                                                           |
+| `.cts`                      | TypeScript              | CommonJS with runtime TypeScript enabled                           |
+| `.jsx`, `.tsx`              | JSX, TSX                | Recognized, but JSX execution is unsupported                       |
+| `.d.ts`, `.d.mts`, `.d.cts` | TypeScript declarations | Never executable                                                   |
+| `.json`                     | JSON                    | Default export with `type: 'json'` import attribute                |
+| `.yaml`, `.yml`             | YAML                    | Recognized but not executable                                      |
+| `.txt`, `.text`             | Text                    | Recognized but not executable                                      |
+| `.wasm`                     | WebAssembly             | ESM: a WebAssembly module instance (see [WebAssembly](/docs/wasm)) |
+| Other extensions            | Unknown                 | Rejected                                                           |
 
 Extension detection is case-insensitive and checks declaration suffixes first.
 The analysis layer can consume known MIME types, including MIME parameters.

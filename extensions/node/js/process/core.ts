@@ -26,6 +26,7 @@ import {
 import { EventEmitter } from 'node:events';
 import { activeDomain, setActiveDomain, dispatchDomainError } from 'tuki:node/domain-context';
 import { getStdio } from 'tuki:node/stdio-config';
+import { setWarningEmitter } from 'tuki:node/warnings';
 import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
 import { rethrowUvException } from 'tuki:node/errors';
 import { primordials } from 'tuki:core/primordials';
@@ -482,6 +483,8 @@ export function emitWarning(
     }
     queueNextTick(() => ReflectApply(emitterEmit, process, ['warning', error]));
 }
+
+setWarningEmitter(emitWarning);
 
 function printWarning(warning: any): void {
     if (env.NODE_NO_WARNINGS === '1' || ArrayPrototypeIncludes(execArgv, '--no-warnings')) return;
