@@ -61,6 +61,7 @@ const {
     NumberIsInteger,
     RangeError,
     Error,
+    TypeError,
 } = primordials;
 
 const Emitter = EventEmitter as any;
@@ -99,6 +100,10 @@ function waterMark(options, side, mode) {
 }
 function streamError(code: string, message: string) {
     return codedError(Error, code, message);
+}
+// Node raises ERR_STREAM_NULL_VALUES as a TypeError.
+function nullValuesError() {
+    return codedError(TypeError, 'ERR_STREAM_NULL_VALUES', 'May not write null values to stream');
 }
 function chunkSize(chunk, mode: boolean): number {
     return mode ? 1 : typeof chunk === 'string' ? chunk.length : TypedArrayLength(chunk);
@@ -695,11 +700,7 @@ class ReadableImpl extends StreamImpl {
                         self.push(null);
                     } else {
                         const value = await entry.value;
-                        if (value === null)
-                            throw streamError(
-                                'ERR_STREAM_NULL_VALUES',
-                                'May not write null values to stream',
-                            );
+                        if (value === null) throw nullValuesError();
                         self.push(value);
                     }
                 }
@@ -1084,8 +1085,7 @@ class WritableImpl extends StreamImpl {
             encoding = undefined;
         }
         callback = callbackOf(callback);
-        if (chunk === null)
-            throw streamError('ERR_STREAM_NULL_VALUES', 'May not write null values to stream');
+        if (chunk === null) throw nullValuesError();
         if (s.ending || this.destroyed) {
             const error = streamError(
                 s.ending ? 'ERR_STREAM_WRITE_AFTER_END' : 'ERR_STREAM_DESTROYED',
