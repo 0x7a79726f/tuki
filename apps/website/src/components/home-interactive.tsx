@@ -415,8 +415,7 @@ export function BenchmarkPreview() {
     );
     const values = (operation?.values ?? [])
         .filter(
-            (value) =>
-                !value.clientLimited && Number.isFinite(value.median) && value.median >= 0,
+            (value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0,
         )
         .sort((a, b) => a.runtime.localeCompare(b.runtime));
     if (!dataset || !operation || values.length < 2) {
