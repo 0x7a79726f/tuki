@@ -802,8 +802,11 @@ function aesGcm(
 
     const identifier = toAlgorithmIdentifier(algorithm, 'algorithm');
     const cryptoKey = toCryptoKey(key, 'key');
-    const bytes = snapshot(toBufferSource(data, 'data'));
+    const source = toBufferSource(data, 'data');
     const normalized = normalizeAlgorithm(identifier, operation);
+    // The specification copies the data after normalizing the algorithm, whose getters
+    // can modify or transfer the buffer.
+    const bytes = snapshot(source);
 
     checkKeyOperation(normalized, cryptoKey, operation);
 
