@@ -2,7 +2,14 @@ import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 
 export function execute(executable, arguments_, options = {}) {
-    const { cwd, env = process.env, timeout = 10000, maxOutput = 1024 * 1024, signal } = options;
+    const {
+        cwd,
+        env = process.env,
+        timeout = 10000,
+        maxOutput = 1024 * 1024,
+        signal,
+        stdin = 'ignore',
+    } = options;
 
     return new Promise((resolve) => {
         let stdout = '';
@@ -24,7 +31,7 @@ export function execute(executable, arguments_, options = {}) {
         const child = spawn(executable, arguments_, {
             cwd,
             env,
-            stdio: ['ignore', 'pipe', 'pipe'],
+            stdio: [stdin, 'pipe', 'pipe'],
             detached: process.platform !== 'win32',
             windowsHide: true,
             shell: false,

@@ -122,59 +122,209 @@ function scriptProgram(scripts) {
     return prologue + scripts.join('\n;\n');
 }
 
-// Comprehensive measurement never installs API substitutes. Upstream .any.js
-// sources run in an explicitly reported standalone shell projection, not a Worker.
-export async function runWptComprehensive({ harnessSource, scripts, search }) {
-    globalThis.self = globalThis;
+// The upstream page or worker URL, which tests read to build resource URLs on the local
+// WPT server. This is harness metadata, not a Location API: it has no navigation members,
+// and the runtime's fetch() does not resolve relative URLs against it.
+function locationRecord(href) {
+    const url = new URL(href);
+
+    return Object.freeze({
+        href: url.href,
+        origin: url.origin,
+        protocol: url.protocol,
+        host: url.host,
+        hostname: url.hostname,
+        port: url.port,
+        pathname: url.pathname,
+        search: url.search,
+        hash: url.hash,
+        toString() {
+            return url.href;
+        },
+    });
+}
+
+// The globals the upstream wrappers define before loading testharness.js. Comprehensive
+// measurement never installs API substitutes.
+function installEnvironment(location, worker) {
+    if (!('self' in globalThis)) globalThis.self = globalThis;
+
     globalThis.GLOBAL = {
         isWindow: () => false,
-        isWorker: () => false,
+        isWorker: () => worker,
         isShadowRealm: () => false,
     };
-    // The query is harness metadata for upstream variants. This is not a Location API.
-    globalThis.location = { search };
+    globalThis.location = locationRecord(location);
+}
+
+function subtestRecord(result) {
+    return { name: result.name, status: result.status, message: result.message ?? null };
+}
+
+function createReporter() {
+    const results = [];
+
+    return {
+        result(record) {
+            results.push(record);
+            console.log('@@TUKI_WPT_SUBTEST@@' + JSON.stringify(record));
+        },
+        complete(status, message, count) {
+            console.log('@@TUKI_WPT_STATUS@@' + JSON.stringify({ status, message }));
+            console.log('@@TUKI_TEST@@' + JSON.stringify({ type: 'start', count }));
+
+            for (let index = 0; index < results.length; index++) {
+                const result = results[index];
+
+                console.log(
+                    '@@TUKI_TEST@@' +
+                        JSON.stringify({
+                            type: 'result',
+                            id: index,
+                            name: result.name,
+                            status: result.status === 0 ? 'pass' : 'fail',
+                        }),
+                );
+            }
+
+            console.log(
+                '@@TUKI_TEST@@' +
+                    JSON.stringify({ type: 'complete', count, selected: results.length }),
+            );
+        },
+    };
+}
+
+// A browser keeps a test page open until the harness completes. Timers that do not keep
+// the runtime alive, such as those of AbortSignal.timeout(), need the same guarantee.
+function keepAlive() {
+    const timer = setInterval(() => {}, 1000);
+
+    return () => clearInterval(timer);
+}
+
+// A browser closes the page once the harness completes. Referenced resources that a
+// test leaves open, such as message ports with listeners, would keep the runtime alive.
+function closePage() {
+    setTimeout(() => process.exit(), 0);
+}
+
+// Comprehensive measurement of a window or jsshell variant. Upstream .any.js sources run
+// on the main thread in an explicitly reported standalone shell projection.
+export async function runWptComprehensive({ harnessSource, scripts, location }) {
+    installEnvironment(location, false);
     (0, eval)(harnessSource);
     setup({ explicit_done: true });
 
-    const results = [];
-    const keepAlive = setInterval(() => {}, 1000);
-    add_result_callback((result) => {
-        const record = { name: result.name, status: result.status, message: result.message };
-        results.push(record);
-        console.log('@@TUKI_WPT_SUBTEST@@' + JSON.stringify(record));
-    });
+    const reporter = createReporter();
+    const release = keepAlive();
+
+    add_result_callback((result) => reporter.result(subtestRecord(result)));
     add_completion_callback((tests, status) => {
-        clearInterval(keepAlive);
-        console.log('@@TUKI_WPT_STATUS@@' + JSON.stringify({ status: status.status }));
-        console.log('@@TUKI_TEST@@' + JSON.stringify({ type: 'start', count: tests.length }));
-        for (let index = 0; index < results.length; index++) {
-            const result = results[index];
-            console.log(
-                '@@TUKI_TEST@@' +
-                    JSON.stringify({
-                        type: 'result',
-                        id: index,
-                        name: result.name,
-                        status: result.status === 0 ? 'pass' : 'fail',
-                    }),
-            );
-        }
-        console.log(
-            '@@TUKI_TEST@@' +
-                JSON.stringify({
-                    type: 'complete',
-                    count: tests.length,
-                    selected: results.length,
-                }),
-        );
+        release();
+        reporter.complete(status.status, status.message ?? null, tests.length);
+        closePage();
     });
 
     try {
         (0, eval)(scriptProgram(scripts));
         done();
     } catch (error) {
-        clearInterval(keepAlive);
+        release();
         console.log('@@TUKI_WPT_SETUP@@' + JSON.stringify({ name: error?.name }));
         throw error;
     }
+}
+
+// Runs inside a dedicated worker. The upstream wrapper loads each script with
+// importScripts(), which Tuki lacks, so the scripts run as one program as on the main
+// thread. testharness.js cannot detect a DedicatedWorkerGlobalScope either, so results
+// are forwarded with postMessage() instead of the harness's own worker protocol.
+function workerProjection({ harnessSource, program, location }) {
+    installEnvironment(location, true);
+    (0, eval)(harnessSource);
+    setup({ explicit_done: true });
+
+    const timer = setInterval(() => {}, 1000);
+
+    add_result_callback((result) => {
+        postMessage({ type: 'result', record: subtestRecord(result) });
+    });
+    add_completion_callback((tests, status) => {
+        clearInterval(timer);
+        postMessage({
+            type: 'complete',
+            status: status.status,
+            message: status.message ?? null,
+            count: tests.length,
+        });
+    });
+
+    (0, eval)(program);
+    done();
+}
+
+// The source of a dedicated worker for an .any.js worker variant.
+export function wptWorkerSource({ harnessSource, scripts, location }) {
+    const payload = JSON.stringify({ harnessSource, program: scriptProgram(scripts), location });
+
+    return [
+        locationRecord,
+        installEnvironment,
+        subtestRecord,
+        `(${workerProjection})(${payload});`,
+    ].join('\n');
+}
+
+function workerFailure(worker, event) {
+    event.preventDefault();
+    worker.terminate();
+
+    return new Error(`Uncaught worker error: ${event.message}`);
+}
+
+// Comprehensive measurement of an .any.js dedicated worker variant in a native Worker.
+export async function runWptWorker({ worker: url, type }) {
+    const reporter = createReporter();
+    const worker = new Worker(url, { type });
+
+    await new Promise((resolve, reject) => {
+        worker.onmessage = ({ data }) => {
+            if (data.type === 'result') {
+                reporter.result(data.record);
+                return;
+            }
+
+            worker.terminate();
+            reporter.complete(data.status, data.message, data.count);
+            closePage();
+            resolve();
+        };
+        worker.onmessageerror = () => {
+            worker.terminate();
+            reject(new Error('A worker result could not be deserialized'));
+        };
+        worker.onerror = (event) => reject(workerFailure(worker, event));
+    });
+}
+
+// Comprehensive measurement of a .worker.js test, as the upstream .worker.html wrapper
+// runs it: the worker loads testharness.js itself, and the main thread collects results
+// with fetch_tests_from_worker().
+export async function runWptWorkerFile({ harnessSource, worker: url, location }) {
+    installEnvironment(location, false);
+    (0, eval)(harnessSource);
+
+    const reporter = createReporter();
+    const release = keepAlive();
+    const worker = new Worker(url);
+
+    add_result_callback((result) => reporter.result(subtestRecord(result)));
+    add_completion_callback((tests, status) => {
+        release();
+        worker.terminate();
+        reporter.complete(status.status, status.message ?? null, tests.length);
+        closePage();
+    });
+    fetch_tests_from_worker(worker);
 }

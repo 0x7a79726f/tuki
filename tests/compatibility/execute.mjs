@@ -5,7 +5,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execute, parseProtocol } from '../runner/execute.mjs';
 import { root } from '../runner/runtimes.mjs';
-import { hash } from './inventory.mjs';
+import { wptWorkerSource } from '../wpt/adapter.mjs';
+import { hash, wptRunnableEnvironment, wptVariantEnvironment } from './inventory.mjs';
+import { fetchWptResource, wptOrigin } from './wpt-server.mjs';
 
 const webApiNames = new Set([
     'Blob',
@@ -30,6 +32,9 @@ const webApiNames = new Set([
     'EventSource',
     'WebTransport',
     'WebAssembly',
+    'importScripts',
+    'WorkerGlobalScope',
+    'DedicatedWorkerGlobalScope',
 ]);
 
 function missingWebApi(message) {
@@ -147,10 +152,20 @@ export function wptOutcome(output) {
             subtestsComplete: false,
         };
     }
-    const harnessStatus = JSON.parse(statuses[0].slice('@@TUKI_WPT_STATUS@@'.length)).status;
-    if (harnessStatus !== 0) {
+    const harness = JSON.parse(statuses[0].slice('@@TUKI_WPT_STATUS@@'.length));
+    if (harness.status !== 0) {
+        // A worker that cannot load testharness.js reports its error through the harness.
+        const missing = missingWebApi(harness.message);
+        if (harness.status === 1 && missing) {
+            return {
+                status: 'unsupported',
+                reason: `Required Web API is unavailable: ${missing}`,
+                subtests,
+                subtestsComplete: false,
+            };
+        }
         return {
-            status: harnessStatus === 2 ? 'timeout' : 'blocked',
+            status: harness.status === 2 ? 'timeout' : 'blocked',
             reason: 'Official WPT harness reported an error or incomplete registration',
             subtests,
             subtestsComplete: false,
@@ -186,70 +201,257 @@ export function wptOutcome(output) {
     };
 }
 
+// Node flags that the Tuki CLI implements with the same behavior.
+const equivalentNodeFlags = new Map([
+    ['--expose-gc', '--expose-gc'],
+    ['--expose_gc', '--expose-gc'],
+    ['--no-warnings', '--no-warnings'],
+    ['--trace-warnings', '--trace-warnings'],
+    ['--no-deprecation', '--no-deprecation'],
+    ['--throw-deprecation', '--throw-deprecation'],
+    ['--trace-deprecation', '--trace-deprecation'],
+    ['--enable-source-maps', '--enable-source-maps'],
+]);
+const equivalentNodeValueFlags = new Set([
+    '--require',
+    '-r',
+    '--import',
+    '--env-file',
+    '--env-file-if-exists',
+]);
+
+function nodeFlagBarrier(flag) {
+    if (flag === '--expose-internals') {
+        return 'Requires Node internal modules exposed by --expose-internals';
+    }
+    if (/^--(?:permission|allow-|experimental-permission)/.test(flag)) {
+        return 'Requires the Node permission model';
+    }
+    if (/^--no-experimental-/.test(flag)) {
+        return 'Disables a feature that Tuki always enables';
+    }
+    if (/^--inspect/.test(flag)) return 'Requires the Node inspector';
+
+    return 'Required Node or V8 CLI flags have no Tuki equivalent';
+}
+
+// Upstream `// Flags:` metadata translated to Tuki arguments. Tuki exposes implemented
+// features without Node's experimental switches, so a flag that only enables an
+// experimental feature has no counterpart. A missing feature then fails the test.
+export function nodeFlagPlan(flags) {
+    const runtimeArguments = [];
+
+    for (let index = 0; index < flags.length; index++) {
+        const flag = flags[index];
+        const [name] = flag.split('=', 1);
+
+        if (equivalentNodeFlags.has(flag)) {
+            runtimeArguments.push(equivalentNodeFlags.get(flag));
+        } else if (equivalentNodeValueFlags.has(name)) {
+            runtimeArguments.push(flag);
+            // Node also accepts the value as the next argument.
+            if (name === flag && index + 1 < flags.length) runtimeArguments.push(flags[++index]);
+        } else if (/^--experimental-[a-z0-9-]+$/.test(flag) && !/permission/.test(flag)) {
+            continue;
+        } else {
+            return { barrier: nodeFlagBarrier(flag) };
+        }
+    }
+
+    return { runtimeArguments };
+}
+
+// `// Env:` metadata, parsed as the upstream test configurations do.
+export function nodeEnvironment(metadata) {
+    const variables = {};
+
+    for (const pair of (metadata ?? '').trim().split(/\s+/).filter(Boolean)) {
+        const separator = pair.indexOf('=');
+        if (separator <= 0) throw new Error(`Invalid upstream Env metadata: ${pair}`);
+        variables[pair.slice(0, separator)] = pair.slice(separator + 1);
+    }
+
+    return variables;
+}
+
+// The message and pseudo-tty comparators from Node's test configurations: blank lines
+// are ignored, `%(basename)s` names the test file, and `*` matches any text.
+export function matchesExpectedOutput(expected, basename, output) {
+    const patterns = expected
+        .split('\n')
+        .filter((line) => line.trim())
+        .map((line) => {
+            const text = line.trimEnd().replaceAll('%(basename)s', basename);
+            const escaped = text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replaceAll('\\*', '.*');
+
+            return new RegExp(`^${escaped}$`);
+        });
+    const lines = `${output.stdout}${output.stderr}`
+        .split('\n')
+        .map((line) => line.trimEnd())
+        .filter((line) => line.trim() && !line.startsWith('==') && !line.startsWith('**'));
+
+    return (
+        lines.length === patterns.length &&
+        patterns.every((pattern, index) => pattern.test(lines[index]))
+    );
+}
+
 export function executionBarrier(entry) {
     if (entry.suite === 'node') {
         if (entry.section === 'internet') return 'Uncontrolled external networking is disabled';
-        if (['message', 'pseudo-tty'].includes(entry.section)) {
-            return 'Requires the upstream output comparator or pseudo-terminal driver';
+        if (entry.section === 'pseudo-tty' && process.platform === 'win32') {
+            return 'Pseudo-terminals are unavailable on Windows';
         }
-        if (entry.section === 'wpt')
-            return 'Node WPT driver requires its own manifest and built Node checkout';
-        if (entry.environment)
-            return 'Upstream Env metadata requires a reviewed environment allowlist';
-        if (entry.flags.length) return 'Required Node CLI flags have no verified Tuki equivalent';
-        return null;
+        return nodeFlagPlan(entry.flags).barrier ?? null;
     }
     if (entry.type !== 'testharness')
         return `Upstream ${entry.type} execution driver is unavailable`;
-    if (!entry.file.endsWith('.any.js'))
-        return 'HTML, Window, or Worker wrapper execution is unavailable';
     return null;
 }
 
-function localResource(directory, file, resource) {
-    const resolved = path.resolve(
-        directory,
-        resource.startsWith('/')
-            ? `.${resource}`
-            : path.posix.join(path.posix.dirname(file), resource),
-    );
-    if (!resolved.startsWith(directory + path.sep) || /[?#]|\.sub\./.test(resource)) {
-        throw new Error(
-            'WPT resource requires server substitution or unsupported resource resolution',
+// Upstream variants in manifest order. Browser-only variants are reported without running.
+export function wptVariants(entry) {
+    const variants = entry.variants.length ? entry.variants : [[null, {}]];
+
+    return variants.map(([url, extras]) => {
+        const path = url ?? entry.file;
+        const index = path.search(/[?#]/);
+        const environment = wptVariantEnvironment(path);
+
+        return {
+            path,
+            search: index < 0 ? '' : path.slice(index),
+            environment,
+            runnable: wptRunnableEnvironment(environment),
+            // testharness.js uses a ten second default and one minute for long tests.
+            long: extras?.timeout === 'long',
+            scripts: (extras?.script_metadata ?? [])
+                .filter(([key]) => key === 'script')
+                .map(([, value]) => value),
+        };
+    });
+}
+
+// The URL a browser would load for the variant's test script: the page for window
+// variants, or the worker script that the upstream wrapper starts.
+function variantUrl(server, entry, variant) {
+    const origin = wptOrigin(server, entry.file);
+    const page = new URL(`/${variant.path}`, origin);
+
+    if (variant.environment === 'dedicatedworker') {
+        page.pathname = page.pathname.replace(/\.any\.worker\.html$/, '.any.worker.js');
+    } else if (variant.environment === 'dedicatedworker-module') {
+        page.pathname = page.pathname.replace(
+            /\.any\.worker-module\.html$/,
+            '.any.worker-module.js',
         );
     }
-    return resolved;
+
+    return page.href;
 }
 
-async function wptScripts(directory, entry) {
-    const source = await fs.readFile(path.join(directory, entry.file), 'utf8');
-    if (hash(source) !== entry.sha256) throw new Error('Source changed after inventory');
-    const globals = source.match(/^\/\/\s*META:\s*global=(.+)$/m)?.[1];
-    if (
-        globals &&
-        !globals.split(',').some((value) => ['window', 'jsshell'].includes(value.trim()))
-    ) {
-        throw new Error('Worker-specific global requires its upstream execution environment');
-    }
-    const scripts = [];
-    for (const match of source.matchAll(/^\/\/\s*META:\s*script=(.+)$/gm)) {
-        const resource = localResource(directory, entry.file, match[1].trim());
-        scripts.push(await fs.readFile(resource, 'utf8'));
-    }
-    scripts.push(source);
-    return scripts;
-}
+async function variantDriver(entry, variant, context, temporary, harnessSource) {
+    const adapter = pathToFileURL(path.join(root, 'tests/wpt/adapter.mjs')).href;
+    const server = context.server;
+    const location = variantUrl(server, entry, variant);
+    const driver = path.join(temporary, 'driver.mjs');
+    const call = (name, options) =>
+        `import { ${name} } from ${JSON.stringify(adapter)};\nawait ${name}(${JSON.stringify(options)});\n`;
 
-function queries(entry) {
-    return [
-        ...new Set(
-            entry.variants.map((variant) => {
-                const url = variant[0] ?? `/${entry.file}`;
-                const index = url.indexOf('?');
-                return index < 0 ? '' : url.slice(index);
+    if (variant.environment === 'dedicatedworker-file') {
+        // The worker loads its own scripts, as it does under the upstream wrapper.
+        const worker = path.join(temporary, path.posix.basename(entry.file));
+        const testUrl = new URL(`/${entry.file}`, location);
+        await fs.writeFile(worker, await fetchWptResource(server, testUrl, context.signal));
+        await fs.writeFile(
+            driver,
+            call('runWptWorkerFile', {
+                harnessSource,
+                worker: pathToFileURL(worker).href,
+                location: new URL(`/${variant.path}`, location).href,
             }),
+        );
+        return driver;
+    }
+
+    // META scripts resolve against the page or worker URL. The server applies `.sub.`
+    // substitutions and query parameters as it does for a browser.
+    const scripts = [];
+    for (const script of [...variant.scripts, `/${entry.file}`]) {
+        scripts.push(await fetchWptResource(server, new URL(script, location), context.signal));
+    }
+
+    if (variant.environment === 'window' || variant.environment === 'jsshell') {
+        await fs.writeFile(
+            driver,
+            call('runWptComprehensive', { harnessSource, scripts, location }),
+        );
+        return driver;
+    }
+
+    const worker = path.join(temporary, 'worker.js');
+    await fs.writeFile(worker, wptWorkerSource({ harnessSource, scripts, location }));
+    await fs.writeFile(
+        driver,
+        call('runWptWorker', {
+            worker: pathToFileURL(worker).href,
+            type: variant.environment === 'dedicatedworker-module' ? 'module' : 'classic',
+        }),
+    );
+    return driver;
+}
+
+async function executeWpt(entry, context, temporary, options, logs) {
+    if (hash(await fs.readFile(path.join(context.directory, entry.file))) !== entry.sha256) {
+        throw new Error('Source changed after inventory');
+    }
+    const harnessSource = await fs.readFile(
+        path.join(context.directory, 'resources/testharness.js'),
+        'utf8',
+    );
+    const results = [];
+
+    for (const variant of wptVariants(entry)) {
+        if (context.signal.aborted) return { status: 'not-executed', reason: 'Run cancelled' };
+        const label = { search: variant.search, environment: variant.environment };
+        if (!variant.runnable) {
+            results.push({ ...label, status: 'not-applicable' });
+            continue;
+        }
+
+        const directory = await fs.mkdtemp(path.join(temporary, 'variant-'));
+        const driver = await variantDriver(entry, variant, context, directory, harnessSource);
+        const output = await execute(context.runtime.executable, [driver], {
+            ...options,
+            cwd: directory,
+            timeout: variant.long ? options.timeout * 6 : options.timeout,
+        });
+        logs.push({ ...label, output });
+        results.push({ ...label, ...wptOutcome(output) });
+    }
+
+    const executed = results.filter((result) => result.status !== 'not-applicable');
+    const failure = executed.find((result) => result.status !== 'passed');
+    return {
+        status: failure?.status ?? 'passed',
+        ...(failure ? { reason: failure.reason ?? 'Upstream assertions failed' } : {}),
+        attempted: true,
+        assertionsExecuted: executed.some((result) => result.assertionsExecuted),
+        subtestsComplete:
+            executed.length > 0 && executed.every((result) => result.subtestsComplete),
+        subtests: executed.flatMap((result) =>
+            (result.subtests ?? []).map((subtest) => ({
+                ...subtest,
+                variant: `${result.environment}${result.search}`,
+            })),
         ),
-    ].sort();
+        variants: results.map(({ search, environment, status }) => ({
+            search,
+            environment,
+            status,
+        })),
+    };
 }
 
 // Native recursive copies avoid a JS filesystem round trip for every fixture.
@@ -306,14 +508,59 @@ export async function executeUpstream(entry, context) {
                     options: { ...options, cwd: work, env: controlledEnvironment(work) },
                 };
             }
+            const plan = nodeFlagPlan(entry.flags);
+            const variables = nodeEnvironment(entry.environment);
+            const comparesOutput = ['message', 'pseudo-tty'].includes(entry.section);
+            const expected = comparesOutput
+                ? await fs.readFile(
+                      path.join(context.directory, entry.file.replace(/\.[^./]+$/, '.out')),
+                      'utf8',
+                  )
+                : null;
+
+            // Run as the upstream test configuration does: flags before the file, Env
+            // metadata added to the environment, and pseudo-tty tests under its helper
+            // with the optional `.in` file as input.
+            async function run(executable, flags, tree) {
+                const command = [...flags, tree.file];
+                const runOptions = {
+                    ...tree.options,
+                    env: { ...tree.options.env, ...variables },
+                };
+                if (entry.section !== 'pseudo-tty') return execute(executable, command, runOptions);
+
+                const helper = path.join(context.directory, 'tools/pseudo-tty.py');
+                const input = path.join(context.directory, entry.file.replace(/\.js$/, '.in'));
+                const handle = await fs.open(input).catch((error) => {
+                    if (error.code === 'ENOENT') return null;
+                    throw error;
+                });
+                try {
+                    return await execute('python3', ['-I', helper, executable, ...command], {
+                        ...runOptions,
+                        stdin: handle?.fd ?? 'ignore',
+                    });
+                } finally {
+                    await handle?.close();
+                }
+            }
+
+            // Output comparisons ignore the exit status, as upstream does, but process
+            // failures such as crashes and timeouts still apply.
+            function classify(output, classifier) {
+                const outcome = classifier(output);
+                if (!comparesOutput || !['passed', 'failed'].includes(outcome.status)) {
+                    return outcome;
+                }
+                return matchesExpectedOutput(expected, path.posix.basename(entry.file), output)
+                    ? { status: 'passed' }
+                    : { status: 'failed', reason: 'Output differs from the upstream expectation' };
+            }
+
             const referenceTree = await prepareTree('reference');
-            const baseline = await execute(
-                context.node,
-                [...entry.flags, referenceTree.file],
-                referenceTree.options,
-            );
+            const baseline = await run(context.node, entry.flags, referenceTree);
             logs.push({ runtime: 'node', output: baseline });
-            const reference = classifyProcess(baseline);
+            const reference = classify(baseline, classifyProcess);
             if (reference.status === 'not-executed') return reference;
             if (reference.status !== 'passed') {
                 return {
@@ -332,54 +579,21 @@ export async function executeUpstream(entry, context) {
             await fs.rm(referenceTree.options.cwd, { recursive: true, force: true });
             if (context.signal.aborted) return { status: 'not-executed', reason: 'Run cancelled' };
             const runtimeTree = await prepareTree('runtime');
-            const output = await execute(
+            const output = await run(
                 context.runtime.executable,
-                [runtimeTree.file],
-                runtimeTree.options,
+                plan.runtimeArguments,
+                runtimeTree,
             );
             logs.push({ runtime: 'tuki', output });
             return {
-                ...classifyNodeProcess(output),
+                ...classify(output, classifyNodeProcess),
                 reference: { status: 'passed' },
                 attempted: true,
                 subtestsComplete: false,
             };
         }
 
-        const scripts = await wptScripts(context.directory, entry);
-        const harnessSource = await fs.readFile(
-            path.join(context.directory, 'resources/testharness.js'),
-            'utf8',
-        );
-        const results = [];
-        for (const search of queries(entry)) {
-            if (context.signal.aborted) return { status: 'not-executed', reason: 'Run cancelled' };
-            const driver = path.join(temporary, 'driver.mjs');
-            const adapter = pathToFileURL(path.join(root, 'tests/wpt/adapter.mjs')).href;
-            await fs.writeFile(
-                driver,
-                `import { runWptComprehensive } from ${JSON.stringify(adapter)};\nawait runWptComprehensive(${JSON.stringify({ harnessSource, scripts, search })});\n`,
-            );
-            const output = await execute(context.runtime.executable, [driver], options);
-            logs.push({ search, output });
-            results.push({ search, ...wptOutcome(output) });
-        }
-        const failure = results.find((result) => result.status !== 'passed');
-        return {
-            status: failure?.status ?? 'passed',
-            ...(failure ? { reason: failure.reason ?? 'Upstream assertions failed' } : {}),
-            attempted: true,
-            assertionsExecuted: results.some((result) => result.assertionsExecuted),
-            subtestsComplete:
-                results.length > 0 && results.every((result) => result.subtestsComplete),
-            subtests: results.flatMap((result) =>
-                (result.subtests ?? []).map((subtest) => ({
-                    ...subtest,
-                    variant: result.search,
-                })),
-            ),
-            variants: results.map(({ search, status }) => ({ search, status })),
-        };
+        return await executeWpt(entry, context, temporary, options, logs);
     } finally {
         try {
             if (context.logs) {

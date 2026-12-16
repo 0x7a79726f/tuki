@@ -4,6 +4,7 @@ import path from 'node:path';
 import { inventory, hash } from './inventory.mjs';
 import { sourceDirectory, sourcePin, command } from './sources.mjs';
 import { executeUpstream, executionBarrier, controlledEnvironment } from './execute.mjs';
+import { defaultWptHost, startWptServer } from './wpt-server.mjs';
 import { finishReport, statuses, writeJson } from './report.mjs';
 import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
@@ -17,6 +18,7 @@ function optionsFrom(arguments_) {
         runtimeArguments: [],
         buildConfig: 'unspecified',
         nodeReference: process.execPath,
+        wptHost: defaultWptHost,
     };
     const names = {
         '--mode': 'mode',
@@ -31,6 +33,7 @@ function optionsFrom(arguments_) {
         '--logs': 'logs',
         '--node-reference': 'nodeReference',
         '--build-config': 'buildConfig',
+        '--wpt-host': 'wptHost',
     };
     for (let index = 0; index < arguments_.length; index++) {
         const name = arguments_[index];
@@ -48,6 +51,8 @@ function optionsFrom(arguments_) {
     if (!['node', 'wpt'].includes(options.suite)) throw new Error('--suite must be node or wpt');
     if (!options.report) throw new Error('--report is required');
     if (options.resume && options.inventoryOnly) throw new Error('--resume requires execution');
+    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(options.wptHost))
+        throw new Error('Invalid --wpt-host');
     for (const name of ['jobs', 'timeout', 'limit']) {
         if (options[name] === undefined) continue;
         options[name] = Number(options[name]);
@@ -390,10 +395,12 @@ export async function main(arguments_) {
         limitations: [
             'File units and observed subtest units are separate. Registration can be incomplete.',
             'Node tests use unmodified upstream common helpers. Missing helper dependencies can block API assertions.',
-            'WPT any.js runs are standalone shell projections, not browser or Worker conformance.',
-            'HTML/Worker drivers and WPT server substitutions are currently blocked.',
+            'WPT window variants run on the main thread as standalone shell projections, not as browser documents.',
+            'WPT dedicated worker variants run in native Workers. Their META scripts are concatenated because importScripts() is unavailable.',
+            'WPT tests read their upstream page URL through a location record. fetch() does not resolve relative URLs against it.',
+            'The runtime does not trust the WPT test certificate authority, so HTTPS requests to the local server fail.',
+            'Tests that require HTML documents or shared, service, or ShadowRealm workers are not applicable.',
             'ECMAScript language conformance is out of scope and belongs to upstream LibJS. WebAssembly remains applicable.',
-            'Unreviewed WPT relevance remains in the provisional applicable denominator.',
             'Public API member coverage is unavailable without a reliable complete API inventory.',
         ],
     };
@@ -418,6 +425,7 @@ export async function main(arguments_) {
         inventory: base.inventory,
         selection: base.selection,
         timeout: options.timeout,
+        wptHost: options.suite === 'wpt' ? options.wptHost : null,
         logs: options.logs ? path.resolve(options.logs) : null,
         referenceBinary: referenceBinary ? await executableSha256(referenceBinary) : null,
         harnessChanges: hash(
@@ -436,6 +444,8 @@ export async function main(arguments_) {
     );
     const pending = selected.filter(({ index }) => results[index].status === 'not-executed');
     let meter;
+    let wptServer;
+    let serverDirectory;
     let completed = restored.length;
     process.on('SIGINT', cancel);
     process.on('SIGTERM', cancel);
@@ -443,6 +453,15 @@ export async function main(arguments_) {
     try {
         // Preserve a full inventory checkpoint, including restored results.
         await writeJson(options.report, report());
+        if (options.suite === 'wpt' && pending.length) {
+            serverDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-wpt-server-'));
+            console.error(`Starting the upstream WPT server for ${options.wptHost}`);
+            wptServer = await startWptServer(
+                sourceDirectory(upstream.source),
+                options.wptHost,
+                serverDirectory,
+            );
+        }
         meter = compatibilityProgress(options.suite, selected.length, restored);
         await runPool(
             pending,
@@ -459,20 +478,20 @@ export async function main(arguments_) {
                               directory: sourceDirectory(upstream.source),
                               runtime,
                               node,
+                              server: wptServer,
                               timeout: options.timeout,
                               logs: options.logs,
                               signal: controller.signal,
                           });
                 } catch (error) {
-                    const knownBarrier =
-                        /WPT resource|Worker-specific|ENOENT.*(?:resources|common)|Source changed/.test(
-                            error.message,
-                        );
+                    const knownBarrier = /^WPT resource .* returned \d+$|ENOENT.*common/.test(
+                        error.message,
+                    );
                     if (!knownBarrier) infrastructureFailures++;
                     outcome = {
                         status: 'blocked',
                         reason: knownBarrier
-                            ? 'WPT requires an unavailable resource loader or execution environment'
+                            ? 'A required upstream resource could not be loaded'
                             : 'Compatibility orchestration failed; inspect private artifact logs',
                     };
                     meter.message(`BLOCKED ${entry.id}: ${error.message}`);
@@ -502,6 +521,8 @@ export async function main(arguments_) {
         );
     } finally {
         meter?.finish();
+        await wptServer?.stop();
+        if (serverDirectory) await fs.rm(serverDirectory, { recursive: true, force: true });
         await journalWrites;
         await journal.close();
         await checkpointWrites;

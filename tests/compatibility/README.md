@@ -66,6 +66,25 @@ CPU and filesystem activity. The dedicated workflow applies container resource l
 
 The full guide is [compatibility reporting](../../apps/website/content/docs/compatibility-reporting.mdx).
 
+### WPT server and test hosts
+
+WPT runs start the upstream server from the pinned checkout. It listens on
+127.0.0.1 with ports chosen at startup, and serves HTTP, HTTPS, HTTP/2 and
+WebSocket resources with the upstream pregenerated certificates. Tests load their
+scripts, fixtures and substitution-processed resources through it, so nothing is
+fetched from the public internet.
+
+Every WPT host name must resolve to 127.0.0.1. Print the names with:
+
+```sh
+node tests/compatibility/wpt-server.mjs hosts
+```
+
+Add them to your hosts file, or pass `--wpt-host web-platform.localhost` on systems
+where every `*.localhost` name resolves to the loopback interface, as on macOS. The
+CI workflow passes them to the offline container as `--add-host` options. The runner
+checks every name before it starts and stops with an error if one does not resolve.
+
 ### Node helper initialization and version metadata
 
 Reports read the actual release version from `process.versions.tuki`, not the

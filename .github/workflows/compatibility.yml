@@ -111,7 +111,15 @@ jobs:
           shard_name="${SHARD/\//-}"
           filter_args=()
           if [[ -n "$FILTER" ]]; then filter_args=(--filter "$FILTER"); fi
-          docker run --rm --init --network none --read-only \
+          # The upstream WPT server runs inside the offline container. Its test hosts
+          # resolve to the container's loopback interface.
+          host_args=()
+          if [[ "$SUITE" == wpt ]]; then
+            while read -r name; do
+              host_args+=(--add-host "$name:127.0.0.1")
+            done < <(node tests/compatibility/wpt-server.mjs hosts)
+          fi
+          docker run --rm --init --network none --read-only "${host_args[@]}" \
             --cap-drop ALL --security-opt no-new-privileges \
             --pids-limit 256 --memory 4g --cpus 2 \
             --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,size=2g,mode=1777 \

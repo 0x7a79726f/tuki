@@ -36,8 +36,12 @@ are accounted for separately. Fixtures and helper resources contribute to the so
 count but do not become independent test cases.
 
 WPT inventory uses its official manifest, including test types, generated URLs, execution
-environments, and variants. Every manifest test file has a status. Browser-only rendering,
-CSS, document, and browsing-context tests stay inventoried with exclusion reasons.
+environments, and variants. Every manifest test file has a status. The variant URLs show
+where upstream runs a test. A test applies to Tuki when at least one variant runs in a
+window scope, a dedicated worker, or a standalone shell. Tests that only run in an HTML
+document, a shared worker, a service worker, or a ShadowRealm stay inventoried as not
+applicable. So do rendering, CSS, browsing-context, and browser host subsystem tests, and
+the `infrastructure/` self-tests of the WPT harness and server.
 Test262 and the `js/` and `bigint/` language suites are also out of scope because
 LibJS owns ECMAScript conformance. WebAssembly tests remain applicable to Tuki's
 runtime integration. Missing runtime APIs stay applicable. Relevance that has not been reviewed stays in the
@@ -120,18 +124,38 @@ measurement. Upstream common helpers can require modules such as `assert`, `net`
 as unsupported modules. A subsystem's result does not establish the behavior of its API
 behind that barrier. No Node internal modules or test-only production APIs are installed.
 
-Node tests needing unverified CLI flags, environment metadata, the official message-output
-comparator, pseudo-terminal interaction, uncontrolled internet access, or the nested Node
-WPT runner are blocked. Native ABI, V8 private-internal, and implementation tests are
+Node tests run with their upstream `// Flags:` and `// Env:` metadata. Flags with a Tuki
+equivalent, such as `--require`, `--import`, and `--env-file`, are passed through. Flags
+that only enable an experimental Node feature are dropped, because Tuki exposes the
+features it implements without them, and a missing feature then fails the test. Tests that
+need `--expose-internals`, the permission model, the inspector, or another flag without a
+Tuki equivalent are blocked. Message and pseudo-terminal tests compare their output with the
+upstream `.out` files using Node's own matching rules. Pseudo-terminal tests run through the
+upstream `pseudo-tty.py` helper and are blocked on Windows. Tests needing uncontrolled
+internet access are blocked. The nested Node WPT tests run with the upstream Node WPT
+runner. Native ABI, V8 private-internal, and implementation tests are
 inventoried separately from public API compatibility. Public API tests that happen to
 import an internal helper remain applicable and can fail or be blocked.
 
-WPT `.any.js` testharness sources execute with the unmodified official harness and declared
-support scripts. Distinct query variants run independently. The report calls this a
-standalone shell projection: it does not certify Window or Worker behavior. Worker-only
-sources, HTML wrappers, server substitutions, missing local resources, and other upstream
-drivers are blocked. Test262 is inventoried but is not executed or included in the
-Web API compatibility denominator.
+WPT testharness tests execute with the unmodified official harness and the support
+scripts their `// META:` lines declare. The runner starts the upstream WPT server from the
+pinned checkout and loads every script and resource from it. The server listens on
+127.0.0.1 and serves HTTP, HTTPS, HTTP/2, and WebSocket resources, including server-side
+substitutions, `.py` handlers, and the upstream certificates. Every WPT host name must
+resolve to 127.0.0.1. `node tests/compatibility/wpt-server.mjs hosts` prints them. On macOS,
+`--wpt-host web-platform.localhost` works without a hosts file. CI maps the names into its
+offline container.
+
+Each manifest variant runs separately, with its query string. Window variants run the
+scripts in the main scope with `self` and a read-only `location` record that describes the
+test URL. This is a projection: Tuki has no `Window`, and the record is test metadata, not
+the HTML `Location` interface. Dedicated worker variants run the same scripts inside a
+native Tuki `Worker`, classic or module as the variant requires. Tests written as
+`.worker.js` run in a worker and report through `fetch_tests_from_worker()`, like a browser
+run. Results show the environment of each variant. Fetch requests use Tuki's normal
+certificate store, which does not trust the WPT test CA, so HTTPS requests from tests fail.
+Test262 is inventoried but is not executed or included in the Web API compatibility
+denominator.
 
 Comprehensive WPT execution never installs the curated adapter's fixture `fetch` replacement
 or placeholder constructors. Fetch interface assertions exercise the installed native runtime
@@ -142,16 +166,16 @@ required before a file can pass. Harness errors are classified as blocked. Proce
 remain distinct. A missing global is labeled unsupported only when the diagnostic identifies
 a recognized Web API. Other assertion failures remain failures.
 
-Local WPT HTTP/WebSocket server integration, browser and Worker drivers,
-and complete Node flag and helper support remain infrastructure limitations. These tests
-are visible in reports rather than silently excluded or counted as passes. Upstream harness
+Tests that need a browser-only environment, a Node flag without a Tuki equivalent, or
+internet access remain visible in reports rather than silently excluded or counted as
+passes. Upstream harness
 conventions are documented in the [WPT testharness guide](https://web-platform-tests.org/writing-tests/testharness.html).
 
 ## Metrics and units
 
 The main denominator uses **upstream test files**, not registered subtests or generated
 WPT environment URLs. WPT URL variant counts remain attached to their files. A file passes
-only when every attempted standalone query variant completes and passes.
+only when every attempted variant completes and passes.
 
 | Metric                     | Numerator                                                                                           | Denominator                             |
 | -------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------- |

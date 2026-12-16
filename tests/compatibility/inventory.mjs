@@ -47,12 +47,13 @@ const runtimeStandards = [
     ['Web Crypto', /^WebCryptoAPI\//],
     ['Streams', /^streams\//],
     ['Blob and File', /^FileAPI\//],
-    ['Fetch', /^fetch\//],
+    ['Fetch', /^(?:fetch|cors)\//],
+    ['MIME Sniffing', /^mimesniff\//],
     ['WebSocket', /^websockets\//],
     ['Timers', /^html\/webappapis\/timers\//],
     [
         'Performance',
-        /^(?:hr-time|performance-timeline|user-timing|resource-timing|longtask-timing)\//,
+        /^(?:hr-time|performance-timeline|user-timing|resource-timing|longtask-timing|timing-entrytypes-registry)\//,
     ],
     ['Compression Streams', /^compression\//],
     ['Console', /^console\//],
@@ -64,9 +65,53 @@ const runtimeStandards = [
 ];
 
 const browserStandards =
-    /^(?:css|css-fonts|cssom|cssom-view|dom|html|svg|mathml|webgl|webgpu|webxr|webdriver|webdriver-bidi|uievents|pointerevents|touch-events|screen-orientation|screen-capture|fullscreen|intersection-observer|resize-observer|navigation-api|history|webaudio|audio-output|mediacapture-streams|mediacapture-record|encrypted-media|media-source|webcodecs|service-workers|workers|worklets|storage|IndexedDB|cookies|credential-management|permissions-policy|permissions|payment-request|web-animations|selection|editing|content-security-policy|reporting|secure-contexts|mixed-content|upgrade-insecure-requests|referrer-policy|shadow-dom|xhr|webrtc|trusted-types|scroll-animations|custom-elements|speculation-rules|webnn|core-aam|bluetooth|html-aam|client-hints|domparsing|soft-navigation-heuristics|connection-allowlist|layout-instability|fedcm|encoding-detection|largest-contentful-paint|webvtt|event-timing|preload|navigation-timing|signed-exchange|clipboard-apis|paint-timing|long-animation-frame|cookiestore|webauthn|webstorage|close-watcher|element-timing|loading|container-timing|import-maps|sanitizer-api|storage-access-api|webrtc-encoded-transform|focus|wai-aria|domxpath|device-bound-session-credentials|digital-credentials|webusb|inert|orientation-event|web-bundle|input-events|scroll-to-text-fragment|subresource-integrity|notifications|geolocation|animation-worklet|mediacapture-image|accname|document-picture-in-picture|requestidlecallback|visual-viewport|mediacapture-insertable-streams|secure-payment-confirmation|pointerlock|quirks|forced-colors-mode|picture-in-picture|screen-wake-lock|speech-api|battery-status|beacon|orientation-sensor|accelerometer|gyroscope|magnetometer|generic-sensor)\//;
+    /^(?:css|css-fonts|cssom|cssom-view|dom|html|svg|mathml|webgl|webgpu|webxr|webdriver|webdriver-bidi|uievents|pointerevents|touch-events|screen-orientation|screen-capture|fullscreen|intersection-observer|resize-observer|navigation-api|history|webaudio|audio-output|mediacapture-streams|mediacapture-record|encrypted-media|media-source|webcodecs|service-workers|workers|worklets|storage|IndexedDB|cookies|credential-management|permissions-policy|permissions|payment-request|web-animations|selection|editing|content-security-policy|reporting|secure-contexts|mixed-content|upgrade-insecure-requests|referrer-policy|shadow-dom|xhr|webrtc|trusted-types|scroll-animations|custom-elements|speculation-rules|webnn|core-aam|bluetooth|html-aam|client-hints|domparsing|soft-navigation-heuristics|connection-allowlist|layout-instability|fedcm|encoding-detection|largest-contentful-paint|webvtt|event-timing|preload|navigation-timing|signed-exchange|clipboard-apis|paint-timing|long-animation-frame|cookiestore|webauthn|webstorage|close-watcher|element-timing|loading|container-timing|import-maps|sanitizer-api|storage-access-api|webrtc-encoded-transform|focus|wai-aria|domxpath|device-bound-session-credentials|digital-credentials|webusb|inert|orientation-event|web-bundle|input-events|scroll-to-text-fragment|subresource-integrity|notifications|geolocation|animation-worklet|mediacapture-image|accname|document-picture-in-picture|requestidlecallback|visual-viewport|mediacapture-insertable-streams|secure-payment-confirmation|pointerlock|quirks|forced-colors-mode|picture-in-picture|screen-wake-lock|speech-api|battery-status|beacon|orientation-sensor|accelerometer|gyroscope|magnetometer|generic-sensor|background-fetch|background-sync|badging|compute-pressure|content-index|deprecation-reporting|intervention-reporting|device-memory|file-system-access|fs|gpc|measure-memory|media-capabilities|netinfo|periodic-background-sync|permissions-request|permissions-revoke|push-api|savedata|serial|server-timing|shape-detection|ua-client-hints|web-based-payment-handler|webhid)\//;
 
-export function wptRelevance(file, type) {
+// The execution environment of each upstream variant URL. Window and jsshell variants
+// run on the main thread. Dedicated worker variants run in the runtime's native Worker.
+export function wptVariantEnvironment(url) {
+    const pathname = url.replace(/[?#].*$/, '');
+
+    if (/\.any\.html$/.test(pathname)) return 'window';
+    if (/\.any\.js$/.test(pathname)) return 'jsshell';
+    if (/\.any\.worker\.html$/.test(pathname)) return 'dedicatedworker';
+    if (/\.any\.worker-module\.html$/.test(pathname)) return 'dedicatedworker-module';
+    // Shared, service, and ShadowRealm workers, and module window documents.
+    if (/\.any\.[\w-]+\.html$/.test(pathname)) return 'browser';
+    if (/\.worker\.(?:html|js)$/.test(pathname)) return 'dedicatedworker-file';
+
+    return 'document';
+}
+
+const environmentLabels = {
+    window: 'window variant in a standalone shell projection',
+    jsshell: 'standalone shell',
+    dedicatedworker: 'dedicated Worker',
+    'dedicatedworker-module': 'module dedicated Worker',
+    'dedicatedworker-file': 'dedicated Worker',
+};
+
+export function wptRunnableEnvironment(environment) {
+    return Object.hasOwn(environmentLabels, environment);
+}
+
+function wptEnvironments(file, variants) {
+    const urls = variants.length ? variants.map(([url]) => url ?? file) : [file];
+
+    return [...new Set(urls.map(wptVariantEnvironment))];
+}
+
+export function wptEnvironmentLabel(file, variants) {
+    return [
+        ...new Set(
+            wptEnvironments(file, variants)
+                .filter(wptRunnableEnvironment)
+                .map((environment) => environmentLabels[environment]),
+        ),
+    ].join(', ');
+}
+
+export function wptRelevance(file, type, variants = []) {
     // Language conformance belongs to LibJS. Preserve the upstream inventory,
     // including Test262's harness files, without counting it as Web API coverage.
     if (type === 'test262' || /^(?:third_party\/test262|js|bigint)\//.test(file)) {
@@ -76,14 +121,34 @@ export function wptRelevance(file, type) {
             reason: 'JavaScript language conformance is owned by upstream LibJS',
         };
     }
-    if (['reftest', 'print-reftest', 'manual', 'visual', 'wdspec', 'crashtest'].includes(type)) {
+    if (
+        ['reftest', 'print-reftest', 'manual', 'visual', 'wdspec', 'crashtest', 'aamtest'].includes(
+            type,
+        )
+    ) {
         return {
             group: file.split('/')[0],
             applicability: 'not-applicable',
-            reason: `Upstream ${type} requires rendering, browser automation, or manual interaction`,
+            reason: `Upstream ${type} requires rendering, accessibility APIs, browser automation, or manual interaction`,
+        };
+    }
+    if (/^infrastructure\//.test(file)) {
+        return {
+            group: 'infrastructure',
+            applicability: 'not-applicable',
+            reason: 'Self-tests of the WPT harness, server, and browser test assumptions',
         };
     }
     const standard = runtimeStandards.find(([, pattern]) => pattern.test(file))?.[0];
+    // The manifest lists every variant URL. A test that runs only in documents or in
+    // browser-only workers needs a browsing context that a runtime does not have.
+    if (!wptEnvironments(file, variants).some(wptRunnableEnvironment)) {
+        return {
+            group: standard ?? file.split('/')[0],
+            applicability: 'not-applicable',
+            reason: 'Upstream metadata requires an HTML document or a browser-only worker',
+        };
+    }
     if (standard) return { group: standard, applicability: 'applicable' };
     if (browserStandards.test(file)) {
         return {
@@ -208,16 +273,14 @@ async function wptInventory(directory) {
     const entries = [];
 
     for (const item of manifestFiles(manifest)) {
-        const relevance = wptRelevance(item.file, item.type);
+        const relevance = wptRelevance(item.file, item.type, item.variants);
         entries.push({
             ...item,
             ...relevance,
             id: `wpt/${item.file}`,
             suite: 'wpt',
             sha256: hash(await fs.readFile(path.join(directory, item.file))),
-            environment: item.file.includes('.any.')
-                ? 'standalone shell projection'
-                : 'upstream environment',
+            environment: wptEnvironmentLabel(item.file, item.variants) || 'browser only',
         });
     }
 

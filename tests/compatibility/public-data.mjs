@@ -39,8 +39,9 @@ export function publicResult(result) {
     }
     if (result.reference) safe.reference = { status: result.reference.status };
     if (result.variants)
-        safe.variants = result.variants.map(({ search, status }) => ({
+        safe.variants = result.variants.map(({ search, environment, status }) => ({
             search: publicText(search),
+            ...(environment === undefined ? {} : { environment }),
             status,
         }));
     if (result.subtests)

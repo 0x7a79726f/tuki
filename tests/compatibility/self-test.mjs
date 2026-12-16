@@ -11,9 +11,18 @@ import {
     controlledEnvironment,
     copyFixtureTree,
     executeUpstream,
+    matchesExpectedOutput,
+    nodeEnvironment,
+    nodeFlagPlan,
     wptOutcome,
 } from './execute.mjs';
-import { hash, manifestFiles, nodeGroup, wptRelevance } from './inventory.mjs';
+import {
+    hash,
+    manifestFiles,
+    nodeGroup,
+    wptRelevance,
+    wptVariantEnvironment,
+} from './inventory.mjs';
 import { selectedForShard, tukiReleaseVersion } from './main.mjs';
 import { summarize, finishReport, mergeReports, exportSnapshot } from './report.mjs';
 import { prepareWebsite } from './prepare-website.mjs';
@@ -158,7 +167,35 @@ try {
     assert.equal(manifestFiles(manifest)[1].variants.length, 2);
     assert.equal(wptRelevance('streams/missing.any.js', 'testharness').applicability, 'applicable');
     assert.equal(wptRelevance('css/render.html', 'reftest').applicability, 'not-applicable');
-    assert.equal(wptRelevance('future-standard/test.html', 'testharness').applicability, 'review');
+    assert.equal(
+        wptRelevance('future-standard/test.any.js', 'testharness', [
+            ['future-standard/test.any.worker.html', {}],
+        ]).applicability,
+        'review',
+    );
+    for (const [file, variants] of [
+        ['streams/document.html', []],
+        ['streams/shared.any.js', [['streams/shared.any.sharedworker.html', {}]]],
+        ['streams/service.any.js', [['streams/service.any.serviceworker.html', {}]]],
+    ]) {
+        assert.deepEqual(wptRelevance(file, 'testharness', variants), {
+            group: 'Streams',
+            applicability: 'not-applicable',
+            reason: 'Upstream metadata requires an HTML document or a browser-only worker',
+        });
+    }
+    assert.equal(
+        wptRelevance('infrastructure/server/test.any.js', 'testharness').applicability,
+        'not-applicable',
+    );
+    assert.equal(wptVariantEnvironment('streams/a.any.html?x=1'), 'window');
+    assert.equal(wptVariantEnvironment('streams/a.any.worker.html'), 'dedicatedworker');
+    assert.equal(
+        wptVariantEnvironment('streams/a.any.worker-module.html'),
+        'dedicatedworker-module',
+    );
+    assert.equal(wptVariantEnvironment('streams/a.worker.html'), 'dedicatedworker-file');
+    assert.equal(wptVariantEnvironment('streams/a.any.shadowrealm.html'), 'browser');
     const languageFiles = [
         ['third_party/test262/test/language/expressions/await.js', 'test262'],
         ['third_party/test262/harness/assert.js', 'test262'],
@@ -355,7 +392,7 @@ try {
             'delete globalThis.File;',
             `await runWptComprehensive(${JSON.stringify({
                 harnessSource,
-                search: '',
+                location: 'http://web-platform.test:8000/self-test/driver.any.html',
                 scripts: [
                     "test(() => assert_true('fetch' in globalThis), 'Missing Fetch must not pass');",
                     "test(() => assert_false('Blob' in globalThis), 'No Blob placeholder');",
@@ -375,6 +412,31 @@ try {
     assert.equal(wptResult.subtests.filter((test) => test.status === 'failed').length, 2);
     assert.equal(wptResult.subtestsComplete, true);
     assert.equal(nodeGroup('test/parallel/test-async-local-storage-bind.js'), 'async hooks');
+    assert.deepEqual(nodeFlagPlan(['--experimental-vm-modules', '--require', 'setup.js']), {
+        runtimeArguments: ['--require', 'setup.js'],
+    });
+    assert.match(nodeFlagPlan(['--expose-internals']).barrier, /internals/);
+    assert.ok(nodeFlagPlan(['--experimental-permission']).barrier);
+    assert.deepEqual(nodeEnvironment(' NODE_DEBUG=net  FORCE_COLOR=0 '), {
+        NODE_DEBUG: 'net',
+        FORCE_COLOR: '0',
+    });
+    assert.throws(() => nodeEnvironment('INVALID'), /Invalid upstream Env metadata/);
+    const expectedOutput = 'before\n\n%(basename)s:*\n    at *\n';
+    assert.equal(
+        matchesExpectedOutput(expectedOutput, 'message.js', {
+            stdout: 'before\n',
+            stderr: 'message.js:3\n    at main (message.js:3:1)\n',
+        }),
+        true,
+    );
+    assert.equal(
+        matchesExpectedOutput(expectedOutput, 'message.js', {
+            stdout: 'before\nextra\n',
+            stderr: 'message.js:3\n    at main (message.js:3:1)\n',
+        }),
+        false,
+    );
     assert.throws(
         () =>
             wptOutcome({
