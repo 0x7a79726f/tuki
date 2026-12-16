@@ -144,8 +144,9 @@ cargo test -p tuki-runtime --test structured_clone
 
 Conformance tests are in `tests/web/structured-clone`. Files without a `META` comment also
 run under Node. The WPT suite runs the upstream `structured-clone.any.js` battery. Most of
-its expected failures need `OffscreenCanvas`, transferable streams, or a `MessagePort` in a
-transfer list, which Tuki does not support. The growable `SharedArrayBuffer` case also fails
+its expected failures need `OffscreenCanvas`, transferable streams, or a `MessagePort` in the
+transfer list of `structuredClone()`, which Tuki does not support. `postMessage()` can transfer
+ports. The growable `SharedArrayBuffer` case also fails
 in Node, because the test checks the cloned buffer as an `ArrayBuffer`.
 
 See [the measurements](/docs/benchmarks/structured-clone) for size, startup, and throughput.
