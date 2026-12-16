@@ -246,9 +246,10 @@ and uses a depth of four. `%O` uses the supplied inspection options.
 
 `inspect()` supports hidden and symbol properties, custom inspection, getters, sorting,
 depth and length limits, colors, numeric separators, circular references, promise state
-and proxy details. It does not invoke proxy traps to inspect the target. Weak collections
-and collection iterators display `<items unknown>` because LibJS does not expose a
-non-consuming preview. Set `unicodeWidth: true` (a Tuki-specific option) to count terminal
+and proxy details. It does not invoke proxy traps to inspect the target. Map and Set
+iterators show their remaining entries without advancing. Weak collections display
+`<items unknown>` because LibJS does not expose their entries. Set `unicodeWidth: true`
+(a Tuki-specific option) to count terminal
 display columns for `breakLength`. The option defaults to `false` to preserve Node's UTF-16
 code-unit wrapping. The shared Unicode width calculation also handles wide characters,
 combining marks, and emoji sequences in table alignment. Actual terminal rendering may

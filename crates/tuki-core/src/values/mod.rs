@@ -343,6 +343,26 @@ impl<'js> Value<'js> {
         }
     }
 
+    /// The entries a Map or Set iterator has yet to produce, read without advancing it or
+    /// running user code, and whether they are interleaved key and value pairs.
+    pub fn collection_iterator_preview(&self) -> Option<(Vec<Value<'js>>, bool)> {
+        use libjs_rust::api::{MapIterator, SetIterator};
+
+        let object = self.as_object()?;
+        let (raw_values, is_key_value) =
+            if let Some(iterator) = object.raw.downcast::<MapIterator>() {
+                iterator.preview_entries()
+            } else {
+                object.raw.downcast::<SetIterator>()?.preview_entries()
+            };
+
+        let values = raw_values
+            .into_iter()
+            .map(|value| Value::from_raw(self.ctx, value))
+            .collect();
+        Some((values, is_key_value))
+    }
+
     /// The target and handler of a proxy, read without running traps. A revoked proxy
     /// reports `null` for both, as V8 does.
     pub fn proxy_details(&self) -> Option<(Value<'js>, Value<'js>)> {

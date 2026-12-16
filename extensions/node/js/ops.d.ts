@@ -20,6 +20,7 @@ declare module 'tuki:node/ops' {
     export function utilPromiseDetails(value: unknown): [number, unknown?] | [];
     /** `[target, handler]` for a proxy, empty otherwise. */
     export function utilProxyDetails(value: unknown): [unknown, unknown] | [];
+    export function utilPreviewEntries(value: unknown): unknown[];
 
     export interface ProcessConfig {
         argv: string[];

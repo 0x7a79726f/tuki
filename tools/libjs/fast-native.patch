@@ -545,6 +545,67 @@ index 22c1285..00ff7ca 100644
              function: function_cell,
              realm: self.cell(native_function.realm()),
              entry: Some(entry),
+diff --git a/Libraries/LibJS/Rust/src/runtime/map.rs b/Libraries/LibJS/Rust/src/runtime/map.rs
+index 080915e..1514cd1 100644
+--- a/Libraries/LibJS/Rust/src/runtime/map.rs
++++ b/Libraries/LibJS/Rust/src/runtime/map.rs
+@@ -367,7 +367,7 @@ impl<V: StoredValue> Storage<V> {
+ /// A position in the entries of a collection that stays valid while the collection is modified, with the visiting rules
+ /// of the spec's index-based loops: entries added during iteration are visited, removed entries are skipped, and
+ /// entries that were moved by a compaction or cleared are found again by their insertion ID.
+-#[derive(Trace)]
++#[derive(Trace, Clone)]
+ pub(crate) struct Position {
+     /// The position of the current entry in the entries. Only meaningful while generation matches the storage.
+     index: Cell<usize>,
+@@ -569,4 +569,18 @@ impl ConstIterator {
+         let (key, value) = self.position.current(&self.map.storage.borrow());
+         Entry { key, value }
+     }
++
++    /// The entries this iterator has yet to visit, read without advancing it.
++    pub fn remaining_entries(&self) -> Vec<Entry> {
++        let iterator = ConstIterator {
++            map: self.map,
++            position: self.position.clone(),
++        };
++        let mut entries = Vec::new();
++        while !iterator.is_end() {
++            entries.push(iterator.current());
++            iterator.advance();
++        }
++        entries
++    }
+ }
+diff --git a/Libraries/LibJS/Rust/src/runtime/map_iterator.rs b/Libraries/LibJS/Rust/src/runtime/map_iterator.rs
+index 5f60a6c..000f308 100644
+--- a/Libraries/LibJS/Rust/src/runtime/map_iterator.rs
++++ b/Libraries/LibJS/Rust/src/runtime/map_iterator.rs
+@@ -109,6 +109,24 @@ impl MapIterator {
+         Ok(BuiltinIteratorStep::from_done_and_value(done, value))
+     }
+ 
++    /// The values this iterator has yet to produce, read without advancing it or running user code. For an entries
++    /// iterator the keys and values are interleaved and the flag is true.
++    pub fn preview_entries(&self) -> (Vec<Value>, bool) {
++        if self.done.get() {
++            return (Vec::new(), self.iteration_kind == PropertyKind::KeyAndValue);
++        }
++
++        let entries = self.iterator.remaining_entries();
++        match self.iteration_kind {
++            PropertyKind::Key => (entries.iter().map(|entry| entry.key).collect(), false),
++            PropertyKind::Value => (entries.iter().map(|entry| entry.value).collect(), false),
++            PropertyKind::KeyAndValue => {
++                let values = entries.iter().flat_map(|entry| [entry.key, entry.value]).collect();
++                (values, true)
++            }
++        }
++    }
++
+     #[allow(
+         clippy::unnecessary_wraps,
+         reason = "the step of a builtin iterator can throw for other iterators"
 diff --git a/Libraries/LibJS/Rust/src/runtime/native_function.rs b/Libraries/LibJS/Rust/src/runtime/native_function.rs
 index 42450a3..c717623 100644
 --- a/Libraries/LibJS/Rust/src/runtime/native_function.rs
@@ -616,6 +677,57 @@ index 42450a3..c717623 100644
          pointer
      }};
  }
+diff --git a/Libraries/LibJS/Rust/src/runtime/set.rs b/Libraries/LibJS/Rust/src/runtime/set.rs
+index b5453a5..7f05ebd 100644
+--- a/Libraries/LibJS/Rust/src/runtime/set.rs
++++ b/Libraries/LibJS/Rust/src/runtime/set.rs
+@@ -149,6 +149,20 @@ impl ConstIterator {
+     pub fn current(&self) -> Value {
+         self.position.current(&self.set.storage.borrow()).0
+     }
++
++    /// The values this iterator has yet to visit, read without advancing it.
++    pub fn remaining_values(&self) -> Vec<Value> {
++        let iterator = ConstIterator {
++            set: self.set,
++            position: self.position.clone(),
++        };
++        let mut values = Vec::new();
++        while !iterator.is_end() {
++            values.push(iterator.current());
++            iterator.advance();
++        }
++        values
++    }
+ }
+ 
+ // 24.2.1.1 Set Records, https://tc39.es/ecma262/#sec-set-records
+diff --git a/Libraries/LibJS/Rust/src/runtime/set_iterator.rs b/Libraries/LibJS/Rust/src/runtime/set_iterator.rs
+index 7ee74ee..b696837 100644
+--- a/Libraries/LibJS/Rust/src/runtime/set_iterator.rs
++++ b/Libraries/LibJS/Rust/src/runtime/set_iterator.rs
+@@ -106,6 +106,21 @@ impl SetIterator {
+         Ok(BuiltinIteratorStep::from_done_and_value(done, value))
+     }
+ 
++    /// The values this iterator has yet to produce, read without advancing it or running user code. For an entries
++    /// iterator every value appears twice, as the [value, value] pairs it yields, and the flag is true.
++    pub fn preview_entries(&self) -> (Vec<Value>, bool) {
++        let is_key_value = self.iteration_kind == PropertyKind::KeyAndValue;
++        if self.done.get() {
++            return (Vec::new(), is_key_value);
++        }
++
++        let values = self.iterator.remaining_values();
++        if !is_key_value {
++            return (values, false);
++        }
++        (values.iter().flat_map(|value| [*value, *value]).collect(), true)
++    }
++
+     #[allow(
+         clippy::unnecessary_wraps,
+         reason = "the step of a builtin iterator can throw for other iterators"
 diff --git a/Libraries/LibJS/Rust/src/runtime/synthetic_module.rs b/Libraries/LibJS/Rust/src/runtime/synthetic_module.rs
 index cd15196..fc0f23c 100644
 --- a/Libraries/LibJS/Rust/src/runtime/synthetic_module.rs

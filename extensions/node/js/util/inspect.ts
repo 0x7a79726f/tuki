@@ -4,7 +4,13 @@ import types from 'node:util/types';
 import { isBuiltinModule } from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
 import { invalidArgType, validateObject, validateString } from 'tuki:node/errors';
-import { processCwd, utilPromiseDetails, utilProxyDetails, utilStringWidth } from 'tuki:node/ops';
+import {
+    processCwd,
+    utilPreviewEntries,
+    utilPromiseDetails,
+    utilProxyDetails,
+    utilStringWidth,
+} from 'tuki:node/ops';
 
 const {
     Array,
@@ -2512,9 +2518,61 @@ function formatWeakCollection(ctx) {
     return [ctx.stylize('<items unknown>', 'special')];
 }
 
-// Tuki cannot preview iterator entries without advancing the iterator.
-function formatIterator(_braces, ctx) {
-    return formatWeakCollection(ctx);
+function formatSetIterInner(ctx, recurseTimes, entries) {
+    const maxArrayLength = MathMax(ctx.maxArrayLength, 0);
+    const maxLength = MathMin(maxArrayLength, entries.length);
+    const output = new Array(maxLength);
+    ctx.indentationLvl += 2;
+    for (let i = 0; i < maxLength; i++) {
+        output[i] = formatValue(ctx, entries[i], recurseTimes);
+    }
+    ctx.indentationLvl -= 2;
+    const remaining = entries.length - maxLength;
+    if (remaining > 0) {
+        ArrayPrototypePush(output, remainingText(remaining));
+    }
+    return output;
+}
+
+function formatMapIterInner(ctx, recurseTimes, entries) {
+    const maxArrayLength = MathMax(ctx.maxArrayLength, 0);
+    // Entries exist as [key1, val1, key2, val2, ...]
+    const len = entries.length / 2;
+    const remaining = len - maxArrayLength;
+    const maxLength = MathMin(maxArrayLength, len);
+    const output = new Array(maxLength);
+    ctx.indentationLvl += 2;
+    for (let i = 0; i < maxLength; i++) {
+        const pos = i * 2;
+        const res = [
+            formatValue(ctx, entries[pos], recurseTimes),
+            formatValue(ctx, entries[pos + 1], recurseTimes),
+        ];
+        output[i] = reduceToSingleString(ctx, res, '', ['[', ']'], kArrayExtrasType, recurseTimes);
+    }
+    ctx.indentationLvl -= 2;
+    if (remaining > 0) {
+        ArrayPrototypePush(output, remainingText(remaining));
+    }
+    return output;
+}
+
+// The first preview element says whether the entries are interleaved key and value pairs.
+export function previewIteratorEntries(iterator) {
+    const preview = utilPreviewEntries(iterator);
+    const isKeyValue = preview[0] === true;
+    return [ArrayPrototypeSlice(preview, 1), isKeyValue];
+}
+
+function formatIterator(braces, ctx, value, recurseTimes) {
+    const { 0: entries, 1: isKeyValue } = previewIteratorEntries(value);
+    if (isKeyValue) {
+        // Mark entry iterators as such.
+        braces[0] = RegExpPrototypeSymbolReplace(/ Iterator] {$/, braces[0], ' Entries] {');
+        return formatMapIterInner(ctx, recurseTimes, entries);
+    }
+
+    return formatSetIterInner(ctx, recurseTimes, entries);
 }
 
 function formatPromise(ctx, value, recurseTimes) {

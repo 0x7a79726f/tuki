@@ -108,6 +108,20 @@ fn util_proxy_details<'js>(value: values::Value<'js>) -> Vec<values::Value<'js>>
         .unwrap_or_default()
 }
 
+/// `[isKeyValue, ...entries]` for a Map or Set iterator, with the entries V8's previewEntries
+/// reports, and an empty list for other values. The iterator does not advance.
+#[op]
+fn util_preview_entries<'js>(value: values::Value<'js>) -> Vec<values::Value<'js>> {
+    let Some((entries, is_key_value)) = value.collection_iterator_preview() else {
+        return Vec::new();
+    };
+
+    let mut result = Vec::with_capacity(entries.len() + 1);
+    result.push(value.ctx().boolean(is_key_value));
+    result.extend(entries);
+    result
+}
+
 #[op]
 fn util_system_errors<'js>(ctx: Ctx<'js>) -> values::Result<Vec<values::Value<'js>>> {
     let mut entries = Vec::new();
@@ -278,6 +292,7 @@ extension! {
         util_string_width,
         util_promise_details,
         util_proxy_details,
+        util_preview_entries,
         util_system_errors,
         navigator_identity,
         parse_env_entries,
