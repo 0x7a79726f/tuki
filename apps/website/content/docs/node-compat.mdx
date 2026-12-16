@@ -284,10 +284,7 @@ back to a native addon: the oxc parser, Tailwind's Oxide scanner and the Rolldow
 Their asynchronous functions run on WASI threads in workers that share the WebAssembly
 memory.
 
-The tsx check runs TypeScript files through the tsx CLI and through `--import tsx`. tsx
-installs its loader with `module.registerHooks()`, transforms files with esbuild on a worker
-thread, and enables source maps, so the check also confirms that a thrown error reports its
-TypeScript line.
+The smoke suite covers the `tsx` CLI, `--import tsx`, and combined CommonJS and ESM preloads. These cases exercise synchronous module hooks, esbuild worker threads and source maps. The error cases check that stack traces point to the original TypeScript line.
 
 The Next.js 16 check builds a small App Router app with Turbopack and serves it with
 `next start`. It covers server and client components, the RSC payload, static and generated
@@ -314,7 +311,7 @@ POSIX platforms, as in Node.
 
 ## `node:events`
 
-`EventEmitter` supports ordinary, prepended and once listeners, listener removal and introspection, error events, error monitoring, and captureRejections. `once()` returns a promise and `on()` returns an async iterator. Both support cancellation by AbortSignal. The emitter is independent of Web EventTarget. `listenerCount()` and `getEventListeners()` also accept an EventTarget. Listener limits are stored but warnings are not emitted. `EventEmitterAsyncResource` emits in its associated `AsyncResource` scope. Iterator backpressure remains unsupported.
+`EventEmitter` supports ordinary, prepended and once listeners, listener removal and introspection, error events, error monitoring, and captureRejections. `once()` returns a promise and `on()` returns an async iterator. Both support cancellation by AbortSignal. The emitter is independent of Web EventTarget. `listenerCount()` and `getEventListeners()` also accept an EventTarget. Listener limits are stored but warnings are not emitted. `EventEmitterAsyncResource` runs listeners in the async context captured when the emitter was created. See [async context](/docs/async-context#asyncresource-and-async-hooks). Iterator backpressure remains unsupported.
 
 ## `node:assert` and `node:assert/strict`
 

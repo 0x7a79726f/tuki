@@ -3,10 +3,9 @@ title: 'The JavaScript engine'
 description: 'The JavaScript engine in Tuki.'
 ---
 
-Tuki uses Ladybird's LibJS through its Rust embedding API at revision
-`6a723286c2e4fe07ae6b2029812530e47e8799e7`. Tuki prepares the matching Rust sources with a tracked overlay, and
-[libjs-sys](https://github.com/tukijs/libjs-sys) downloads the exact immutable native
-archives matching that base revision. The overlay adds typed native-call metadata and JIT lowering. It also keeps a synthetic module's environment when another module graph links it again. It changes only Rust sources, without changing the native C++ ABI.
+Tuki uses Ladybird's LibJS through its Rust embedding API at revision `6a723286c2e4fe07ae6b2029812530e47e8799e7`. [libjs-sys](https://github.com/tukijs/libjs-sys) supplies the corresponding native archives.
+
+A tracked Rust overlay adds typed native-call metadata and JIT lowering. It also preserves the environment of a synthetic module when another module graph links it, so existing bindings remain intact. The overlay leaves the native C++ ABI unchanged.
 
 ## Default build
 

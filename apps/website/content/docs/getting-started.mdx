@@ -54,6 +54,8 @@ cargo build --release -p tuki-cli --no-default-features
 ./target/release/tuki
 ./target/release/tuki application.mjs first --second
 ./target/release/tuki --jitless application.mjs
+./target/release/tuki --enable-source-maps application.mjs
+./target/release/tuki --no-enable-source-maps application.mjs
 ./target/release/tuki --random-seed=42 application.mjs
 ./target/release/tuki --expose-gc application.mjs
 ./target/release/tuki --localstorage-file=./storage.db application.mjs
@@ -74,6 +76,8 @@ Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` bef
 file to disable both the LibJS and LibWasm JITs. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
 and package.json script execution. It does not generally accept all Node.js runtime flags. `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies
 the engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.
+
+Linked JavaScript source maps are enabled by default outside `node_modules`. Pass `--enable-source-maps` to include dependency maps or `--no-enable-source-maps` to ignore linked maps. Tuki's own TypeScript maps remain active. See [source maps](/docs/modules#source-maps).
 
 ## Embedding
 

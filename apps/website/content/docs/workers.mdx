@@ -50,8 +50,8 @@ listener either way starts the port and keeps the process alive until the last o
 removed or the port is closed.
 
 Both interfaces use native queues and structured serialization, including ordinary cyclic
-graphs and typed arrays. Broadcast channels share the native registry. navigator.locks
-and node:worker_threads.locks share a lock manager within a runtime family.
+graphs and typed arrays. Broadcast channels share the native registry. `navigator.locks`
+and `node:worker_threads.locks` share a lock manager within a runtime family.
 `markAsUncloneable()` makes structured cloning and `postMessage()` reject an object with a
 `DataCloneError`.
 
@@ -70,15 +70,32 @@ code answers once it returns to the loop. Other worker profiling methods throw
 
 Messages and `workerData` share `SharedArrayBuffer` memory with the receiving thread, so
 `Atomics.wait()` and `Atomics.notify()` work across workers. A growable `SharedArrayBuffer`
-(one created with `maxByteLength`) cannot be sent to another thread yet and throws a
+(one created with `maxByteLength`) cannot be sent to another thread and throws a
 `DataCloneError`.
 
-`postMessage()` accepts a transfer list, either as an array or as `{ transfer }`, and
-`new Worker()` accepts `transferList` for ports sent in `workerData`. A transferred
-`MessagePort` keeps its channel, and the sender's copy is detached. A port that is sent
-without being listed throws a `DataCloneError`. A transferred `ArrayBuffer` is copied to the
-receiver and detached in the sender, so transferring a large buffer still costs a copy.
+## Transfer lists
 
-Remote worker scripts, importScripts(), complete browser
-worker scope behavior, `stdin: true` and `SHARE_ENV` remain unsupported. Worker eval uses ES modules rather than Node's CommonJS wrapper.
+Pass an array of transferable objects to `postMessage()` or use the `{ transfer }` option. With Node worker threads, `new Worker()` also accepts a `transferList` for objects sent through `workerData`.
+
+A transferred `MessagePort` keeps its channel but can no longer be used by the sender. Sending a port without including it in the transfer list throws `DataCloneError`.
+
+```js
+const { port1, port2 } = new MessageChannel();
+const buffer = new ArrayBuffer(1024);
+
+port2.onmessage = ({ data }) => {
+    console.log(data.byteLength); // 1024
+    port1.close();
+    port2.close();
+};
+
+port1.postMessage(buffer, [buffer]);
+console.log(buffer.byteLength); // 0
+```
+
+Worker messaging copies transferred `ArrayBuffer` contents before detaching the original. It does not provide zero-copy buffer transfers. The standalone `structuredClone()` API has different transfer behavior. See [structured cloning](/docs/structured-clone).
+
+## Limitations
+
+Remote worker scripts, `importScripts()`, `stdin: true` and `SHARE_ENV` are unsupported. The Web Worker global scope is incomplete. Node worker eval uses ES modules rather than Node's CommonJS wrapper.
 Custom embedders must supply a worker factory that constructs their permitted extension set.

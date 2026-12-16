@@ -1,10 +1,13 @@
-# node:worker_threads (experimental)
+# node:worker_threads
 
-The shared transport lives in `extensions/workers`. The Web and Node interfaces
-use the same native queues and runtime factory.
+Each worker runs a separate Tuki runtime on an OS thread. Worker messaging uses the same native transport as Web Workers.
 
-Workers, message channels and broadcast channels use OS-thread-owned Tuki runtimes and native queues. Ordinary structured clone values,
-including cyclic graphs and typed arrays, are sent as VM-independent records. Workers can share fixed-length SharedArrayBuffer memory and send compiled WebAssembly modules and shared WebAssembly memory.
+Workers support message channels, broadcast channels, cyclic structured clone values and typed arrays. They can share fixed-length `SharedArrayBuffer` memory, compiled WebAssembly modules and shared WebAssembly memory. The lock manager is shared by runtimes in the same worker family.
 
-Transfer lists can move message ports and `ArrayBuffer` objects, and `transferList` sends ports in `workerData`. Growable SharedArrayBuffer across VMs, worker `stdin`, `SHARE_ENV`, enforced resource limits and cross-thread profiling other than `getHeapStatistics()` are unsupported. The shared lock manager supports the documented locks API. The eval entry is evaluated as an ES module, not Node's
-CommonJS eval wrapper. The standard runtime provides a worker factory. Custom embedders must supply one. See the [workers guide](https://tuki.js.org/docs/workers) for options and messaging semantics.
+`postMessage()` supports transfer lists containing message ports and `ArrayBuffer` objects. Use the `transferList` constructor option to transfer objects in `workerData`. Transferring a port moves its channel endpoint. Transferring a buffer copies its contents and detaches the original.
+
+Growable shared buffers cannot be sent between runtimes. Worker `stdin`, `SHARE_ENV` and enforced resource limits are unsupported. `getHeapStatistics()` is available, but other worker profiling APIs are unsupported. Worker eval uses ES modules rather than Node's CommonJS wrapper.
+
+The standard runtime supplies a worker factory. Custom embedders must provide one.
+
+See the [workers guide](https://tuki.js.org/docs/workers) for examples and messaging semantics.

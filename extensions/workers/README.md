@@ -1,14 +1,13 @@
 # Web Workers
 
-The optional `workers` runtime feature installs the shared native transport and
-global Worker, MessageChannel, MessagePort, BroadcastChannel, MessageEvent and
-ErrorEvent constructors. It does not require the Node extension. The standard
-builder provides the runtime factory. Custom embedders must supply a factory that recreates their permitted extension set.
+The `workers` Cargo feature installs the global `Worker`, `MessageChannel`, `MessagePort`, `BroadcastChannel`, `MessageEvent` and `ErrorEvent` constructors. It is enabled in the standard runtime and does not require the Node extension.
 
-Local classic and module worker entries run in a thread-owned Tuki runtime.
-Workers receive a global self, postMessage, close, and event target operations.
-Relative worker paths resolve against the current working directory. Use `new URL('./worker.mjs', import.meta.url)` for paths relative to the importing module.
+Workers run local classic or module scripts in separate Tuki runtimes on OS threads. Worker globals include `self`, `postMessage()`, `close()` and event target methods. Relative worker paths resolve against the current working directory. Use `new URL('./worker.mjs', import.meta.url)` for a path relative to the importing module.
 
-Workers can share fixed-length `SharedArrayBuffer` memory. Compiled WebAssembly modules and shared WebAssembly memory can also be passed between workers. `postMessage()` accepts transfer lists of message ports and `ArrayBuffer` objects. A transferred `ArrayBuffer` is copied and then detached in the sender. Remote scripts, `importScripts()`, growable shared memory and browser origin isolation are unsupported. Web and Node workers share the broadcast registry and native transport.
+Workers can share fixed-length `SharedArrayBuffer` memory, compiled WebAssembly modules and shared WebAssembly memory. Transfer lists passed to `postMessage()` can contain message ports and `ArrayBuffer` objects. A transferred port moves to the receiver. A transferred buffer is copied before the sender's buffer is detached.
+
+Remote worker scripts, `importScripts()`, growable shared memory and browser origin isolation are unsupported.
+
+Web and Node workers share a native transport and broadcast registry. The standard builder provides a runtime factory. Custom embedders must supply a factory that installs their chosen extensions.
 
 See the [workers guide](https://tuki.js.org/docs/workers).

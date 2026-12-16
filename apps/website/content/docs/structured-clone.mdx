@@ -101,8 +101,7 @@ after prototype changes. A rejected clone does not detach transfer buffers.
 Some other JavaScript Web API classes, including `TextEncoder` and `CryptoKey`, still clone
 as ordinary objects. A cloned `CryptoKey` is not a usable key.
 
-The workers extension provides workers, `MessagePort` and `postMessage()`, but the
-`structuredClone()` transfer option does not transfer ports. Error stacks are not copied.
+`structuredClone()` does not transfer `MessagePort` objects. Worker and message port `postMessage()` calls can transfer them using the [worker messaging API](/docs/workers#transfer-lists). Error stacks are not copied.
 The serialized form is an in-memory record for one runtime, not a storage format.
 
 ## Reuse from Rust
@@ -143,10 +142,6 @@ cargo test -p tuki-runtime --test structured_clone
 ```
 
 Conformance tests are in `tests/web/structured-clone`. Files without a `META` comment also
-run under Node. The WPT suite runs the upstream `structured-clone.any.js` battery. Most of
-its expected failures need `OffscreenCanvas`, transferable streams, or a `MessagePort` in the
-transfer list of `structuredClone()`, which Tuki does not support. `postMessage()` can transfer
-ports. The growable `SharedArrayBuffer` case also fails
-in Node, because the test checks the cloned buffer as an `ArrayBuffer`.
+run under Node. The WPT suite runs the upstream `structured-clone.any.js` battery. Expected failures include cases that require `OffscreenCanvas`, transferable streams or port transfers through `structuredClone()`. The growable `SharedArrayBuffer` case also fails in the Node reference because it checks the cloned buffer as an `ArrayBuffer`.
 
 See [the measurements](/docs/benchmarks/structured-clone) for size, startup, and throughput.

@@ -51,7 +51,7 @@ without overwriting existing keys or mutating the host. It currently accepts str
 paths only. `process.getBuiltinModule(id)` returns only installed public Node modules,
 with the same identity as CommonJS exports. The dotenv parser is shared with the CLI.
 
-`node:events` includes the JavaScript EventEmitter, listener management, error monitoring, captureRejections, and promise/async-iterator event consumption. Listener limits are configurable. Warning emission, EventTarget listener introspection, backpressure watermarks and async-resource integration are deferred.
+`node:events` provides `EventEmitter`, `EventEmitterAsyncResource`, listener management, error monitoring, `captureRejections`, and promise and async-iterator event consumption. `listenerCount()` and `getEventListeners()` also accept an `EventTarget`. Listener limits are configurable, but limit warnings and iterator backpressure are unsupported.
 
 `node:assert` and `node:assert/strict` provide callable assertions, equality checks, exception/rejection matching and regex assertions. Deep comparison is shared with `util.isDeepStrictEqual()`. Engine-opaque objects, exact Node diagnostic diffs, partialDeepStrictEqual and Assert configuration are not yet supported.
 
@@ -61,11 +61,11 @@ with the same identity as CommonJS exports. The dotenv parser is shared with the
 promise callbacks, `await`, timers, microtasks, ticks and native tasks. It includes `run`,
 `getStore`, `enterWith`, `disable`, `exit`, static `bind` and `snapshot` (also available as
 an instance convenience method). Node 24 differential tests cover storage scopes and
-asynchronous boundaries. `AsyncResource` implements context scope and binding. Its
-constructor options throw `ERR_NOT_IMPLEMENTED`. Full async hook lifecycle instrumentation
-and resource ID APIs are not implemented.
+asynchronous boundaries. `AsyncResource` captures async context, allocates an async ID and accepts `triggerAsyncId`. Hooks receive lifecycle events for explicitly created resources. Built-in resources do not emit those events, and destruction requires an explicit `emitDestroy()` call. See [async context](../../apps/website/content/docs/async-context.mdx).
 
 The shared dotenv parser follows Node 24's actual native parser, including its permissive variable names, quote handling, carriage-return removal and duplicate assignments. Node startup options remain unsupported.
+
+`node:module` provides synchronous `registerHooks()` for module resolution and loading. Its source map APIs include `getSourceMapsSupport()`, `setSourceMapsSupport()` and `findSourceMap()`. Asynchronous `register()` hooks remain unsupported. See [module loading](../../apps/website/content/docs/modules.mdx).
 
 ### Source layout
 

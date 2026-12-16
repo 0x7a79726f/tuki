@@ -56,11 +56,21 @@ static `bind()` invoke callbacks with that context and preserve their receiver a
 Inside the callback, `executionAsyncId()`, `triggerAsyncId()` and `executionAsyncResource()`
 report the resource.
 
-`EventEmitterAsyncResource` from `node:events` associates an emitter with an
-`AsyncResource`. Its `emit()` method runs listeners in that resource's async scope, and
-`asyncId`, `triggerAsyncId`, and `asyncResource` expose the associated resource details.
-Pass a string name or an options object with a `name` when constructing the emitter directly.
-Subclasses use their class name when no name is supplied.
+`EventEmitterAsyncResource` from `node:events` captures async context when the emitter is created. Each call to `emit()` runs listeners in that context, regardless of the caller's current store.
+
+Pass a string name or an options object containing `name` when constructing the emitter directly. Subclasses use their class name by default. The emitter exposes `asyncId`, `triggerAsyncId` and `asyncResource`. Call `emitDestroy()` when the resource is no longer needed.
+
+```js
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { EventEmitterAsyncResource } from 'node:events';
+
+const storage = new AsyncLocalStorage();
+const emitter = storage.run('request-1', () => new EventEmitterAsyncResource('Job'));
+
+emitter.on('done', () => console.log(storage.getStore()));
+emitter.emit('done'); // request-1
+emitter.emitDestroy();
+```
 
 Hooks from `createHook()` receive `init`, `before`, `after` and `destroy` events for
 `AsyncResource` instances. `destroy` is emitted only from `emitDestroy()`, because Tuki does

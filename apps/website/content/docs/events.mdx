@@ -127,9 +127,7 @@ standard:
 
 ## Limitations
 
-There are no DOM nodes, and the global object is not an `EventTarget`, as in Node.js. There
-is no `ErrorEvent`, no `error` event on the global object, and no Node.js `EventEmitter` or
-`node:events` module. `Event.timeStamp` counts milliseconds since the runtime started,
+There are no DOM nodes, and the main runtime's global object is not an `EventTarget`. The Web events extension does not install `ErrorEvent` or `EventEmitter`. The workers extension supplies `ErrorEvent`, and the Node extension provides [`node:events`](/docs/node-compat#nodeevents). `Event.timeStamp` counts milliseconds since the runtime started,
 in steps of 100 microseconds.
 
 ## Private helpers for extensions

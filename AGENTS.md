@@ -278,8 +278,7 @@ The default stack formatter hides frames from the `tuki:core/commonjs` loader id
 the native frame they call. Classify frames by CallSite file name, never by function name
 or formatted text. Custom `Error.prepareStackTrace` hooks receive every frame.
 
-HTTP imports, YAML/WebAssembly execution, native addons, Node-API, loader hooks, and runtime
-TypeScript type checking are not supported. Do not select JSX or decorator semantics
+Remote HTTP imports, YAML execution, ESM native addon loading, asynchronous `module.register()` hooks and runtime TypeScript type checking are unsupported. WebAssembly ES module imports, CommonJS Node-API addons and synchronous `module.registerHooks()` are supported within their documented limits. Preserve private built-in access checks when hooks redirect a request. Do not select JSX or decorator semantics
 implicitly. The Oxc API used here does not read tsconfig files. Do not add a separate
 configuration/resolution system without a concrete request.
 
@@ -287,7 +286,7 @@ configuration/resolution system without a concrete request.
 
 Expose implemented APIs by default whenever their runtime extension is enabled. Do not port
 Node's experimental, no-experimental, or release-transition CLI switches merely for flag
-parity. Tuki has no released versions to maintain backwards compatibility with yet.
+parity. Preserve the behavior of Tuki's published releases.
 Keep flags that configure behavior or explicitly opt into capabilities (such as
 `--localstorage-file`, `--random-seed`, and `--expose-gc`).
 
@@ -361,8 +360,7 @@ LibWeb's `structured_serialize` at the pinned Ladybird revision. Do not link Lib
 Future message channels must reuse the core algorithms instead of adding a public
 serialization API. Detect values by internal slots, never by globals or prototypes.
 Core registers the `DOMException` interfaces at bootstrap for cloning and for
-`DataCloneError`. Transfers move data blocks without copying and detach nothing when
-validation or serialization fails. See `apps/website/content/docs/structured-clone.mdx`.
+`DataCloneError`. Within `structuredClone()`, buffer transfers move data blocks without copying and detach nothing when validation or serialization fails. Worker messaging uses a separate thread-safe representation. It copies transferred ArrayBuffers before detaching the originals and moves MessagePort endpoints between runtimes. See `apps/website/content/docs/structured-clone.mdx`.
 
 ## Cryptography
 

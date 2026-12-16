@@ -27,6 +27,8 @@ tuki --eval 'console.log(6 * 7)'
 tuki --print 'let x = 6; x * 7'
 tuki --require ./setup.cjs --import ./setup.mjs main.ts
 tuki --env-file=.env --env-file-if-exists=.env.local main.ts
+tuki --enable-source-maps main.ts
+tuki --no-enable-source-maps main.ts
 tuki --watch main.ts
 tuki --watch --watch-path ../shared main.ts
 tuki --run build -- --flag
@@ -37,6 +39,7 @@ tuki --run build -- --flag
   do not implement Node's full CommonJS/ESM input-type selection.
 - Repeatable `-r`/`--require` preloads run before repeatable `--import` preloads.
   Both resolve relative to the current working directory and share the entrypoint VM.
+- `--enable-source-maps` includes linked source maps in dependencies. `--no-enable-source-maps` disables linked maps. TypeScript transpilation maps remain active in both modes.
 - Environment files are processed in command-line order. The last file wins for duplicate
   keys, but the host environment wins over all files. Missing optional files are ignored.
   Environment values populate `ProcessConfig`. Node-specific startup options are ignored.
