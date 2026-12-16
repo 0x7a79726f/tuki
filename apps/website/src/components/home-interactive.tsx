@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { dataUrl, type Catalog } from '@/lib/compatibility';
+import type { BenchmarkCatalog } from '@/lib/benchmarks';
 
 function CopyButton({ value }: { value: string }) {
     const [status, setStatus] = useState('Copy');
@@ -51,7 +52,6 @@ export function InstallCommand() {
     return (
         <div className="tuki-install">
             <div className="tuki-install-top">
-                <span>Install Tuki</span>
                 <div className="tuki-choice" role="group" aria-label="Installation platform">
                     <button
                         type="button"
@@ -154,7 +154,6 @@ export function CodeDemo() {
     return (
         <div className="tuki-demo">
             <div className="tuki-demo-top">
-                <span className="tuki-kicker">Try the runtime</span>
                 <div className="tuki-demo-tabs" role="group" aria-label="Code example">
                     {examples.map((item, index) => (
                         <button
@@ -201,7 +200,7 @@ export function CodeDemo() {
                             {active === 3 ? 'Usage' : 'Example output'}
                         </span>
                     </div>
-                    <pre tabIndex={0}>
+                    <pre key={active} className="tuki-terminal-output" tabIndex={0}>
                         <code>
                             <span className="tuki-terminal-command">$ {example.command}</span>
                             {'\n\n'}
@@ -234,7 +233,7 @@ const suites = [
     {
         id: 'npm',
         title: 'npm packages',
-        description: 'Selected package smoke tests',
+        description: 'Selected package smoke tests (not all npm packages)',
         href: '/compatibility/npm',
     },
 ] as const;
@@ -278,6 +277,20 @@ export function CompatibilityPreview() {
                     )[0];
                 const ratio = snapshot?.totals.metrics.overallProgress;
                 const percent = ratio?.percent;
+                const history = snapshot && catalog
+                    ? catalog.reports
+                          .filter((report) =>
+                              report.key === snapshot.key &&
+                              report.source.revision === snapshot.source.revision &&
+                              report.generatedAt <= snapshot.generatedAt &&
+                              report.totals.metrics.overallProgress.denominator === ratio?.denominator &&
+                              report.completeness.execution === snapshot.completeness.execution,
+                          )
+                          .sort((a, b) => a.generatedAt.localeCompare(b.generatedAt))
+                          .map((report) => report.totals.metrics.overallProgress.percent)
+                          .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
+                          .slice(-12)
+                    : [];
                 return (
                     <Link href={suite.href} className="tuki-report" key={suite.id}>
                         <div className="tuki-report-title">
@@ -304,13 +317,22 @@ export function CompatibilityPreview() {
                                     {ratio.denominator.toLocaleString('en-US')} applicable files
                                     passing
                                 </span>
-                                {suite.id === 'wpt' && (
+                                {suite.id !== 'npm' && (
                                     <span className="tuki-report-description">
                                         {snapshot.totals.metrics.executedPassRate.percent?.toFixed(1) ?? 'N/A'}
                                         {'% pass rate · '}
                                         {snapshot.totals.metrics.executionCoverage.percent?.toFixed(1) ?? 'N/A'}
                                         {'% execution coverage'}
                                     </span>
+                                )}
+                                {history.length > 1 && (
+                                    <svg className="tuki-report-history" viewBox="0 0 240 36" preserveAspectRatio="none"
+                                        role="img" aria-label={`Comparable snapshots: ${history.map((value) => value.toFixed(1) + '%').join(', ')}`}>
+                                        <polyline
+                                            points={history.map((value, index) => `${4 + index * 232 / (history.length - 1)},${32 - Math.max(0, Math.min(100, value)) * 0.28}`).join(' ')}
+                                            fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke"
+                                        />
+                                    </svg>
                                 )}
                                 <span className="tuki-report-provenance">
                                     {snapshot.platform} · {snapshot.architecture} ·{' '}
@@ -331,5 +353,57 @@ export function CompatibilityPreview() {
                 );
             })}
         </div>
+    );
+}
+
+
+export function BenchmarkPreview() {
+    const [catalog, setCatalog] = useState<BenchmarkCatalog>();
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        const controller = new AbortController();
+        fetch(`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/benchmark-data/catalog.json`, { signal: controller.signal })
+            .then((response) => {
+                if (!response.ok) throw new Error('Benchmark catalog unavailable');
+                return response.json() as Promise<BenchmarkCatalog>;
+            })
+            .then((value) => {
+                if (value.schemaVersion !== 1 || !Array.isArray(value.datasets))
+                    throw new Error('Invalid benchmark catalog');
+                if (!controller.signal.aborted) setCatalog(value);
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setFailed(true);
+            });
+        return () => controller.abort();
+    }, []);
+    const dataset = catalog?.datasets
+        .filter((entry) => !entry.historical && entry.operations.some((operation) =>
+            operation.values.filter((value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0).length > 1,
+        ))
+        .sort((a, b) => (b.recordedAt ?? '').localeCompare(a.recordedAt ?? ''))[0];
+    const operation = dataset?.operations.find((entry) =>
+        entry.values.filter((value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0).length > 1,
+    );
+    if (!dataset || !operation) {
+        return <p className="tuki-benchmark-empty" role="status">{failed ? 'Benchmark catalog unavailable' : catalog ? 'No current comparable measurements published' : 'Loading published benchmarks…'}</p>;
+    }
+    const values = operation.values.filter((value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0);
+    const maximum = Math.max(1, ...values.map((value) => value.median));
+    return (
+        <figure className="tuki-benchmark-preview">
+            <figcaption>
+                <strong>{operation.label}</strong>
+                <span>Median {operation.unit}{operation.direction === 'higher' ? ' · Higher is better' : operation.direction === 'lower' ? ' · Lower is better' : ''}</span>
+            </figcaption>
+            {values.map((value) => (
+                <div className="tuki-benchmark-row" key={value.runtime} data-tuki={value.runtime.toLowerCase().startsWith('tuki')}>
+                    <span>{value.runtime}</span>
+                    <div className="tuki-benchmark-track" aria-hidden="true"><span style={{ width: value.median / maximum * 100 + '%' }} /></div>
+                    <strong>{value.median.toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong>
+                </div>
+            ))}
+            <p>{dataset.platform} · {dataset.recordedAt?.slice(0, 10) ?? 'Date not recorded'} · {dataset.rounds} rounds</p>
+        </figure>
     );
 }

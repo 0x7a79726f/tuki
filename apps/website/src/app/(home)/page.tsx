@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { InstallCommand, CodeDemo, CompatibilityPreview } from '@/components/home-interactive';
+import { InstallCommand, CodeDemo, CompatibilityPreview, BenchmarkPreview } from '@/components/home-interactive';
+import { NextJsIcon, DiscordIcon, OxcIcon, TailwindIcon } from '@/components/home-brand-icons';
 import './home.css';
 
 const repository = 'https://github.com/tukijs/tuki';
@@ -46,14 +47,12 @@ function LampField() {
                 <Image
                     src={basePath + '/icon.webp'}
                     alt=""
-                    width={108}
-                    height={108}
+                    width={132}
+                    height={132}
                     unoptimized
                     priority
                 />
             </div>
-            <span className="tuki-field-label tuki-field-left">RUNTIME / 01</span>
-            <span className="tuki-field-label tuki-field-right">LIBJS + RUST</span>
         </div>
     );
 }
@@ -62,8 +61,7 @@ function Architecture() {
     return (
         <div className="tuki-architecture">
             <div className="tuki-architecture-intro">
-                <span className="tuki-kicker">01 / Architecture</span>
-                <h2>Built on a different foundation.</h2>
+                <h2>Built with LibJS and Rust</h2>
                 <p>
                     Tuki uses Ladybird's LibJS instead of V8 or JavaScriptCore. The runtime, module
                     loader and host APIs are written in Rust, with Tokio handling asynchronous I/O.
@@ -221,33 +219,83 @@ function FeatureArt({ kind }: { kind: 'typescript' | 'modules' | 'web' | 'embed'
 const features = [
     {
         kind: 'typescript',
-        title: 'Run TypeScript directly.',
+        title: 'Run TypeScript directly',
         description:
             'Execute .ts files without a separate transpilation step. Type checking stays in your existing tooling.',
         href: '/docs/modules',
     },
     {
         kind: 'modules',
-        title: 'Use familiar Node.js modules.',
+        title: 'Node.js modules',
         description:
             'Resolve packages from node_modules, load ES modules and CommonJS, and use supported Node.js built-ins.',
         href: '/docs/node-compat',
     },
     {
         kind: 'web',
-        title: 'Work with standard Web APIs.',
+        title: 'Standard Web APIs',
         description:
             'Fetch, Web Streams, Web Crypto, URL, Blob and workers. Use familiar interfaces in standalone scripts.',
         href: '/docs/networking',
     },
     {
         kind: 'embed',
-        title: 'Make JavaScript part of your app.',
+        title: 'Embed JavaScript in Rust',
         description:
             'Embed tuki-core in Rust, select the extensions you need, or dispatch requests directly to a JavaScript handler.',
         href: '/docs/extensions',
     },
 ] as const;
+
+const packageExamples = [
+    {
+        name: 'Next.js',
+        Icon: NextJsIcon,
+        detail: 'Development, build and production server',
+        href: 'https://nextjs.org/',
+    },
+    {
+        name: 'discord.js',
+        Icon: DiscordIcon,
+        detail: 'Gateway connection and bot APIs',
+        href: 'https://github.com/tukijs/tuki/blob/main/tests/npm-smoke/discord.mjs',
+    },
+    {
+        name: 'Oxc',
+        Icon: OxcIcon,
+        detail: 'Parser through its WASI binding',
+        href: 'https://github.com/tukijs/tuki/blob/main/tests/npm-smoke/wasi.mjs',
+    },
+    {
+        name: 'Tailwind CSS',
+        Icon: TailwindIcon,
+        detail: 'Oxide scanner WASI smoke test',
+        href: 'https://github.com/tukijs/tuki/blob/main/tests/npm-smoke/wasi.mjs',
+    },
+] as const;
+
+function PackageExamples() {
+    return (
+        <section className="tuki-packages" aria-labelledby="packages-title">
+            <div className="tuki-section-heading">
+                <h2 id="packages-title">Run existing JavaScript packages</h2>
+                <p>Selected manual and automated smoke-test workloads. Package support is still in development.</p>
+            </div>
+            <div className="tuki-package-grid">
+                {packageExamples.map(({ name, Icon, detail, href }) => (
+                    <a className="tuki-package" href={href} key={name}>
+                        <Icon />
+                        <strong>{name}</strong>
+                        <span>{detail}</span>
+                    </a>
+                ))}
+            </div>
+            <Link className="tuki-text-link" href="/compatibility/npm">
+                Published npm test results <span aria-hidden="true">↗</span>
+            </Link>
+        </section>
+    );
+}
 
 export default function HomePage() {
     return (
@@ -262,36 +310,30 @@ export default function HomePage() {
                     </h1>
                     <p>
                         An open-source JavaScript and TypeScript runtime powered by LibJS and Rust.
-                        Run it standalone or embed it in your own application.
+                        Run scripts and servers, or embed JavaScript in your Rust application.
                     </p>
                     <div className="tuki-actions">
                         <Link className="tuki-button tuki-primary" href="/docs/getting-started">
                             Get started <span aria-hidden="true">→</span>
                         </Link>
                         <a className="tuki-button tuki-secondary" href={repository}>
-                            View on GitHub <span aria-hidden="true">↗</span>
+                            GitHub <span aria-hidden="true">↗</span>
                         </a>
                     </div>
                     <InstallCommand />
-                    <div className="tuki-hero-meta">
-                        <span>MIT licensed</span>
-                        <span>macOS · Linux · Windows</span>
-                        <span>Experimental</span>
-                    </div>
                 </section>
                 <section className="tuki-demo-section" aria-label="Runtime examples">
                     <CodeDemo />
                 </section>
+                <PackageExamples />
                 <Architecture />
                 <section className="tuki-features" aria-labelledby="feature-title">
                     <div className="tuki-section-heading">
-                        <span className="tuki-kicker">02 / Capabilities</span>
-                        <h2 id="feature-title">One runtime. Many ways to use it.</h2>
-                        <p>Start with the language and APIs you already know.</p>
+                        <h2 id="feature-title">Run or embed JavaScript</h2>
                     </div>
                     <div className="tuki-feature-grid">
                         {features.map((feature) => (
-                            <article key={feature.kind} className="tuki-feature">
+                            <article key={feature.kind} className={`tuki-feature tuki-feature-${feature.kind}`}>
                                 <FeatureArt kind={feature.kind} />
                                 <div>
                                     <h3>{feature.title}</h3>
@@ -306,12 +348,10 @@ export default function HomePage() {
                 </section>
                 <section className="tuki-compat-section" aria-labelledby="compat-title">
                     <div className="tuki-section-heading">
-                        <span className="tuki-kicker">03 / Measurement</span>
-                        <h2 id="compat-title">Compatibility, in the open.</h2>
+                        <h2 id="compat-title">Compatibility</h2>
                         <p>
-                            Follow the published upstream test results, including failures,
-                            unexecuted tests and missing APIs. No claims of full Node.js
-                            compatibility.
+                            Track published Node.js, Web Platform and npm test results, including failures
+                            and tests that have not run.
                         </p>
                     </div>
                     <CompatibilityPreview />
@@ -319,19 +359,29 @@ export default function HomePage() {
                         <Link className="tuki-text-link" href="/compatibility">
                             All compatibility reports <span aria-hidden="true">↗</span>
                         </Link>
+                    </div>
+                </section>
+                <section className="tuki-benchmarks" aria-labelledby="benchmarks-title">
+                    <div className="tuki-section-heading">
+                        <h2 id="benchmarks-title">Benchmarks</h2>
+                        <p>Compare release binaries using published workload measurements.</p>
+                    </div>
+                    <BenchmarkPreview />
+                    <div className="tuki-report-links">
                         <Link className="tuki-text-link" href="/benchmarks">
-                            Benchmarks and methodology <span aria-hidden="true">↗</span>
+                            All benchmarks <span aria-hidden="true">↗</span>
+                        </Link>
+                        <Link className="tuki-text-link" href="/docs/benchmarks">
+                            Methodology <span aria-hidden="true">↗</span>
                         </Link>
                     </div>
                 </section>
                 <section className="tuki-project">
                     <div>
-                        <span className="tuki-kicker">04 / Open source</span>
-                        <h2>Still being built.</h2>
+                        <h2>Open source</h2>
                         <p>
-                            Tuki is an independent, MIT-licensed project. It is experimental, not
-                            production-ready, and not a security sandbox. Try it locally, report
-                            issues, or help build the runtime.
+                            Tuki is an independent, MIT-licensed project. It is experimental and is not
+                            a security sandbox. Try it locally, report issues, or contribute on GitHub.
                         </p>
                     </div>
                     <div className="tuki-actions">

@@ -5,6 +5,7 @@
     --tk-border: var(--color-fd-border);
     --tk-surface: color-mix(in srgb, var(--tk-fg) 2.5%, var(--tk-bg));
     --tk-line: color-mix(in srgb, var(--tk-fg) 24%, var(--tk-bg));
+    --tk-accent: #97601c;
     --tk-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     color: var(--tk-fg);
     font-family: Geist, 'Geist Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -26,7 +27,7 @@
     outline-offset: 4px;
 }
 .tuki-frame {
-    max-width: 1200px;
+    max-width: 1280px;
     margin: 0 auto;
     border-inline: 1px solid var(--tk-border);
 }
@@ -36,10 +37,10 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    padding: 28px 24px 52px;
+    padding: 20px 24px 58px;
 }
 .tuki-field {
-    width: min(100%, 720px);
+    width: min(100%, 860px);
     aspect-ratio: 720 / 250;
     position: relative;
     display: grid;
@@ -54,7 +55,7 @@
 }
 .tuki-mark {
     position: relative;
-    width: clamp(64px, 13vw, 108px);
+    width: clamp(72px, 13vw, 132px);
     aspect-ratio: 1;
     display: grid;
     place-items: center;
@@ -64,32 +65,19 @@
     height: auto;
     border-radius: 23%;
 }
-.tuki-field-label {
-    position: absolute;
-    bottom: 12%;
-    font: 10px var(--tk-mono);
-    letter-spacing: 0.08em;
-    color: var(--tk-muted);
-}
-.tuki-field-left {
-    left: 6%;
-}
-.tuki-field-right {
-    right: 6%;
-}
 .tuki-hero h1 {
-    font-size: clamp(44px, 7.5vw, 88px);
+    font-size: clamp(44px, 7.5vw, 96px);
     line-height: 0.99;
-    letter-spacing: -0.07em;
+    letter-spacing: -0.065em;
     font-weight: 650;
     margin: 0;
     text-wrap: balance;
 }
 .tuki-hero > p {
-    max-width: 590px;
+    max-width: 660px;
     margin: 26px 0 0;
     color: var(--tk-muted);
-    font-size: clamp(16px, 1.8vw, 19px);
+    font-size: clamp(16px, 1.8vw, 20px);
     line-height: 1.65;
     text-wrap: pretty;
 }
@@ -135,12 +123,12 @@
 }
 .tuki-install {
     width: min(100%, 560px);
-    margin-top: 38px;
+    margin-top: 30px;
     text-align: left;
 }
 .tuki-install-top {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     gap: 8px;
     color: var(--tk-muted);
@@ -175,7 +163,7 @@
 }
 .tuki-command code {
     flex: 1;
-    font: 12px/1.6 var(--tk-mono);
+    font: 13px/1.6 var(--tk-mono);
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -214,27 +202,6 @@
 }
 .tuki-install-details:hover {
     color: var(--tk-fg);
-}
-.tuki-hero-meta {
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 0;
-    margin-top: 27px;
-    color: var(--tk-muted);
-    font-size: 11px;
-}
-.tuki-hero-meta span + span::before {
-    content: '·';
-    padding: 0 12px;
-    color: var(--tk-line);
-}
-.tuki-kicker {
-    display: block;
-    color: var(--tk-muted);
-    font: 11px/1.5 var(--tk-mono);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
 }
 .tuki-demo-section {
     padding: 0 48px 64px;
@@ -278,7 +245,7 @@
 .tuki-demo-body {
     display: grid;
     grid-template-columns: 1.15fr 1fr;
-    min-height: 264px;
+    min-height: 290px;
 }
 .tuki-editor,
 .tuki-terminal {
@@ -323,7 +290,7 @@
     overflow-x: auto;
     margin: 0;
     padding: 18px 16px 24px;
-    font: 12px/1.8 var(--tk-mono);
+    font: 14px/1.85 var(--tk-mono);
     tab-size: 2;
 }
 .tuki-demo pre code {
@@ -385,7 +352,7 @@
     border-bottom: 1px solid var(--tk-border);
 }
 .tuki-home h2 {
-    font-size: clamp(30px, 4vw, 48px);
+    font-size: clamp(32px, 4vw, 54px);
     font-weight: 600;
     line-height: 1.12;
     letter-spacing: -0.05em;
@@ -589,7 +556,7 @@
     margin-top: 6px;
 }
 .tuki-report-value {
-    font-size: clamp(30px, 4vw, 44px);
+    font-size: clamp(36px, 4.5vw, 58px);
     font-weight: 550;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.055em;
@@ -706,9 +673,6 @@
         min-height: 120px;
         margin-bottom: 12px;
     }
-    .tuki-field-label {
-        display: none;
-    }
     .tuki-hero h1 {
         font-size: clamp(34px, 8.7vw, 54px);
     }
@@ -814,4 +778,203 @@
         transition: none !important;
         animation: none !important;
     }
+}
+
+.dark .tuki-home {
+    --tk-accent: #e9b86a;
+}
+.tuki-hero {
+    margin-inline: -1px;
+    background: var(--tk-bg);
+}
+.tuki-field-lines {
+    color: var(--tk-accent);
+}
+.tuki-mark {
+    filter: drop-shadow(0 0 32px color-mix(in srgb, var(--tk-accent) 18%, transparent));
+}
+.tuki-field-lines circle {
+    animation: tuki-field-pulse 5s ease-in-out infinite alternate;
+}
+@keyframes tuki-field-pulse {
+    from { opacity: 0.35; }
+    to { opacity: 1; }
+}
+.tuki-hero > p {
+    color: color-mix(in srgb, var(--tk-fg) 72%, var(--tk-bg));
+}
+.tuki-demo-top {
+    justify-content: center;
+}
+.tuki-demo-tabs button[aria-pressed='true'],
+.tuki-choice button[aria-pressed='true'] {
+    border-color: color-mix(in srgb, var(--tk-accent) 50%, var(--tk-border));
+}
+.tuki-terminal-output {
+    animation: tuki-output-in 180ms ease-out;
+}
+@keyframes tuki-output-in {
+    from { opacity: 0.4; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.tuki-packages,
+.tuki-benchmarks {
+    padding-bottom: 52px;
+    border-bottom: 1px solid var(--tk-border);
+}
+.tuki-package-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-inline: 48px;
+    border: 1px solid var(--tk-border);
+    border-radius: 10px;
+    overflow: hidden;
+}
+.tuki-package {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 28px 22px;
+    gap: 10px;
+    min-width: 0;
+}
+.tuki-package + .tuki-package {
+    border-left: 1px solid var(--tk-border);
+}
+.tuki-package:hover {
+    background: var(--tk-surface);
+}
+.tuki-package svg {
+    width: 34px;
+    height: 34px;
+    margin-bottom: 12px;
+}
+.tuki-package strong {
+    font-size: 17px;
+    font-weight: 600;
+}
+.tuki-package span {
+    font-size: 13px;
+    color: var(--tk-muted);
+    line-height: 1.5;
+}
+.tuki-packages > .tuki-text-link {
+    margin-inline: 48px;
+}
+.tuki-feature-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin: 0 48px 64px;
+    gap: 12px;
+    border: 0;
+}
+.tuki-feature {
+    grid-column: span 2;
+    padding: 30px;
+    border: 1px solid var(--tk-border);
+    border-radius: 10px;
+    background: var(--tk-surface);
+}
+.tuki-feature-embed,
+.tuki-feature-web {
+    grid-column: span 4;
+}
+.tuki-feature-embed { order: -2; }
+.tuki-feature-typescript { order: -1; }
+.tuki-feature-embed .tuki-feature-art,
+.tuki-feature-web .tuki-feature-art {
+    max-width: 420px;
+    height: 180px;
+}
+.tuki-report-history {
+    height: 36px;
+    width: 100%;
+    margin-top: 12px;
+    color: var(--tk-accent);
+}
+.tuki-benchmark-preview,
+.tuki-benchmark-empty {
+    margin: 0 48px;
+    padding: 24px;
+    border: 1px solid var(--tk-border);
+    border-radius: 10px;
+}
+.tuki-benchmark-preview figcaption {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 24px;
+}
+.tuki-benchmark-preview figcaption span,
+.tuki-benchmark-preview p,
+.tuki-benchmark-empty {
+    color: var(--tk-muted);
+    font-size: 13px;
+}
+.tuki-benchmark-preview p {
+    margin-top: 20px;
+}
+.tuki-benchmark-row {
+    display: grid;
+    grid-template-columns: minmax(72px, 120px) minmax(0, 1fr) minmax(60px, 100px);
+    gap: 12px;
+    align-items: center;
+    margin-block: 13px;
+    font-size: 13px;
+}
+.tuki-benchmark-row strong {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.tuki-benchmark-track {
+    height: 13px;
+    border-radius: 3px;
+    background: var(--tk-surface);
+    overflow: hidden;
+}
+.tuki-benchmark-track span {
+    display: block;
+    height: 100%;
+    background: var(--tk-line);
+    border-radius: inherit;
+}
+.tuki-benchmark-row[data-tuki='true'] .tuki-benchmark-track span {
+    background: var(--tk-accent);
+}
+@media (max-width: 900px) {
+    .tuki-package-grid,
+    .tuki-packages > .tuki-text-link,
+    .tuki-feature-grid,
+    .tuki-benchmark-preview,
+    .tuki-benchmark-empty {
+        margin-inline: 24px;
+    }
+    .tuki-package-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tuki-package:nth-child(3) { border-left: 0; }
+    .tuki-package:nth-child(n + 3) { border-top: 1px solid var(--tk-border); }
+    .tuki-feature { padding: 24px; }
+}
+@media (max-width: 640px) {
+    .tuki-package-grid,
+    .tuki-packages > .tuki-text-link,
+    .tuki-feature-grid,
+    .tuki-benchmark-preview,
+    .tuki-benchmark-empty {
+        margin-inline: 18px;
+    }
+    .tuki-feature-grid { grid-template-columns: minmax(0, 1fr); margin-bottom: 36px; }
+    .tuki-feature,
+    .tuki-feature-embed,
+    .tuki-feature-web { grid-column: auto; }
+    .tuki-feature:nth-child(odd) { border-right: 1px solid var(--tk-border); }
+    .tuki-package { padding: 20px 14px; }
+    .tuki-benchmark-preview { padding: 16px; }
+    .tuki-benchmark-row { grid-template-columns: 72px minmax(0, 1fr) 70px; gap: 8px; }
+    .tuki-demo-top { align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tuki-field-lines circle,
+    .tuki-terminal-output { animation: none; }
 }
