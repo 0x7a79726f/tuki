@@ -24,10 +24,10 @@ for (const value of [undefined, null, NaN, -1, 0, 0xffffffff + 1, 1.5]) {
     clearInterval(value);
     clearImmediate(value);
 }
-await new Promise((resolve) =>
-    setTimeout(
+await new Promise((resolve) => {
+    const handle = setTimeout(
         function (a, b) {
-            equal(this, globalThis);
+            equal(this, handle);
             equal(a, 'a');
             equal(b, 42);
 
@@ -40,8 +40,8 @@ await new Promise((resolve) =>
         1,
         'a',
         42,
-    ),
-);
+    );
+});
 
 equal(calls.join(','), 'interval');
 console.log('@@TUKI_SCENARIO_COMPLETE@@');
