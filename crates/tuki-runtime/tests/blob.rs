@@ -171,7 +171,11 @@ async fn object_urls_are_stored_per_runtime_until_revoked() {
         URL.revokeObjectURL(url.toUpperCase());
         assert(blobProbe.hasObjectUrl(url), 'an unknown URL leaves the entry');
 
+        // The store key is the serialized URL, so a fragment names a different entry.
         URL.revokeObjectURL(url + '#fragment');
+        assert(blobProbe.hasObjectUrl(url), 'a URL with a fragment leaves the entry');
+
+        URL.revokeObjectURL(url);
         assert(!blobProbe.hasObjectUrl(url), 'revoked');
         "#,
     )

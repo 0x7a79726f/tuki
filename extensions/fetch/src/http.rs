@@ -160,12 +160,10 @@ impl<'js> IntoJs<'js> for LocalResponse {
         } else {
             (200u32, "OK", self.size)
         };
-        let mut names = vec!["content-length".to_owned()];
-        let mut values = vec![length.to_string()];
-        if !self.mime_type.is_empty() {
-            names.push("content-type".to_owned());
-            values.push(self.mime_type);
-        }
+        // The Fetch standard's blob scheme fetch sets `Content-Type` to the Blob's type even
+        // when that type is the empty string.
+        let mut names = vec!["content-length".to_owned(), "content-type".to_owned()];
+        let mut values = vec![length.to_string(), self.mime_type];
         if let Some((start, end)) = self.range {
             names.push("content-range".to_owned());
             values.push(format!("bytes {start}-{}/{}", end - 1, self.size));

@@ -13,8 +13,7 @@ import { requiredArguments } from 'tuki:webidl/interfaces';
 
 type Conversions = typeof import('tuki:webidl/conversions');
 
-const { ObjectDefineProperty, StringPrototypeIndexOf, StringPrototypeSlice, TypeError } =
-    primordials;
+const { ObjectDefineProperty, TypeError } = primordials;
 
 const loadConversions = lazyModule<Conversions>('tuki:webidl/conversions');
 let toUSVString: Conversions['toUSVString'] | undefined;
@@ -44,15 +43,9 @@ function revokeObjectURL(url: unknown): void {
         return;
     }
 
-    // Entries are keyed by the serialized URL without its fragment.
-    let serialized = urlGet(parsed, 'href');
-    const fragment = StringPrototypeIndexOf(serialized, '#');
-
-    if (fragment !== -1) {
-        serialized = StringPrototypeSlice(serialized, 0, fragment);
-    }
-
-    objectUrlRevoke(serialized);
+    // Entries are keyed by URLs without fragments. Removal uses the complete serialized
+    // URL, so a URL with a fragment revokes nothing.
+    objectUrlRevoke(urlGet(parsed, 'href'));
 }
 
 function defineStatic(name: string, method: Function): void {

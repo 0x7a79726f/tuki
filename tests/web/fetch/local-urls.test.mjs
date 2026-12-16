@@ -23,6 +23,31 @@ test('blob URLs retain content type, length, bytes and ranges', async () => {
     }
 });
 
+test('blob URL responses have an empty Content-Type for untyped blobs', async () => {
+    const url = URL.createObjectURL(new Blob(['hello world']));
+    try {
+        const response = await fetch(url);
+        equal(response.headers.get('content-type'), '');
+        equal(await response.text(), 'hello world');
+        const partial = await fetch(url, { headers: { range: 'bytes=0-4' } });
+        equal(partial.headers.get('content-type'), '');
+        equal([...partial.headers.keys()].join(), 'content-length,content-range,content-type');
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+});
+
+test('revoking a blob URL with a fragment leaves the URL usable', async () => {
+    const url = URL.createObjectURL(new Blob(['hello world']));
+    try {
+        URL.revokeObjectURL(`${url}#fragment`);
+        equal(await (await fetch(url)).text(), 'hello world');
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+    await assertRejects(() => fetch(url), { name: 'TypeError' });
+});
+
 test('file URLs support streaming GET, HEAD, ranges and abort', async () => {
     const url = new URL('./fixtures/local file.txt', import.meta.url);
     const response = await fetch(url);
