@@ -12,6 +12,7 @@ mod key_ops;
 mod ops;
 pub mod prime;
 pub mod random;
+mod shared;
 
 use key_ops::{
     asymmetric_decrypt, asymmetric_encrypt, asymmetric_generate, asymmetric_generate_async,
@@ -29,6 +30,7 @@ use ops::{
     prime_generate_async, prime_generate_sync, random_bytes, random_bytes_async, random_fill,
     random_int, random_uuid, scrypt_async, scrypt_check, scrypt_sync, timing_safe_equal,
 };
+use shared::key_register_shared;
 use tuki_core::values::{self, Ctx};
 use tuki_core::{extension, state};
 
@@ -69,6 +71,7 @@ extension! {
         key_from_bytes,
         key_from_jwk,
         key_generate,
+        key_register_shared,
         key_byte_length,
         key_export_raw,
         key_export_jwk,

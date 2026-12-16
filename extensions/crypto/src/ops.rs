@@ -321,7 +321,7 @@ pub fn digest_async<'js>(
 /// Secret key bytes behind a `CryptoKey`. JavaScript holds this handle only in a
 /// private field, and the bytes are cleared when the last reference is dropped.
 pub struct KeyMaterial {
-    bytes: Arc<Zeroizing<Vec<u8>>>,
+    pub(crate) bytes: Arc<Zeroizing<Vec<u8>>>,
 }
 
 fn key_material(ctx: Ctx<'_>, bytes: Zeroizing<Vec<u8>>) -> Result<NativeObject<'_, KeyMaterial>> {

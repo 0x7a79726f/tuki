@@ -47,7 +47,9 @@ including the ones HMAC does not use, because the reads are observable.
 
 `tuki:crypto/interfaces` defines the `Crypto`, `SubtleCrypto`, and `CryptoKey` classes and
 their internal slots. Node defines the three globals as data properties, so the crypto
-bootstrap evaluates this module before user code runs. Everything else loads on first use
+bootstrap evaluates this module before user code runs. The module also registers `CryptoKey`
+with structured serialization, so `structuredClone()`, `postMessage()`, and `workerData` copy
+keys between runtimes. A copy shares the original's native key material. Everything else loads on first use
 through [`tuki:core/lazy`](/docs/extensions#lazy-built-in-modules):
 
 | Module                    | Contents                                               | Loaded by                   |
@@ -316,8 +318,6 @@ and format text, because `Uuid::new_v4()` panics when the RNG fails.
   RSA and elliptic curves, and `wrapKey` and `unwrapKey`. These validate arguments and
   reject with `NotSupportedError`.
 - `spki` and `pkcs8` key formats.
-- `structuredClone()` of `CryptoKey`. Tuki's `CryptoKey` is a JavaScript class, so it clones
-  as an ordinary object rather than a usable key. See [structured cloning](/docs/structured-clone).
 - FIPS mode, engines, and secure heap APIs.
 
 ## Testing

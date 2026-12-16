@@ -54,6 +54,8 @@ let runtime = tuki_core::Tuki::builder()
   one buffer become two views of one copied buffer.
 - `Blob` and `File`, when the `blob` extension is installed. The copy shares the original's
   immutable contents, so no bytes are copied.
+- `CryptoKey`. The copy has the same type, algorithm, usages, and extractability, and shares
+  the original's key material. Keys can also be posted to workers and through message ports.
 
 Anything else throws a `DataCloneError` `DOMException`. That includes functions, symbols,
 `WeakMap`, `WeakSet`, `WeakRef`, `Promise`, `Proxy`, and module namespace objects.
@@ -98,8 +100,8 @@ Fetch objects (`Request`, `Response`, `Headers` and `FormData`) and Web Streams 
 structured cloning with `DataCloneError`. Their internal clone restrictions remain effective
 after prototype changes. A rejected clone does not detach transfer buffers.
 
-Some other JavaScript Web API classes, including `TextEncoder` and `CryptoKey`, still clone
-as ordinary objects. A cloned `CryptoKey` is not a usable key.
+Some other JavaScript Web API classes, including `TextEncoder`, still clone as ordinary
+objects.
 
 `structuredClone()` does not transfer `MessagePort` objects. Worker and message port `postMessage()` calls can transfer them using the [worker messaging API](/docs/workers#transfer-lists). Error stacks are not copied.
 The serialized form is an in-memory record for one runtime, not a storage format.

@@ -1,7 +1,7 @@
 // The Web Crypto interface objects. Bootstrap evaluates this module because the
 // interface globals are data properties. Algorithms, argument conversion, and
 // `getRandomValues` load synchronously on their first call.
-import { randomUuid } from 'tuki:crypto/ops';
+import { keyRegisterShared, randomUuid } from 'tuki:crypto/ops';
 import type { NativeKey } from 'tuki:crypto/ops';
 import { lazyModule } from 'tuki:core/lazy';
 import { primordials } from 'tuki:core/primordials';
@@ -35,7 +35,10 @@ function random(): Random {
     return randomModule;
 }
 
-const { ReflectApply } = primordials;
+const { ReflectApply, WeakMap, WeakMapPrototypeSet } = primordials;
+
+// Each key's native handle and `[extractable, algorithm, usages]` slots.
+const keyRecords = new WeakMap<object, [NativeKey, unknown[]]>();
 
 export type KeyUsage =
     | 'encrypt'
@@ -112,6 +115,7 @@ export class CryptoKey {
             key.#algorithm = algorithm;
             key.#usages = usages;
             key.#handle = handle;
+            WeakMapPrototypeSet(keyRecords, key, [handle, [extractable, algorithm, usages]]);
 
             return key;
         };
@@ -150,6 +154,12 @@ export class CryptoKey {
         return this.#usagesObject;
     }
 }
+
+// Structured serialization copies a key from these records, and the copy shares the
+// native key material.
+keyRegisterShared(keyRecords, (handle: NativeKey, fields: any[]) =>
+    createKey(fields[0], fields[1], fields[2], handle),
+);
 
 function checkKey(value: unknown): void {
     checkBrand(value, isCryptoKey, 'CryptoKey');

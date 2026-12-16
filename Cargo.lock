@@ -3645,6 +3645,7 @@ dependencies = [
  "ghash",
  "hkdf",
  "hmac",
+ "libjs_rust",
  "md-5",
  "num-bigint",
  "p256",
