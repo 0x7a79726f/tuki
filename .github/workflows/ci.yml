@@ -36,18 +36,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.98.0
         with:
           components: rustfmt, clippy
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # v0.1.1
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
+          tuki-version: '0.1.4'
+      - uses: pnpm/action-setup@v4
+        with:
+          standalone: true
+          cache: true
       - run: pnpm install --frozen-lockfile
       - name: Prepare engine manifests for Cargo formatting
         run: python tools/libjs/prepare_sources.py
       - if: ${{ !cancelled() }}
-        run: pnpm format:check
+        run: tuki run format:check
       - if: ${{ !cancelled() }}
-        run: pnpm typecheck
+        run: tuki run typecheck
+      # The harness self-tests require real Node.js as an independent reference.
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - if: ${{ !cancelled() }}
         run: pnpm test:harness
       - if: ${{ !cancelled() }}

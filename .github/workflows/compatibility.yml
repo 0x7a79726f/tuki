@@ -36,16 +36,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.98.0
       - uses: ./.github/actions/libjs
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
+      - uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # v0.1.1
         with:
-          node-version: 24.22.1
+          tuki-version: '0.1.4'
       - name: Select suites and shards
         id: matrix
         env:
           SUITE: ${{ inputs.suite || 'all' }}
           SHARD: ${{ inputs.shard || 'all' }}
         run: |
-          node --input-type=module <<'JS'
+          tuki -e "$(cat <<'JS'
           import fs from 'node:fs';
           const suite = process.env.SUITE;
           const shard = process.env.SHARD;
@@ -60,6 +60,7 @@ jobs:
 
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `value=${JSON.stringify(matrix)}\n`);
           JS
+          )"
       - name: Build one binary shared by all shards
         run: cargo build -p tuki-cli --release --locked
       - uses: actions/upload-artifact@v4
@@ -79,7 +80,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # v0.1.1
+        with:
+          tuki-version: '0.1.4'
+      # npm comparisons and benchmarks need an independent Node.js reference.
       - uses: actions/setup-node@v4
+        if: matrix.suite == 'npm' || matrix.suite == 'benchmark'
         with:
           node-version: 24.22.1
       - uses: actions/download-artifact@v4
@@ -96,7 +102,7 @@ jobs:
         if: matrix.suite == 'node' || matrix.suite == 'wpt'
         env:
           SUITE: ${{ matrix.suite }}
-        run: node tests/compatibility/acquire.mjs "$SUITE"
+        run: tuki tests/compatibility/acquire.mjs "$SUITE"
       - name: Prepare isolated execution image
         if: matrix.suite == 'node' || matrix.suite == 'wpt'
         run: |
@@ -124,7 +130,7 @@ jobs:
           if [[ "$SUITE" == wpt ]]; then
             while read -r name; do
               host_args+=(--add-host "$name:127.0.0.1")
-            done < <(node tests/compatibility/wpt-server.mjs hosts)
+            done < <(tuki tests/compatibility/wpt-server.mjs hosts)
           fi
           docker run --rm --init --network none --read-only "${host_args[@]}" \
             --cap-drop ALL --security-opt no-new-privileges \
@@ -149,7 +155,7 @@ jobs:
           node tests/runner/main.mjs --mode npm --runtime ./target/release/tuki \
             --jobs 2 --report npm-diagnostics/npm-raw.json || status=$?
           if [[ "$status" != 0 && "$status" != 1 ]]; then exit "$status"; fi
-          node tests/compatibility/import-npm.mjs npm-diagnostics/npm-raw.json --runtime compatibility-results/npm.json
+          tuki tests/compatibility/import-npm.mjs npm-diagnostics/npm-raw.json --runtime compatibility-results/npm.json
       - uses: oven-sh/setup-bun@v2
         if: matrix.suite == 'benchmark'
       - uses: denoland/setup-deno@v2
@@ -177,7 +183,7 @@ jobs:
             --workloads native --modes default --connections 10,100,256,512,1024 \
             --output benchmark-diagnostics/http || status=$?
           if [[ "$status" != 0 && "$status" != 1 ]]; then exit "$status"; fi
-          node tools/reports/ci-benchmarks.mjs target/release/tuki \
+          tuki tools/reports/ci-benchmarks.mjs target/release/tuki \
             benchmark-diagnostics/url.json benchmark-diagnostics/http/results.json \
             compatibility-results/benchmark-catalog.json
       - name: Upload benchmark or npm diagnostics
@@ -217,9 +223,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # v0.1.1
         with:
-          node-version: 24.22.1
+          tuki-version: '0.1.4'
       - uses: actions/download-artifact@v4
         with:
           pattern: compatibility-results-*
@@ -237,8 +243,8 @@ jobs:
           fi
       - name: Merge all available shards and export static data
         run: |
-          node tests/compatibility/ci-aggregate.mjs downloaded compatibility-data
-          node tests/compatibility/prune.mjs compatibility-data 52
+          tuki tests/compatibility/ci-aggregate.mjs downloaded compatibility-data
+          tuki tests/compatibility/prune.mjs compatibility-data 52
       - name: Publish sanitized compatibility data
         if: github.ref_name == github.event.repository.default_branch
         run: |
