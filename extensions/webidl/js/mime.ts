@@ -7,6 +7,7 @@ const {
     MapPrototypeEntries,
     MapPrototypeHas,
     MapPrototypeSet,
+    RegExpPrototypeExec,
     StringPrototypeCharCodeAt,
     StringPrototypeSlice,
     StringPrototypeToLowerCase,
@@ -219,47 +220,10 @@ export function serializeMimeType(mimeType: MimeType): string {
     }
 }
 
-function isTokenCode(code: number): boolean {
-    if (code >= 0x30 && code <= 0x39) {
-        return true;
-    }
-
-    if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) {
-        return true;
-    }
-
-    switch (code) {
-        case 0x21: // !
-        case 0x23: // #
-        case 0x24: // $
-        case 0x25: // %
-        case 0x26: // &
-        case 0x27: // '
-        case 0x2a: // *
-        case 0x2b: // +
-        case 0x2d: // -
-        case 0x2e: // .
-        case 0x5e: // ^
-        case 0x5f: // _
-        case 0x60: // `
-        case 0x7c: // |
-        case 0x7e: // ~
-            return true;
-        default:
-            return false;
-    }
-}
+// https://fetch.spec.whatwg.org/#token. One RegExp exec per string costs less than an
+// uncurried charCodeAt call for every code unit.
+const nonTokenPattern = /[^!#$%&'*+\-.^_`|~0-9A-Za-z]/;
 
 export function isToken(value: string): boolean {
-    if (value.length === 0) {
-        return false;
-    }
-
-    for (let index = 0; index < value.length; index++) {
-        if (!isTokenCode(StringPrototypeCharCodeAt(value, index))) {
-            return false;
-        }
-    }
-
-    return true;
+    return value.length !== 0 && RegExpPrototypeExec(nonTokenPattern, value) === null;
 }

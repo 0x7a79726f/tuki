@@ -1,8 +1,8 @@
 //! HTTP/1 head parsing for socket-preserving Node adapters.
 use tuki_core::{
-    bytes::{Bytes, with_bytes},
+    bytes::{with_bytes, with_bytes_mut},
     op,
-    values::{Ctx, Error, IntoJs, Result, Uint8Array, Value},
+    values::{Array, Ctx, Error, JsString, Result, Uint8Array, Value, Values},
 };
 
 struct ParsedHead {
@@ -74,52 +74,52 @@ pub fn parse_head<'js>(
     let Some(head) = parsed else {
         return Ok(ctx.undefined());
     };
-    vec![
-        (head.offset as u32).into_js(ctx)?,
-        (head.version as u32).into_js(ctx)?,
-        head.first.into_js(ctx)?,
-        head.second.into_js(ctx)?,
-        head.pairs.into_js(ctx)?,
-    ]
-    .into_js(ctx)
+    let result = Values::with_capacity(ctx, 5);
+
+    result.append(head.offset as u32)?;
+    result.append(u32::from(head.version))?;
+    result.append(head.first)?;
+    result.append(head.second)?;
+    result.append(head.pairs)?;
+
+    Ok(Array::from_values(ctx, &result)?.as_value())
 }
 
+/// Writes a head that JavaScript built from validated Latin-1 text to the start of `target`,
+/// one byte for each code unit. A body may follow in the rest of the buffer. Characters that
+/// can never appear in a head are still rejected here, so a validation mistake cannot put
+/// other bytes on the wire.
 #[op]
-pub fn serialize_head(line: String, pairs: Vec<String>) -> Result<Bytes> {
-    serialize(&line, &pairs)
+pub fn encode_head(target: Uint8Array<'_>, head: JsString<'_>) -> Result<()> {
+    head.with_utf8(|text| {
+        // SAFETY: `target` is a new Buffer that no JavaScript runs against during this call,
+        // and encoding runs Rust only, without allocating on the engine heap.
+        unsafe { with_bytes_mut(&target, |bytes| encode_latin1(text, bytes)) }?
+    })
 }
 
-fn serialize(line: &str, pairs: &[String]) -> Result<Bytes> {
-    if !pairs.len().is_multiple_of(2) {
-        return Err(Error::type_error("Invalid header pairs"));
-    }
-    let mut bytes = Vec::new();
-    append_header_text(&mut bytes, line)?;
-    bytes.extend_from_slice(b"\r\n");
-    for pair in pairs.as_chunks::<2>().0 {
-        http::HeaderName::from_bytes(pair[0].as_bytes()).map_err(|_| {
-            Error::message(format!("Invalid HTTP header name: {}", pair[0]))
-                .with_code("ERR_INVALID_HTTP_TOKEN")
-        })?;
-        bytes.extend_from_slice(pair[0].as_bytes());
-        bytes.extend_from_slice(b": ");
-        append_header_text(&mut bytes, &pair[1])?;
-        bytes.extend_from_slice(b"\r\n");
-    }
-    bytes.extend_from_slice(b"\r\n");
-    Ok(Bytes(bytes))
-}
-
-fn append_header_text(bytes: &mut Vec<u8>, text: &str) -> Result<()> {
-    for character in text.chars() {
+fn encode_latin1(text: &str, target: &mut [u8]) -> Result<()> {
+    for (index, character) in text.chars().enumerate() {
         let code = character as u32;
-        if code != 9 && !(32..=126).contains(&code) && !(128..=255).contains(&code) {
+
+        if code != 9
+            && code != 10
+            && code != 13
+            && !(32..=126).contains(&code)
+            && !(128..=255).contains(&code)
+        {
             return Err(
                 Error::message("Invalid character in HTTP head").with_code("ERR_INVALID_CHAR")
             );
         }
-        bytes.push(code as u8);
+
+        let Some(byte) = target.get_mut(index) else {
+            return Err(Error::range_error("HTTP head does not fit its buffer"));
+        };
+
+        *byte = code as u8;
     }
+
     Ok(())
 }
 
@@ -142,17 +142,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn serialized_heads_preserve_latin1_and_reject_injection() {
-        let pairs = vec!["X-Test".to_owned(), "value\u{00e9}\t".to_owned()];
+    fn encoded_heads_preserve_latin1_and_reject_other_characters() {
+        let head = "HTTP/1.1 200 OK\r\nX-Test: value\u{00e9}\t\r\n\r\n";
+        let mut output = vec![0; head.chars().count()];
 
-        let output = serialize("HTTP/1.1 200 OK", &pairs).unwrap();
+        encode_latin1(head, &mut output).unwrap();
 
-        assert_eq!(output.0, b"HTTP/1.1 200 OK\r\nX-Test: value\xe9\t\r\n\r\n");
-        assert!(serialize("HTTP/1.1 200 OK", &["invalid name".into(), "value".into()]).is_err());
-        assert!(serialize("HTTP/1.1 200 OK", &["X-Test".into()]).is_err());
-        for invalid in ["line\r\nbreak", "nul\0", "\u{007f}", "\u{0100}"] {
-            assert!(serialize("HTTP/1.1 200 OK", &["X-Test".into(), invalid.into()]).is_err());
+        assert_eq!(output, b"HTTP/1.1 200 OK\r\nX-Test: value\xe9\t\r\n\r\n");
+        for invalid in ["nul\0", "\u{007f}", "\u{0100}"] {
+            let mut output = vec![0; invalid.chars().count()];
+
+            assert!(encode_latin1(invalid, &mut output).is_err());
         }
+        assert!(encode_latin1("long", &mut [0; 3]).is_err());
+
+        let mut output = *b"headbody";
+
+        encode_latin1("HEAD", &mut output).unwrap();
+
+        assert_eq!(&output, b"HEADbody");
     }
 
     #[test]

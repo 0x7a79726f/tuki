@@ -192,10 +192,13 @@ function onceWrapper(emitter: any, name: string | symbol, listener: Function): L
 
 function emitTo(emitter: any, name: string | symbol, handler: Listener, args: unknown[]) {
     const result = ReflectApply(handler, emitter, args);
+    // Most listeners return undefined, so check the result before the capture option,
+    // like Node does.
     if (
-        emitter[capture] &&
+        result !== undefined &&
         result !== null &&
-        (typeof result === 'object' || typeof result === 'function')
+        (typeof result === 'object' || typeof result === 'function') &&
+        emitter[capture]
     ) {
         PromisePrototypeThen(PromiseResolve(result), undefined, (error) => {
             queueNextTick(() => {
@@ -249,16 +252,20 @@ prototype.emit = function emit(name, ...args) {
     }
     if (domain && domain !== activeDomain()) {
         domain.enter();
-        const result = ReflectApply(emitInternal, this, [name, ...args]);
+        const result = emitInternal(this, name, args);
         domain.exit();
         return result;
     }
-    return ReflectApply(emitInternal, this, [name, ...args]);
+    return emitInternal(this, name, args);
 };
-function emitInternal(this: any, name, ...args) {
-    const table = events(this);
-    if (name === 'error' && table[errorMonitor] !== undefined) this.emit(errorMonitor, ...args);
-    const handler = events(this)[name];
+// Takes the rest argument array of emit() itself, so listeners share it without a copy.
+function emitInternal(emitter: any, name: string | symbol, args: unknown[]): boolean {
+    let table = events(emitter);
+    if (name === 'error' && table[errorMonitor] !== undefined) {
+        emitter.emit(errorMonitor, ...args);
+        table = events(emitter);
+    }
+    const handler = table[name];
     if (handler === undefined) {
         if (name === 'error') {
             const value = args[0];
@@ -276,10 +283,10 @@ function emitInternal(this: any, name, ...args) {
         }
         return false;
     }
-    if (typeof handler === 'function') emitTo(this, name, handler, args);
+    if (typeof handler === 'function') emitTo(emitter, name, handler, args);
     else {
         const snapshot = ArrayPrototypeSlice(handler);
-        for (let i = 0; i < snapshot.length; i++) emitTo(this, name, snapshot[i], args);
+        for (let i = 0; i < snapshot.length; i++) emitTo(emitter, name, snapshot[i], args);
     }
     return true;
 }

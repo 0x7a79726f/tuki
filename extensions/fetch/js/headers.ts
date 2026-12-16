@@ -4,28 +4,36 @@
 // returns names in lowercase. Argument conversion loads the Web IDL conversions on first
 // use, before reading any argument.
 import { lazyModule } from 'tuki:core/lazy';
-import { fetchMarkUncloneable } from 'tuki:fetch/ops';
+import { fetchMarkUncloneable as importedFetchMarkUncloneable } from 'tuki:fetch/ops';
 import { primordials } from 'tuki:core/primordials';
-import { isToken } from 'tuki:webidl/mime';
+import { isToken as importedIsToken } from 'tuki:webidl/mime';
 export { isToken } from 'tuki:webidl/mime';
 import {
     defineInterface,
     illegalInvocation,
-    isObject,
-    requiredArguments,
+    isObject as importedIsObject,
+    requiredArguments as importedRequiredArguments,
 } from 'tuki:webidl/interfaces';
+
+// LibJS looks up an imported binding on every read. Module-local copies keep the imports
+// that run for every request cheap.
+const fetchMarkUncloneable = importedFetchMarkUncloneable;
+const isObject = importedIsObject;
+const requiredArguments = importedRequiredArguments;
+const isToken = importedIsToken;
 
 type Conversions = typeof import('tuki:webidl/conversions');
 
 const {
     ArrayPrototypeSort,
-    MapIteratorPrototypeNext,
-    MapPrototypeEntries,
     ObjectDefineProperty,
     ObjectGetPrototypeOf,
+    ObjectPrototypePropertyIsEnumerable,
     ObjectSetPrototypeOf,
     ReflectApply,
     ReflectDeleteProperty,
+    ReflectOwnKeys,
+    RegExpPrototypeExec,
     StringPrototypeCharCodeAt,
     StringPrototypeSlice,
     StringPrototypeToLowerCase,
@@ -53,15 +61,18 @@ const loadMime = lazyModule<typeof import('tuki:fetch/mime')>('tuki:fetch/mime')
 let conversionsCache: Conversions | undefined;
 
 export function conversions(): Conversions {
-    conversionsCache ??= loadConversions();
+    // Each read from a module namespace resolves the export again. A plain object copy
+    // keeps the frequent conversions cheap. The module exports no reassigned bindings.
+    conversionsCache ??= { ...loadConversions() };
 
     return conversionsCache;
 }
 
-// https://fetch.spec.whatwg.org/#token
-
-function isHttpWhitespace(code: number): boolean {
-    return code === 0x09 || code === 0x0a || code === 0x0d || code === 0x20;
+// Header strings are scanned with string indexing and RegExp exec. Both avoid an
+// uncurried method call for each code unit. Indices below the length always read the
+// string's own characters, so String.prototype cannot affect them.
+function isHttpWhitespace(character: string): boolean {
+    return character === '\t' || character === '\n' || character === '\r' || character === ' ';
 }
 
 // https://fetch.spec.whatwg.org/#concept-header-value-normalize
@@ -69,28 +80,22 @@ export function normalizeHeaderValue(value: string): string {
     let start = 0;
     let end = value.length;
 
-    while (start < end && isHttpWhitespace(StringPrototypeCharCodeAt(value, start))) {
+    while (start < end && isHttpWhitespace(value[start])) {
         start++;
     }
 
-    while (end > start && isHttpWhitespace(StringPrototypeCharCodeAt(value, end - 1))) {
+    while (end > start && isHttpWhitespace(value[end - 1])) {
         end--;
     }
 
     return start === 0 && end === value.length ? value : StringPrototypeSlice(value, start, end);
 }
 
+const invalidHeaderValuePattern = /[\0\n\r]/;
+
 // https://fetch.spec.whatwg.org/#header-value, for a value that is already normalized.
 function isHeaderValue(value: string): boolean {
-    for (let index = 0; index < value.length; index++) {
-        const code = StringPrototypeCharCodeAt(value, index);
-
-        if (code === 0x00 || code === 0x0a || code === 0x0d) {
-            return false;
-        }
-    }
-
-    return true;
+    return RegExpPrototypeExec(invalidHeaderValuePattern, value) === null;
 }
 
 function validateName(name: string): void {
@@ -99,10 +104,35 @@ function validateName(name: string): void {
     }
 }
 
-// https://fetch.spec.whatwg.org/#headers-validate
-function validate(record: HeadersRecord, name: string, value: string): void {
+// Lowercase forms of header names that passed validation. Servers send the same few names on
+// every response, so a name found here skips the token and ByteString checks and the
+// lowercase conversion. The limit keeps arbitrary names from growing the table without bound.
+const validatedNames = { __proto__: null } as Record<string, string>;
+const maxValidatedNames = 512;
+let validatedNameCount = 0;
+
+/** Validates a header name and returns its lowercase form. */
+function headerKey(name: string): string {
+    const known = validatedNames[name];
+
+    if (known !== undefined) {
+        return known;
+    }
+
     validateName(name);
 
+    const key = StringPrototypeToLowerCase(name);
+
+    if (validatedNameCount < maxValidatedNames) {
+        validatedNames[name] = key;
+        validatedNameCount++;
+    }
+
+    return key;
+}
+
+// https://fetch.spec.whatwg.org/#headers-validate, for a name that is already valid.
+function validateValue(record: HeadersRecord, name: string, value: string): void {
     if (!isHeaderValue(value)) {
         throw new TypeError(`Invalid header value for "${name}"`);
     }
@@ -110,6 +140,12 @@ function validate(record: HeadersRecord, name: string, value: string): void {
     if (record.guard === 'immutable') {
         throw new TypeError('Headers are immutable');
     }
+}
+
+// https://fetch.spec.whatwg.org/#headers-validate
+function validate(record: HeadersRecord, name: string, value: string): void {
+    validateName(name);
+    validateValue(record, name, value);
 }
 
 // https://fetch.spec.whatwg.org/#cors-unsafe-request-header-byte
@@ -264,10 +300,9 @@ export function appendHeaderUnchecked(record: HeadersRecord, name: string, value
 // https://fetch.spec.whatwg.org/#concept-headers-append
 export function appendHeader(record: HeadersRecord, name: string, value: string): void {
     const normalized = normalizeHeaderValue(value);
+    const lowercase = headerKey(name);
 
-    validate(record, name, normalized);
-
-    const lowercase = StringPrototypeToLowerCase(name);
+    validateValue(record, name, normalized);
 
     if (record.guard === 'request-no-cors') {
         const current = getHeader(record, lowercase);
@@ -330,18 +365,28 @@ export function toHeadersInit(value: unknown, context: string): string[][] {
         );
     }
 
-    const record = convert.toRecord(value, convert.toByteString, convert.toByteString, context);
-    const iterator = MapPrototypeEntries(record);
+    // This is the record<ByteString, ByteString> conversion. The ByteString conversion of
+    // a string key returns the key itself, and own keys are unique, so the converted
+    // keys never repeat and the pairs need no ordered map.
+    const keys = ReflectOwnKeys(value);
     const pairs: string[][] = [];
 
-    while (true) {
-        const entry = MapIteratorPrototypeNext(iterator);
+    for (let index = 0; index < keys.length; index++) {
+        const key = keys[index];
 
-        if (entry.done) {
-            break;
+        if (!ObjectPrototypePropertyIsEnumerable(value, key)) {
+            continue;
         }
 
-        pairs[pairs.length] = [entry.value[0], entry.value[1]];
+        // A validated name is a ByteString. A symbol key is never found, and it fails the
+        // string conversion.
+        const name =
+            validatedNames[key as string] === undefined
+                ? convert.toByteString(key, `${context} key`)
+                : (key as string);
+        const headerValue = convert.toByteString(value[key], `${context}[${name}]`);
+
+        pairs[pairs.length] = [name, headerValue];
     }
 
     return pairs;

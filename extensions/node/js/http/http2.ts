@@ -625,8 +625,16 @@ export class Http2Server extends Emitter {
                 undefined,
                 Promise.resolve(source),
                 undefined,
-                (response, end) =>
-                    serverRespond(ticket, Number(response[':status']), pairs(response), !end),
+                (response, end) => {
+                    const flat = pairs(response);
+                    const names: string[] = [];
+                    const values: string[] = [];
+                    for (let i = 0; i < flat.length; i += 2) {
+                        names[names.length] = flat[i];
+                        values[values.length] = flat[i + 1];
+                    }
+                    return serverRespond(ticket, Number(response[':status']), names, values, !end);
+                },
             );
             stream.pending = false;
             stream.on('finish', () => {

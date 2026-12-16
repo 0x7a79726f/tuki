@@ -5,16 +5,23 @@ import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
 import {
     Request,
     Response,
-    createIncomingRequest,
-    isResponse,
-    responseForHttp,
+    createIncomingRequest as importedCreateIncomingRequest,
+    isResponse as importedIsResponse,
+    responseForHttp as importedResponseForHttp,
 } from 'tuki:fetch/interfaces';
-import { headersRecord } from 'tuki:fetch/headers';
-import { bodyStream, isBodyUnusable, takeFixedBody } from 'tuki:fetch/body';
-import { createAbortSignal, signalAbort } from 'tuki:events/algorithms';
+import { headersRecord as importedHeadersRecord } from 'tuki:fetch/headers';
+import {
+    bodyStream,
+    isBodyUnusable as importedIsBodyUnusable,
+    takeFixedBody as importedTakeFixedBody,
+} from 'tuki:fetch/body';
+import {
+    createAbortSignal as importedCreateAbortSignal,
+    signalAbort,
+} from 'tuki:events/algorithms';
 import { URL } from 'tuki:url/private';
 import {
-    createNativeReadableStream,
+    createNativeReadableStream as importedCreateNativeReadableStream,
     createNativeWritableStream,
     abortNativeReadableStream,
     pipeReadableToWritable,
@@ -23,17 +30,35 @@ import {
 import {
     serverBind,
     serverRun,
-    serverNextBatch,
+    serverNextBatch as importedServerNextBatch,
     serverStop,
     serverRef,
     serverPending,
-    requestDone,
-    requestStatus,
-    requestHeaders,
+    requestDone as importedRequestDone,
+    requestStatus as importedRequestStatus,
+    requestHeaders as importedRequestHeaders,
     requestPeer,
-    serverRespond,
-    requestFail,
+    serverRespond as importedServerRespond,
+    requestFail as importedRequestFail,
 } from 'tuki:http/ops';
+
+// LibJS looks up an imported binding on every read. Module-local copies keep the imports
+// that run for every request cheap. The copied let exports are assigned while their own
+// modules evaluate, before this module runs.
+const headersRecord = importedHeadersRecord;
+const createIncomingRequest = importedCreateIncomingRequest;
+const isResponse = importedIsResponse;
+const responseForHttp = importedResponseForHttp;
+const isBodyUnusable = importedIsBodyUnusable;
+const takeFixedBody = importedTakeFixedBody;
+const serverNextBatch = importedServerNextBatch;
+const serverRespond = importedServerRespond;
+const requestFail = importedRequestFail;
+const requestHeaders = importedRequestHeaders;
+const requestStatus = importedRequestStatus;
+const requestDone = importedRequestDone;
+const createAbortSignal = importedCreateAbortSignal;
+const createNativeReadableStream = importedCreateNativeReadableStream;
 
 const {
     ReflectApply,
@@ -394,12 +419,8 @@ export class Server {
         getSignal: () => ReturnType<typeof createAbortSignal>,
     ): void | Promise<void> {
         const state = responseForHttp(response);
+        // The native call only reads the header list, so it receives the list's own arrays.
         const headers = headersRecord(state.headers);
-        const pairs: string[] = [];
-        for (let i = 0; i < headers.names.length; i++) {
-            pairs[pairs.length] = headers.names[i];
-            pairs[pairs.length] = headers.values[i];
-        }
         // Do not materialize streams for finite bodies that have never been exposed.
         const fixed =
             state.body !== null &&
@@ -410,11 +431,18 @@ export class Server {
                 ? takeFixedBody(state.body)
                 : undefined;
         if (fixed !== undefined) {
-            serverRespond(ticket, state.status, pairs, true, fixed);
+            serverRespond(ticket, state.status, headers.names, headers.values, true, fixed);
             return;
         }
         const body = state.body === null ? null : bodyStream(state.body);
-        const sink = serverRespond(ticket, state.status, pairs, body !== null, undefined);
+        const sink = serverRespond(
+            ticket,
+            state.status,
+            headers.names,
+            headers.values,
+            body !== null,
+            undefined,
+        );
         if (body !== null) {
             if (sink !== null) {
                 return pipeReadableToWritable(body, createNativeWritableStream(sink), getSignal());

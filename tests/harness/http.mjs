@@ -49,7 +49,9 @@ export async function httpConnection(port) {
             const response = new Promise((resolve, reject) => {
                 pending = { resolve, reject };
             });
-            let request = `${method} ${path} HTTP/1.1\r\nHost: localhost\r\n`;
+            let request = `${method} ${path} HTTP/1.1\r\n`;
+            const names = Object.keys(headers).map((name) => name.toLowerCase());
+            if (!names.includes('host')) request += 'Host: localhost\r\n';
             for (const [name, value] of Object.entries(headers)) request += `${name}: ${value}\r\n`;
             socket.write(request + '\r\n' + body);
             receive();

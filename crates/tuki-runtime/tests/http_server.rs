@@ -3,6 +3,10 @@
 mod support;
 use support::Fixture;
 
+#[path = "support/paths.rs"]
+mod paths;
+use paths::js_path;
+
 #[tokio::test]
 async fn http_server_lifecycle_and_streaming() {
     let mut runtime = tuki_runtime::builder().build().unwrap();
@@ -297,4 +301,102 @@ async fn http_server_lazy_request_metadata_survives_response() {
         )
         .await
         .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn http_server_runs_on_a_multi_threaded_host_runtime() {
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+    Fixture::new()
+        .run_entry(
+            &mut runtime,
+            "multi-thread.mjs",
+            r#"
+        import { serve } from 'tuki:http';
+        const server = serve({
+            hostname: '127.0.0.1', port: 0,
+            fetch: (request) => new Response(new URL(request.url).pathname),
+        });
+        try {
+            const responses = await Promise.all(
+                Array.from({ length: 20 }, (_, i) => fetch(new URL('/' + i, server.url))),
+            );
+            for (let i = 0; i < responses.length; i++) {
+                equal(await responses[i].text(), '/' + i);
+            }
+        } finally {
+            await server.stop(true);
+        }
+    "#,
+        )
+        .await
+        .unwrap();
+}
+
+// Connections run on a separate I/O runtime when the host runtime is single-threaded.
+// Dropping the Tuki runtime must still close them and release the listener, even while
+// a request waits for JavaScript that no longer runs.
+#[tokio::test]
+async fn dropping_a_runtime_closes_its_server_connections() {
+    use std::{
+        io::{ErrorKind, Read, Write},
+        net::{TcpListener, TcpStream},
+        time::{Duration, Instant},
+    };
+
+    let fixture = Fixture::new();
+    let port_file = fixture.path("port");
+    let mut runtime = tuki_runtime::builder().build().unwrap();
+
+    fixture
+        .run_entry(
+            &mut runtime,
+            "pending.mjs",
+            &format!(
+                r#"
+        import {{ writeFileSync }} from 'node:fs';
+        import {{ serve }} from 'tuki:http';
+        const server = serve({{
+            hostname: '127.0.0.1', port: 0,
+            fetch: () => new Promise(() => {{}}),
+        }});
+        server.unref();
+        writeFileSync({}, String(server.port));
+    "#,
+                js_path(&port_file),
+            ),
+        )
+        .await
+        .unwrap();
+
+    let port: u16 = std::fs::read_to_string(&port_file)
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+
+    client
+        .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    drop(runtime);
+
+    let mut buffer = [0; 1024];
+
+    loop {
+        match client.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(_) => continue,
+            Err(error) if error.kind() == ErrorKind::ConnectionReset => break,
+            Err(error) => panic!("The connection stayed open: {error}"),
+        }
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+
+    while TcpListener::bind(("127.0.0.1", port)).is_err() {
+        assert!(Instant::now() < deadline, "The listener was not released");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

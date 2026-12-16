@@ -228,6 +228,7 @@ const primordials = Object.freeze({
     MapPrototypeHas: uncurryThis(Map.prototype.has),
     MapPrototypeDelete: uncurryThis(Map.prototype.delete),
     MapPrototypeEntries: uncurryThis(Map.prototype.entries),
+    MapPrototypeForEach: uncurryThis(Map.prototype.forEach),
     MapPrototypeGetSize: uncurryGetter(Map.prototype, 'size'),
     MapIteratorPrototypeNext: uncurryThis(MapIteratorPrototype.next),
 

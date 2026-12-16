@@ -16,6 +16,18 @@ pub trait FromJs<'js>: Sized {
 /// Convert a Rust value to a JavaScript value.
 pub trait IntoJs<'js> {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>>;
+
+    /// Append the converted value to `values`, as arrays are built. Strings override this
+    /// to store the engine value directly. The list is already visible to the collector,
+    /// so rooting each element separately would only be undone right away.
+    fn push_to(self, values: &Values<'js>) -> Result<()>
+    where
+        Self: Sized,
+    {
+        let value = self.into_js(values.ctx)?;
+
+        values.push(value)
+    }
 }
 
 /// An argument that may be absent or undefined.
@@ -392,17 +404,35 @@ impl<'js> IntoJs<'js> for String {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
         Ok(ctx.string(&self))
     }
+
+    fn push_to(self, values: &Values<'js>) -> Result<()> {
+        values.push_string(&self);
+
+        Ok(())
+    }
 }
 
 impl<'js> IntoJs<'js> for &str {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
         Ok(ctx.string(self))
     }
+
+    fn push_to(self, values: &Values<'js>) -> Result<()> {
+        values.push_string(self);
+
+        Ok(())
+    }
 }
 
 impl<'js> IntoJs<'js> for &String {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
         Ok(ctx.string(self))
+    }
+
+    fn push_to(self, values: &Values<'js>) -> Result<()> {
+        values.push_string(self);
+
+        Ok(())
     }
 }
 

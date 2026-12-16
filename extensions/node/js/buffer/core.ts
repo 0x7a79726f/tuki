@@ -2032,3 +2032,5 @@ export const bufferToString: (
 export const bufferSlice = Buffer.prototype.slice;
 export const bufferConcat = Buffer.concat;
 export const fromBytes = wrap;
+// Captured because the `prototype` property of the exported Buffer function is writable.
+export const bufferPrototype = FastBuffer.prototype;

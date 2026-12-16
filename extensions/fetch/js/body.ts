@@ -12,7 +12,7 @@ import {
     blobHandle,
     blobSourceHandle,
     blobType,
-    isBlob,
+    isBlob as importedIsBlob,
     readBlobBytes,
     readBlobText,
     retypeBlob,
@@ -20,10 +20,14 @@ import {
 import type { Blob, File } from 'tuki:blob/private';
 import { TextDecoder, decodeWith, encodeUtf8 } from 'tuki:encoding/mod';
 import { multipartBoundary, multipartParse } from 'tuki:fetch/ops';
-import { conversions } from 'tuki:fetch/headers';
+import { conversions as importedConversions } from 'tuki:fetch/headers';
 import type { HeadersRecord } from 'tuki:fetch/headers';
 import { essence, extractMimeType, serializeMimeType } from 'tuki:fetch/mime';
-import { createFormData, formDataEntries, isFormData } from 'tuki:fetch/interfaces';
+import {
+    createFormData,
+    formDataEntries,
+    isFormData as importedIsFormData,
+} from 'tuki:fetch/interfaces';
 import type { FormData } from 'tuki:fetch/interfaces';
 import {
     createBytesReadableStream,
@@ -31,7 +35,7 @@ import {
     createReadableStreamFromIterable,
     createTransformStream,
     enqueue,
-    isReadableStream,
+    isReadableStream as importedIsReadableStream,
     isReadableStreamDisturbed,
     isReadableStreamLocked,
     pipeThroughTransform,
@@ -39,10 +43,24 @@ import {
     teeReadableStream,
 } from 'tuki:streams/private';
 import type { ReadableStream } from 'tuki:streams/private';
-import { isURLSearchParams, parseURLEncoded, serializeURLSearchParams } from 'tuki:url/private';
+import {
+    isURLSearchParams as importedIsURLSearchParams,
+    parseURLEncoded,
+    serializeURLSearchParams,
+} from 'tuki:url/private';
+
+// LibJS looks up an imported binding on every read. Module-local copies keep the imports
+// that run for every request cheap. The copied let exports are assigned while their own
+// modules evaluate, before this module runs.
+const conversions = importedConversions;
+const isBlob = importedIsBlob;
+const isFormData = importedIsFormData;
+const isReadableStream = importedIsReadableStream;
+const isURLSearchParams = importedIsURLSearchParams;
 
 const {
     ArrayBufferByteLength,
+    ArrayBufferIsView,
     JSONParse,
     MapPrototypeGet,
     MapPrototypeHas,
@@ -95,6 +113,12 @@ export function toBodyInit(value: unknown, context: string): unknown {
         return convert.toUSVString(value, context);
     }
 
+    // Views are the most common binary body. A view has none of the internal slots of the
+    // other members, so testing it first selects the same member.
+    if (ArrayBufferIsView(value)) {
+        return convert.toBufferSource(value, context);
+    }
+
     if (isReadableStream(value) || isBlob(value) || isFormData(value)) {
         return value;
     }
@@ -125,7 +149,7 @@ function iterableChunk(chunk: unknown, context: string): Uint8Array {
 
     if (chunk !== null && typeof chunk === 'object' && convert.isBufferSource(chunk)) {
         // Copy, because the producer may reuse its buffer after yielding it.
-        return new Uint8Array(convert.bufferSourceView(chunk as ArrayBufferView | ArrayBuffer));
+        return convert.bufferSourceCopy(chunk as ArrayBufferView | ArrayBuffer);
     }
 
     throw new TypeError(`${context}: An async iterable body must yield strings or bytes`);
@@ -192,6 +216,10 @@ export function extractBody(object: unknown, keepalive: boolean): ExtractedBody 
         return { body: lazyBody(object), type: 'text/plain;charset=UTF-8' };
     }
 
+    if (ArrayBufferIsView(object)) {
+        return bufferSourceBody(object as ArrayBufferView);
+    }
+
     if (isReadableStream(object)) {
         if (keepalive) {
             throw new TypeError('A keepalive request cannot have a ReadableStream body');
@@ -229,11 +257,12 @@ export function extractBody(object: unknown, keepalive: boolean): ExtractedBody 
         };
     }
 
-    // A buffer source. The bytes are copied, so later changes to the buffer do not affect
-    // the body.
-    const view = conversions().bufferSourceView(object as ArrayBufferView | ArrayBuffer);
+    return bufferSourceBody(object as ArrayBuffer);
+}
 
-    return { body: lazyBody(new Uint8Array(view)), type: null };
+// The bytes are copied, so later changes to the buffer do not affect the body.
+function bufferSourceBody(source: ArrayBufferView | ArrayBuffer): ExtractedBody {
+    return { body: lazyBody(conversions().bufferSourceCopy(source)), type: null };
 }
 
 // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#multipart/form-data-encoding-algorithm

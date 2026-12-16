@@ -12,7 +12,16 @@ import {
 } from 'tuki:node-stream/cluster-worker';
 import { platform } from 'tuki:node/process-core';
 import { queueNextTick } from 'tuki:node/ops';
-import * as tcp from 'tuki:tcp/private';
+import {
+    accept as tcpAccept,
+    bindOptions as tcpBindOptions,
+    bindPath as tcpBindPath,
+    closeListener as tcpCloseListener,
+    closeSocket as tcpCloseSocket,
+    refListener as tcpRefListener,
+    upgrade as tcpUpgrade,
+} from 'tuki:tcp/private';
+import type * as tcp from 'tuki:tcp/private';
 import type { PreparedTLS } from 'tuki:tls/private';
 import { Socket, acceptSocket } from 'tuki:node-net/socket';
 import { options, port, addressObject, systemError, unsupported } from 'tuki:node-net/common';
@@ -125,7 +134,7 @@ export class Server extends Emitter {
         this.#starting = true;
         this.#acceptDone = false;
         PromisePrototypeThen(
-            tcp.bindPath(path, backlog, readableAll, writableAll),
+            tcpBindPath(path, backlog, readableAll, writableAll),
             (bound) => this.#bound(bound[0], bound[1], false),
             (error) => this.#listenFailed(error, callback, path),
         );
@@ -165,10 +174,10 @@ export class Server extends Emitter {
         }
         let bound: tcp.Listener;
         try {
-            bound = await tcp.bindOptions(host, p, backlog, ipv6Only, reusePort);
+            bound = await tcpBindOptions(host, p, backlog, ipv6Only, reusePort);
         } catch (error) {
             if (!fallback) throw error;
-            bound = await tcp.bindOptions('0.0.0.0', p, backlog, false, reusePort);
+            bound = await tcpBindOptions('0.0.0.0', p, backlog, false, reusePort);
         }
         const [handle, address] = bound;
         clusterServerBound(this, address);
@@ -179,18 +188,18 @@ export class Server extends Emitter {
         this.#handle = handle;
         this.#address = address;
         if (this.#closing) {
-            tcp.closeListener(handle);
+            tcpCloseListener(handle);
             this.#handle = null;
             this.#acceptDone = true;
             this.#settle();
             return;
         }
-        tcp.refListener(handle, this.#referenced);
+        tcpRefListener(handle, this.#referenced);
         // Start the accept task before delivering listening; this preserves liveness
         // even when a listener immediately calls close() or unref().
         PromisePrototypeThen(this.#accept(handle), noop, (error) => {
             if (this.#handle === handle) {
-                tcp.closeListener(handle);
+                tcpCloseListener(handle);
                 this.#handle = null;
                 unregisterClusterServer(this, error);
             }
@@ -208,14 +217,14 @@ export class Server extends Emitter {
     }
     async #accept(handle: unknown) {
         while (!this.#closing && this.#handle === handle) {
-            const connection = await tcp.accept(handle);
+            const connection = await tcpAccept(handle);
             if (connection === undefined) break;
             if (this.#closing || this.#handle !== handle) {
-                tcp.closeSocket(connection[0]);
+                tcpCloseSocket(connection[0]);
                 break;
             }
             if (this.maxConnections !== undefined && this.#connections >= this.maxConnections) {
-                tcp.closeSocket(connection[0]);
+                tcpCloseSocket(connection[0]);
                 const local = connection[1];
                 const remote = connection[2];
                 this.emit('drop', {
@@ -229,7 +238,7 @@ export class Server extends Emitter {
                 continue;
             }
             if (this.#tls !== undefined && this.#pendingTLS >= 128) {
-                tcp.closeSocket(connection[0]);
+                tcpCloseSocket(connection[0]);
                 continue;
             }
             const options = {
@@ -265,9 +274,9 @@ export class Server extends Emitter {
     async #secureConnection(socket: Socket, connection: tcp.Connection, hooks: TLSHooks) {
         let secured: tcp.Connection;
         try {
-            secured = await tcp.upgrade(connection, hooks.context());
+            secured = await tcpUpgrade(connection, hooks.context());
         } catch (error) {
-            tcp.closeSocket(connection[0]);
+            tcpCloseSocket(connection[0]);
             this.#connections--;
             this.#settle();
             this.emit('tlsClientError', systemError(error), socket);
@@ -312,7 +321,7 @@ export class Server extends Emitter {
             this.removeListener('listening', this.#listenCallback);
         this.#listenCallback = undefined;
         if (this.#handle !== null) {
-            tcp.closeListener(this.#handle);
+            tcpCloseListener(this.#handle);
             this.#handle = null;
             releaseClusterEndpoint(this);
         }
@@ -344,12 +353,12 @@ export class Server extends Emitter {
     }
     ref(): this {
         this.#referenced = true;
-        if (this.#handle !== null) tcp.refListener(this.#handle, true);
+        if (this.#handle !== null) tcpRefListener(this.#handle, true);
         return this;
     }
     unref(): this {
         this.#referenced = false;
-        if (this.#handle !== null) tcp.refListener(this.#handle, false);
+        if (this.#handle !== null) tcpRefListener(this.#handle, false);
         return this;
     }
 }

@@ -1,20 +1,22 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
     rc::{Rc, Weak},
 };
 
 use libjs_rust::api::{self, CellHeader, CellRoot, Gc, GcWeak, Module};
+use rustc_hash::FxHashMap;
 
 use super::{Ctx, Error, FromJs, Result, Value};
 
 /// VM-owned roots are revoked before destruction, including forgotten public handles.
+/// Every rooted value from a native call registers here, so the maps hash their
+/// address keys with FxHash instead of SipHash. Addresses are not attacker-chosen.
 #[derive(Default)]
 pub(crate) struct RootRegistry {
     revoked: Cell<bool>,
-    slots: RefCell<HashMap<usize, Weak<RootSlot>>>,
-    modules: RefCell<HashMap<usize, Weak<ModuleRoot>>>,
-    weak_values: RefCell<HashMap<usize, Weak<WeakSlot>>>,
+    slots: RefCell<FxHashMap<usize, Weak<RootSlot>>>,
+    modules: RefCell<FxHashMap<usize, Weak<ModuleRoot>>>,
+    weak_values: RefCell<FxHashMap<usize, Weak<WeakSlot>>>,
 }
 
 impl RootRegistry {

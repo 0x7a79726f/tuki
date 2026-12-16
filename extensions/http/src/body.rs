@@ -5,11 +5,11 @@ use std::{
     pin::Pin,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
     },
     task::{Context, Poll},
 };
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::PollSender;
 use tuki_streams::native::{ByteSink, ByteSource, Bytes};
 
@@ -32,24 +32,73 @@ impl ByteSource for IncomingSource {
     }
 }
 
+const PENDING: u8 = 0;
+const COMPLETED: u8 = 1;
+const ABORTED: u8 = 2;
+
+/// Whether a response was sent completely. It is set once, when the request's lifetime
+/// ends. Most requests are never awaited, so setting it notifies only when a task waits.
+pub struct RequestCompletion {
+    state: AtomicU8,
+    waiting: AtomicBool,
+    notify: Notify,
+}
+
+impl RequestCompletion {
+    /// `None` while the response is in progress.
+    pub fn status(&self) -> Option<bool> {
+        match self.state.load(Ordering::SeqCst) {
+            PENDING => None,
+            state => Some(state == COMPLETED),
+        }
+    }
+
+    pub async fn wait(&self) -> bool {
+        // The flag is set before the state is read, and finish() stores the state before
+        // reading the flag. Either finish() sees the flag and notifies the registered
+        // waiter, or this task sees the final state.
+        self.waiting.store(true, Ordering::SeqCst);
+        let notified = self.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if let Some(completed) = self.status() {
+            return completed;
+        }
+        notified.await;
+        self.status().unwrap_or(false)
+    }
+
+    fn finish(&self, completed: bool) {
+        let state = if completed { COMPLETED } else { ABORTED };
+        self.state.store(state, Ordering::SeqCst);
+        if self.waiting.load(Ordering::SeqCst) {
+            self.notify.notify_waiters();
+        }
+    }
+}
+
 /// Kept alive from dispatch until Hyper finishes or drops the response.
 pub struct RequestLifetime {
     pending: Arc<AtomicUsize>,
-    done: watch::Sender<Option<bool>>,
+    done: Arc<RequestCompletion>,
     completed: bool,
 }
 
 impl RequestLifetime {
-    pub fn new(pending: Arc<AtomicUsize>) -> (Self, watch::Receiver<Option<bool>>) {
-        let (done, rx) = watch::channel(None);
+    pub fn new(pending: Arc<AtomicUsize>) -> (Self, Arc<RequestCompletion>) {
+        let done = Arc::new(RequestCompletion {
+            state: AtomicU8::new(PENDING),
+            waiting: AtomicBool::new(false),
+            notify: Notify::new(),
+        });
         pending.fetch_add(1, Ordering::Relaxed);
         (
             Self {
                 pending,
-                done,
+                done: done.clone(),
                 completed: false,
             },
-            rx,
+            done,
         )
     }
 
@@ -61,7 +110,7 @@ impl RequestLifetime {
 impl Drop for RequestLifetime {
     fn drop(&mut self) {
         self.pending.fetch_sub(1, Ordering::Relaxed);
-        self.done.send_replace(Some(self.completed));
+        self.done.finish(self.completed);
     }
 }
 

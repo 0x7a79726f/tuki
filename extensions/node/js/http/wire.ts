@@ -1,14 +1,21 @@
 // HTTP/1 message framing over an existing Node socket. Head parsing is native.
 import { Buffer } from 'node:buffer';
+import { bufferAllocUnsafe } from 'tuki:node/buffer';
 import { primordials } from 'tuki:core/primordials';
-import { parseHead, serializeHead } from 'tuki:http/ops';
+import { parseHead, encodeHead } from 'tuki:http/ops';
 
 const {
     ArrayPrototypeIncludes,
     ArrayPrototypePush,
+    Number,
+    NumberIsSafeInteger,
     ObjectHasOwn,
     RegExpPrototypeExec,
+    StringPrototypeSplit,
     StringPrototypeToLowerCase,
+    StringPrototypeTrim,
+    TypedArrayByteLength,
+    TypedArraySet,
 } = primordials;
 const headerNamePattern = /^[!#$%&'*+\-.^_\x60|~0-9A-Za-z]+$/;
 const invalidHeaderValuePattern = /[^\t\x20-\x7e\x80-\xff]/;
@@ -16,6 +23,7 @@ const decimalPattern = /^[0-9]+$/;
 const hexPattern = /^[0-9a-fA-F]+$/;
 
 export const maxHeaderSize = 16 * 1024;
+const emptyBuffer = Buffer.alloc(0);
 export function httpError(code: string, message: string): Error {
     const error: any = new Error(message);
     error.code = code;
@@ -24,6 +32,32 @@ export function httpError(code: string, message: string): Error {
 export function validateHeaderName(name: string): void {
     if (typeof name !== 'string' || RegExpPrototypeExec(headerNamePattern, name) === null)
         throw httpError('ERR_INVALID_HTTP_TOKEN', 'Invalid HTTP header name: ' + name);
+}
+
+// Lowercase forms of header names that passed validation. Servers set the same few names on
+// every response, so a lookup here replaces the pattern check and the lowercase conversion.
+// The limit keeps arbitrary names from growing the table without bound.
+const validatedNames = { __proto__: null } as Record<string, string>;
+const maxValidatedNames = 512;
+let validatedNameCount = 0;
+
+/** Validates a header name and returns its lowercase form. */
+export function headerKey(name: string): string {
+    // Only a string may be used as a key, because a key conversion can call user code.
+    const known = typeof name === 'string' ? validatedNames[name] : undefined;
+
+    if (known !== undefined) return known;
+
+    validateHeaderName(name);
+
+    const key = StringPrototypeToLowerCase(name);
+
+    if (validatedNameCount < maxValidatedNames) {
+        validatedNames[name] = key;
+        validatedNameCount++;
+    }
+
+    return key;
 }
 export function validateHeaderValue(name: string, value: any): void {
     if (value === undefined)
@@ -82,43 +116,79 @@ export function headerObject(pairs: string[]): any {
 
     return result;
 }
-export function tokens(value: any): string[] {
-    if (value === undefined || value === null || value === '') return [];
-    return String(value ?? '')
-        .toLowerCase()
-        .split(',')
-        .map((x) => x.trim());
-}
-export function framing(pairs: string[]): { chunked: boolean; length: number | undefined } {
-    let length: number | undefined;
-    let chunked = false;
-    for (let i = 0; i < pairs.length; i += 2) {
-        const name = pairs[i].toLowerCase(),
-            value = pairs[i + 1].trim();
-        if (name === 'content-length') {
-            if (
-                length !== undefined ||
-                RegExpPrototypeExec(decimalPattern, value) === null ||
-                !Number.isSafeInteger(Number(value))
-            )
-                throw httpError(
-                    'HPE_UNEXPECTED_CONTENT_LENGTH',
-                    'Invalid or duplicate Content-Length',
-                );
-            length = Number(value);
-        }
-        if (name === 'transfer-encoding') {
-            if (chunked || value.toLowerCase() !== 'chunked')
-                throw httpError('HPE_INVALID_TRANSFER_ENCODING', 'Unsupported Transfer-Encoding');
-            chunked = true;
-        }
+// Whether a comma-separated header value such as Connection lists `token`, which must be
+// lowercase. Most values hold a single token, so that case avoids splitting the list.
+export function hasToken(value: any, token: string): boolean {
+    if (value === undefined || value === null || value === '') return false;
+
+    const list = StringPrototypeToLowerCase(String(value));
+
+    if (list === token) return true;
+
+    const items = StringPrototypeSplit(list, ',');
+
+    for (let index = 0; index < items.length; index++) {
+        if (StringPrototypeTrim(items[index]) === token) return true;
     }
-    if (chunked && length !== undefined)
+
+    return false;
+}
+export type Framing = { chunked: boolean; length: number | undefined };
+
+/** Records a Content-Length or Transfer-Encoding header. `name` must be lowercase. */
+export function frameHeader(frame: Framing, name: string, value: string): void {
+    if (name === 'content-length') {
+        const length = StringPrototypeTrim(value);
+
+        if (
+            frame.length !== undefined ||
+            RegExpPrototypeExec(decimalPattern, length) === null ||
+            !NumberIsSafeInteger(Number(length))
+        )
+            throw httpError('HPE_UNEXPECTED_CONTENT_LENGTH', 'Invalid or duplicate Content-Length');
+        frame.length = Number(length);
+    } else if (name === 'transfer-encoding') {
+        if (frame.chunked || StringPrototypeToLowerCase(StringPrototypeTrim(value)) !== 'chunked')
+            throw httpError('HPE_INVALID_TRANSFER_ENCODING', 'Unsupported Transfer-Encoding');
+        frame.chunked = true;
+    }
+}
+export function checkFraming(frame: Framing): void {
+    if (frame.chunked && frame.length !== undefined)
         throw httpError(
             'HPE_UNEXPECTED_CONTENT_LENGTH',
             'Transfer-Encoding conflicts with Content-Length',
         );
-    return { chunked, length };
+}
+export function framing(pairs: string[]): Framing {
+    const frame: Framing = { chunked: false, length: undefined };
+
+    for (let i = 0; i < pairs.length; i += 2) {
+        const name = pairs[i];
+
+        // Only the lengths of content-length and transfer-encoding need a closer look.
+        if (name.length === 14 || name.length === 17) {
+            frameHeader(frame, StringPrototypeToLowerCase(name), pairs[i + 1]);
+        }
+    }
+
+    checkFraming(frame);
+
+    return frame;
+}
+/** One `name: value` line of a head, after validating the value as Node does on send. */
+export function headerLine(name: string, value: string): string {
+    if (RegExpPrototypeExec(invalidHeaderValuePattern, value) !== null)
+        throw httpError('ERR_INVALID_CHAR', 'Invalid character in header ' + name);
+
+    return name + ': ' + value + '\r\n';
+}
+/** Validates a request or status line before it starts a head. */
+export function headLine(line: string): string {
+    if (RegExpPrototypeExec(invalidHeaderValuePattern, line) !== null)
+        throw httpError('ERR_INVALID_CHAR', 'Invalid character in HTTP head');
+
+    return line + '\r\n';
 }
 export type Head = {
     version: string;
@@ -136,12 +206,14 @@ export class Parser {
     private body: any;
     private stopped = false;
     private blocked = false;
+    private socketPaused = false;
     private pumping = false;
     private eof = false;
     private onData = (bytes: any) => {
         if (this.stopped) return;
         this.buffer = this.buffer.length === 0 ? bytes : Buffer.concat([this.buffer, bytes]);
-        this.pump();
+        if (this.blocked) this.pauseSocket();
+        else this.pump();
     };
     private onEnd = () => {
         this.eof = true;
@@ -164,28 +236,44 @@ export class Parser {
         this.socket.removeListener('end', this.onEnd);
         const head = this.buffer;
         this.buffer = Buffer.alloc(0);
-        return head;
+        // The shared empty buffer must not reach user code.
+        return head === emptyBuffer ? Buffer.alloc(0) : head;
     }
+    // The socket is paused only when data arrives while parsing is blocked. A client rarely
+    // sends its next request before the current response ends, and pausing a socket
+    // for every request is expensive.
     pause(): void {
         this.blocked = true;
-        this.socket.pause();
     }
     resume(): void {
         if (this.stopped) return;
         this.blocked = false;
         this.pump();
-        if (!this.blocked && !this.stopped) this.socket.resume();
+        if (!this.blocked && !this.stopped && this.socketPaused) {
+            this.socketPaused = false;
+            this.socket.resume();
+        }
+    }
+    private pauseSocket(): void {
+        if (this.socketPaused) return;
+        this.socketPaused = true;
+        this.socket.pause();
     }
     private consume(n: number): any {
         const bytes = this.buffer.subarray(0, n);
-        this.buffer = this.buffer.subarray(n);
+        this.skip(n);
         return bytes;
+    }
+    // Drops bytes without creating a view of them. Creating views is expensive in LibJS,
+    // and a request usually leaves nothing behind its head.
+    private skip(n: number): void {
+        this.buffer = n === this.buffer.length ? emptyBuffer : this.buffer.subarray(n);
     }
     private push(n: number): void {
         if (n === 0) return;
         if (!this.body.push(this.consume(n))) {
             this.blocked = true;
-            this.socket.pause();
+            this.pauseSocket();
         }
     }
     private complete(): void {
@@ -216,15 +304,16 @@ export class Parser {
                             throw httpError('HPE_HEADER_OVERFLOW', 'HTTP header too large');
                         break;
                     }
-                    const [offset, version, first, second, pairs] = parsed;
+                    const offset = parsed[0];
+                    const pairs = parsed[4];
                     if (offset > this.limit)
                         throw httpError('HPE_HEADER_OVERFLOW', 'HTTP header too large');
-                    this.consume(offset);
+                    this.skip(offset);
                     const result = this.onHead(
                         {
-                            version: '1.' + version,
-                            first,
-                            second,
+                            version: '1.' + parsed[1],
+                            first: parsed[2],
+                            second: parsed[3],
                             pairs,
                             headers: headerObject(pairs),
                         },
@@ -278,7 +367,7 @@ export class Parser {
                     this.mode = 'chunked';
                 } else if (this.mode === 'trailers') {
                     if (this.buffer.length >= 2 && this.buffer[0] === 13 && this.buffer[1] === 10) {
-                        this.consume(2);
+                        this.skip(2);
                         this.complete();
                         continue;
                     }
@@ -335,6 +424,19 @@ export class Parser {
         }
     }
 }
-export function headBytes(line: string, pairs: string[]): any {
-    return serializeHead(line, pairs);
+/**
+ * Encodes a head built from validated Latin-1 text, followed by `body` when given, into one
+ * Buffer, so that both go to the socket in a single write.
+ */
+export function headBytes(head: string, body?: Uint8Array): Uint8Array {
+    const bodyLength = body === undefined ? 0 : TypedArrayByteLength(body);
+    const bytes = bufferAllocUnsafe(head.length + bodyLength);
+
+    encodeHead(bytes, head);
+
+    if (bodyLength !== 0) {
+        TypedArraySet(bytes, body, head.length);
+    }
+
+    return bytes;
 }

@@ -3,13 +3,13 @@ use std::{
     convert::Infallible,
     net::{SocketAddr, TcpListener as StdListener},
     sync::{
-        Arc,
+        Arc, Mutex as StdMutex,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
 };
 
-use crate::body::{IncomingSource, OutgoingBody, RequestLifetime};
+use crate::body::{IncomingSource, OutgoingBody, RequestCompletion, RequestLifetime};
 use hyper::{
     Request, Response, StatusCode,
     body::{Body, Incoming},
@@ -23,13 +23,16 @@ use hyper_util::{
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::{TcpListener, TcpStream},
+    runtime::{Handle, RuntimeFlavor},
     sync::{Mutex, mpsc, oneshot, watch},
     task::JoinSet,
 };
+use tokio_util::task::AbortOnDropHandle;
 use tuki_core::{
     op, ops,
     scheduling::TaskId,
-    values::{Ctx, Error, FromJs, IntoJs, NativeObject, Promise, Result, Value},
+    state,
+    values::{Array, Ctx, Error, FromJs, IntoJs, NativeObject, Promise, Result, Value, Values},
 };
 use tuki_streams::native::{readable_handle, writable_handle};
 
@@ -54,7 +57,7 @@ pub struct ServerHandle {
 
 pub struct Ticket {
     reply: Option<oneshot::Sender<Response<OutgoingBody>>>,
-    done: watch::Receiver<Option<bool>>,
+    done: Arc<RequestCompletion>,
     head: bool,
     // Only the Fetch-based server needs lazy metadata. The Node HTTP/2
     // adapter continues to receive its existing eager exchange tuple.
@@ -79,8 +82,78 @@ fn response(status: StatusCode) -> Response<OutgoingBody> {
     response
 }
 
-fn request_url(request: &Request<Incoming>, local: SocketAddr, secure: bool) -> Option<String> {
-    let authority = match request.headers().get("host") {
+/// The origin parsed for the last request on a connection, keyed by its Host header.
+/// Clients send the same Host header on every request of a connection, so most requests
+/// reuse the origin instead of parsing a complete URL.
+#[derive(Default)]
+struct OriginCache(StdMutex<Option<(HeaderValue, String)>>);
+
+impl OriginCache {
+    fn url(&self, host: &HeaderValue, target: &str) -> Option<String> {
+        let cached = self.0.lock().ok()?;
+        let (cached_host, origin) = cached.as_ref()?;
+        if cached_host != host {
+            return None;
+        }
+        let mut url = String::with_capacity(origin.len() + target.len());
+        url.push_str(origin);
+        url.push_str(target);
+        Some(url)
+    }
+
+    fn set(&self, host: &HeaderValue, origin: &str) {
+        if let Ok(mut cached) = self.0.lock() {
+            *cached = Some((host.clone(), origin.to_owned()));
+        }
+    }
+}
+
+/// Whether the URL parser keeps a request target that starts with `/` unchanged. The
+/// accepted characters are ASCII and outside every percent-encode set of the path and
+/// query. A segment that starts with a dot and a percent sign in the path are rejected,
+/// because they may form a dot segment that the parser removes.
+fn is_plain_target(target: &[u8]) -> bool {
+    let mut in_query = false;
+    let mut previous = 0;
+
+    for &byte in target {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' => {}
+            b'-' | b'_' | b'~' | b'!' | b'$' | b'&' | b'(' | b')' | b'*' | b'+' | b',' => {}
+            b';' | b'=' | b':' | b'@' | b'/' => {}
+            b'.' if in_query || previous != b'/' => {}
+            b'%' if in_query => {}
+            b'?' => in_query = true,
+            _ => return false,
+        }
+        previous = byte;
+    }
+
+    true
+}
+
+fn request_url(
+    request: &Request<Incoming>,
+    local: SocketAddr,
+    secure: bool,
+    origins: &OriginCache,
+) -> Option<String> {
+    let path = request
+        .uri()
+        .path_and_query()
+        .map(|value| value.as_str())
+        .unwrap_or("/");
+    if !path.starts_with('/') {
+        return None;
+    }
+    let host = request.headers().get("host");
+    if let Some(host) = host
+        && is_plain_target(path.as_bytes())
+        && let Some(url) = origins.url(host, path)
+    {
+        return Some(url);
+    }
+    let authority = match host {
         Some(value) => value
             .to_str()
             .ok()?
@@ -93,12 +166,7 @@ fn request_url(request: &Request<Incoming>, local: SocketAddr, secure: bool) -> 
             .map(ToString::to_string)
             .unwrap_or_else(|| local.to_string()),
     };
-    let path = request
-        .uri()
-        .path_and_query()
-        .map(|value| value.as_str())
-        .unwrap_or("/");
-    if !path.starts_with('/') || authority.contains('@') {
+    if authority.contains('@') {
         return None;
     }
     let url = url::Url::parse(&format!(
@@ -109,21 +177,26 @@ fn request_url(request: &Request<Incoming>, local: SocketAddr, secure: bool) -> 
     if url.host().is_none() || !url.username().is_empty() || url.password().is_some() {
         return None;
     }
-    Some(url.to_string())
+    // The origin may be reused only if the whole authority ended up in it.
+    if let Some(host) = host
+        && &url[url::Position::BeforePath..] == path
+    {
+        origins.set(host, &url[..url::Position::BeforePath]);
+    }
+    Some(url.into())
 }
 
 async fn dispatch(
     request: Request<Incoming>,
+    url: Option<String>,
     peer: SocketAddr,
-    local: SocketAddr,
     tx: mpsc::Sender<Exchange>,
     pending: Arc<AtomicUsize>,
-    secure: bool,
 ) -> std::result::Result<Response<OutgoingBody>, Infallible> {
     if request.method() == hyper::Method::CONNECT {
         return Ok(response(StatusCode::NOT_IMPLEMENTED));
     }
-    let Some(url) = request_url(&request, local, secure) else {
+    let Some(url) = url else {
         return Ok(response(StatusCode::BAD_REQUEST));
     };
     let head = request.method() == hyper::Method::HEAD;
@@ -188,8 +261,11 @@ async fn connection(
         Box::new(socket)
     };
     let pending = shared.pending.clone();
+    let origins = OriginCache::default();
     let service = service_fn(move |request| {
-        dispatch(request, peer, local, tx.clone(), pending.clone(), secure)
+        // The URL is built before the future, so the cache is never borrowed across an await.
+        let url = request_url(&request, local, secure, &origins);
+        dispatch(request, url, peer, tx.clone(), pending.clone())
     });
     let mut builder = auto::Builder::new(TokioExecutor::new());
     builder
@@ -319,11 +395,60 @@ pub fn server_bind<'js>(
     .into_js(ctx)
 }
 
+// Socket I/O and HTTP parsing are a large share of every exchange. On a single-threaded
+// host runtime they would compete with JavaScript for the VM thread, so servers run their
+// connections on a separate runtime instead. Exchanges still reach JavaScript only through
+// the bounded queue. JavaScript dispatch stays the bottleneck with one I/O thread.
+const IO_WORKER_THREADS: usize = 1;
+
+struct IoRuntime(Option<tokio::runtime::Runtime>);
+
+impl Drop for IoRuntime {
+    fn drop(&mut self) {
+        // The owning runtime may drop its state inside the host runtime, where a blocking
+        // shutdown panics. Connection tasks hold no engine values and need no cleanup.
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
+/// The runtime for connection tasks: the host runtime when it already has worker
+/// threads, otherwise one I/O runtime per Tuki runtime, created by its first server.
+fn io_handle(ctx: Ctx<'_>) -> Result<Handle> {
+    let host = Handle::try_current().map_err(|_| Error::message("No active Tokio runtime"))?;
+
+    if host.runtime_flavor() != RuntimeFlavor::CurrentThread {
+        return Ok(host);
+    }
+
+    state::with_state(ctx, |state| {
+        if let Ok(runtime) = state.get::<IoRuntime>()
+            && let Some(runtime) = &runtime.0
+        {
+            return Ok(runtime.handle().clone());
+        }
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(IO_WORKER_THREADS)
+            .thread_name("tuki-http")
+            .enable_all()
+            .build()
+            .map_err(|error| Error::message(format!("Failed to start HTTP I/O: {error}")))?;
+        let handle = runtime.handle().clone();
+
+        state.insert(IoRuntime(Some(runtime)))?;
+
+        Ok(handle)
+    })
+}
+
 #[op]
 pub fn server_run<'js>(
     ctx: Ctx<'js>,
     handle: NativeObject<'js, ServerHandle>,
 ) -> Result<Promise<'js>> {
+    let io = io_handle(ctx)?;
     let (listener, tx, shared, max, referenced) = {
         let mut handle = handle.borrow_mut()?;
         let listener = handle
@@ -342,7 +467,16 @@ pub fn server_run<'js>(
             handle.referenced,
         )
     };
-    let (promise, id) = ops::spawn_tracked(ctx, supervise(listener, tx, shared, max), referenced)?;
+    // The listener registers with the runtime that first polls it, so the whole accept
+    // loop runs there. Cancelling the host operation aborts the loop and its connections.
+    let supervisor = AbortOnDropHandle::new(io.spawn(supervise(listener, tx, shared, max)));
+    let run = async move {
+        match supervisor.await {
+            Ok(result) => result,
+            Err(error) => Err(error.to_string()),
+        }
+    };
+    let (promise, id) = ops::spawn_tracked(ctx, run, referenced)?;
     handle.borrow_mut()?.run_id = Some(id);
     Ok(promise)
 }
@@ -426,13 +560,12 @@ impl<'js> IntoJs<'js> for FetchExchange {
             headers: parts.headers,
             peer,
         });
-        vec![
-            NativeObject::new(ctx, ticket)?.into_js(ctx)?,
-            parts.method.as_str().into_js(ctx)?,
-            url.into_js(ctx)?,
-            body,
-        ]
-        .into_js(ctx)
+        let exchange = Values::with_capacity(ctx, 4);
+        exchange.append(NativeObject::new(ctx, ticket)?)?;
+        exchange.append(parts.method.as_str())?;
+        exchange.append(url)?;
+        exchange.push(body)?;
+        Ok(Array::from_values(ctx, &exchange)?.as_value())
     }
 }
 
@@ -565,41 +698,29 @@ pub fn server_pending(handle: NativeObject<'_, ServerHandle>) -> Result<f64> {
     Ok(handle.borrow()?.shared.pending.load(Ordering::Relaxed) as f64)
 }
 
-// The watch receiver retains the final state even after the sender is dropped.
 #[op]
 pub fn request_status(ticket: NativeObject<'_, Ticket>) -> Result<Option<bool>> {
-    let ticket = ticket.borrow()?;
-    let status = *ticket.done.borrow();
-    Ok(status)
+    Ok(ticket.borrow()?.done.status())
 }
 
 #[op]
 pub fn request_done<'js>(ctx: Ctx<'js>, ticket: NativeObject<'js, Ticket>) -> Result<Promise<'js>> {
-    let mut done = ticket.borrow()?.done.clone();
+    let done = ticket.borrow()?.done.clone();
     let (promise, _) = ops::spawn_tracked(
         ctx,
-        async move {
-            loop {
-                if let Some(completed) = *done.borrow_and_update() {
-                    return Ok::<bool, String>(completed);
-                }
-                if done.changed().await.is_err() {
-                    return Ok(false);
-                }
-            }
-        },
+        async move { Ok::<bool, String>(done.wait().await) },
         false,
     )?;
     Ok(promise)
 }
 
-fn response_headers(pairs: Vec<String>) -> Result<HeaderMap> {
-    if !pairs.len().is_multiple_of(2) {
+fn response_headers(names: Vec<String>, values: Vec<String>) -> Result<HeaderMap> {
+    if names.len() != values.len() {
         return Err(Error::type_error("Invalid response headers"));
     }
-    let mut result = HeaderMap::new();
-    for pair in pairs.as_chunks::<2>().0 {
-        let name = HeaderName::from_bytes(pair[0].as_bytes())
+    let mut result = HeaderMap::with_capacity(names.len());
+    for (name, value) in names.into_iter().zip(values) {
+        let name = HeaderName::from_bytes(name.as_bytes())
             .map_err(|e| Error::type_error(e.to_string()))?;
         // Hyper decides connection framing. Do not forward conflicting hop-by-hop headers.
         if matches!(
@@ -613,17 +734,26 @@ fn response_headers(pairs: Vec<String>) -> Result<HeaderMap> {
         ) {
             continue;
         }
-        let bytes = pair[1]
+        result.append(name, header_value(value)?);
+    }
+    Ok(result)
+}
+
+/// Converts a ByteString, whose code points are bytes. An ASCII string already holds
+/// those bytes, so the value takes its buffer without a copy.
+fn header_value(value: String) -> Result<HeaderValue> {
+    let bytes = if value.is_ascii() {
+        value.into_bytes()
+    } else {
+        value
             .chars()
             .map(|c| {
                 u8::try_from(c as u32).map_err(|_| Error::type_error("Invalid header ByteString"))
             })
-            .collect::<Result<Vec<_>>>()?;
-        let value =
-            HeaderValue::from_bytes(&bytes).map_err(|e| Error::type_error(e.to_string()))?;
-        result.append(name, value);
-    }
-    Ok(result)
+            .collect::<Result<Vec<_>>>()?
+    };
+    HeaderValue::from_maybe_shared(hyper::body::Bytes::from(bytes))
+        .map_err(|e| Error::type_error(e.to_string()))
 }
 
 #[op]
@@ -631,7 +761,8 @@ pub fn server_respond<'js>(
     ctx: Ctx<'js>,
     ticket: NativeObject<'js, Ticket>,
     status: u32,
-    headers: Vec<String>,
+    names: Vec<String>,
+    values: Vec<String>,
     has_body: bool,
     fixed: Option<Value<'js>>,
 ) -> Result<Value<'js>> {
@@ -652,7 +783,7 @@ pub fn server_respond<'js>(
         .and_then(|status| StatusCode::from_u16(status).ok())
         .filter(|status| status.as_u16() >= 200 && status.as_u16() <= 599)
         .ok_or_else(|| Error::type_error("Invalid HTTP response status"))?;
-    let mut headers = response_headers(headers)?;
+    let mut headers = response_headers(names, values)?;
     let head = ticket.borrow()?.head;
     // Hyper enforces a declared length, including closing truncated response streams.
     if let Some(length) = headers.get("content-length") {
@@ -705,4 +836,83 @@ pub fn request_fail(ticket: NativeObject<'_, Ticket>) -> Result<()> {
         let _ = reply.send(response(StatusCode::INTERNAL_SERVER_ERROR));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_plain_target;
+
+    fn parsed(target: &str) -> String {
+        url::Url::parse(&format!("http://example.com{target}"))
+            .map(String::from)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn plain_targets_are_kept_by_the_url_parser() {
+        let plain = [
+            "/",
+            "//",
+            "/index.html",
+            "/a/b.c/d.",
+            "/search?q=a+b&lang=en",
+            "/encoded?name=%41%2e%2E",
+            "/query?a=/./b/../c",
+            "/query??x",
+            "/empty?",
+            "/user@host:8080/path;param=1",
+            "/!$&()*+,;=:@-_~",
+        ];
+        for target in plain {
+            assert!(is_plain_target(target.as_bytes()), "{target}");
+            assert_eq!(parsed(target), format!("http://example.com{target}"));
+        }
+    }
+
+    #[test]
+    fn targets_that_the_url_parser_changes_are_not_plain() {
+        let changed = [
+            "/./a",
+            "/a/../b",
+            "/a/.",
+            "/%2e/a",
+            "/a/%2E%2E/b",
+            "/a b",
+            "/a\\b",
+            "/a#b",
+            "/\"quote\"",
+            "/q?it's",
+            "/a`b",
+            "/{a}",
+            "/a<b>",
+            "/caf\u{e9}",
+            "/a\tb",
+        ];
+        for target in changed {
+            assert!(!is_plain_target(target.as_bytes()), "{target}");
+        }
+    }
+
+    #[test]
+    fn generated_plain_targets_match_the_url_parser() {
+        let alphabet = b"aZ09-._~!$&'()*+,;=:@/?%#\\ \"<>`{}[]^|";
+        let mut seed: u32 = 0x2545_f491;
+        let mut target = Vec::new();
+
+        for _ in 0..20_000 {
+            target.clear();
+            target.push(b'/');
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let length = (seed >> 16) % 12;
+            for _ in 0..length {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                target.push(alphabet[(seed >> 16) as usize % alphabet.len()]);
+            }
+            if !is_plain_target(&target) {
+                continue;
+            }
+            let text = std::str::from_utf8(&target).unwrap_or_default();
+            assert_eq!(parsed(text), format!("http://example.com{text}"), "{text}");
+        }
+    }
 }

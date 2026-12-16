@@ -73,8 +73,11 @@ impl Timers {
         self.deadlines.first().map(|(deadline, _)| *deadline)
     }
 
-    fn pop_due(&mut self, now: Instant) -> Option<isize> {
+    fn pop_due(&mut self) -> Option<isize> {
         let &(deadline, id) = self.deadlines.first()?;
+        // The loop dispatches between every host task, usually with no LibCore timer.
+        // Reading the clock only when one exists keeps that check free.
+        let now = Instant::now();
 
         if deadline > now {
             return None;
@@ -217,7 +220,7 @@ impl Adapter {
         let mut dispatched = 0;
 
         for _ in 0..TIMER_BATCH {
-            let due = self.state.timers.borrow_mut().pop_due(Instant::now());
+            let due = self.state.timers.borrow_mut().pop_due();
             let Some(id) = due else {
                 break;
             };

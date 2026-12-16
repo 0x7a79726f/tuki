@@ -6,8 +6,30 @@ import { enumerableMethods } from 'tuki:node-stream/core';
 import { Buffer } from 'node:buffer';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { codedError, invalidArgType } from 'tuki:node/errors';
-import * as tcp from 'tuki:tcp/private';
+import {
+    bytes as tcpBytes,
+    cancelConnect as tcpCancelConnect,
+    cancelRead as tcpCancelRead,
+    closeSocket as tcpCloseSocket,
+    hold as tcpHold,
+    keepAlive as tcpKeepAlive,
+    length as tcpLength,
+    noDelay as tcpNoDelay,
+    read as tcpRead,
+    refConnect as tcpRefConnect,
+    refSocket as tcpRefSocket,
+    shutdown as tcpShutdown,
+    slice as tcpSlice,
+    startConnect as tcpStartConnect,
+    startConnectPath as tcpStartConnectPath,
+    upgrade as tcpUpgrade,
+    writable as tcpWritable,
+    write as tcpWrite,
+} from 'tuki:tcp/private';
+import type * as tcp from 'tuki:tcp/private';
 import { platform } from 'tuki:node/process-core';
+import { processUptime } from 'tuki:node/ops';
+import { fromBytes } from 'tuki:node/buffer';
 import type { PreparedTLS } from 'tuki:tls/private';
 import {
     addressObject,
@@ -25,12 +47,18 @@ const {
     NumberIsFinite,
     PromiseWithResolvers,
     PromisePrototypeThen,
+    MathCeil,
+    MathMax,
     MathMin,
     MathFloor,
     ReflectApply,
     TypeError,
 } = primordials;
 const noop = () => {};
+// Milliseconds on a monotonic clock.
+function monotonicNow(): number {
+    return processUptime() * 1000;
+}
 function closedError() {
     return codedError(Error, 'ERR_SOCKET_CLOSED', 'Socket is closed');
 }
@@ -78,6 +106,9 @@ export class Socket extends Duplex {
     #keepAlive: [boolean, number] | undefined;
     #timeout = 0;
     #timer: ReturnType<typeof setTimeout> | undefined;
+    #timerDue = 0;
+    #timerContext: Context | undefined;
+    #lastActivity = 0;
     #onClose = noop;
 
     constructor(opts: any = {}) {
@@ -142,7 +173,7 @@ export class Socket extends Duplex {
     }
     #attach(connection: tcp.Connection | tcp.PipeConnection) {
         if (this.destroyed) {
-            tcp.closeSocket(connection[0]);
+            tcpCloseSocket(connection[0]);
             return;
         }
         this.#handle = connection[0];
@@ -151,11 +182,11 @@ export class Socket extends Duplex {
         this.#remote = connection[2];
         this.pending = false;
         this.connecting = false;
-        tcp.refSocket(this.#handle, this.#referenced);
-        tcp.hold(this.#handle);
-        if (this.#noDelay !== undefined) tcp.noDelay(this.#handle, this.#noDelay);
+        tcpRefSocket(this.#handle, this.#referenced);
+        tcpHold(this.#handle);
+        if (this.#noDelay !== undefined) tcpNoDelay(this.#handle, this.#noDelay);
         if (this.#keepAlive !== undefined)
-            tcp.keepAlive(this.#handle, this.#keepAlive[0], this.#keepAlive[1]);
+            tcpKeepAlive(this.#handle, this.#keepAlive[0], this.#keepAlive[1]);
         this.#ready.resolve(this.#handle);
         this.#touch();
     }
@@ -252,13 +283,13 @@ export class Socket extends Duplex {
         });
     }
     async #connectPath(path: string) {
-        const pending = tcp.startConnectPath(path, this.#referenced);
+        const pending = tcpStartConnectPath(path, this.#referenced);
         this.#pendingConnect = pending.handle;
         const connection = await pending.result;
         this.#pendingConnect = null;
         if (connection === undefined) return;
         if (this.destroyed) {
-            tcp.closeSocket(connection[0]);
+            tcpCloseSocket(connection[0]);
             return;
         }
         this.#attach(connection);
@@ -308,7 +339,7 @@ export class Socket extends Duplex {
             [address, selectedFamily] = await result.promise;
         }
         if (this.destroyed) return;
-        const pending = tcp.startConnect(
+        const pending = tcpStartConnect(
             address,
             targetPort,
             local,
@@ -322,19 +353,19 @@ export class Socket extends Duplex {
         this.#pendingConnect = null;
         if (connection === undefined) return;
         if (this.destroyed) {
-            tcp.closeSocket(connection[0]);
+            tcpCloseSocket(connection[0]);
             return;
         }
         if (this.#tls !== undefined) {
             this.#handshake = connection[0];
-            tcp.refSocket(this.#handshake, this.#referenced);
+            tcpRefSocket(this.#handshake, this.#referenced);
             try {
-                connection = await tcp.upgrade(connection, this.#tls, host);
+                connection = await tcpUpgrade(connection, this.#tls, host);
             } finally {
                 this.#handshake = null;
             }
             if (this.destroyed) {
-                tcp.closeSocket(connection[0]);
+                tcpCloseSocket(connection[0]);
                 return;
             }
         }
@@ -412,7 +443,7 @@ export class Socket extends Duplex {
             source.#upgradeWrites = PromiseWithResolvers<void>();
             PromisePrototypeThen(source.#upgradeWrites.promise, noop, noop);
         }
-        tcp.cancelRead(handle);
+        tcpCancelRead(handle);
         PromisePrototypeThen(
             this.#upgrade(source, context, name, emitSecureConnect),
             noop,
@@ -436,7 +467,7 @@ export class Socket extends Duplex {
         source.#handle = null;
         let connection: tcp.Connection;
         try {
-            connection = await tcp.upgrade(
+            connection = await tcpUpgrade(
                 [handle, source.#local, source.#remote],
                 context,
                 host,
@@ -446,7 +477,7 @@ export class Socket extends Duplex {
             this.#handshake = null;
         }
         if (this.destroyed || source.destroyed) {
-            tcp.closeSocket(connection[0]);
+            tcpCloseSocket(connection[0]);
             return;
         }
         this.#attach(connection);
@@ -500,24 +531,59 @@ export class Socket extends Duplex {
         if (handle === null || this.destroyed) throw closedError();
         return handle;
     }
-    #touch() {
-        if (this.#timer !== undefined) clearTimeout(this.#timer);
-        this.#timer = undefined;
-        if (
+    #idleTimeoutActive(): boolean {
+        return (
             this.#upgradeTarget === undefined &&
             !this.destroyed &&
             this.#timeout > 0 &&
             (this.connecting || this.#handle !== null)
+        );
+    }
+    // Records activity for the idle timeout. Sockets are active several times per request,
+    // and creating a timer each time is expensive, so like Node this keeps a pending timer.
+    // When it fires, it waits again if the socket was active in the meantime. A timer left
+    // pending after setTimeout(0) does not change liveness, because it is only referenced
+    // while the open socket is.
+    #touch() {
+        if (!this.#idleTimeoutActive()) return;
+
+        const now = monotonicNow();
+        const due = now + MathMin(this.#timeout, 2147483647);
+
+        this.#lastActivity = now;
+
+        if (
+            this.#timer === undefined ||
+            this.#timerDue > due ||
+            this.#timerContext !== this.#context
         ) {
-            this.#timer = inContext(this.#context, setTimeout, undefined, [
-                () => {
-                    this.#timer = undefined;
-                    if (!this.destroyed) this.emit('timeout');
-                },
-                MathMin(this.#timeout, 2147483647),
-            ]);
-            if (!this.#referenced) this.#timer?.unref();
+            this.#armIdleTimer(now, due);
         }
+    }
+    #armIdleTimer(now: number, due: number) {
+        if (this.#timer !== undefined) clearTimeout(this.#timer);
+
+        this.#timerDue = due;
+        this.#timerContext = this.#context;
+        this.#timer = inContext(this.#context, setTimeout, undefined, [
+            () => {
+                this.#timer = undefined;
+
+                if (!this.#idleTimeoutActive()) return;
+
+                const current = monotonicNow();
+                const idleDue = this.#lastActivity + MathMin(this.#timeout, 2147483647);
+
+                if (idleDue > current) {
+                    this.#armIdleTimer(current, idleDue);
+                    return;
+                }
+
+                this.emit('timeout');
+            },
+            MathMax(1, MathCeil(due - now)),
+        ]);
+        if (!this.#referenced) this.#timer?.unref();
     }
     _read(size: number) {
         if (
@@ -545,7 +611,7 @@ export class Socket extends Duplex {
     async #readSocket(size: number) {
         const handle = this.#handle ?? (await this.#getHandle());
         if (this.destroyed || this.#upgradeTarget !== undefined) return;
-        const data = await tcp.read(handle, MathMin(size || 65536, 65536));
+        const data = await tcpRead(handle, MathMin(size || 65536, 65536));
         if (this.destroyed) return;
         if (this.#upgradeTarget !== undefined) {
             this._readableState.reading = false;
@@ -559,9 +625,10 @@ export class Socket extends Duplex {
             this.read(0);
             return;
         }
-        this.#readBytes += tcp.length(data);
+        this.#readBytes += tcpLength(data);
         this.#touch();
-        this.push(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+        // The native read returns a new Uint8Array, so it can become a Buffer in place.
+        this.push(fromBytes(data));
     }
     _write(chunk: any, encoding: any, callback: Function) {
         const complete = () => {
@@ -580,8 +647,7 @@ export class Socket extends Duplex {
         };
         let pending: void | Promise<void>;
         try {
-            const data =
-                typeof chunk === 'string' ? Buffer.from(chunk, encoding) : tcp.bytes(chunk);
+            const data = typeof chunk === 'string' ? Buffer.from(chunk, encoding) : tcpBytes(chunk);
             const handle = this.#handle;
             pending =
                 handle === null ? this.#writeAfterConnect(data) : this.#writeReady(handle, data);
@@ -600,8 +666,8 @@ export class Socket extends Duplex {
     }
     #writeReady(handle: unknown, data: Uint8Array): void | Promise<void> {
         if (this.destroyed) throw closedError();
-        const size = tcp.length(data);
-        const count = size === 0 ? 0 : tcp.write(handle, data);
+        const size = tcpLength(data);
+        const count = size === 0 ? 0 : tcpWrite(handle, data);
         this.#activeWritten = count;
         if (count > 0) this.#touch();
         if (count < size) return this.#continueWrite(handle, data, count, size);
@@ -615,8 +681,8 @@ export class Socket extends Duplex {
         size: number,
     ): Promise<void> {
         while (offset < size) {
-            if (!(await tcp.writable(handle)) || this.destroyed) throw closedError();
-            const count = tcp.write(handle, tcp.slice(data, offset, size));
+            if (!(await tcpWritable(handle)) || this.destroyed) throw closedError();
+            const count = tcpWrite(handle, tcpSlice(data, offset, size));
             offset += count;
             this.#activeWritten = offset;
             if (count > 0) this.#touch();
@@ -629,7 +695,7 @@ export class Socket extends Duplex {
             this.#getHandle(),
             (handle) => {
                 PromisePrototypeThen(
-                    tcp.shutdown(handle),
+                    tcpShutdown(handle),
                     () => callback(),
                     (error) => callback(systemError(error)),
                 );
@@ -648,11 +714,11 @@ export class Socket extends Duplex {
         this.pending = false;
         if (this.#timer !== undefined) clearTimeout(this.#timer);
         this.#timer = undefined;
-        if (this.#pendingConnect !== null) tcp.cancelConnect(this.#pendingConnect);
+        if (this.#pendingConnect !== null) tcpCancelConnect(this.#pendingConnect);
         this.#pendingConnect = null;
-        if (this.#handshake !== null) tcp.closeSocket(this.#handshake);
+        if (this.#handshake !== null) tcpCloseSocket(this.#handshake);
         this.#handshake = null;
-        if (this.#handle !== null) tcp.closeSocket(this.#handle);
+        if (this.#handle !== null) tcpCloseSocket(this.#handle);
         this.#handle = null;
         this.#writtenBytes += this.#activeWritten;
         this.#activeWritten = 0;
@@ -692,13 +758,13 @@ export class Socket extends Duplex {
     }
     setNoDelay(enabled = true): this {
         this.#noDelay = !!enabled;
-        if (this.#handle !== null) tcp.noDelay(this.#handle, this.#noDelay);
+        if (this.#handle !== null) tcpNoDelay(this.#handle, this.#noDelay);
         return this;
     }
     setKeepAlive(enabled = false, initialDelay = 0): this {
         if (!NumberIsFinite(initialDelay) || initialDelay < 0) initialDelay = 0;
         this.#keepAlive = [!!enabled, MathMin(0xffffffff, MathFloor(initialDelay))];
-        if (this.#handle !== null) tcp.keepAlive(this.#handle, ...this.#keepAlive);
+        if (this.#handle !== null) tcpKeepAlive(this.#handle, ...this.#keepAlive);
         return this;
     }
     ref(): this {
@@ -707,9 +773,9 @@ export class Socket extends Duplex {
             return this;
         }
         this.#referenced = true;
-        if (this.#handle !== null) tcp.refSocket(this.#handle, true);
-        if (this.#pendingConnect !== null) tcp.refConnect(this.#pendingConnect, true);
-        if (this.#handshake !== null) tcp.refSocket(this.#handshake, true);
+        if (this.#handle !== null) tcpRefSocket(this.#handle, true);
+        if (this.#pendingConnect !== null) tcpRefConnect(this.#pendingConnect, true);
+        if (this.#handshake !== null) tcpRefSocket(this.#handshake, true);
         this.#timer?.ref();
         return this;
     }
@@ -719,9 +785,9 @@ export class Socket extends Duplex {
             return this;
         }
         this.#referenced = false;
-        if (this.#handle !== null) tcp.refSocket(this.#handle, false);
-        if (this.#pendingConnect !== null) tcp.refConnect(this.#pendingConnect, false);
-        if (this.#handshake !== null) tcp.refSocket(this.#handshake, false);
+        if (this.#handle !== null) tcpRefSocket(this.#handle, false);
+        if (this.#pendingConnect !== null) tcpRefConnect(this.#pendingConnect, false);
+        if (this.#handshake !== null) tcpRefSocket(this.#handshake, false);
         this.#timer?.unref();
         return this;
     }

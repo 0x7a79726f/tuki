@@ -36,12 +36,12 @@ const {
     NumberIsNaN,
     ObjectCreate,
     ObjectFreeze,
+    ObjectPrototypePropertyIsEnumerable,
     ReflectApply,
-    ReflectGetOwnPropertyDescriptor,
     ReflectOwnKeys,
+    RegExpPrototypeExec,
     SharedArrayBufferByteLength,
     SharedArrayBufferGrowable,
-    StringPrototypeCharCodeAt,
     StringPrototypeToWellFormed,
     SymbolIterator,
     TypedArrayBuffer,
@@ -252,14 +252,15 @@ export function toDOMString(
     return String(value);
 }
 
+// Any code unit above U+00FF, including lone surrogates.
+const nonBytePattern = /[^\0-\xff]/;
+
 // https://webidl.spec.whatwg.org/#js-ByteString
 export function toByteString(value: unknown, context: string): string {
     const string = toDOMString(value, context);
 
-    for (let index = 0; index < string.length; index++) {
-        if (StringPrototypeCharCodeAt(string, index) > 0xff) {
-            throw new TypeError(`${context} is not a valid ByteString`);
-        }
+    if (RegExpPrototypeExec(nonBytePattern, string) !== null) {
+        throw new TypeError(`${context} is not a valid ByteString`);
     }
 
     return string;
@@ -370,9 +371,10 @@ export function toRecord<K extends string, V>(
 
     for (let index = 0; index < keys.length; index++) {
         const key = keys[index];
-        const descriptor = ReflectGetOwnPropertyDescriptor(value, key);
 
-        if (descriptor === undefined || !descriptor.enumerable) {
+        // This reads the same [[GetOwnProperty]] result as a descriptor without
+        // allocating a descriptor object.
+        if (!ObjectPrototypePropertyIsEnumerable(value, key)) {
             continue;
         }
 
@@ -544,17 +546,25 @@ function resizableBufferError(context: string): TypeError {
 }
 
 // Checks the buffer behind a view. It is either an ArrayBuffer or a SharedArrayBuffer.
-// Testing for an ArrayBuffer first avoids throwing and catching an exception in the
-// common case. IsResizableArrayBuffer covers growable SharedArrayBuffers too.
+// The ArrayBuffer resizable getter throws only for a SharedArrayBuffer, so one call tests
+// the type and reads the flag without throwing in the common case.
 function checkViewBuffer(buffer: ArrayBufferLike, flags: number, context: string): void {
-    if (isArrayBuffer(buffer)) {
-        if ((flags & ALLOW_RESIZABLE) === 0 && ArrayBufferResizable(buffer)) {
-            throw resizableBufferError(context);
-        }
+    let resizable: boolean;
+
+    try {
+        resizable = ArrayBufferResizable(buffer);
+    } catch {
+        checkSharedViewBuffer(buffer, flags, context);
 
         return;
     }
 
+    if ((flags & ALLOW_RESIZABLE) === 0 && resizable) {
+        throw resizableBufferError(context);
+    }
+}
+
+function checkSharedViewBuffer(buffer: ArrayBufferLike, flags: number, context: string): void {
     if ((flags & ALLOW_SHARED) === 0) {
         throw new TypeError(`${context} must not be backed by a SharedArrayBuffer`);
     }
@@ -693,4 +703,17 @@ export function bufferSourceView(source: BufferSourceValue): Uint8Array {
         TypedArrayByteOffset(source as ArrayBufferView),
         TypedArrayByteLength(source as ArrayBufferView),
     );
+}
+
+// https://webidl.spec.whatwg.org/#dfn-get-buffer-source-copy
+export function bufferSourceCopy(source: BufferSourceValue): Uint8Array {
+    // Copy a Uint8Array directly instead of through an intermediate view. A detached or
+    // out-of-bounds view has no bytes, and copying it would throw.
+    if (TypedArrayTag(source) === 'Uint8Array') {
+        return TypedArrayByteLength(source as Uint8Array) === 0
+            ? new Uint8Array(0)
+            : new Uint8Array(source as Uint8Array);
+    }
+
+    return new Uint8Array(bufferSourceView(source));
 }

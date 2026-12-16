@@ -767,10 +767,11 @@ impl Array {
         T: IntoJs<'js>,
         I: IntoIterator<Item = T>,
     {
-        let values = Values::new(ctx);
+        let items = items.into_iter();
+        let values = Values::with_capacity(ctx, items.size_hint().0);
 
         for item in items {
-            values.push(item.into_js(ctx)?)?;
+            item.push_to(&values)?;
         }
 
         Self::from_values(ctx, &values)
@@ -797,11 +798,32 @@ impl<'js> Values<'js> {
         }
     }
 
+    pub fn with_capacity(ctx: Ctx<'js>, capacity: usize) -> Self {
+        Self {
+            ctx,
+            raw: MarkedVec::with_capacity(ctx.vm, capacity),
+        }
+    }
+
     pub fn push(&self, value: Value<'js>) -> Result<()> {
         self.ctx.ensure_same_vm(value.ctx())?;
         self.raw.push(value.raw);
 
         Ok(())
+    }
+
+    /// Convert `item` and append it, without rooting strings separately.
+    pub fn append<T: IntoJs<'js>>(&self, item: T) -> Result<()> {
+        item.push_to(self)
+    }
+
+    /// Store a new string without a root of its own. The collector cannot run between
+    /// creating the string and storing it, because pushing never allocates on the engine
+    /// heap, and the list is scanned from then on.
+    pub(crate) fn push_string(&self, text: &str) {
+        let string = PrimitiveString::create_from_utf8(self.ctx.vm, text);
+
+        self.raw.push(api::Value::from_string(string));
     }
 
     pub fn get(&self, index: usize) -> Option<Value<'js>> {

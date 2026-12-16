@@ -10,18 +10,27 @@ import { primordials } from 'tuki:core/primordials';
 import { statusCodes } from 'tuki:http/ops';
 import {
     Parser,
+    checkFraming,
+    frameHeader,
     headBytes,
+    headerLine,
+    headLine,
     framing,
-    tokens,
+    hasToken,
+    headerKey,
     httpError,
     validateHeaderName,
     validateHeaderValue,
     maxHeaderSize,
 } from 'tuki:node-http/wire';
-import type { Head } from 'tuki:node-http/wire';
+import type { Framing, Head } from 'tuki:node-http/wire';
 export { validateHeaderName, validateHeaderValue, maxHeaderSize };
 
 const {
+    ArrayIsArray,
+    NumberIsInteger,
+    ObjectKeys,
+    String,
     TypedArrayByteLength,
     TypedArrayTag,
     Date,
@@ -34,6 +43,7 @@ const {
     MapPrototypeHas,
     MapPrototypeDelete,
     MapPrototypeEntries,
+    MapPrototypeForEach,
     MapIteratorPrototypeNext,
 } = primordials;
 
@@ -91,28 +101,62 @@ function responseDate(): string {
     }
     return dateValue;
 }
+// Records one header value for the framing and renders its line.
+function renderHeader(frame: Framing, key: string, name: string, value: unknown): string {
+    const text = String(value);
+
+    frameHeader(frame, key, text);
+
+    return headerLine(name, text);
+}
+
+// Renders a primitive value that setHeader() validated or that the message added itself.
+// Only objects and array elements can change after validation, so only they are checked
+// again.
+function renderPrimitiveHeader(frame: Framing, key: string, name: string, value: string): string {
+    frameHeader(frame, key, value);
+
+    return name + ': ' + value + '\r\n';
+}
 const asError = (error: any) => (error instanceof Error ? error : new Error(String(error)));
 
+// Message classes assign their properties in the constructor, like Node, because LibJS
+// defines class fields several times slower than it assigns properties.
 export class IncomingMessage extends Readable {
-    socket: any;
-    connection: any;
-    httpVersion = '1.1';
-    httpVersionMajor = 1;
-    httpVersionMinor = 1;
-    complete = false;
-    aborted = false;
-    headers: any = {};
-    rawHeaders: string[] = [];
-    trailers: any = {};
-    rawTrailers: string[] = [];
-    method: string | undefined;
-    url: string | undefined;
-    statusCode: number | undefined;
-    statusMessage: string | undefined;
-    _resume: () => void = noop;
+    declare socket: any;
+    declare connection: any;
+    declare httpVersion: string;
+    declare httpVersionMajor: number;
+    declare httpVersionMinor: number;
+    declare complete: boolean;
+    declare aborted: boolean;
+    declare headers: any;
+    declare rawHeaders: string[];
+    declare trailers: any;
+    declare rawTrailers: string[];
+    declare method: string | undefined;
+    declare url: string | undefined;
+    declare statusCode: number | undefined;
+    declare statusMessage: string | undefined;
+    declare _resume: () => void;
     constructor(socket: any) {
         super({ autoDestroy: false });
-        this.socket = this.connection = socket;
+        this.socket = socket;
+        this.connection = socket;
+        this.httpVersion = '1.1';
+        this.httpVersionMajor = 1;
+        this.httpVersionMinor = 1;
+        this.complete = false;
+        this.aborted = false;
+        this.headers = {};
+        this.rawHeaders = [];
+        this.trailers = {};
+        this.rawTrailers = [];
+        this.method = undefined;
+        this.url = undefined;
+        this.statusCode = undefined;
+        this.statusMessage = undefined;
+        this._resume = noop;
     }
     _read() {
         this._resume();
@@ -153,22 +197,33 @@ function incoming(
 }
 
 export class OutgoingMessage extends Writable {
-    socket: any = null;
-    connection: any = null;
-    headersSent = false;
-    finished = false;
-    sendDate = false;
-    shouldKeepAlive = false;
-    protected headers = new Map<string, [string, any]>();
-    protected chunked = false;
-    protected bodyAllowed = true;
-    protected expected: number | undefined;
-    protected written = 0;
-    protected outgoingTrailers: string[] = [];
-    #renderedHead: any = null;
-    #renderedHeadText: string | null = null;
+    declare socket: any;
+    declare connection: any;
+    declare headersSent: boolean;
+    declare finished: boolean;
+    declare sendDate: boolean;
+    declare shouldKeepAlive: boolean;
+    declare protected headers: Map<string, [string, any]>;
+    declare protected chunked: boolean;
+    declare protected bodyAllowed: boolean;
+    declare protected expected: number | undefined;
+    declare protected written: number;
+    declare protected outgoingTrailers: string[];
+    #renderedHead: string | null = null;
     constructor() {
         super({ autoDestroy: false });
+        this.socket = null;
+        this.connection = null;
+        this.headersSent = false;
+        this.finished = false;
+        this.sendDate = false;
+        this.shouldKeepAlive = false;
+        this.headers = new Map();
+        this.chunked = false;
+        this.bodyAllowed = true;
+        this.expected = undefined;
+        this.written = 0;
+        this.outgoingTrailers = [];
         this.on('finish', () => {
             this.finished = true;
         });
@@ -176,17 +231,7 @@ export class OutgoingMessage extends Writable {
     // Node's rendered header block, or null before the headers are committed.
     // Middleware such as `compression` checks it to decide whether to send headers.
     get _header(): string | null {
-        if (this.#renderedHead === null) return null;
-
-        const head = this.#renderedHead;
-
-        this.#renderedHeadText ??= Buffer.from(
-            head.buffer,
-            head.byteOffset,
-            head.byteLength,
-        ).toString('latin1');
-
-        return this.#renderedHeadText;
+        return this.#renderedHead;
     }
     _implicitHeader(): void {
         throw httpError(
@@ -197,9 +242,15 @@ export class OutgoingMessage extends Writable {
     setHeader(name: string, value: any): this {
         if (this.headersSent)
             throw httpError('ERR_HTTP_HEADERS_SENT', 'Cannot set headers after they are sent');
-        validateHeaderName(name);
-        for (const item of Array.isArray(value) ? value : [value]) validateHeaderValue(name, item);
-        MapPrototypeSet(this.headers, name.toLowerCase(), [name, value]);
+        const key = headerKey(name);
+        if (ArrayIsArray(value)) {
+            for (let index = 0; index < value.length; index++) {
+                validateHeaderValue(name, value[index]);
+            }
+        } else {
+            validateHeaderValue(name, value);
+        }
+        MapPrototypeSet(this.headers, key, [name, value]);
         return this;
     }
     appendHeader(name: string, value: any): this {
@@ -268,41 +319,67 @@ export class OutgoingMessage extends Writable {
                 throw httpError('ERR_INVALID_ARG_VALUE', 'Invalid header pairs');
             for (let i = 0; i < headers.length; i += 2)
                 this.appendHeader(headers[i], headers[i + 1]);
-        } else for (const name of Object.keys(headers)) this.setHeader(name, headers[name]);
-    }
-    protected pairs(): string[] {
-        const pairs: string[] = [];
-        const entries = MapPrototypeEntries(this.headers);
-        for (
-            let entry = MapIteratorPrototypeNext(entries);
-            !entry.done;
-            entry = MapIteratorPrototypeNext(entries)
-        ) {
-            const [name, value] = entry.value[1];
-            const values = Array.isArray(value) ? value : [value];
-            for (const item of values) pairs.push(name, String(item));
+        } else {
+            const names = ObjectKeys(headers);
+
+            for (let index = 0; index < names.length; index++) {
+                this.setHeader(names[index], headers[names[index]]);
+            }
         }
-        return pairs;
     }
-    protected start(line: string, body: boolean): any {
-        if (this.sendDate && !this.hasHeader('date')) this.setHeader('Date', responseDate());
-        if (!this.hasHeader('connection'))
-            this.setHeader('Connection', this.shouldKeepAlive ? 'keep-alive' : 'close');
-        if (tokens(this.getHeader('connection')).includes('close')) this.shouldKeepAlive = false;
+    // Commits the headers and returns the head text. Like Node, the implicit headers are
+    // stored without calling setHeader().
+    protected start(line: string, body: boolean): string {
+        const headers = this.headers;
+
+        if (this.sendDate && !MapPrototypeHas(headers, 'date'))
+            MapPrototypeSet(headers, 'date', ['Date', responseDate()]);
+        if (!MapPrototypeHas(headers, 'connection'))
+            MapPrototypeSet(headers, 'connection', [
+                'Connection',
+                this.shouldKeepAlive ? 'keep-alive' : 'close',
+            ]);
+        const connection = MapPrototypeGet(headers, 'connection')[1];
+        if (connection !== 'keep-alive' && hasToken(connection, 'close'))
+            this.shouldKeepAlive = false;
         if (
             body &&
             this.bodyAllowed &&
-            !this.hasHeader('content-length') &&
-            !this.hasHeader('transfer-encoding')
+            !MapPrototypeHas(headers, 'content-length') &&
+            !MapPrototypeHas(headers, 'transfer-encoding')
         )
-            this.setHeader('Transfer-Encoding', 'chunked');
-        const pairs = this.pairs();
-        const { chunked, length } = framing(pairs);
-        this.chunked = chunked && this.bodyAllowed;
-        this.expected = this.bodyAllowed ? length : undefined;
+            MapPrototypeSet(headers, 'transfer-encoding', ['Transfer-Encoding', 'chunked']);
+
+        const frame: Framing = { chunked: false, length: undefined };
+        let head = headLine(line);
+
+        // forEach visits the entries in iteration order, with less overhead per entry in
+        // LibJS than an iterator.
+        MapPrototypeForEach(headers, (entry: [string, unknown], key: string) => {
+            const name = entry[0];
+            const value = entry[1];
+
+            if (ArrayIsArray(value)) {
+                for (let index = 0; index < value.length; index++) {
+                    head += renderHeader(frame, key, name, value[index]);
+                }
+            } else if (typeof value === 'string') {
+                head += renderPrimitiveHeader(frame, key, name, value);
+            } else if (typeof value === 'object' || typeof value === 'function') {
+                head += renderHeader(frame, key, name, value);
+            } else {
+                head += renderPrimitiveHeader(frame, key, name, String(value));
+            }
+        });
+
+        checkFraming(frame);
+        head += '\r\n';
+        this.chunked = frame.chunked && this.bodyAllowed;
+        this.expected = this.bodyAllowed ? frame.length : undefined;
         this.headersSent = true;
-        this.#renderedHead = headBytes(line, pairs);
-        return this.#renderedHead;
+        this.#renderedHead = head;
+
+        return head;
     }
     protected frame(chunk: any): any {
         if (!this.bodyAllowed) return Buffer.alloc(0);
@@ -351,21 +428,26 @@ export class OutgoingMessage extends Writable {
 }
 
 export class ServerResponse extends OutgoingMessage {
-    statusCode = 200;
-    statusMessage: string | undefined;
-    req: IncomingMessage;
-    sendDate = true;
-    private done: () => void = noop;
-    private pendingHead: any = undefined;
+    declare statusCode: number;
+    declare statusMessage: string | undefined;
+    declare req: IncomingMessage;
+    declare private done: () => void;
+    declare private pendingHead: string | undefined;
     constructor(req: IncomingMessage) {
         super();
+        this.statusCode = 200;
+        this.statusMessage = undefined;
         this.req = req;
-        this.socket = this.connection = req.socket;
-        const connection = tokens(req.headers.connection);
+        this.sendDate = true;
+        this.done = noop;
+        this.pendingHead = undefined;
+        this.socket = req.socket;
+        this.connection = req.socket;
+        const connection = req.headers.connection;
         this.shouldKeepAlive =
             req.httpVersion === '1.1'
-                ? !connection.includes('close')
-                : connection.includes('keep-alive');
+                ? !hasToken(connection, 'close')
+                : hasToken(connection, 'keep-alive');
     }
     _onDone(done: () => void) {
         this.done = done;
@@ -375,7 +457,7 @@ export class ServerResponse extends OutgoingMessage {
     }
     writeHead(code: number, message?: any, headers?: any): this {
         if (this.headersSent) throw httpError('ERR_HTTP_HEADERS_SENT', 'Headers already sent');
-        if (!Number.isInteger(code) || code < 100 || code > 999)
+        if (!NumberIsInteger(code) || code < 100 || code > 999)
             throw httpError('ERR_HTTP_INVALID_STATUS_CODE', 'Invalid status code');
         this.statusCode = code;
         if (typeof message === 'string') this.statusMessage = message;
@@ -386,16 +468,17 @@ export class ServerResponse extends OutgoingMessage {
         this.pendingHead = this.head(true);
         return this;
     }
-    private head(body: boolean): any {
+    private head(body: boolean): string {
         this.bodyAllowed =
             this.req.method !== 'HEAD' &&
             this.statusCode >= 200 &&
-            ![204, 304].includes(this.statusCode);
+            this.statusCode !== 204 &&
+            this.statusCode !== 304;
         const reason = this.statusMessage ?? STATUS_CODES[this.statusCode] ?? 'unknown';
         validateHeaderValue('statusMessage', reason);
         return this.start('HTTP/1.1 ' + this.statusCode + ' ' + reason, body);
     }
-    private takeHead(body: boolean): any {
+    private takeHead(body: boolean): string | undefined {
         if (!this.headersSent) return this.head(body);
         const head = this.pendingHead;
         this.pendingHead = undefined;
@@ -403,7 +486,7 @@ export class ServerResponse extends OutgoingMessage {
     }
     flushHeaders(): void {
         const head = this.takeHead(true);
-        if (head !== undefined) this.socket.write(head);
+        if (head !== undefined) this.socket.write(headBytes(head));
     }
     end(chunk?: any, encoding?: any, callback?: any): this {
         if (
@@ -421,7 +504,11 @@ export class ServerResponse extends OutgoingMessage {
             if (typeof chunk === 'string') {
                 chunk = Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined);
             }
-            this.setHeader('Content-Length', String(TypedArrayByteLength(chunk)));
+            // Like Node, the implicit length does not go through setHeader().
+            MapPrototypeSet(this.headers, 'content-length', [
+                'Content-Length',
+                String(TypedArrayByteLength(chunk)),
+            ]);
         }
         return super.end(chunk, encoding, callback);
     }
@@ -429,10 +516,9 @@ export class ServerResponse extends OutgoingMessage {
         try {
             const first = this.takeHead(true);
             const bytes = this.frame(chunk);
-            if (first === undefined && bytes.length === 0) callback();
-            else if (first === undefined) this.socket.write(bytes, callback);
-            else if (bytes.length === 0) this.socket.write(first, callback);
-            else this.socket.write(Buffer.concat([first, bytes]), callback);
+            if (first !== undefined) this.socket.write(headBytes(first, bytes), callback);
+            else if (bytes.length === 0) callback();
+            else this.socket.write(bytes, callback);
         } catch (error) {
             callback(error);
         }
@@ -455,10 +541,9 @@ export class ServerResponse extends OutgoingMessage {
             };
             // _final runs after earlier writes have completed. Fixed-length
             // responses need no terminal frame or empty socket write.
-            if (first === undefined && last.length === 0) complete();
-            else if (first === undefined) this.socket.write(last, complete);
-            else if (last.length === 0) this.socket.write(first, complete);
-            else this.socket.write(Buffer.concat([first, last]), complete);
+            if (first !== undefined) this.socket.write(headBytes(first, last), complete);
+            else if (last.length === 0) complete();
+            else this.socket.write(last, complete);
         } catch (error) {
             callback(error);
         }
@@ -584,7 +669,7 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                     if (current === req && !req.complete) p.resume();
                 };
                 const upgrade =
-                    tokens(head.headers.connection).includes('upgrade') && !!head.headers.upgrade;
+                    hasToken(head.headers.connection, 'upgrade') && !!head.headers.upgrade;
                 if (req.method === 'CONNECT' || (upgrade && server.listenerCount('upgrade') > 0)) {
                     req.complete = true;
                     const rest = p.detach();
@@ -929,12 +1014,12 @@ export class ClientRequest extends OutgoingMessage {
             socket.setTimeout(this.timeoutValue, () => this.emit('timeout'));
         this.emit('socket', socket);
     }
-    private head(body: boolean): any {
+    private head(body: boolean): string {
         return this.start(this.method + ' ' + this.path + ' HTTP/1.1', body);
     }
     flushHeaders(): void {
         if (this.headersSent) return;
-        const bytes = this.head(!['GET', 'HEAD', 'CONNECT'].includes(this.method));
+        const bytes = headBytes(this.head(!['GET', 'HEAD', 'CONNECT'].includes(this.method)));
         this.ready.then(
             (socket) => socket.write(bytes),
             (error) => this.destroy(asError(error)),
@@ -943,8 +1028,9 @@ export class ClientRequest extends OutgoingMessage {
     _write(chunk: any, _encoding: any, callback: any) {
         this.ready
             .then((socket) => {
-                const first = this.headersSent ? Buffer.alloc(0) : this.head(true);
-                socket.write(Buffer.concat([first, this.frame(chunk)]), callback);
+                const first = this.headersSent ? undefined : this.head(true);
+                const bytes = this.frame(chunk);
+                socket.write(first === undefined ? bytes : headBytes(first, bytes), callback);
             })
             .catch(callback);
     }
@@ -958,8 +1044,9 @@ export class ClientRequest extends OutgoingMessage {
                     !['GET', 'HEAD', 'CONNECT'].includes(this.method)
                 )
                     this.setHeader('Content-Length', '0');
-                const first = this.headersSent ? Buffer.alloc(0) : this.head(false);
-                socket.write(Buffer.concat([first, this.finishBytes()]), callback);
+                const first = this.headersSent ? undefined : this.head(false);
+                const last = this.finishBytes();
+                socket.write(first === undefined ? last : headBytes(first, last), callback);
             })
             .catch(callback);
     }

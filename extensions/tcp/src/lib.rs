@@ -3,7 +3,7 @@ use socket2::{SockRef, TcpKeepalive};
 use std::{
     io,
     net::{Shutdown, SocketAddr, ToSocketAddrs},
-    sync::Arc,
+    sync::{Arc, Mutex as StdMutex},
     time::Duration,
 };
 use tokio::{
@@ -15,6 +15,7 @@ use tuki_core::{
     bytes::{Bytes, with_bytes},
     extension, op, ops,
     scheduling::TaskId,
+    state,
     values::{Ctx, Error, FromJs, IntoJs, NativeObject, Promise, Result, Uint8Array, Value},
 };
 
@@ -567,6 +568,47 @@ fn tcp_cancel_read(handle: NativeObject<'_, SocketHandle>) -> Result<()> {
     Ok(())
 }
 
+const MAX_READ: u32 = 64 * 1024;
+
+/// One read buffer shared by the plain sockets of a runtime. A read copies out only the
+/// bytes it received, so most reads avoid allocating and zeroing a 64 KiB buffer.
+#[derive(Clone)]
+struct ReadBuffer(Arc<StdMutex<Vec<u8>>>);
+
+fn read_buffer(ctx: Ctx<'_>) -> Result<ReadBuffer> {
+    state::with_state(ctx, |state| {
+        if let Ok(buffer) = state.get::<ReadBuffer>() {
+            return Ok(buffer.clone());
+        }
+
+        let buffer = ReadBuffer(Arc::new(StdMutex::new(Vec::new())));
+        state.insert(buffer.clone())?;
+
+        Ok(buffer)
+    })
+}
+
+/// Reads the bytes that are available now, up to `limit`. An empty result means end of
+/// stream.
+fn read_ready(stream: &Stream, buffer: &ReadBuffer, limit: usize) -> io::Result<Vec<u8>> {
+    // The lock is held only for this non-blocking read. When sockets of one runtime are
+    // polled on several threads, a busy buffer is replaced with a private one.
+    let Ok(mut shared) = buffer.0.try_lock() else {
+        let mut bytes = vec![0; limit];
+        let n = stream.try_read(&mut bytes)?;
+        bytes.truncate(n);
+        return Ok(bytes);
+    };
+
+    if shared.len() < limit {
+        shared.resize(limit, 0);
+    }
+
+    let n = stream.try_read(&mut shared[..limit])?;
+
+    Ok(shared[..n].to_vec())
+}
+
 #[op]
 fn tcp_read<'js>(
     ctx: Ctx<'js>,
@@ -582,6 +624,7 @@ fn tcp_read<'js>(
             h.read_cancel.subscribe(),
         )
     };
+    let buffer = read_buffer(ctx)?;
     let (promise, _) = ops::spawn_tracked(
         ctx,
         async move {
@@ -593,8 +636,9 @@ fn tcp_read<'js>(
                     _ = closed.changed() => Ok(None),
                     _ = read_cancel.changed() => Ok(None),
                     result = async {
-                        let mut bytes = vec![0; size.clamp(1, 64 * 1024) as usize];
+                        let limit = size.clamp(1, MAX_READ) as usize;
                         if let Some(secure) = secure {
+                            let mut bytes = vec![0; limit];
                             let n = secure.read(&mut bytes).await?;
                             if n == 0 { return Ok(None); }
                             bytes.truncate(n);
@@ -603,9 +647,9 @@ fn tcp_read<'js>(
                         let stream = stream.ok_or_else(||io::Error::from(io::ErrorKind::NotConnected))?;
                         loop {
                             stream.readable().await?;
-                            match stream.try_read(&mut bytes) {
-                                Ok(0) => return Ok(None),
-                                Ok(n) => { bytes.truncate(n); return Ok(Some(Bytes(bytes))); }
+                            match read_ready(&stream, &buffer, limit) {
+                                Ok(bytes) if bytes.is_empty() => return Ok(None),
+                                Ok(bytes) => return Ok(Some(Bytes(bytes))),
                                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
                                 Err(e) => return Err(e),
                             }

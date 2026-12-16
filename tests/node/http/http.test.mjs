@@ -74,7 +74,10 @@ test('HTTP/2 multiplexes concurrent requests on one client session', async () =>
                     new Promise((resolve, reject) => {
                         const req = client.request({ ':path': '/' + i });
                         const chunks = [];
-                        req.on('response', (headers) => assert.equal(headers[':status'], 200));
+                        req.on('response', (headers) => {
+                            assert.equal(headers[':status'], 200);
+                            assert.equal(headers['content-type'], 'text/plain');
+                        });
                         req.on('data', (chunk) => chunks.push(chunk));
                         req.on('end', () => resolve(Buffer.concat(chunks).toString()));
                         req.on('error', reject);

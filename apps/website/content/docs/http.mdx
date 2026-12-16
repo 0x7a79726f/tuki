@@ -56,7 +56,11 @@ or invalid responses become a generic 500 if the error callback does not
 return a valid Response.
 
 The server dispatches requests via a bounded channel. Hyper parses HTTP messages
-and schedules connections on Tokio. JavaScript runs on the owning VM. Request
+and schedules connections on Tokio. JavaScript runs on the owning VM. When the host
+Tokio runtime is single-threaded, as in the CLI, the first server of a runtime starts
+one `tuki-http` thread for accepting connections, socket I/O, TLS and HTTP parsing, so
+that this work does not delay JavaScript. Servers on a multi-threaded host runtime use
+its worker threads instead. Request
 bodies use the existing native ReadableStream source and responses use a bounded
 native writable sink, with backpressure. Dropping the host supervisor cancels its
 connection tasks. The request signal is aborted on an incomplete exchange, including forced

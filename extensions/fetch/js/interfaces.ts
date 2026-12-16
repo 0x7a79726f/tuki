@@ -6,19 +6,19 @@
 // Body algorithms live in `tuki:fetch/body`, which loads on first use together with the Web
 // IDL conversions, before any argument is read.
 import { lazyModule } from 'tuki:core/lazy';
-import { fetchMarkUncloneable } from 'tuki:fetch/ops';
+import { fetchMarkUncloneable as importedFetchMarkUncloneable } from 'tuki:fetch/ops';
 import { primordials } from 'tuki:core/primordials';
-import { createFileFromBlob, isBlob, isFile } from 'tuki:blob/private';
+import { createFileFromBlob, isBlob as importedIsBlob, isFile } from 'tuki:blob/private';
 import type { Blob, File } from 'tuki:blob/private';
 import { isAbortSignal } from 'tuki:events/interfaces';
 import {
     Headers,
-    appendHeaderUnchecked,
-    conversions,
-    createHeaders,
-    fillHeaders,
-    hasHeader,
-    headersRecord,
+    appendHeaderUnchecked as importedAppendHeaderUnchecked,
+    conversions as importedConversions,
+    createHeaders as importedCreateHeaders,
+    fillHeaders as importedFillHeaders,
+    hasHeader as importedHasHeader,
+    headersRecord as importedHeadersRecord,
     isToken,
     toHeadersInit,
 } from 'tuki:fetch/headers';
@@ -28,9 +28,23 @@ import { parseURL } from 'tuki:url/private';
 import {
     defineInterface,
     illegalInvocation,
-    isObject,
-    requiredArguments,
+    isObject as importedIsObject,
+    requiredArguments as importedRequiredArguments,
 } from 'tuki:webidl/interfaces';
+
+// LibJS looks up an imported binding on every read. Module-local copies keep the imports
+// that run for every request cheap. The copied let exports are assigned while their own
+// modules evaluate, before this module runs.
+const fetchMarkUncloneable = importedFetchMarkUncloneable;
+const isObject = importedIsObject;
+const headersRecord = importedHeadersRecord;
+const createHeaders = importedCreateHeaders;
+const fillHeaders = importedFillHeaders;
+const hasHeader = importedHasHeader;
+const appendHeaderUnchecked = importedAppendHeaderUnchecked;
+const requiredArguments = importedRequiredArguments;
+const conversions = importedConversions;
+const isBlob = importedIsBlob;
 
 type Body = typeof import('tuki:fetch/body');
 type BodyRecord = import('tuki:fetch/body').BodyRecord;
@@ -61,7 +75,9 @@ const loadEvents = lazyModule<EventAlgorithms>('tuki:events/algorithms');
 let bodyCache: Body | undefined;
 
 function body(): Body {
-    bodyCache ??= loadBody();
+    // A plain object copy avoids resolving the export on every namespace read. The module
+    // exports no reassigned bindings.
+    bodyCache ??= { ...loadBody() };
 
     return bodyCache;
 }

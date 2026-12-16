@@ -2,7 +2,13 @@
 import { primordials } from 'tuki:core/primordials';
 import { EventEmitter } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
-import { bufferFrom, bufferConcat, bufferSlice, encodingName } from 'tuki:node/buffer';
+import {
+    bufferFrom,
+    bufferConcat,
+    bufferPrototype,
+    bufferSlice,
+    encodingName,
+} from 'tuki:node/buffer';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 import { peekStdio } from 'tuki:node/stdio-config';
@@ -41,6 +47,7 @@ const {
     ObjectDefineProperty,
     ObjectGetOwnPropertyDescriptor,
     ObjectGetOwnPropertyNames,
+    ObjectGetPrototypeOf,
     ObjectSetPrototypeOf,
     FunctionPrototypeSymbolHasInstance,
     ReflectApply,
@@ -116,12 +123,16 @@ function chunkSize(chunk, mode: boolean): number {
 }
 function bytes(chunk, encoding?) {
     if (typeof chunk === 'string') return bufferFrom(chunk, encoding);
-    if (TypedArrayTag(chunk) === 'Uint8Array')
+    if (TypedArrayTag(chunk) === 'Uint8Array') {
+        // Like Node, a Buffer is kept as is and other Uint8Arrays become Buffers over the
+        // same memory.
+        if (ObjectGetPrototypeOf(chunk) === bufferPrototype) return chunk;
         return bufferFrom(
             TypedArrayBuffer(chunk),
             TypedArrayByteOffset(chunk),
             TypedArrayByteLength(chunk),
         );
+    }
     throw invalidArgType('chunk', 'a string, Buffer, or Uint8Array', chunk);
 }
 function callbackOf(callback) {
@@ -337,49 +348,81 @@ export function addAbortSignal(signal, stream) {
     return stream;
 }
 
+const kStream = Symbol('kStream');
+
+// The accessors live on the prototype because defining them in an object literal allocates
+// a function for each one on every stream.
+class ReadableState {
+    declare [kStream]: any;
+    declare queue: any[];
+    declare length: number;
+    declare objectMode: boolean;
+    declare highWaterMark: number;
+    declare ended: boolean;
+    declare endEmitted: boolean;
+    declare reading: boolean;
+    declare flowing: boolean | null;
+    declare scheduled: boolean;
+    declare endScheduled: boolean;
+    declare readableScheduled: boolean;
+    declare didRead: boolean;
+    declare decoder: any;
+    declare encoding: string | null;
+    declare pipes: any[];
+    declare awaitingDrain: any[];
+
+    constructor(stream, options) {
+        const mode = !!(options.objectMode || options.readableObjectMode);
+
+        this[kStream] = stream;
+        this.queue = [];
+        this.length = 0;
+        this.objectMode = mode;
+        this.highWaterMark = waterMark(options, 'readable', mode);
+        this.ended = options.readable === false;
+        this.endEmitted = options.readable === false;
+        this.reading = false;
+        this.flowing = null;
+        this.scheduled = false;
+        this.endScheduled = false;
+        this.readableScheduled = false;
+        this.didRead = false;
+        this.decoder = null;
+        this.encoding = null;
+        this.pipes = [];
+        this.awaitingDrain = [];
+    }
+    // Node exposes the unread buffer to consumers such as Undici.
+    // Always return the current queue, including after setEncoding().
+    get buffer() {
+        return this.queue;
+    }
+    get bufferIndex() {
+        return 0;
+    }
+    get destroyed() {
+        return this[kStream].destroyed;
+    }
+    get closeEmitted() {
+        const stream = this[kStream];
+
+        return stream.closed && stream._emitClose;
+    }
+    get errored() {
+        return this[kStream].errored;
+    }
+}
+
 function initReadable(stream, options) {
-    const mode = !!(options.objectMode || options.readableObjectMode);
-    stream._readableState = {
-        queue: [],
-        // Node exposes the unread buffer to consumers such as Undici.
-        // Always return the current queue, including after setEncoding().
-        get buffer() {
-            return this.queue;
-        },
-        get bufferIndex() {
-            return 0;
-        },
-        get destroyed() {
-            return stream.destroyed;
-        },
-        get closeEmitted() {
-            return stream.closed && stream._emitClose;
-        },
-        get errored() {
-            return stream.errored;
-        },
-        length: 0,
-        objectMode: mode,
-        highWaterMark: waterMark(options, 'readable', mode),
-        ended: options.readable === false,
-        endEmitted: options.readable === false,
-        reading: false,
-        flowing: null,
-        scheduled: false,
-        endScheduled: false,
-        readableScheduled: false,
-        didRead: false,
-        decoder: null,
-        encoding: null,
-        pipes: [],
-        awaitingDrain: [],
-    };
+    stream._readableState = new ReadableState(stream, options);
     if (typeof options.read === 'function') stream._read = options.read;
     if (options.encoding) stream.setEncoding(options.encoding);
 }
 function notifyReadable(stream) {
     const s = stream._readableState;
-    if (s.readableScheduled || stream.destroyed) return;
+    // Only listeners observe 'readable', and on('readable') notifies a new listener about
+    // data that is already queued, so there is no need to schedule the event without one.
+    if (s.readableScheduled || stream.destroyed || stream.listenerCount('readable') === 0) return;
     s.readableScheduled = true;
     schedule(() => {
         s.readableScheduled = false;
@@ -1400,7 +1443,10 @@ class PassThroughImpl extends TransformImpl {
 /**
  * Node's stream constructors are functions, so legacy subclasses can initialize an
  * existing object with `Readable.call(this, options)`. The returned constructor shares the
- * class prototype. `new` and class `extends` construct the class itself.
+ * class prototype. `initialize` must set up an object exactly like the class constructor.
+ * `new` and class `extends` also use it on the object this function creates from
+ * `new.target`, because constructing the class with Reflect.construct runs every
+ * constructor in its chain and costs several times more.
  */
 export function legacyCallable<T extends Function>(
     name: string,
@@ -1409,8 +1455,7 @@ export function legacyCallable<T extends Function>(
     initialize: (self: any, args: any[]) => void,
 ): T {
     const Constructor = function (this: any, ...args: any[]) {
-        if (new.target !== undefined) return ReflectConstruct(Class, args, new.target);
-        if (this instanceof Constructor) {
+        if (new.target !== undefined || this instanceof Constructor) {
             initialize(this, args);
             return undefined;
         }
