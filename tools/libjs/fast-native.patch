@@ -332,7 +332,7 @@ index ff85b95..90b6931 100644
 +    }
 +}
 diff --git a/Libraries/LibJS/JIT/Rust/src/codegen/tests/lowerings.rs b/Libraries/LibJS/JIT/Rust/src/codegen/tests/lowerings.rs
-index d71681b..269635f 100644
+index d71681b..1a6c001 100644
 --- a/Libraries/LibJS/JIT/Rust/src/codegen/tests/lowerings.rs
 +++ b/Libraries/LibJS/JIT/Rust/src/codegen/tests/lowerings.rs
 @@ -3233,6 +3233,7 @@ fn get_by_id_reads_direct_getter_wrappers_inline_from(compressed_field: bool) {
@@ -616,3 +616,21 @@ index 42450a3..c717623 100644
          pointer
      }};
  }
+diff --git a/Libraries/LibJS/Rust/src/runtime/synthetic_module.rs b/Libraries/LibJS/Rust/src/runtime/synthetic_module.rs
+index cd15196..fc0f23c 100644
+--- a/Libraries/LibJS/Rust/src/runtime/synthetic_module.rs
++++ b/Libraries/LibJS/Rust/src/runtime/synthetic_module.rs
+@@ -217,6 +217,13 @@ impl SyntheticModule {
+     // 16.2.1.8.4.4 Link ( ), https://tc39.es/ecma262/#sec-smr-Link
+     #[allow(clippy::unnecessary_wraps, reason = "the method's type lets other modules throw")]
+     fn link(&self, vm: &Vm) -> ThrowCompletionOr<()> {
++        // NOTE: Every graph that reaches this module links it again. Modules linked
++        //       earlier may already have resolved their imports against the current
++        //       environment, so replacing it would leave them reading undefined.
++        if self.environment().is_some() {
++            return Ok(());
++        }
++
+         // 1. Let realm be module.[[Realm]].
+         let realm = self.realm();
+ 

@@ -4,7 +4,7 @@
 use std::cell::Cell;
 
 use ak::Utf16FlyString;
-use libjs_rust::api::{self, Gc, GcRefCell, Module, SyntheticModule, Trace, Visitor};
+use libjs_rust::api::{self, Gc, Module, SyntheticModule, Trace, Visitor};
 
 use super::registry::ModuleRecord;
 
@@ -29,14 +29,12 @@ impl<'js> Exports<'_, 'js> {
     pub fn set(&self, name: &str, value: Value<'js>) -> Result<()> {
         self.ctx.ensure_same_vm(value.ctx())?;
 
-        let index = self
-            .steps
-            .names
-            .iter()
-            .position(|export| export == name)
-            .ok_or_else(|| {
-                Error::message(format!("{}: undeclared export {name}", self.steps.identity))
-            })?;
+        if !self.steps.names.iter().any(|export| export == name) {
+            return Err(Error::message(format!(
+                "{}: undeclared export {name}",
+                self.steps.identity
+            )));
+        }
 
         self.module
             .set_synthetic_module_export(
@@ -45,7 +43,6 @@ impl<'js> Exports<'_, 'js> {
                 value.raw(),
             )
             .map_err(|error| Error::from_throw(self.ctx, error))?;
-        self.steps.values.borrow_mut(self.ctx.vm())[index] = value.raw();
 
         Ok(())
     }
@@ -57,19 +54,14 @@ struct Steps {
     identity: String,
     names: Vec<String>,
     evaluate: Evaluate,
+    // LibJS evaluates a synthetic module again for each graph that reaches it. Its
+    // environment already holds the exports, so the steps run only once.
     evaluated: Cell<bool>,
-    // LibJS links a synthetic module again for each graph that reaches it, which gives it
-    // a new environment with undefined bindings, and then runs its steps again. The first
-    // run's values are kept here so that every importer sees the same export values.
-    values: GcRefCell<Vec<api::Value>>,
 }
 
-// SAFETY: The cached export values are the only cells the steps hold, and the
-// GcRefCell is never written while a collection traces it.
+// SAFETY: The steps hold no garbage-collected values.
 unsafe impl Trace for Steps {
-    fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
-        self.values.trace(visitor);
-    }
+    fn trace<'c>(&'c self, _visitor: &mut Visitor<'c>) {}
 }
 
 /// Create a synthetic module named `identity` that exports `names`. `evaluate` runs
@@ -85,7 +77,6 @@ pub(crate) fn create(
         names: names.iter().map(|name| (*name).to_owned()).collect(),
         evaluate,
         evaluated: Cell::new(false),
-        values: GcRefCell::new(vec![api::Value::UNDEFINED; names.len()]),
     };
     let names = names
         .iter()
@@ -106,17 +97,6 @@ pub(crate) fn create(
             };
 
             if steps.evaluated.get() {
-                // Copy the values out so no borrow is held while bindings are written.
-                let values = steps.values.borrow().clone();
-
-                for (name, value) in steps.names.iter().zip(values) {
-                    module.set_synthetic_module_export(
-                        vm,
-                        &Utf16FlyString::from_utf8(name),
-                        value,
-                    )?;
-                }
-
                 return Ok(());
             }
 

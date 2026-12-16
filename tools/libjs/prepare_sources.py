@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the pinned Rust engine with Tuki's typed native-call patch.
+"""Prepare the pinned Rust engine with Tuki's LibJS patch.
 
 The native libjs-sys archives remain unchanged. Never reset an existing checkout
 or overwrite edits when the patch cannot be applied cleanly.
@@ -67,7 +67,7 @@ def prepare():
     # Check the base even when patch hunks match, since another upstream revision
     # can retain those hunks while changing the ABI of the native archives.
     if git("apply", "--reverse", "--check", str(PATCH), capture=True, check=False).returncode == 0:
-        print("LibJS typed native-call patch is already applied")
+        print("LibJS patch is already applied")
         return
     if head != REVISION:
         raise RuntimeError(f"Expected the recorded LibJS patch at {head}; preserving edits")
@@ -75,7 +75,7 @@ def prepare():
     if result.returncode:
         raise RuntimeError(f"LibJS patch conflicts with existing source; preserving edits:\n{result.stderr}")
     git("apply", str(PATCH))
-    print("Applied LibJS typed native-call patch")
+    print("Applied LibJS patch")
 
 
 if __name__ == "__main__":
