@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { InstallCommand, CodeDemo, CompatibilityPreview, BenchmarkPreview } from '@/components/home-interactive';
-import { NextJsIcon, DiscordIcon, OxcIcon, TailwindIcon } from '@/components/home-brand-icons';
+import { NextJsIcon, DiscordJsIcon, OxcIcon, TailwindIcon } from '@/components/home-brand-icons';
 import './home.css';
 
 const repository = 'https://github.com/tukijs/tuki';
@@ -256,7 +256,7 @@ const packageExamples = [
     },
     {
         name: 'discord.js',
-        Icon: DiscordIcon,
+        Icon: DiscordJsIcon,
         detail: 'Gateway connection and bot APIs',
         href: 'https://github.com/tukijs/tuki/blob/main/tests/npm-smoke/discord.mjs',
     },
