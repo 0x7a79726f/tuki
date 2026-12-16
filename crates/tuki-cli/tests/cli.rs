@@ -982,6 +982,89 @@ fn inline_eval_and_print() {
     }
 }
 
+fn inline(arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .args(arguments)
+        .env("NO_COLOR", "1")
+        .output()
+        .unwrap()
+}
+
+fn inline_stdout(arguments: &[&str]) -> String {
+    let output = inline(arguments);
+
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn inline_script_input_has_node_eval_bindings() {
+    let bindings = inline_stdout(&[
+        "-e",
+        "console.log(__filename, __dirname, module.id, typeof exports, require === globalThis.require)",
+    ]);
+    let script_scope = inline_stdout(&[
+        "-e",
+        "x = 5; var y = 2; console.log(globalThis.x, globalThis.y)",
+    ]);
+    let node_crypto = inline_stdout(&["-e", "console.log(crypto === require('node:crypto'))"]);
+
+    assert_eq!(bindings, "[eval] . [eval] object true\n");
+    assert_eq!(script_scope, "5 2\n");
+    assert_eq!(node_crypto, "true\n");
+}
+
+#[test]
+fn inline_input_exposes_builtin_modules_as_globals() {
+    for flag in ["-e", "--eval"] {
+        let lazy = inline_stdout(&[
+            flag,
+            "const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'os'); \
+             console.log(typeof descriptor.get, descriptor.enumerable, os === require('node:os'))",
+        ]);
+        let replaced = inline_stdout(&[
+            flag,
+            "os = 1; console.log(os, Object.keys(globalThis).includes('os'))",
+        ]);
+        let module_input = inline_stdout(&[
+            flag,
+            "await 0; console.log(typeof os.EOL, typeof __filename)",
+        ]);
+
+        assert_eq!(lazy, "function false true\n");
+        assert_eq!(replaced, "1 true\n");
+        assert_eq!(module_input, "string undefined\n");
+    }
+}
+
+#[test]
+fn inline_input_reports_errors_from_builtin_module_globals() {
+    let output = inline(&[
+        "-e",
+        "os.userInfo({ get encoding() { throw new Error('xyz'); } })",
+    ]);
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("Error: xyz"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn print_logs_script_completion_values_at_exit_and_rejects_module_input() {
+    let printed = inline_stdout(&["-p", "setTimeout(() => console.log('timer')); 'completion'"]);
+    let module_input = inline(&["-p", "import fs from 'node:fs'; 1"]);
+
+    assert_eq!(printed, "timer\ncompletion\n");
+    assert_eq!(module_input.status.code(), Some(1), "{module_input:?}");
+    assert!(
+        String::from_utf8_lossy(&module_input.stderr)
+            .contains("--print cannot be used with ESM input"),
+        "{module_input:?}"
+    );
+}
+
 #[test]
 fn preloads_require_before_import_without_draining_host_work() {
     let script = Script::new("console.log(globalThis.order.join(',')); globalThis.ready = true;");

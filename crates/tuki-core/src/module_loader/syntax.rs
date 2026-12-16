@@ -53,6 +53,31 @@ pub struct FormatSyntax {
     pub invalid: bool,
 }
 
+/// Whether `--eval` input runs as an ES module. Like Node, only import or export
+/// declarations, `import.meta`, and top-level await select a module. Inline code runs as
+/// a script rather than in a CommonJS wrapper, so declaring a wrapper name is not a
+/// conflict. Invalid input runs as a script, which reports the syntax error.
+pub fn eval_has_module_syntax(source: &str) -> bool {
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, source, Language::JavaScript.source_type()).parse();
+
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
+        return false;
+    }
+
+    let mut visitor = SyntaxVisitor::default();
+
+    visitor.visit_program(&parsed.program);
+
+    parsed
+        .program
+        .body
+        .iter()
+        .any(|statement| statement.as_module_declaration().is_some())
+        || !parsed.module_record.import_metas.is_empty()
+        || visitor.top_level_await
+}
+
 pub fn format_syntax(source: &str, language: Language) -> FormatSyntax {
     let allocator = Allocator::default();
     // A top-level return is valid in CommonJS. Accept it here and let it select that format.

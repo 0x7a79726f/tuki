@@ -1,5 +1,6 @@
 use tuki_core::module_loader::syntax::{
-    Language, commonjs_exports, format_syntax, module_facts, needs_module_require,
+    Language, commonjs_exports, eval_has_module_syntax, format_syntax, module_facts,
+    needs_module_require,
 };
 
 fn names(source: &str) -> Vec<String> {
@@ -290,4 +291,24 @@ fn babel_reexport_loops_require_a_default_filter() {
 
     assert_eq!(commonjs_exports(filtered).reexports, vec!["./dependency"]);
     assert!(commonjs_exports(unfiltered).reexports.is_empty());
+}
+
+#[test]
+fn eval_input_selects_a_module_only_for_module_syntax() {
+    let cases = [
+        ("import fs from 'node:fs';", true),
+        ("export const value = 1;", true),
+        ("console.log(import.meta.url);", true),
+        ("await Promise.resolve();", true),
+        ("console.log(1);", false),
+        // Eval input runs as a script, so wrapper names are ordinary declarations.
+        ("const require = 1; let module = 2;", false),
+        ("async function f() { await 0; }", false),
+        // Invalid input runs as a script, which reports the syntax error.
+        ("let = ;", false),
+    ];
+
+    for (source, expected) in cases {
+        assert_eq!(eval_has_module_syntax(source), expected, "{source}");
+    }
 }

@@ -53,9 +53,11 @@ impl<'a> SourceMetadata<'a> {
             analysis = ModuleAnalysis::new("extensionless.js", None);
         }
 
+        // An in-memory entrypoint, such as `tuki:main` or the `[eval1]` module of inline
+        // code, is JavaScript unless its name says otherwise.
         if self.origin == SourceOrigin::Memory
-            && self.identity == "tuki:main"
             && analysis.media_type == MediaType::Unknown
+            && (self.identity == "tuki:main" || Path::new(path).extension().is_none())
         {
             analysis = ModuleAnalysis::new("memory.js", self.content_type);
         }

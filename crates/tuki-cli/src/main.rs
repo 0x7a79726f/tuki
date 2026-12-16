@@ -276,6 +276,41 @@ fn read_env_files(cli: &Cli, matches: &clap::ArgMatches) -> Result<Vec<(String, 
     Ok(entries.into_iter().collect())
 }
 
+/// The source of the module that runs `--eval` and `--print` input as Node does.
+fn eval_driver(code: &str, print: bool, script: bool) -> String {
+    let options = serde_json::json!({ "source": code, "print": print, "script": script });
+
+    format!("const options = {options};\n{}", include_str!("eval.mjs"))
+}
+
+/// Run inline code like Node: as a script with the `[eval]` CommonJS bindings, or as the
+/// ES module `[eval1]` when it uses module syntax. Built-in modules are globals in both.
+async fn evaluate_inline(
+    tuki: &mut tuki_runtime::Tuki,
+    code: &str,
+    print: bool,
+) -> Result<(), TukiError> {
+    if !tuki_runtime::eval_has_module_syntax(code) {
+        return tuki
+            .execute_main(&eval_driver(code, print, true), Some("[eval]-wrapper.mjs"))
+            .await;
+    }
+
+    if print {
+        return tuki
+            .execute_main(
+                "const error = new Error('--print cannot be used with ESM input');\n\
+                 error.code = 'ERR_EVAL_ESM_CANNOT_PRINT';\nthrow error;",
+                Some("[eval]-wrapper.mjs"),
+            )
+            .await;
+    }
+
+    tuki.preload(&eval_driver(code, false, false), "[eval]-wrapper.mjs")
+        .await?;
+    tuki.execute_main(code, Some("[eval1]")).await
+}
+
 /// Run the entrypoint and return its exit code. The runtime is dropped before the
 /// caller exits, so retained JavaScript values are released first.
 async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -> i32 {
@@ -322,16 +357,13 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
         }
     }
 
-    let result = if let Some(code) = &cli.eval {
-        tuki.execute_main(code, Some("__tuki_eval__.mjs")).await
-    } else if let Some(code) = &cli.print {
-        // Direct eval returns the completion value of statements as well as expressions.
-        // The module-local require resolves from the working directory.
-        let source = format!(
-            "import {{ createRequire }} from 'node:module';\nconst require = createRequire(import.meta.url);\nconsole.log(eval({}));",
-            serde_json::to_string(code).expect("a string is serializable"),
-        );
-        tuki.execute_main(&source, Some("__tuki_print__.mjs")).await
+    let inline = cli
+        .eval
+        .as_deref()
+        .map(|code| (code, false))
+        .or(cli.print.as_deref().map(|code| (code, true)));
+    let result = if let Some((code, print)) = inline {
+        evaluate_inline(&mut tuki, code, print).await
     } else if let Some(file) = &cli.file {
         tuki.execute_main_module(file).await
     } else {

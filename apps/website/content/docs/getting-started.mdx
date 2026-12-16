@@ -72,6 +72,16 @@ cargo build --release -p tuki-cli --no-default-features
 Running without a file, `--eval`, or `--print` starts the interactive
 [REPL](/docs/node-compat#noderepl). Enter `.exit` or press Ctrl+D to close it.
 
+`--eval` and `--print` treat inline code as Node does. Built-in modules are lazy globals,
+so `tuki -e 'console.log(os.cpus().length)'` works without `require()`. Assigning to one of
+these names replaces it with an ordinary global. Code without module syntax runs as a
+script in the global scope, with the CommonJS bindings `require`, `module`, `exports`,
+`__filename` (`[eval]`), and `__dirname` (`.`). In that code, `crypto` is `node:crypto`.
+Code with `import`, `export`, `import.meta`, or top-level `await` runs as an ES module
+instead. `--print` writes the completion value when the process exits, and rejects ES module
+input with `ERR_EVAL_ESM_CANNOT_PRINT`. Unlike Node, inline code is not type-stripped
+TypeScript.
+
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the
 file to disable both the LibJS and LibWasm JITs. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
 and package.json script execution. It does not generally accept all Node.js runtime flags. `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies
