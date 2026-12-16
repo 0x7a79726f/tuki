@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import http2 from 'node:http2';
 import https from 'node:https';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -145,10 +146,63 @@ export function wptOrigin(server, file) {
     return `http://${server.host}:${server.ports.http[0]}`;
 }
 
+function fetchHttp2Resource(server, target, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(signal.reason);
+            return;
+        }
+        const session = http2.connect(target.origin, {
+            ca: server.ca,
+            checkServerIdentity: () => undefined,
+        });
+        let settled = false;
+        const finish = (error, body) => {
+            if (settled) return;
+            settled = true;
+            signal?.removeEventListener('abort', abort);
+            if (error) {
+                session.destroy();
+                reject(error);
+            } else {
+                session.close();
+                resolve(body);
+            }
+        };
+        const abort = () => finish(signal.reason);
+        session.on('error', finish);
+        session.on('close', () => finish(new Error('WPT HTTP/2 session closed prematurely')));
+        signal?.addEventListener('abort', abort, { once: true });
+
+        const request = session.request({
+            ':method': 'GET',
+            ':path': target.pathname + target.search,
+            'user-agent': 'tuki-compatibility',
+        });
+        let status;
+        const chunks = [];
+        request.on('response', (headers) => { status = headers[':status']; });
+        request.on('data', (chunk) => chunks.push(chunk));
+        request.on('error', finish);
+        request.on('close', () => finish(new Error('WPT HTTP/2 stream closed prematurely')));
+        request.on('end', () => {
+            if (status !== 200) {
+                finish(new Error(`WPT resource ${target.pathname} returned ${status}`));
+                return;
+            }
+            finish(null, Buffer.concat(chunks).toString('utf8'));
+        });
+        request.end();
+    });
+}
+
 // Read a resource through the upstream server so `.sub.` substitutions and Python
 // handlers produce the same response a browser would receive.
 export function fetchWptResource(server, url, signal) {
     const target = new URL(url);
+    if (target.protocol === 'https:' && server.ports.h2?.some((port) => Number(port) === Number(target.port || 443))) {
+        return fetchHttp2Resource(server, target, signal);
+    }
     const client = target.protocol === 'https:' ? https : http;
 
     return new Promise((resolve, reject) => {

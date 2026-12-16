@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import http2 from 'node:http2';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
 import {
+    adaptNodeCommon,
     classifyProcess,
     classifyNodeProcess,
     controlledEnvironment,
@@ -30,6 +32,7 @@ import { publicResult } from './public-data.mjs';
 import { executableSha256, root } from '../runner/runtimes.mjs';
 import { progress } from '../runner/progress.mjs';
 import { checkoutSource, command } from './sources.mjs';
+import { fetchWptResource, wptOrigin } from './wpt-server.mjs';
 
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-self-'));
 const result = (id, status, extra = {}) => ({
@@ -326,6 +329,23 @@ try {
     const environment = controlledEnvironment(temporary);
     const sourceDirectory = path.join(temporary, 'source');
     await fs.mkdir(path.join(sourceDirectory, 'test/parallel'), { recursive: true });
+    const commonSource = "const hasCrypto = Boolean(process.versions.openssl) &&\n                  !process.env.NODE_SKIP_CRYPTO;\nmodule.exports = hasCrypto;\n";
+    const commonPath = path.join(sourceDirectory, 'test/common/index.js');
+    await fs.mkdir(path.dirname(commonPath), { recursive: true });
+    await fs.writeFile(commonPath, commonSource);
+    const adapted = adaptNodeCommon(commonSource);
+    assert.equal(adapted.split('\n').length, commonSource.split('\n').length);
+    const capability = new Function('require', 'process', 'module', adapted);
+    for (const [env, requireCrypto, expected] of [
+        [{}, () => ({ createHash() {} }), true],
+        [{ NODE_SKIP_CRYPTO: '1' }, () => ({ createHash() {} }), false],
+        [{}, () => { throw new Error('missing'); }, false],
+    ]) {
+        const module = {};
+        capability(requireCrypto, { versions: {}, env }, module);
+        assert.equal(module.exports, expected);
+    }
+    assert.throws(() => adaptNodeCommon('unknown helper'), /Unrecognized upstream/);
     const fixtureSource = [
         "const fs = require('node:fs');",
         "const path = require('node:path');",
@@ -363,6 +383,48 @@ try {
         await executableSha256(path.join(sourceDirectory, fixtureFile)),
         hash(fixtureSource),
     );
+    assert.equal(await fs.readFile(commonPath, 'utf8'), commonSource);
+
+    // Fetch scripts from a real TLS HTTP/2-only server, including query strings.
+    const tlsFixtures = path.join(root, 'crates/tuki-runtime/tests/tls-fixtures');
+    const [key, cert, ca] = await Promise.all(
+        ['server-key.pem', 'server.pem', 'ca.pem'].map((file) =>
+            fs.readFile(path.join(tlsFixtures, file)),
+        ),
+    );
+    const h2 = http2.createSecureServer({ key, cert });
+    h2.on('stream', (stream, headers) => {
+        stream.on('error', () => {});
+        if (headers[':path'] === '/slow') return;
+        const missing = headers[':path'] === '/missing';
+        stream.respond({ ':status': missing ? 404 : 200 });
+        stream.end(headers[':path']);
+    });
+    await new Promise((resolve, reject) => {
+        h2.once('error', reject);
+        h2.listen(0, '127.0.0.1', resolve);
+    });
+    const sessions = new Set();
+    h2.on('session', (session) => {
+        sessions.add(session);
+        session.on('close', () => sessions.delete(session));
+    });
+    try {
+        const server = { host: '127.0.0.1', ports: { h2: [h2.address().port] }, ca };
+        const origin = wptOrigin(server, 'script.h2.any.js');
+        assert.equal(await fetchWptResource(server, origin + '/script?x=1'), '/script?x=1');
+        await assert.rejects(fetchWptResource(server, origin + '/missing'), /returned 404/);
+        const abort = new AbortController();
+        const pending = fetchWptResource(server, origin + '/slow', abort.signal);
+        abort.abort();
+        await assert.rejects(pending, { name: 'AbortError' });
+        await assert.rejects(fetchWptResource(server, origin + '/slow', abort.signal), {
+            name: 'AbortError',
+        });
+    } finally {
+        for (const session of sessions) session.destroy();
+        await new Promise((resolve) => h2.close(resolve));
+    }
     const pathExecutable = path.join(
         temporary,
         process.platform === 'win32' ? 'report-hash-probe.exe' : 'report-hash-probe',
@@ -504,6 +566,9 @@ try {
         stderr: 'TypeError: Cannot access property "variables" on undefined object "process.config"\n    at file:///tmp/runtime/test/common/index.js:37:33\n    at file:///tmp/runtime/test/parallel/test-example.js:3:23',
     };
     assert.equal(classifyNodeProcess(bootstrapError).status, 'blocked');
+    const skipped = { code: 0, stderr: '', stdout: '1..0 # Skipped: missing crypto\n' };
+    assert.equal(classifyProcess(skipped).status, 'platform-skip');
+    assert.equal(classifyNodeProcess(skipped).status, 'blocked');
     assert.equal(
         classifyNodeProcess({
             ...bootstrapError,

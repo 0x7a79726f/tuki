@@ -103,6 +103,10 @@ export function classifyProcess(output) {
 // whose top stack frame is in the shared helper; leave ordinary assertions alone.
 export function classifyNodeProcess(output) {
     const outcome = classifyProcess(output);
+    // This classifier runs only after the reference has passed on the same host.
+    if (outcome.status === 'platform-skip') {
+        return { status: 'blocked', reason: 'Tuki skipped a test that passed on reference Node' };
+    }
     if (outcome.status !== 'failed') return outcome;
     const lines = output.stderr.split(/\r?\n/);
     const frame = lines.find((line) => /^\s*at\s/.test(line));
@@ -480,6 +484,20 @@ export async function copyFixtureTree(source, destination) {
     });
 }
 
+// The pinned Node helper equates crypto availability with its OpenSSL build.
+// Adapt only the runtime copy, leaving test assertions and version metadata intact.
+export function adaptNodeCommon(source) {
+    const gate = "const hasCrypto = Boolean(process.versions.openssl) &&\n                  !process.env.NODE_SKIP_CRYPTO;";
+    if (source.split(gate).length !== 2) {
+        throw new Error('Unrecognized upstream Node crypto capability check');
+    }
+    // Keep the helper's line numbers stable for bootstrap error classification.
+    return source.replace(gate, () =>
+        "const hasCrypto = !process.env.NODE_SKIP_CRYPTO &&\n" +
+        "                  (() => { try { return typeof require('node:crypto').createHash === 'function'; } catch { return false; } })();",
+    );
+}
+
 export async function executeUpstream(entry, context) {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-'));
     const started = performance.now();
@@ -582,6 +600,11 @@ export async function executeUpstream(entry, context) {
             await fs.rm(referenceTree.options.cwd, { recursive: true, force: true });
             if (context.signal.aborted) return { status: 'not-executed', reason: 'Run cancelled' };
             const runtimeTree = await prepareTree('runtime');
+            const common = path.join(runtimeTree.options.cwd, 'test/common/index.js');
+            await fs.writeFile(common, adaptNodeCommon(await fs.readFile(common, 'utf8')));
+            // The runner already applies Env metadata and translates Flags metadata.
+            // Do not let the upstream helper respawn Tuki with untranslated Node flags.
+            runtimeTree.options.env.NODE_SKIP_FLAG_CHECK = '1';
             const output = await run(
                 context.runtime.executable,
                 plan.runtimeArguments,

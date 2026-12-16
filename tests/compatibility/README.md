@@ -91,8 +91,13 @@ Reports read the actual release version from `process.versions.tuki`, not the
 Node compatibility value `process.version`. Recognized TypeError or ReferenceError
 failures at the beginning of the pinned upstream `test/common/index.js` are
 reported as blocked helper initialization, rather than a test assertion failure.
-They remain in the applicable inventory and are not treated as passes. The Node
-helper is unmodified. Its assertions and completion checks still apply.
+They remain in the applicable inventory and are not treated as passes. The reference
+Node fixtures are unmodified. In Tuki's isolated fixture copy, the shared helper
+checks for the crypto API instead of an OpenSSL version. The runner also disables
+the helper's automatic flag respawn because it already translates flags and applies
+environment metadata. Test assertions and completion checks remain unchanged.
+A skip on Tuki after a pass on reference Node is reported as blocked, not as a
+platform skip.
 Before each Node execution shard, both runtimes must pass an isolated smoke test
 loading the upstream common helper and exiting normally. A shared bootstrap or
 exit-hook failure stops the shard before it can produce misleading measurements.

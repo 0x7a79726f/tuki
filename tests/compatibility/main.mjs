@@ -394,7 +394,7 @@ export async function main(arguments_) {
         },
         limitations: [
             'File units and observed subtest units are separate. Registration can be incomplete.',
-            'Node tests use unmodified upstream common helpers. Missing helper dependencies can block API assertions.',
+            'Node reference fixtures are unmodified. Tuki fixtures adapt the common helper crypto capability check and disable its redundant flag respawn; assertions are unchanged. Missing helper dependencies can block API assertions.',
             'WPT window variants run on the main thread as standalone shell projections, not as browser documents.',
             'WPT dedicated worker variants run in native Workers. Their META scripts are concatenated because importScripts() is unavailable.',
             'WPT tests read their upstream page URL through a location record. fetch() does not resolve relative URLs against it.',
