@@ -3,10 +3,10 @@ use std::{
     error::Error,
     ffi::OsString,
     fs::{self, File},
-    io::{self, Cursor, Read, Write},
+    io::{self, Cursor, IsTerminal, Read, Write},
     path::Path,
     process::Command,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use clap::Parser;
@@ -67,21 +67,73 @@ fn asset_name() -> Result<&'static str> {
     }
 }
 
-async fn download(client: &reqwest::Client, url: &str, limit: usize) -> Result<Vec<u8>> {
+fn download_progress(received: usize, total: Option<u64>) -> String {
+    const WIDTH: usize = 24;
+    const MIB: f64 = 1024.0 * 1024.0;
+    let received_mib = received as f64 / MIB;
+    if let Some(total) = total.filter(|&total| total > 0) {
+        let fraction = (received as f64 / total as f64).min(1.0);
+        let filled = (fraction * WIDTH as f64) as usize;
+        format!(
+            "[{}{}] {:3.0}% {:6.1}/{:.1} MiB",
+            "#".repeat(filled),
+            "-".repeat(WIDTH - filled),
+            (fraction * 100.0).floor(),
+            received_mib,
+            total as f64 / MIB,
+        )
+    } else {
+        format!("Downloaded {received_mib:6.1} MiB")
+    }
+}
+
+fn show_download_progress(received: usize, total: Option<u64>) {
+    let mut stderr = io::stderr().lock();
+    let _ = write!(stderr, "\r{}", download_progress(received, total));
+    let _ = stderr.flush();
+}
+
+async fn download(
+    client: &reqwest::Client,
+    url: &str,
+    limit: usize,
+    progress: bool,
+) -> Result<Vec<u8>> {
     let mut response = client.get(url).send().await?.error_for_status()?;
-    if response
-        .content_length()
-        .is_some_and(|size| size > limit as u64)
-    {
+    let total = response.content_length();
+    if total.is_some_and(|size| size > limit as u64) {
         return Err("release response exceeds size limit".into());
     }
+
+    let interactive = progress && io::stderr().is_terminal();
+    let mut last_update = Instant::now();
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if chunk.len() > limit - bytes.len() {
-            return Err("release response exceeds size limit".into());
-        }
-        bytes.extend_from_slice(&chunk);
+    if interactive {
+        show_download_progress(0, total);
     }
+
+    let result: Result<()> = async {
+        while let Some(chunk) = response.chunk().await? {
+            if chunk.len() > limit - bytes.len() {
+                return Err("release response exceeds size limit".into());
+            }
+            bytes.extend_from_slice(&chunk);
+            if interactive && last_update.elapsed() >= Duration::from_millis(100) {
+                show_download_progress(bytes.len(), total);
+                last_update = Instant::now();
+            }
+        }
+        Ok(())
+    }
+    .await;
+
+    if interactive {
+        if result.is_ok() {
+            show_download_progress(bytes.len(), total);
+        }
+        let _ = writeln!(io::stderr());
+    }
+    result?;
     Ok(bytes)
 }
 
@@ -175,8 +227,9 @@ async fn upgrade(requested: Option<&str>, force: bool) -> Result<()> {
         Some(version) => format!("{API}/tags/v{version}"),
         None => format!("{API}/latest"),
     };
-    let release: Value =
-        serde_json::from_slice(&download(&client, &endpoint, 2 * 1024 * 1024).await?)?;
+    let release: Value = serde_json::from_slice(
+        &download(&client, &endpoint, 2 * 1024 * 1024, false).await?,
+    )?;
     if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
         return Err("release is not a published stable release".into());
     }
@@ -198,9 +251,11 @@ async fn upgrade(requested: Option<&str>, force: bool) -> Result<()> {
     }
 
     let base = format!("{REPO}/releases/download/v{version}");
+    println!("Downloading release checksums...");
+    let manifest = download(&client, &format!("{base}/SHA256SUMS"), 64 * 1024, false).await?;
     println!("Downloading Tuki {version} ({asset})...");
-    let manifest = download(&client, &format!("{base}/SHA256SUMS"), 64 * 1024).await?;
-    let archive = download(&client, &format!("{base}/{asset}"), MAX_ARCHIVE).await?;
+    let archive = download(&client, &format!("{base}/{asset}"), MAX_ARCHIVE, true).await?;
+    println!("Verifying SHA-256 checksum...");
     verify_checksum(std::str::from_utf8(&manifest)?, asset, &archive)?;
 
     let executable = fs::canonicalize(std::env::current_exe()?)?;
@@ -214,13 +269,16 @@ async fn upgrade(requested: Option<&str>, force: bool) -> Result<()> {
     let replacement = staging
         .path()
         .join(if cfg!(windows) { "tuki.exe" } else { "tuki" });
+    println!("Extracting Tuki...");
     extract_binary(&archive, asset, &replacement)?;
+    println!("Checking the downloaded executable...");
     let result = Command::new(&replacement).arg("--version").output()?;
     let expected = format!("tuki {version}");
     if !result.status.success() || String::from_utf8_lossy(&result.stdout).trim() != expected {
         return Err("downloaded executable failed the version smoke test".into());
     }
 
+    println!("Installing Tuki...");
     #[cfg(not(windows))]
     fs::rename(&replacement, &executable)?;
     #[cfg(windows)]
@@ -254,6 +312,21 @@ async fn upgrade(requested: Option<&str>, force: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn download_progress_handles_known_and_unknown_sizes() {
+        assert_eq!(
+            download_progress(1024 * 1024, Some(2 * 1024 * 1024)),
+            "[############------------]  50%    1.0/2.0 MiB"
+        );
+        assert!(download_progress(100, Some(100)).contains("100%"));
+        assert!(download_progress(101, Some(100)).contains("100%"));
+        assert_eq!(
+            download_progress(1024 * 1024, None),
+            "Downloaded    1.0 MiB"
+        );
+        assert_eq!(download_progress(0, Some(0)), download_progress(0, None));
+    }
 
     #[test]
     fn versions_are_strict_and_numeric() {
