@@ -2,6 +2,7 @@ pub mod analysis;
 pub mod builtins;
 pub(crate) mod commonjs;
 pub(crate) mod evaluation;
+pub(crate) mod hooks;
 pub mod identity;
 mod json;
 pub(crate) mod lazy;

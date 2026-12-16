@@ -17,6 +17,22 @@ declare module 'tuki:core/ops' {
         | { kind: 'esm' };
 
     export function commonjsLoad(identity: string): CommonJsDescriptor;
+    export function commonjsImportedJson(identity: string): CommonJsDescriptor | undefined;
+    export function commonjsLoadSource(
+        identity: string,
+        format: string | undefined,
+        source: string,
+    ): CommonJsDescriptor;
+
+    /** Install the `module.registerHooks()` dispatcher, or remove it with `undefined`. */
+    export function registerModuleHooks(dispatcher: object | undefined): void;
+    /** The default resolve step of an import: `[url, format]`. */
+    export function moduleDefaultResolve(
+        parentURL: string,
+        specifier: string,
+    ): [string, string | undefined];
+    export function moduleFormat(identity: string, detect: boolean): string | undefined;
+    export function moduleHookedIdentity(base: string, url: string): string;
     export function commonjsRequireModule(identity: string, parent: string): object;
     export function commonjsBuiltin(name: string): Record<string, unknown>;
     export function commonjsIdentity(input: string): [string, string];

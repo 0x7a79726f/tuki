@@ -14,7 +14,7 @@ use libjs_rust::api::{
 };
 
 use super::{
-    commonjs, lazy,
+    commonjs, hooks, lazy,
     resolver::{ModuleResolution, ResolutionError, ResolveMode, validate_attributes},
     source, webassembly,
 };
@@ -137,6 +137,18 @@ pub(crate) fn load_module(
         return cached_or_create(ctx, &name, |ctx| webassembly::declare_instance(ctx, &name));
     }
 
+    if let Some(hooks) = hooks::dispatcher(ctx, &resolution, base)? {
+        return hooks::load_module(
+            ctx,
+            hooks,
+            &resolution,
+            base,
+            specifier,
+            attribute_keys,
+            kind,
+        );
+    }
+
     let identity = resolution.resolve(base, specifier, ResolveMode::Import, false)?;
 
     // Attributes are validated on every request, including cached modules.
@@ -177,7 +189,7 @@ pub(crate) fn module_for_identity(
     })
 }
 
-fn cached_or_create(
+pub(crate) fn cached_or_create(
     ctx: Ctx<'_>,
     identity: &str,
     create: impl FnOnce(Ctx<'_>) -> Result<Gc<Module>>,
@@ -189,10 +201,15 @@ fn cached_or_create(
     }
 
     let module = create(ctx)?;
+    let mut modules = host.modules.borrow_mut(ctx.vm());
 
-    host.modules
-        .borrow_mut(ctx.vm())
-        .insert(identity.to_owned(), module);
+    // Module hooks run JavaScript while a record is created, and that code may load the
+    // same identity. The first record stays, so an identity never has two records.
+    if let Some(existing) = modules.get(identity) {
+        return Ok(*existing);
+    }
+
+    modules.insert(identity.to_owned(), module);
 
     Ok(module)
 }

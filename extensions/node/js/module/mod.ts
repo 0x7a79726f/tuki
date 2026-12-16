@@ -13,11 +13,11 @@ import {
     invalidArgType,
     invalidArgValue,
     validateBoolean,
-    validateFunction,
     validateObject,
     validateString,
 } from 'tuki:node/errors';
 import { nativePath } from 'tuki:node/path-impl';
+import { registerHooks } from 'tuki:node/module-hooks';
 import { SourceMap } from 'tuki:node/source-map';
 import process from 'node:process';
 
@@ -208,28 +208,6 @@ export function register(specifier: unknown, _parentURL?: unknown, _options?: un
     }
 
     warnOnce('TUKI_MODULE_HOOKS', 'module.register() hooks are not supported by Tuki');
-}
-
-class ModuleHooks {
-    deregister(): void {}
-}
-
-export function registerHooks(hooks: unknown): ModuleHooks {
-    validateObject(hooks, 'hooks');
-
-    const { resolve, load } = hooks as { resolve?: unknown; load?: unknown };
-
-    if (resolve !== undefined) {
-        validateFunction(resolve, 'hooks.resolve');
-    }
-
-    if (load !== undefined) {
-        validateFunction(load, 'hooks.load');
-    }
-
-    warnOnce('TUKI_MODULE_HOOKS', 'module.registerHooks() hooks are not supported by Tuki');
-
-    return new ModuleHooks();
 }
 
 function typeScriptSyntaxError(code: string, message: string) {
@@ -609,7 +587,15 @@ for (const name in statics) {
     (Module as any)[name] = statics[name];
 }
 
-export { builtinModules, createRequire, isBuiltin, Module, SourceMap, moduleRunMain as runMain };
+export {
+    builtinModules,
+    createRequire,
+    isBuiltin,
+    Module,
+    registerHooks,
+    SourceMap,
+    moduleRunMain as runMain,
+};
 
 export const _cache = Module._cache;
 export const _extensions = Module._extensions;

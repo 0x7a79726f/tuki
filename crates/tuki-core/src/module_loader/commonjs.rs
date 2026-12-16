@@ -338,6 +338,76 @@ pub(crate) fn load<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Object<'js>> {
     Ok(descriptor)
 }
 
+/// The JSON value an import already parsed for `identity`, which the first `require()`
+/// shares without loading the file again.
+pub(crate) fn imported_json<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Option<Object<'js>>> {
+    let host = HostState::get(ctx.vm())?;
+    let Some(value) = host.json.borrow_mut(ctx.vm()).remove(identity) else {
+        return Ok(None);
+    };
+    let descriptor = Object::new(ctx)?;
+
+    descriptor.define("kind", "json")?;
+    descriptor.define("value", Value::from_raw(ctx, value))?;
+
+    Ok(Some(descriptor))
+}
+
+/// Compile a source that a module hook loaded for `require()`, in the format it named.
+/// An ES module is declared from the source, and the caller evaluates it.
+pub(crate) fn load_hooked<'js>(
+    ctx: Ctx<'js>,
+    identity: &str,
+    format: Option<&str>,
+    text: String,
+) -> Result<Object<'js>> {
+    let resolution = host::resolution(ctx)?;
+    let descriptor = Object::new(ctx)?;
+    let mut analysis = source::hooked_analysis(&resolution, identity, format)?;
+
+    // Node runs files with other extensions as CommonJS JavaScript.
+    if format.is_none()
+        && !matches!(
+            analysis.media_type,
+            MediaType::JavaScript | MediaType::TypeScript | MediaType::Json
+        )
+    {
+        analysis.media_type = MediaType::JavaScript;
+        analysis.format = ModuleFormat::CommonJs;
+        analysis.transformation = super::analysis::Transformation::None;
+    }
+
+    analysis
+        .validate()
+        .map_err(|message| source::validation_error(identity, message))?;
+
+    if analysis.media_type == MediaType::Json {
+        descriptor.define("kind", "json")?;
+        descriptor.define("value", super::json::parse_json(ctx, identity, text)?)?;
+
+        return Ok(descriptor);
+    }
+
+    if source::detect_format(identity, analysis, &text) != ModuleFormat::CommonJs {
+        super::loader::cached_or_create(ctx, identity, |ctx| {
+            source::declare_analyzed(ctx, identity, analysis, Cow::Owned(text))
+        })?;
+        descriptor.define("kind", "esm")?;
+
+        return Ok(descriptor);
+    }
+
+    let javascript = source::javascript(ctx, identity, analysis, Cow::Owned(text), true)?;
+
+    descriptor.define("kind", "commonjs")?;
+    descriptor.define(
+        "wrapper",
+        compile_wrapper(ctx, identity, javascript.into_owned())?,
+    )?;
+
+    Ok(descriptor)
+}
+
 fn read(identity: &str) -> Result<String> {
     identity::file_path(identity)
         .and_then(std::fs::read_to_string)

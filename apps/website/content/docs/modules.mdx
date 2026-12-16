@@ -315,8 +315,8 @@ throw `ERR_NOT_IMPLEMENTED`.
 
 Some exports exist so that code written for Node loads, but they do not have Node's effect:
 
-- `register()` and `registerHooks()` validate their arguments, warn once, and install no
-  hooks.
+- `register()` validates its arguments, warns once, and installs no hooks. Use
+  `registerHooks()` instead.
 - There is no compile cache. `enableCompileCache()` returns the `FAILED` status,
   `getCompileCacheDir()` returns `undefined`, and `flushCompileCache()` does nothing.
 - `wrap()` and `wrapper` exist, but replacing them does not change how Tuki compiles
@@ -354,6 +354,54 @@ and `process.setSourceMapsEnabled(true)` enable every option, including `nodeMod
 Workers read the flags from their `execArgv`. Tuki records `generatedCode` but does not map
 code created by `eval()` or `new Function()`.
 
+#### Module hooks
+
+`registerHooks()` adds synchronous `resolve` and `load` hooks to `import`, `import()`,
+`require()` and `require.resolve()`. They chain as in Node: the hook registered last runs
+first and calls the next one with `nextResolve()` or `nextLoad()`, and `deregister()` removes
+it. Hooks can redirect requests, change source text, and provide ES modules that have no
+file.
+
+```js
+import { registerHooks } from 'node:module';
+
+const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+        if (specifier === 'virtual:config') {
+            return { url: 'virtual:config', format: 'module', shortCircuit: true };
+        }
+
+        return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
+        if (url === 'virtual:config') {
+            return {
+                format: 'module',
+                source: 'export default { debug: true };',
+                shortCircuit: true,
+            };
+        }
+
+        return nextLoad(url, context);
+    },
+});
+
+const { default: config } = await import('virtual:config');
+hooks.deregister();
+```
+
+The default load step returns ES module sources as bytes and CommonJS sources as strings, as
+Node does. Hooks have these limits:
+
+- Hooks receive `context.conditions`, but changing them does not change how Tuki resolves
+  packages.
+- `require()` accepts only `file:` and built-in URLs from a hook, so CommonJS modules
+  without a file are not supported.
+- Hooks do not run for imports made by built-in modules. Load hooks do not run for `.node`
+  addons or for files with a custom `Module._extensions` handler.
+- A URL of a private `tuki:` module is rejected with `ERR_ACCESS_DENIED`, whatever
+  `parentURL` the hooks pass on.
+
 ### TypeScript CommonJS
 
 `.cts` files, and `.ts` files in CommonJS scope, support `export =` and
@@ -373,7 +421,7 @@ the `typescript` feature like other TypeScript.
   first-line frames.
 - A custom `Error.prepareStackTrace` receives the CommonJS loader frames that the default
   formatter hides.
-- `module.register`, loader hooks, `Module._load`, and other private
+- `module.register()`, which runs asynchronous hooks on a separate thread, and other private
   Node internals are not implemented.
 - Remote imports and ESM native addon loading are not supported. CommonJS can load supported Node-API addons, but V8/NAN and the Node C++ ABI are not supported.
 

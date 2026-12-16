@@ -220,26 +220,36 @@ pub fn declare<'js>(ctx: Ctx<'js>, source: ModuleSource<'_>) -> values::Result<M
 }
 
 fn declare_raw(ctx: Ctx<'_>, source: ModuleSource<'_>) -> values::Result<Gc<Module>> {
-    let identity = source.metadata.identity;
     let resolution = host::resolution(ctx)?;
     let analysis = analyze(&resolution, &source.metadata)?;
+
+    declare_analyzed(ctx, source.metadata.identity, analysis, source.text)
+}
+
+pub(crate) fn declare_analyzed(
+    ctx: Ctx<'_>,
+    identity: &str,
+    analysis: ModuleAnalysis,
+    text: Cow<'_, str>,
+) -> values::Result<Gc<Module>> {
+    let resolution = host::resolution(ctx)?;
 
     analysis
         .validate()
         .map_err(|message| validation_error(identity, message))?;
 
     if analysis.media_type == MediaType::Json {
-        return super::json::declare(ctx, identity, source.text.into_owned());
+        return super::json::declare(ctx, identity, text.into_owned());
     }
 
-    match detect_format(identity, analysis, &source.text) {
+    match detect_format(identity, analysis, &text) {
         ModuleFormat::CommonJs => {
-            let javascript = javascript(ctx, identity, analysis, source.text, true)?;
+            let javascript = javascript(ctx, identity, analysis, text, true)?;
 
             super::commonjs::declare(ctx, identity, javascript.into_owned())
         }
         _ => {
-            let javascript = javascript(ctx, identity, analysis, source.text, false)?;
+            let javascript = javascript(ctx, identity, analysis, text, false)?;
             let user_module = identity.starts_with("file:") || identity == "tuki:main";
 
             if user_module && syntax::needs_module_require(&javascript) {
@@ -257,6 +267,120 @@ fn declare_raw(ctx: Ctx<'_>, source: ModuleSource<'_>) -> values::Result<Gc<Modu
             declare_javascript(ctx, identity, &javascript)
         }
     }
+}
+
+/// How to compile a source that a module hook loaded in `format`. Without a format, the
+/// identity decides, as it does for files.
+pub(crate) fn hooked_analysis(
+    resolution: &ModuleResolution,
+    identity: &str,
+    format: Option<&str>,
+) -> std::result::Result<ModuleAnalysis, ResolutionError> {
+    use super::analysis::Transformation;
+
+    let (media_type, format, transformation) = match format {
+        None => {
+            let metadata = SourceMetadata {
+                identity,
+                origin: if identity.starts_with("file:") {
+                    SourceOrigin::File
+                } else {
+                    SourceOrigin::Memory
+                },
+                content_type: None,
+            };
+
+            return analyze(resolution, &metadata);
+        }
+        Some("module") => (
+            MediaType::JavaScript,
+            ModuleFormat::Esm,
+            Transformation::None,
+        ),
+        Some("commonjs") => (
+            MediaType::JavaScript,
+            ModuleFormat::CommonJs,
+            Transformation::None,
+        ),
+        Some("json") => (MediaType::Json, ModuleFormat::Data, Transformation::None),
+        Some("module-typescript") => (
+            MediaType::TypeScript,
+            ModuleFormat::Esm,
+            Transformation::TypeScript,
+        ),
+        Some("commonjs-typescript") => (
+            MediaType::TypeScript,
+            ModuleFormat::CommonJs,
+            Transformation::TypeScript,
+        ),
+        Some("typescript") => (
+            MediaType::TypeScript,
+            ModuleFormat::Ambiguous,
+            Transformation::TypeScript,
+        ),
+        Some(format) => {
+            return Err(ResolutionError::new(
+                "ERR_UNKNOWN_MODULE_FORMAT",
+                format!("Unknown module format: {format} for URL {identity}"),
+            ));
+        }
+    };
+
+    Ok(ModuleAnalysis {
+        media_type,
+        format,
+        transformation,
+    })
+}
+
+/// The format Node reports to module hooks for `identity`. `detect` reads JavaScript
+/// and TypeScript files without a package type to decide, as ESM resolution does.
+pub(crate) fn node_format(
+    resolution: &ModuleResolution,
+    identity: &str,
+    detect: bool,
+) -> values::Result<Option<&'static str>> {
+    if resolution.registry.get(identity).is_some() {
+        return Ok(Some("builtin"));
+    }
+
+    if super::webassembly::is_webassembly(resolution, identity) {
+        return Ok(Some("wasm"));
+    }
+
+    if !identity.starts_with("file:") {
+        return Ok(None);
+    }
+
+    let metadata = SourceMetadata {
+        identity,
+        origin: SourceOrigin::File,
+        content_type: None,
+    };
+    let mut analysis = analyze(resolution, &metadata)?;
+    let detectable = matches!(
+        analysis.media_type,
+        MediaType::JavaScript | MediaType::TypeScript
+    );
+
+    if detect
+        && detectable
+        && analysis.format == ModuleFormat::Ambiguous
+        && let Ok(path) = super::identity::file_path(identity)
+        && let Ok(text) = fs::read_to_string(path)
+    {
+        analysis.format = detect_format(identity, analysis, &text);
+    }
+
+    Ok(match (analysis.media_type, analysis.format) {
+        (MediaType::Json, _) => Some("json"),
+        (MediaType::JavaScript, ModuleFormat::Esm) => Some("module"),
+        (MediaType::JavaScript, ModuleFormat::CommonJs) => Some("commonjs"),
+        (MediaType::TypeScript, ModuleFormat::Esm) => Some("module-typescript"),
+        (MediaType::TypeScript, ModuleFormat::CommonJs) => Some("commonjs-typescript"),
+        (MediaType::TypeScript, ModuleFormat::Ambiguous) => Some("typescript"),
+        _ => None,
+    })
 }
 
 /// The execution format of a filesystem entrypoint.

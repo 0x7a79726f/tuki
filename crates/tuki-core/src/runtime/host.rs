@@ -161,6 +161,8 @@ pub(crate) struct HostState {
     pub commonjs_loader: Cell<Option<Gc<Object>>>,
     /// Compiles and instantiates imported WebAssembly modules, once registered.
     pub webassembly_loader: Cell<Option<Gc<Object>>>,
+    /// Runs `module.registerHooks()` chains. Set only while hooks are registered.
+    pub module_hooks: Cell<Option<Gc<Object>>>,
     /// JSON values parsed for ESM imports, shared with the first CommonJS require.
     pub json: GcRefCell<HashMap<String, api::Value>>,
     /// Registered by `tuki:core/dom-exception` during bootstrap.
@@ -190,6 +192,7 @@ unsafe impl Trace for HostState {
         self.facades.trace(visitor);
         self.commonjs_loader.trace(visitor);
         self.webassembly_loader.trace(visitor);
+        self.module_hooks.trace(visitor);
         self.json.trace(visitor);
         self.dom_exception.trace(visitor);
     }
@@ -219,6 +222,7 @@ impl HostState {
             facades: GcRefCell::default(),
             commonjs_loader: Cell::new(None),
             webassembly_loader: Cell::new(None),
+            module_hooks: Cell::new(None),
             json: GcRefCell::default(),
             dom_exception: Cell::new(None),
             services: OnceCell::new(),
@@ -309,6 +313,7 @@ impl HostState {
         self.facades.borrow_mut(vm).clear();
         self.commonjs_loader.set(None);
         self.webassembly_loader.set(None);
+        self.module_hooks.set(None);
         self.json.borrow_mut(vm).clear();
         self.dom_exception.set(None);
         self.lifecycle.set(None);

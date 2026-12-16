@@ -342,6 +342,7 @@ extension! {
             Private "node/inspect" => ts("util/inspect.ts"),
             Private "node/domain-context" => ts("internal/domain_context.ts"),
             Private "node/source-map" => ts("module/source_map.ts"),
+            Private "node/module-hooks" => ts("module/hooks.ts"),
             Private "node/errors" => ts("internal/errors.ts"),
             Private "node/comparisons" => ts("internal/comparisons.ts"),
             Private "node/querystring-encoding" => ts("querystring/encoding.ts"),

@@ -13,9 +13,11 @@ use async_context::{get_async_context, set_async_context};
 use dom_exception::register_dom_exception;
 use microtasks::enqueue_microtask;
 use modules::{
-    builtin_modules, commonjs_builtin, commonjs_compile, commonjs_identity, commonjs_load,
-    commonjs_lookup_paths, commonjs_require_module, commonjs_resolve, commonjs_resolve_extensions,
-    is_builtin_module, register_webassembly_loader, strip_typescript_types,
+    builtin_modules, commonjs_builtin, commonjs_compile, commonjs_identity, commonjs_imported_json,
+    commonjs_load, commonjs_load_source, commonjs_lookup_paths, commonjs_require_module,
+    commonjs_resolve, commonjs_resolve_extensions, is_builtin_module, module_default_resolve,
+    module_format, module_hooked_identity, register_module_hooks, register_webassembly_loader,
+    strip_typescript_types,
 };
 use stack::{
     capture_stack_frames, map_stack_frames, set_source_map_support, source_map_id,
@@ -31,6 +33,8 @@ generate_ops_module!(
         commonjs_resolve_extensions,
         commonjs_compile,
         commonjs_load,
+        commonjs_load_source,
+        commonjs_imported_json,
         commonjs_require_module,
         commonjs_builtin,
         commonjs_identity,
@@ -39,6 +43,10 @@ generate_ops_module!(
         is_builtin_module,
         strip_typescript_types,
         register_webassembly_loader,
+        register_module_hooks,
+        module_default_resolve,
+        module_format,
+        module_hooked_identity,
         stack_frames,
         capture_stack_frames,
         map_stack_frames,

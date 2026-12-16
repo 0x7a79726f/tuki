@@ -4,11 +4,16 @@ import {
     commonjsCompile,
     commonjsResolveExtensions,
     commonjsIdentity,
+    commonjsImportedJson,
     commonjsLoad,
+    commonjsLoadSource,
     commonjsLookupPaths,
     commonjsRequireModule,
     commonjsResolve,
     isBuiltinModule,
+    moduleFormat,
+    moduleHookedIdentity,
+    registerModuleHooks,
 } from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
 
@@ -51,6 +56,29 @@ type ExtensionHandler = (module: Module, filename: string) => void;
 const extensions: Record<string, ExtensionHandler> = ObjectCreate(null);
 
 let mainModule = undefined;
+
+interface HookedResolution {
+    url: string;
+    format: string | undefined;
+}
+
+/** Runs `module.registerHooks()` chains for `require()`. Set only while hooks exist. */
+export interface ModuleHooksDispatcher {
+    resolveRequire(
+        specifier: string,
+        parentURL: string | undefined,
+        defaultResolve: (specifier: string) => HookedResolution,
+    ): HookedResolution;
+    loadRequire(url: string, format: string | undefined): { format?: string; source: string };
+}
+
+let moduleHooks: ModuleHooksDispatcher | undefined;
+
+/** Install or remove the dispatcher for both `require()` and imports. */
+export function setModuleHooks(dispatcher: ModuleHooksDispatcher | undefined): void {
+    moduleHooks = dispatcher;
+    registerModuleHooks(dispatcher);
+}
 
 function codedError(Constructor, code: string, message: string) {
     const error = new Constructor(message);
@@ -300,6 +328,10 @@ function loadBuiltin(name: string) {
 }
 
 function requireModule(parent: Module, request: string) {
+    if (moduleHooks !== undefined && usesModuleHooks(parent)) {
+        return requireWithHooks(parent, request);
+    }
+
     // Tools such as Next.js replace Module._resolveFilename to alias requests. Their
     // result is resolved again, so it may name a built-in or an absolute path.
     if (Module._resolveFilename !== originalResolveFilename) {
@@ -333,8 +365,97 @@ function requireModule(parent: Module, request: string) {
     return requireResolved(parent, resolveFrom(base, request, parent), key);
 }
 
+// Built-in modules never run hooks for their own requests.
+function usesModuleHooks(module: Module | null | undefined): boolean {
+    const base = identityOf(module);
+
+    return base === 'tuki:main' || StringPrototypeStartsWith(base, 'file:');
+}
+
+function defaultHookedResolve(parent: Module, request: string): HookedResolution {
+    const base = identityOf(parent);
+    let target = request;
+
+    if (Module._resolveFilename !== originalResolveFilename) {
+        target = Module._resolveFilename(request, parent, false);
+        validateString(target, 'filename');
+    }
+
+    // Like Node, only a `node:` request reports the builtin format.
+    return {
+        url: resolveFrom(base, target, parent)[0],
+        format: StringPrototypeStartsWith(request, 'node:') ? 'builtin' : undefined,
+    };
+}
+
+function resolveWithHooks(parent: Module, request: string): HookedResolution {
+    const base = identityOf(parent);
+    const parentURL = StringPrototypeStartsWith(base, 'file:') ? base : undefined;
+
+    return moduleHooks!.resolveRequire(request, parentURL, (specifier) =>
+        defaultHookedResolve(parent, specifier),
+    );
+}
+
+/** `[identity, filename]` of a file URL from the resolve chain, or a built-in identity. */
+function hookedTarget(parent: Module, url: string): [string, string] | string {
+    const identity = moduleHookedIdentity(identityOf(parent), url);
+
+    if (StringPrototypeStartsWith(identity, 'file:')) {
+        return commonjsIdentity(identity);
+    }
+
+    if (
+        StringPrototypeStartsWith(identity, 'node:') ||
+        StringPrototypeStartsWith(identity, 'tuki:')
+    ) {
+        return identity;
+    }
+
+    throw codedError(
+        ErrorConstructor,
+        'ERR_UNSUPPORTED_RESOLVE_REQUEST',
+        `require() cannot load ${url}, which is not a file or built-in module`,
+    );
+}
+
+function requireWithHooks(parent: Module, request: string) {
+    const resolution = resolveWithHooks(parent, request);
+    const target = hookedTarget(parent, resolution.url);
+
+    if (typeof target === 'string') {
+        // Node runs load hooks for built-ins too, then loads the built-in itself.
+        moduleHooks!.loadRequire(resolution.url, resolution.format ?? 'builtin');
+
+        return loadBuiltin(target);
+    }
+
+    return requireResolved(parent, target, undefined, resolution);
+}
+
+/** The filename that `require.resolve()` returns for a hooked resolution. */
+function resolveFilenameWithHooks(module: Module, request: string): string {
+    const resolution = resolveWithHooks(module, request);
+    const target = hookedTarget(module, resolution.url);
+
+    if (typeof target !== 'string') {
+        return target[1];
+    }
+
+    const name = StringPrototypeStartsWith(target, 'node:')
+        ? StringPrototypeSlice(target, 5)
+        : target;
+
+    return isBuiltinModule(name) ? name : target;
+}
+
 /** Load a resolved module. `key` caches the resolution unless a hook produced it. */
-function requireResolved(parent: Module, resolved: [string, string], key: string | undefined) {
+function requireResolved(
+    parent: Module,
+    resolved: [string, string],
+    key: string | undefined,
+    hooked?: HookedResolution,
+) {
     const identity = resolved[0];
     const filename = resolved[1];
 
@@ -357,7 +478,7 @@ function requireResolved(parent: Module, resolved: [string, string], key: string
 
     const module = new Module(filename, parent);
 
-    loadModule(module, identity, filename);
+    loadModule(module, identity, filename, hooked);
 
     if (key !== undefined) {
         MapPrototypeSet(resolutions, key, resolved);
@@ -378,7 +499,17 @@ function findExtension(filename: string): string {
     return '.js';
 }
 
-function loadModule(module: Module, identity: string, filename: string): void {
+/**
+ * `hooked` is the resolution from module hooks. `skipLoadHooks` is set when an import
+ * already ran the load hooks for this CommonJS module.
+ */
+function loadModule(
+    module: Module,
+    identity: string,
+    filename: string,
+    hooked?: HookedResolution,
+    skipLoadHooks = false,
+): void {
     WeakMapPrototypeSet(identities, module, identity);
     module.filename = filename;
     module.paths = commonjsLookupPaths(dirname(filename));
@@ -388,7 +519,7 @@ function loadModule(module: Module, identity: string, filename: string): void {
         throw new TypeErrorConstructor('CommonJS extension handler must be a function');
     }
     if (handler === defaultExtension) {
-        loadDefault(module, identity, filename);
+        loadDefault(module, identity, filename, hooked, skipLoadHooks);
         return;
     }
 
@@ -410,8 +541,36 @@ function defaultExtension(module: Module, filename: string): void {
     loadDefault(module, identityOf(module), filename);
 }
 
-function loadDefault(module: Module, identity: string, filename: string): void {
-    const descriptor = commonjsLoad(identity);
+function loadWithHooks(identity: string, hooked: HookedResolution | undefined) {
+    // Like Node, JSON that an import already parsed is shared without loading it again.
+    const imported = commonjsImportedJson(identity);
+
+    if (imported !== undefined) {
+        return imported;
+    }
+
+    const url = hooked?.url ?? identity;
+    const format = hooked?.format ?? moduleFormat(identity, false);
+    const result = moduleHooks!.loadRequire(url, format);
+
+    return commonjsLoadSource(identity, result.format ?? format, result.source);
+}
+
+function loadDefault(
+    module: Module,
+    identity: string,
+    filename: string,
+    hooked?: HookedResolution,
+    skipLoadHooks = false,
+): void {
+    // Native addons have no source for load hooks to replace.
+    const descriptor =
+        moduleHooks !== undefined &&
+        !skipLoadHooks &&
+        usesModuleHooks(module) &&
+        findExtension(filename) !== '.node'
+            ? loadWithHooks(identity, hooked)
+            : commonjsLoad(identity);
 
     if (descriptor.kind === 'esm') {
         const parent = WeakMapPrototypeGet(parents, module);
@@ -539,6 +698,11 @@ function makeRequire(module: Module) {
     function resolve(request: string, options?: { paths?: string[] }) {
         validateString(request, 'request');
 
+        // Like Node, hooks run for require.resolve() but not for Module._resolveFilename().
+        if (moduleHooks !== undefined && options?.paths === undefined && usesModuleHooks(module)) {
+            return resolveFilenameWithHooks(module, request);
+        }
+
         return resolveFilename(request, module, options);
     }
 
@@ -571,7 +735,7 @@ export function importCommonJs(identity: string, filename: string, names: string
 
     if (module === undefined) {
         module = new Module(filename, undefined);
-        loadModule(module, identity, filename);
+        loadModule(module, identity, filename, undefined, true);
     } else if (!module.loaded) {
         throw codedError(
             ErrorConstructor,

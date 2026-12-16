@@ -150,3 +150,63 @@ pub fn strip_typescript_types(
 pub fn register_webassembly_loader(ctx: Ctx<'_>, loader: Object<'_>) -> Result<()> {
     crate::module_loader::webassembly::register_loader(ctx, loader)
 }
+
+/// Install the `module.registerHooks()` dispatcher, or remove it with `undefined`.
+#[op]
+pub fn register_module_hooks(ctx: Ctx<'_>, dispatcher: Value<'_>) -> Result<()> {
+    crate::module_loader::hooks::register(ctx, dispatcher.as_object())
+}
+
+/// The default resolve step of an import: `[url, format]`.
+#[op]
+pub fn module_default_resolve<'js>(
+    ctx: Ctx<'js>,
+    base: String,
+    specifier: String,
+) -> Result<Vec<Value<'js>>> {
+    let resolution = host::resolution(ctx)?;
+    let (url, format) =
+        crate::module_loader::hooks::default_resolve(&resolution, &base, &specifier)?;
+    let format = format.map_or_else(|| ctx.undefined(), |format| ctx.string(format));
+
+    Ok(vec![ctx.string(&url), format])
+}
+
+/// The format Node reports for a module URL, or `undefined` when it has none.
+#[op]
+pub fn module_format(ctx: Ctx<'_>, identity: String, detect: bool) -> Result<Option<String>> {
+    let resolution = host::resolution(ctx)?;
+    let format = crate::module_loader::source::node_format(&resolution, &identity, detect)?;
+
+    Ok(format.map(str::to_owned))
+}
+
+/// The identity `require()` loads for a URL that the resolve chain returned. Built-in
+/// names are checked against `base` for private module access.
+#[op]
+pub fn module_hooked_identity(ctx: Ctx<'_>, base: String, url: String) -> Result<String> {
+    let resolution = host::resolution(ctx)?;
+
+    Ok(crate::module_loader::hooks::hooked_identity(
+        &resolution,
+        &base,
+        &url,
+    )?)
+}
+
+/// Prepare a source that a load hook returned for `require()`.
+#[op]
+pub fn commonjs_load_source<'js>(
+    ctx: Ctx<'js>,
+    identity: String,
+    format: Option<String>,
+    source: String,
+) -> Result<Object<'js>> {
+    commonjs::load_hooked(ctx, &identity, format.as_deref(), source)
+}
+
+/// The JSON descriptor of a file that an import already parsed, if any.
+#[op]
+pub fn commonjs_imported_json<'js>(ctx: Ctx<'js>, identity: String) -> Result<Option<Object<'js>>> {
+    commonjs::imported_json(ctx, &identity)
+}
