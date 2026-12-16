@@ -251,7 +251,7 @@ export class Worker extends Emitter {
     postMessage(value: unknown, transferList?: unknown): void {
         if (this.#exited) return;
         const transfer = transferables(transferList);
-        workerSend(this.#id, value, transfer.ids);
+        workerSend(this.#id, value, transfer.ids, transfer.ports);
         completeTransfer(transfer);
     }
     ref(): this {

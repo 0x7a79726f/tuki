@@ -25,8 +25,8 @@ use tuki_core::{
     },
     termination,
     values::{
-        Ctx, Error, FromJs, Function, Object, Persistent, Promise, Result, Uint8Array, Value,
-        engine,
+        Array, Ctx, Error, FromJs, Function, Object, Persistent, Promise, Result, Uint8Array,
+        Value, engine,
     },
 };
 
@@ -35,8 +35,9 @@ use crate::locks::{LockClient, LockGroup};
 type Bytes = Vec<u8>;
 type Shared = Arc<Mailbox>;
 enum Packet {
-    /// A broadcast delivers one message to every other port of its channel.
-    Message(Arc<AgentMessage>),
+    /// A broadcast delivers one message to every other port of its channel. A message
+    /// that transfers ports holds `[value, ports]`, so the receiver gets every listed port.
+    Message(Arc<AgentMessage>, bool),
     /// Output a Node worker wrote to its standard output or error.
     Stdio(StdioStream, Bytes),
     /// A Node worker's heap total, used and external bytes, for `getHeapStatistics()`.
@@ -581,7 +582,13 @@ pub fn worker_broadcast(ctx: Ctx<'_>, name: String) -> Result<u32> {
     Ok(id)
 }
 #[op]
-pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>, transfer: Vec<u32>) -> Result<()> {
+pub fn worker_send(
+    ctx: Ctx<'_>,
+    id: u32,
+    value: Value<'_>,
+    transfer: Vec<u32>,
+    ports: Value<'_>,
+) -> Result<()> {
     let (inbox, peer, name) = state::with_state(ctx, |state| {
         let workers = state.get::<Workers>()?;
         let port = workers.ports.get(&id).ok_or_else(missing)?;
@@ -591,9 +598,17 @@ pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>, transfer: Vec<u32>) 
             port.broadcast.clone(),
         ))
     })?;
+    // The ports of a message event are all the ports its sender transferred, including
+    // those that the value does not reference.
+    let carries_ports = !transfer.is_empty();
+    let value = if carries_ports {
+        Array::from_iter(ctx, [value, ports])?.as_value()
+    } else {
+        value
+    };
     let message = Arc::new(serialize_transfer(ctx, &value, &transfer, Some(id))?);
     if let Some(peer) = peer {
-        peer.push(Packet::Message(message));
+        peer.push(Packet::Message(message, carries_ports));
     } else if let Some(name) = name {
         let mut registry = broadcasts().lock().unwrap();
         if let Some(entries) = registry.get_mut(&name) {
@@ -602,7 +617,7 @@ pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>, transfer: Vec<u32>) 
                     return false;
                 };
                 if !Arc::ptr_eq(&target, &inbox) {
-                    target.push(Packet::Message(message.clone()));
+                    target.push(Packet::Message(message.clone(), false));
                 }
                 !target.closed.load(Ordering::Acquire)
             });
@@ -643,9 +658,19 @@ pub fn worker_take<'js>(ctx: Ctx<'js>, id: u32) -> Result<Option<Object<'js>>> {
     };
     let out = Object::new(ctx)?;
     match packet {
-        Packet::Message(message) => {
+        Packet::Message(message, carries_ports) => {
+            let value = deserialize_agent_message(ctx, &message)?;
+
             out.set("kind", "message")?;
-            out.set("value", deserialize_agent_message(ctx, &message)?)?;
+            if carries_ports {
+                let entries = value
+                    .as_object()
+                    .ok_or_else(|| Error::message("Invalid transferred message"))?;
+                out.set("value", entries.get::<Value<'_>>("0")?)?;
+                out.set("ports", entries.get::<Value<'_>>("1")?)?;
+            } else {
+                out.set("value", value)?;
+            }
         }
         Packet::Stdio(stream, bytes) => {
             let kind = match stream {

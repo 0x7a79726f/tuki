@@ -212,7 +212,18 @@ export function completeTransfer(transfer: Transfer): void {
     for (const buffer of transfer.buffers) ArrayBufferPrototypeTransfer(buffer);
 }
 
-type Packet = { kind: string; value?: any };
+// A message posted from a closed port is dropped after its transfer list is detached, so
+// the ports it lists close and its buffers are detached.
+function discardTransfer(transfer: Transfer): void {
+    for (const port of transfer.ports) {
+        WeakMapPrototypeDelete(portIds, port);
+        receiverOfPort(port)?.close();
+    }
+
+    for (const buffer of transfer.buffers) ArrayBufferPrototypeTransfer(buffer);
+}
+
+type Packet = { kind: string; value?: any; ports?: object[] };
 class Receiver {
     #id: number;
     #receive: (packet: Packet) => void;
@@ -261,9 +272,12 @@ class Receiver {
         workerRef(this.#id, referenced);
     }
     send(value: unknown, options?: unknown) {
-        if (this.#closed) return;
         const transfer = transferables(options);
-        workerSend(this.#id, value, transfer.ids);
+        if (this.#closed) {
+            discardTransfer(transfer);
+            return;
+        }
+        workerSend(this.#id, value, transfer.ids, transfer.ports);
         completeTransfer(transfer);
     }
     // The port moved to another runtime, which now owns its native channel.
@@ -290,7 +304,7 @@ class Receiver {
 }
 function dispatchMessage(target: EventTarget, packet: Packet) {
     if (packet.kind !== 'message' && packet.kind !== 'messageerror') return;
-    const event = new MessageEvent(packet.kind, { data: packet.value });
+    const event = new MessageEvent(packet.kind, { data: packet.value, ports: packet.ports ?? [] });
     WeakMapPrototypeSet(nodeValues, event, packet.value);
     fireTrustedEvent(target, event);
 }

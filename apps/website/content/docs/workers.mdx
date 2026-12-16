@@ -77,7 +77,9 @@ Messages and `workerData` share `SharedArrayBuffer` memory with the receiving th
 
 Pass an array of transferable objects to `postMessage()` or use the `{ transfer }` option. With Node worker threads, `new Worker()` also accepts a `transferList` for objects sent through `workerData`.
 
-A transferred `MessagePort` keeps its channel but can no longer be used by the sender. Sending a port without including it in the transfer list throws `DataCloneError`.
+A transferred `MessagePort` keeps its channel but can no longer be used by the sender. Sending a port without including it in the transfer list throws `DataCloneError`. The receiver's `message` event lists every transferred port in `event.ports`, in transfer list order, including ports that the message data does not reference.
+
+Posting from a closed port drops the message but still detaches its transfer list, as the HTML standard requires. The listed ports close and the listed buffers are detached.
 
 ```js
 const { port1, port2 } = new MessageChannel();

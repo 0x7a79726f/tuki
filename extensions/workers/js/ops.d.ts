@@ -25,7 +25,12 @@ declare module 'tuki:workers/ops' {
     };
     export function workerChannel(): [number, number];
     export function workerBroadcast(name: string): number;
-    export function workerSend(id: number, value: unknown, transfer: number[]): void;
+    export function workerSend(
+        id: number,
+        value: unknown,
+        transfer: number[],
+        ports: object[],
+    ): void;
     /** Register the map from each MessagePort to its id, and the function that creates one. */
     export function workerRegisterPorts(
         ids: WeakMap<object, number>,
