@@ -49,6 +49,9 @@ The first command selects the latest published stable release and does not downg
 The explicit version form can select an older published release. Force reinstalls the
 selected version even if the version number already matches.
 
+The upgrade displays download progress in an interactive terminal and reports each
+installation step. Redirected output contains status messages without a progress bar.
+
 The CLI downloads the platform archive and SHA256SUMS from GitHub over HTTPS, checks
 the digest and stages only the executable next to the running binary. It runs the
 candidate's version check before replacing the current executable. On Unix the rename
