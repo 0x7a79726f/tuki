@@ -61,6 +61,8 @@ const {
     PromisePrototypeThen,
     SetPrototypeAdd,
     SetPrototypeDelete,
+    SetPrototypeValues,
+    SetIteratorPrototypeNext,
 } = primordials;
 
 const Emitter = EventEmitter as any;
@@ -167,29 +169,29 @@ export class Http2Stream extends Duplex {
         this.readReady = PromisePrototypeThen(source, (value) => {
             const reader = nativeReader(value);
             this.reader = reader;
-            if (this.destroyed && reader) cancelDefaultReader(reader).catch(noop);
+            if (this.destroyed && reader) PromisePrototypeThen(cancelDefaultReader(reader), undefined, noop);
             return reader;
         });
-        this.writerReady = (
+        this.writerReady = PromisePrototypeThen(
             sink ??
             new Promise((resolve, reject) => {
                 this.writerResolve = resolve;
                 this.writerReject = reject;
-            })
-        ).then((value) => {
+            }),
+            (value) => {
             const writer = nativeWriter(value);
             this.writer = writer;
-            if (this.destroyed && writer) abortWriter(writer, undefined).catch(noop);
+            if (this.destroyed && writer) PromisePrototypeThen(abortWriter(writer, undefined), undefined, noop);
             return writer;
         });
-        this.readReady.catch((error) => this.destroy(errorOf(error)));
-        this.writerReady.catch(noop);
+        PromisePrototypeThen(this.readReady, undefined, (error) => this.destroy(errorOf(error)));
+        PromisePrototypeThen(this.writerReady, undefined, noop);
     }
     _read() {
         if (this.reading) return;
         this.reading = true;
-        this.readReady
-            .then(async (reader) => {
+        PromisePrototypeThen(
+            PromisePrototypeThen(this.readReady, async (reader) => {
                 if (this.destroyed) return;
                 if (reader === null) {
                     this.reading = false;
@@ -201,11 +203,13 @@ export class Http2Stream extends Duplex {
                 this.reading = false;
                 if (result.done) this.push(null);
                 else this.push(Buffer.from(result.value));
-            })
-            .catch((error) => {
+            }),
+            undefined,
+            (error) => {
                 this.reading = false;
                 this.destroy(errorOf(error));
-            });
+            },
+        );
     }
     respond(headers: any = { ':status': 200 }, options: any = {}): void {
         if (!this.respondNative) throw unsupported('respond on a client stream');
@@ -226,19 +230,18 @@ export class Http2Stream extends Duplex {
             callback(error);
             return;
         }
-        this.writerReady
-            .then((writer) => {
+        PromisePrototypeThen(
+            PromisePrototypeThen(this.writerReady, (writer) => {
                 if (writer === null)
                     throw httpError(
                         'ERR_STREAM_WRITE_AFTER_END',
                         'HTTP/2 stream is closed for writing',
                     );
                 return writeWriter(writer, chunk);
-            })
-            .then(
-                () => callback(),
-                (error) => callback(errorOf(error)),
-            );
+            }),
+            () => callback(),
+            (error) => callback(errorOf(error)),
+        );
     }
     _final(callback: any) {
         try {
@@ -251,12 +254,11 @@ export class Http2Stream extends Duplex {
             callback(error);
             return;
         }
-        this.writerReady
-            .then((writer) => (writer === null ? undefined : closeWriter(writer)))
-            .then(
-                () => callback(),
-                (error) => callback(errorOf(error)),
-            );
+        PromisePrototypeThen(
+            PromisePrototypeThen(this.writerReady, (writer) => writer === null ? undefined : closeWriter(writer)),
+            () => callback(),
+            (error) => callback(errorOf(error)),
+        );
     }
     close(code = 0, callback?: Function): void {
         this.rstCode = code;
@@ -267,8 +269,8 @@ export class Http2Stream extends Duplex {
         this.closed = true;
         if (this.writerReject && !this.headersSent)
             this.writerReject(error ?? new Error('HTTP/2 stream closed'));
-        if (this.reader) cancelDefaultReader(this.reader, error).catch(noop);
-        if (this.writer && !this.writableFinished) abortWriter(this.writer, error).catch(noop);
+        if (this.reader) PromisePrototypeThen(cancelDefaultReader(this.reader, error), undefined, noop);
+        if (this.writer && !this.writableFinished) PromisePrototypeThen(abortWriter(this.writer, error), undefined, noop);
         callback(error);
     }
     setTimeout(_ms: number, _callback?: Function): this {
@@ -310,17 +312,19 @@ export class ClientHttp2Session extends Emitter {
             ? prepare({ ...options, ALPNProtocols: ['h2'] }, false)
             : undefined;
         if (listener) this.once('connect', listener);
-        this.ready = h2Connect(
+        this.ready = PromisePrototypeThen(h2Connect(
             host,
             port,
             tls?.handle ?? null,
             tls?.servername ?? host,
             tls?.timeout ?? 10000,
-        ).then(([handle, driver]) => {
+        ), (result) => {
+            const handle = result[0];
+            const driver = result[1];
             this.handle = handle;
             this.connecting = false;
             h2Ref(handle, this.referenced);
-            PromisePrototypeThen(driver, 
+            PromisePrototypeThen(driver,
                 () => this.finish(),
                 (error) => this.finish(errorOf(error)),
             );
@@ -332,7 +336,7 @@ export class ClientHttp2Session extends Emitter {
             this.emit('connect', this, undefined);
             return handle;
         });
-        this.ready.catch((error) => this.finish(errorOf(error)));
+        PromisePrototypeThen(this.ready, undefined, (error) => this.finish(errorOf(error)));
     }
     private finish(error?: any) {
         if (this.destroyed && this.handle === null) return;
@@ -340,7 +344,10 @@ export class ClientHttp2Session extends Emitter {
         this.closed = true;
         this.destroyed = true;
         this.handle = null;
-        for (const stream of this.streams) if (!stream.destroyed) stream.destroy(error);
+        const iterator = SetPrototypeValues(this.streams);
+        for (let entry = SetIteratorPrototypeNext(iterator); !entry.done; entry = SetIteratorPrototypeNext(iterator)) {
+            if (!entry.value.destroyed) entry.value.destroy(error);
+        }
         if (error) this.emit('error', error);
         this.emit('close');
     }
@@ -358,7 +365,7 @@ export class ClientHttp2Session extends Emitter {
         const raw = pairs(headers);
         const end = options.endStream ?? ArrayPrototypeIncludes(['GET', 'HEAD', 'DELETE'], method);
         const request = PromisePrototypeThen(this.ready, (handle) => h2Request(handle, method, url, raw, end));
-        const response = PromisePrototypeThen(request, ([, reply]) => reply);
+        const response = PromisePrototypeThen(request, (result) => result[1]);
         const stream = new ClientHttp2Stream(
             this,
             PromisePrototypeThen(response, (reply) => reply[2]),
@@ -366,15 +373,17 @@ export class ClientHttp2Session extends Emitter {
         );
         SetPrototypeAdd(this.streams, stream);
         stream.once('close', () => SetPrototypeDelete(this.streams, stream));
-        PromisePrototypeThen(request, 
+        PromisePrototypeThen(request,
             () => {
                 stream.pending = false;
                 stream.emit('ready');
             },
             (error) => stream.destroy(errorOf(error)),
         );
-        PromisePrototypeThen(response, 
-            ([status, raw]) => {
+        PromisePrototypeThen(response,
+            (result) => {
+                const status = result[0];
+                const raw = result[1];
                 if (!stream.destroyed)
                     stream.emit('response', { ':status': status, ...headerObject(raw) }, 0, raw);
             },
@@ -394,7 +403,11 @@ export class ClientHttp2Session extends Emitter {
         this.destroyed = true;
         this.closed = true;
         PromisePrototypeThen(this.ready, (handle) => h2Close(handle, true), noop);
-        if (error) for (const stream of this.streams) stream.destroy(error);
+        if (error) {
+            const iterator = SetPrototypeValues(this.streams);
+            for (let entry = SetIteratorPrototypeNext(iterator); !entry.done; entry = SetIteratorPrototypeNext(iterator))
+                entry.value.destroy(error);
+        }
     }
     ref(): this {
         this.referenced = true;
@@ -518,7 +531,10 @@ export class Http2ServerResponse extends Writable {
     }
     writeHead(status: number, headers?: any): this {
         this.statusCode = status;
-        if (headers) for (const key of ObjectKeys(headers)) this.setHeader(key, headers[key]);
+        if (headers) {
+            const keys = ObjectKeys(headers);
+            for (let i = 0; i < keys.length; i++) this.setHeader(keys[i], headers[keys[i]]);
+        }
         this.flushHeaders();
         return this;
     }
@@ -608,11 +624,11 @@ export class Http2Server extends Emitter {
             };
             serverRef(handle, this.referenced);
             const run = serverRun(handle);
-            this.accept(handle).catch((error) => {
+            PromisePrototypeThen(this.accept(handle), undefined, (error) => {
                 serverStop(handle, true);
                 this.emit('error', errorOf(error));
             });
-            PromisePrototypeThen(run, 
+            PromisePrototypeThen(run,
                 () => this.finish(handle),
                 (error) => {
                     this.finish(handle);
@@ -669,7 +685,7 @@ export class Http2Server extends Emitter {
             stream.on('finish', () => {
                 if (!stream.readableEnded) stream.resume();
             });
-            requestDone(ticket).then((completed) => {
+            PromisePrototypeThen(requestDone(ticket), (completed) => {
                 if (!completed && !stream.destroyed) stream.destroy();
             }, noop);
             stream.once('close', () => {

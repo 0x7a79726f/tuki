@@ -252,10 +252,10 @@ export class SocketAddress {
     }
     toJSON() {
         return {
-            address: this.address,
-            port: this.port,
-            family: this.family,
-            flowlabel: this.flowlabel,
+            address: this.#ip.address,
+            port: this.#port,
+            family: this.#ip.family,
+            flowlabel: this.#flowlabel,
         };
     }
     static parse(input: string): SocketAddress | undefined {
@@ -291,8 +291,7 @@ function blockIP(
     validateString(address, 'address');
     validateString(family, 'family');
     const normalized = normalizeFamily(family);
-    if (normalized === undefined)
-        throw invalidArgValue('type', family, 'is invalid');
+    if (normalized === undefined) throw invalidArgValue('type', family, 'is invalid');
     const ip = parseIP(address, normalized);
     if (strict && ip === undefined)
         throw codedError(TypeError, 'ERR_INVALID_ADDRESS', 'Invalid socket address');

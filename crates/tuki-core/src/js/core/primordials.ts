@@ -235,6 +235,7 @@ const primordials = Object.freeze({
 
     // Set
     SetPrototypeAdd: uncurryThis(Set.prototype.add),
+    SetPrototypeClear: uncurryThis(Set.prototype.clear),
     SetPrototypeHas: uncurryThis(Set.prototype.has),
     SetPrototypeDelete: uncurryThis(Set.prototype.delete),
     SetPrototypeValues: uncurryThis(Set.prototype.values),
@@ -253,8 +254,6 @@ const primordials = Object.freeze({
     // Promise
     PromiseResolve: Promise.resolve.bind(Promise),
     PromiseReject: Promise.reject.bind(Promise),
-    PromiseAll: Promise.all.bind(Promise),
-    PromiseRace: Promise.race.bind(Promise),
     PromiseWithResolvers: promiseWithResolvers,
     PromisePrototypeThen: uncurryThis(Promise.prototype.then),
 

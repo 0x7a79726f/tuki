@@ -280,15 +280,13 @@ export class OutgoingMessage extends Writable {
     }
     appendHeader(name: string, value: any): this {
         const previous = this.getHeader(name);
-        return this.setHeader(
-            name,
-            previous === undefined
-                ? value
-                : [
-                      ...(ArrayIsArray(previous) ? previous : [previous]),
-                      ...(ArrayIsArray(value) ? value : [value]),
-                  ],
-        );
+        if (previous === undefined) return this.setHeader(name, value);
+        const first = ArrayIsArray(previous) ? previous : [previous];
+        const second = ArrayIsArray(value) ? value : [value];
+        const combined: any[] = [];
+        for (let i = 0; i < first.length; i++) combined[combined.length] = first[i];
+        for (let i = 0; i < second.length; i++) combined[combined.length] = second[i];
+        return this.setHeader(name, combined);
     }
     getHeader(name: string): any {
         return MapPrototypeGet(this.headers, StringPrototypeToLowerCase(name))?.[1];
@@ -613,7 +611,12 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
             entry.value.destroy();
     };
     server.closeIdleConnections = () => {
-        for (const socket of idleSockets) socket.destroy();
+        const iterator = SetPrototypeValues(idleSockets);
+        for (
+            let entry = SetIteratorPrototypeNext(iterator);
+            !entry.done;
+            entry = SetIteratorPrototypeNext(iterator)
+        ) entry.value.destroy();
     };
     server.setTimeout = (ms: number, cb?: Function) => {
         server.timeout = ms;
@@ -932,14 +935,13 @@ export class ClientRequest extends OutgoingMessage {
                     };
                     const factory = opts.createConnection ?? this.agent?.createConnection;
                     if (factory) {
-                        const socket = factory.call(
-                            this.agent,
+                        const socket = ReflectApply(factory, this.agent, [
                             connectOpts,
                             (err: any, socket: any) => {
                                 if (err) reject(err);
                                 else if (socket) attach(socket);
                             },
-                        );
+                        ]);
                         if (socket) attach(socket);
                     } else
                         attach(
@@ -1052,23 +1054,25 @@ export class ClientRequest extends OutgoingMessage {
     flushHeaders(): void {
         if (this.headersSent) return;
         const bytes = headBytes(this.head(!ArrayPrototypeIncludes(['GET', 'HEAD', 'CONNECT'], this.method)));
-        PromisePrototypeThen(this.ready, 
+        PromisePrototypeThen(this.ready,
             (socket) => socket.write(bytes),
             (error) => this.destroy(asError(error)),
         );
     }
     _write(chunk: any, _encoding: any, callback: any) {
-        this.ready
-            .then((socket) => {
+        PromisePrototypeThen(
+            PromisePrototypeThen(this.ready, (socket) => {
                 const first = this.headersSent ? undefined : this.head(true);
                 const bytes = this.frame(chunk);
                 socket.write(first === undefined ? bytes : headBytes(first, bytes), callback);
-            })
-            .catch(callback);
+            }),
+            undefined,
+            callback,
+        );
     }
     _final(callback: any) {
-        this.ready
-            .then((socket) => {
+        PromisePrototypeThen(
+            PromisePrototypeThen(this.ready, (socket) => {
                 if (
                     !this.headersSent &&
                     !this.hasHeader('content-length') &&
@@ -1079,8 +1083,10 @@ export class ClientRequest extends OutgoingMessage {
                 const first = this.headersSent ? undefined : this.head(false);
                 const last = this.finishBytes();
                 socket.write(first === undefined ? last : headBytes(first, last), callback);
-            })
-            .catch(callback);
+            }),
+            undefined,
+            callback,
+        );
     }
     abort(): void {
         if (!this.aborted) {

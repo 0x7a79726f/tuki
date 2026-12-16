@@ -25,8 +25,6 @@ import { MockTracker } from 'tuki:node-test/mock';
 const {
     MapPrototypeForEach,
     MapPrototypeHas,
-    PromiseAll,
-    PromiseRace,
     Error,
     Map,
     Number,
@@ -48,7 +46,33 @@ const {
     StringPrototypeRepeat,
     StringPrototypeSplit,
     StringPrototypeStartsWith,
+    MapPrototypeSet,
+    MapPrototypeGet,
+    MapPrototypeDelete,
+    SetPrototypeAdd,
+    SetPrototypeDelete,
+    SetPrototypeGetSize,
 } = primordials;
+
+function PromiseRace(promises: Promise<unknown>[]): Promise<unknown> {
+    const { promise, resolve, reject } = PromiseWithResolvers<unknown>();
+    for (let i = 0; i < promises.length; i++) {
+        PromisePrototypeThen(promises[i], resolve, reject);
+    }
+    return promise;
+}
+
+function PromiseAll(promises: Promise<unknown>[]): Promise<void> {
+    const { promise, resolve, reject } = PromiseWithResolvers<void>();
+    let remaining = promises.length;
+    if (remaining === 0) resolve();
+    for (let i = 0; i < promises.length; i++) {
+        PromisePrototypeThen(promises[i], () => {
+            if (--remaining === 0) resolve();
+        }, reject);
+    }
+    return promise;
+}
 
 const NativeAbortController = AbortController;
 const hrtime = process.hrtime.bigint;
@@ -306,7 +330,7 @@ function getAssertionMap() {
             const method = (assert as unknown as Record<string, unknown>)[name];
 
             if (typeof method === 'function') {
-                assertionMap.set(name, method);
+                MapPrototypeSet(assertionMap, name, method);
             }
         }
     }
@@ -318,7 +342,7 @@ function getAssertionMap() {
 export function registerAssertion(name: unknown, fn: unknown) {
     validateString(name, 'name');
     validateFunction(fn, 'fn');
-    getAssertionMap().set(name, fn);
+    MapPrototypeSet(getAssertionMap(), name, fn);
 }
 
 export class TestContext {
@@ -761,9 +785,9 @@ export class Test {
 
     addReadySubtest(subtest: Test) {
         this.assignReportOrder(subtest);
-        this.readySubtests.set(subtest.reportOrder, subtest);
+        MapPrototypeSet(this.readySubtests, subtest.reportOrder, subtest);
 
-        if (this.unfinishedSubtests.delete(subtest) && this.unfinishedSubtests.size === 0) {
+        if (SetPrototypeDelete(this.unfinishedSubtests, subtest) && SetPrototypeGetSize(this.unfinishedSubtests) === 0) {
             this.subtestsPromise!.resolve();
         }
     }
@@ -773,7 +797,7 @@ export class Test {
         const end = start + this.readySubtests.size;
 
         for (let index = start; index < end; index++) {
-            const subtest = this.readySubtests.get(index);
+            const subtest = MapPrototypeGet(this.readySubtests, index);
 
             if (subtest === undefined) {
                 return;
@@ -786,7 +810,7 @@ export class Test {
             }
 
             subtest.finalize();
-            this.readySubtests.delete(index);
+            MapPrototypeDelete(this.readySubtests, index);
         }
     }
 
@@ -961,7 +985,7 @@ export class Test {
 
     start(): Promise<void> {
         this.testNumber = ++this.parent!.outputSubtestCount;
-        this.parent!.unfinishedSubtests.add(this);
+        SetPrototypeAdd(this.parent!.unfinishedSubtests, this);
 
         if (this.harness.buildPromise || !this.parent!.hasConcurrency()) {
             const deferred = PromiseWithResolvers<void>() as Deferred;
