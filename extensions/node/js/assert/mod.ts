@@ -31,6 +31,8 @@ const {
     ArrayPrototypeJoin,
     StringPrototypeSplit,
     StringPrototypeSlice,
+    StringPrototypeRepeat,
+    ObjectGetPrototypeOf,
     WeakMap,
     WeakMapPrototypeGet,
     WeakMapPrototypeSet,
@@ -125,16 +127,25 @@ function assertionMessage(actual, expected, operator, message, diff) {
                 ? 'Values have same structure but are not reference-equal:'
                 : title)) + '\n\n' + a + '\n';
         }
-        if (!objects && a.length + b.length <= 12 &&
-            typeof actual !== 'string' && typeof expected !== 'string' &&
-            !(actual === 0 && expected === 0)) {
+        const length = a.length + b.length -
+            (typeof actual === 'string' ? 2 : 0) - (typeof expected === 'string' ? 2 : 0);
+        if (!objects && length <= 12 && !(actual === 0 && expected === 0) &&
+            StringPrototypeSplit(a, '\n').length === 1 &&
+            StringPrototypeSplit(b, '\n').length === 1) {
             return (custom ?? title) + '\n\n' + a + ' !== ' + b + '\n';
         }
         if (diff !== 'full') {
             if (a.length > 10000) a = StringPrototypeSlice(a, 0, 9997) + '...';
             if (b.length > 10000) b = StringPrototypeSlice(b, 0, 9997) + '...';
         }
-        return (custom ?? title) + '\n+ actual - expected\n\n' + lineDiff(a, b) + '\n';
+        let result = (custom ?? title) + '\n+ actual - expected\n\n' + lineDiff(a, b);
+        if (typeof actual === 'string' && typeof expected === 'string' &&
+            a.length + b.length <= (process.stderr.isTTY ? process.stderr.columns : 80)) {
+            let index = 0;
+            while (index < a.length && a[index] === b[index]) index++;
+            if (index >= 3 && index < a.length) result += '\n' + StringPrototypeRepeat(' ', index + 2) + '^';
+        }
+        return result + '\n';
     }
     if (operator === 'notStrictEqual' || operator === 'notDeepStrictEqual') {
         if (operator === 'notStrictEqual' && objects)
@@ -184,7 +195,8 @@ export class AssertionError extends Error {
                 this['stack trace ' + i] = item.stack;
             }
         }
-        Error.captureStackTrace?.(this, stackStartFn ?? stackStartFunction ?? AssertionError);
+        const capture = Error.captureStackTrace;
+        if (typeof capture === 'function') capture(this, stackStartFn ?? stackStartFunction ?? AssertionError);
     }
 
     toString() {
@@ -306,17 +318,30 @@ function isRegExp(value) {
 function matchesRegex(regex, value) {
     return RegExpPrototypeExec(regex, value) !== null;
 }
-export function match(value, regexp, message?) {
+function internalMatch(value, regexp, message, matching, receiver, fn) {
     if (!isRegExp(regexp)) throw invalidArgType('regexp', 'an instance of RegExp', regexp);
-    if (typeof value !== 'string') throw invalidArgType('string', 'of type string', value);
-    if (!matchesRegex(regexp, value))
-        failure(value, regexp, 'match', message ?? 'The input did not match the regular expression ' + StringCtor(regexp) + '. Input:\n\n' + inspectValue(value) + '\n', this, match);
+    if (typeof value === 'string' && matchesRegex(regexp, value) === matching) return;
+    if (ErrorIsError?.(message)) throw message;
+    const generated = !message;
+    const description = typeof value !== 'string'
+        ? 'The "string" argument must be of type string. Received type ' +
+            typeof value + ' (' + inspect(value) + ')'
+        : (matching ? 'The input did not match the regular expression ' :
+            'The input was expected to not match the regular expression ') +
+            inspect(regexp) + '. Input:\n\n' + inspect(value) + '\n';
+    const error = new AssertionError({
+        actual: value, expected: regexp, operator: fn.name,
+        message: message || description, diff: getOptions(receiver)?.diff, stackStartFn: fn,
+    });
+    error.generatedMessage = generated;
+    throw error;
+}
+
+export function match(value, regexp, message?) {
+    internalMatch(value, regexp, message, true, this, match);
 }
 export function doesNotMatch(value, regexp, message?) {
-    if (!isRegExp(regexp)) throw invalidArgType('regexp', 'an instance of RegExp', regexp);
-    if (typeof value !== 'string') throw invalidArgType('string', 'of type string', value);
-    if (matchesRegex(regexp, value))
-        failure(value, regexp, 'doesNotMatch', message ??  'The input was expected to not match the regular expression ' + StringCtor(regexp) + '. Input:\n\n' + inspectValue(value) + '\n', this, doesNotMatch);
+    internalMatch(value, regexp, message, false, this, doesNotMatch);
 }
 export function ifError(error) {
     if (error !== null && error !== undefined)
@@ -327,51 +352,107 @@ export function ifError(error) {
 function checkFunction(fn) {
     if (typeof fn !== 'function') throw invalidArgType('fn', 'of type function', fn);
 }
-function errorMatches(actual, expected): boolean {
-    if (expected === undefined) return true;
-    if (isRegExp(expected)) return matchesRegex(expected, StringCtor(actual));
-    if (typeof expected === 'function') {
-        if (expected.prototype && FunctionPrototypeSymbolHasInstance(expected, actual)) return true;
-        if (
-            expected === Error ||
-            (expected.prototype && FunctionPrototypeSymbolHasInstance(Error, expected.prototype))
-        )
-            return false;
-        return ReflectApply(expected, {}, [actual]) === true;
+function errorClass(expected) {
+    let prototype = expected;
+    while (prototype !== null) {
+        if (prototype === Error) return true;
+        prototype = ObjectGetPrototypeOf(prototype);
     }
-    if (expected !== null && typeof expected === 'object') {
-        if (actual === null || (typeof actual !== 'object' && typeof actual !== 'function'))
-            return false;
-        const keys = ObjectKeys(expected);
-        if (ErrorIsError?.(expected)) {
-            keys[keys.length] = 'name';
-            keys[keys.length] = 'message';
-        }
-        for (let i = 0; i < keys.length; i++) {
-            const key = keys[i];
-            if (typeof actual[key] === 'string' && isRegExp(expected[key])) {
-                if (!matchesRegex(expected[key], actual[key])) return false;
-            } else if (!(key in actual) || !compare(actual[key], expected[key])) return false;
-        }
-        return true;
-    }
-    throw invalidArgType('error', 'a function, RegExp, or object', expected);
+    return false;
 }
-function checkThrown(thrown, error, expected, message, operator, negative) {
-    if (typeof expected === 'string' && message === undefined) {
+
+function checkThrown(thrown, error, expected, message, fn, negative, receiver, argumentCount) {
+    const operator = fn.name;
+    const exception = operator === 'rejects' || operator === 'doesNotReject' ? 'rejection' : 'exception';
+    const diff = getOptions(receiver)?.diff;
+    function assertion(text, generated = false, actual = error, expectation = expected, op = operator): never {
+        const failure = new AssertionError({
+            actual, expected: expectation, message: text, operator: op, stackStartFn: fn, diff,
+        });
+        failure.operator = operator;
+        if (generated) failure.generatedMessage = true;
+        throw failure;
+    }
+
+    if (negative && !thrown) return;
+    if (typeof expected === 'string') {
+        if (!negative && argumentCount >= 3)
+            throw invalidArgType('error', ['Object', 'Error', 'Function', 'RegExp'], expected);
+        if (!negative && thrown && (error === expected || error?.message === expected)) {
+            const reason = error === expected ? 'The error "' + expected + '"' :
+                'The error message "' + expected + '"';
+            throw codedError(TypeError, 'ERR_AMBIGUOUS_ARGUMENT',
+                'The "error/message" argument is ambiguous. ' + reason + ' is identical to the message.');
+        }
         message = expected;
         expected = undefined;
     }
+    if (!negative && expected != null && typeof expected !== 'object' && typeof expected !== 'function')
+        throw invalidArgType('error', ['Object', 'Error', 'Function', 'RegExp'], expected);
+
+    if (!thrown) {
+        assertion('Missing expected ' + exception + (expected?.name ? ' (' + expected.name + ')' : '') +
+            (message ? ': ' + message : '.'));
+    }
     if (negative) {
-        if (!thrown) return;
-        if (errorMatches(error, expected)) failure(error, expected, operator, message);
+        let matches = !expected;
+        if (isRegExp(expected)) matches = matchesRegex(expected, StringCtor(error));
+        else if (typeof expected === 'function') {
+            matches = (expected.prototype !== undefined &&
+                FunctionPrototypeSymbolHasInstance(expected, error)) ||
+                (!errorClass(expected) && ReflectApply(expected, {}, [error]) === true);
+        } else if (expected) throw invalidArgType('expected', ['Function', 'RegExp'], expected);
+        if (matches) assertion('Got unwanted ' + exception + (message ? ': ' + message : '.') +
+            '\nActual message: "' + error?.message + '"');
         throw error;
     }
-    if (!thrown) failure(undefined, expected, operator, message ?? 'Missing expected exception.');
-    if (!errorMatches(error, expected)) {
-        if (expected !== null && typeof expected === 'object' && !isRegExp(expected))
-            failure(error, expected, operator, message);
-        throw error;
+    if (!expected) return;
+    if (isRegExp(expected)) {
+        const value = StringCtor(error);
+        if (!matchesRegex(expected, value)) assertion(message ||
+            'The input did not match the regular expression ' + inspect(expected) +
+            '. Input:\n\n' + inspect(value) + '\n', !message);
+        return;
+    }
+    if (typeof expected === 'function') {
+        if (expected.prototype !== undefined &&
+            FunctionPrototypeSymbolHasInstance(expected, error)) return;
+        if (errorClass(expected)) {
+            const name = ErrorIsError?.(error) ? error.constructor?.name || error.name : inspect(error, { depth: -1 });
+            assertion(message || 'The error is expected to be an instance of "' + expected.name +
+                '". Received "' + name + '"' +
+                (ErrorIsError?.(error) && error.message ? '\n\nError message:\n\n' + error.message : ''), !message);
+        }
+        const result = ReflectApply(expected, {}, [error]);
+        if (result !== true) assertion(message || 'The ' + (expected.name ? '"' + expected.name + '" ' : '') +
+            'validation function is expected to return "true". Received ' + inspect(result) +
+            (ErrorIsError?.(error) ? '\n\nCaught error:\n\n' + error : ''), !message);
+        return;
+    }
+    const keys = ObjectKeys(expected);
+    if (ErrorIsError?.(expected)) ArrayPrototypePush(keys, 'name', 'message');
+    else if (keys.length === 0) throw invalidArgValue('error', expected, 'may not be an empty object');
+    if (error === null || typeof error !== 'object')
+        assertion(message, !message, error, expected, 'deepStrictEqual');
+    const actualValues = {};
+    const expectedValues = {};
+    let matches = true;
+    for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        const actual = error[key];
+        const wanted = expected[key];
+        const regexMatch = typeof actual === 'string' && isRegExp(wanted) && matchesRegex(wanted, actual);
+        if (!regexMatch && (!(key in error) || !compare(actual, wanted))) matches = false;
+        if (key in error) ObjectDefineProperty(actualValues, key, { value: actual, enumerable: true, configurable: true });
+        ObjectDefineProperty(expectedValues, key, { value: regexMatch ? actual : wanted, enumerable: true, configurable: true });
+    }
+    if (!matches) {
+        const mismatch = new AssertionError({ actual: actualValues, expected: expectedValues,
+            operator: 'deepStrictEqual', message, diff, stackStartFn: fn });
+        mismatch.actual = error;
+        mismatch.expected = expected;
+        mismatch.operator = operator;
+        throw mismatch;
     }
 }
 export function throws(fn, expected?, message?) {
@@ -384,7 +465,7 @@ export function throws(fn, expected?, message?) {
         thrown = true;
         error = caught;
     }
-    checkThrown(thrown, error, expected, message, 'throws', false);
+    checkThrown(thrown, error, expected, message, throws, false, this, arguments.length);
 }
 export function doesNotThrow(fn, expected?, message?) {
     checkFunction(fn);
@@ -396,16 +477,17 @@ export function doesNotThrow(fn, expected?, message?) {
         thrown = true;
         error = caught;
     }
-    checkThrown(thrown, error, expected, message, 'doesNotThrow', true);
+    checkThrown(thrown, error, expected, message, doesNotThrow, true, this, arguments.length);
 }
-async function checkRejected(operation, expected, message, negative) {
-    const promise = typeof operation === 'function' ? operation() : operation;
-    if (
-        promise === null ||
-        (typeof promise !== 'object' && typeof promise !== 'function') ||
-        typeof promise.then !== 'function'
-    ) {
-        throw codedError(TypeError, 'ERR_INVALID_RETURN_VALUE', 'Expected a Promise');
+async function checkRejected(operation, expected, message, fn, negative, receiver, argumentCount) {
+    const callable = typeof operation === 'function';
+    const promise = callable ? operation() : operation;
+    if (promise === null || typeof promise !== 'object' ||
+        typeof promise.then !== 'function' || typeof promise.catch !== 'function') {
+        if (!callable) throw invalidArgType('promiseFn', ['Function', 'Promise'], operation);
+        throw codedError(TypeError, 'ERR_INVALID_RETURN_VALUE',
+            'Expected instance of Promise to be returned from the "promiseFn" function but got ' +
+            (promise == null ? StringCtor(promise) : 'type ' + typeof promise) + '.');
     }
     let thrown = false,
         error;
@@ -415,16 +497,19 @@ async function checkRejected(operation, expected, message, negative) {
         thrown = true;
         error = caught;
     }
-    checkThrown(thrown, error, expected, message, negative ? 'doesNotReject' : 'rejects', negative);
+    checkThrown(thrown, error, expected, message, fn, negative, receiver, argumentCount);
 }
 export async function rejects(operation, expected?, message?) {
-    await checkRejected(operation, expected, message, false);
+    await checkRejected(operation, expected, message, rejects, false, this, arguments.length);
 }
 export async function doesNotReject(operation, expected?, message?) {
-    await checkRejected(operation, expected, message, true);
+    await checkRejected(operation, expected, message, doesNotReject, true, this, arguments.length);
 }
 
 // The tracker records calls without changing the wrapped function's receiver or return value.
+const noop = function () {};
+ObjectDefineProperty(noop, 'name', { value: '' });
+
 export class CallTracker {
     #checks = [];
     #tracked = new WeakMap();
@@ -442,11 +527,12 @@ export class CallTracker {
             expected = fn;
             fn = undefined;
         }
-        fn ??= function () {};
+        if (fn === undefined) fn = noop;
         validateUint32(expected, 'expected', true);
         if (typeof fn !== 'function') throw invalidArgType('fn', 'of type function', fn);
         const check = { expected, name: fn.name || 'calls', stack: new Error(), calls: [] };
         const tracked = new Proxy(fn, {
+            __proto__: null,
             apply(target, thisArg, args) {
                 ArrayPrototypePush(check.calls, ObjectFreeze({
                     thisArg, arguments: ObjectFreeze(ArrayPrototypeSlice(args)),

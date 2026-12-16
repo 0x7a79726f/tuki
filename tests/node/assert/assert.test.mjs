@@ -85,3 +85,16 @@ test('AssertionError metadata and CallTracker', () => {
     equal(tracker.getCalls(tracked).length, 0);
     assertThrows(() => tracker.getCalls(() => {}), { code: 'ERR_INVALID_ARG_VALUE' });
 });
+
+test('exception validation reports mismatches as assertion failures', async () => {
+    assertThrows(() => assert.throws(() => { throw new Error('wrong'); }, TypeError),
+        { code: 'ERR_ASSERTION' });
+    assertThrows(() => assert.throws(() => { throw new Error('wrong'); }, /right/),
+        { code: 'ERR_ASSERTION' });
+    assertThrows(() => assert.throws(() => { throw new Error('wrong'); }, {}),
+        { code: 'ERR_INVALID_ARG_VALUE' });
+    await assert.rejects(assert.rejects(42), { code: 'ERR_INVALID_ARG_TYPE' });
+    await assert.rejects(assert.rejects(() => 42), { code: 'ERR_INVALID_RETURN_VALUE' });
+    assertThrows(() => assert.match(42, /42/), { code: 'ERR_ASSERTION' });
+    assert.partialDeepStrictEqual(new Uint8Array([1, 2, 3]), new Uint8Array([1, 3]));
+});

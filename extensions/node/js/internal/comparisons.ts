@@ -5,6 +5,7 @@ const {
     ObjectIs,
     ObjectGetPrototypeOf,
     ObjectGetOwnPropertyDescriptor,
+    RegExpPrototypeExec,
     ReflectOwnKeys,
     ArrayIsArray,
     ArrayBufferIsView,
@@ -124,6 +125,7 @@ export function deepEqual(
         if (type === 'array') {
             if (!partial && a.length !== b.length) return false;
             if (partial) {
+                if (a.length < b.length) return false;
                 // Expected array elements must occur in order in the actual array.
                 let cursor = 0;
                 for (let i = 0; i < b.length; i++) {
@@ -164,8 +166,15 @@ export function deepEqual(
             const first = byteView(a, true);
             const second = byteView(b, true);
             if (partial ? first.length < second.length : first.length !== second.length) return false;
-            if (type === 'Float16Array' || type === 'Float32Array' || type === 'Float64Array') {
-                for (let i = 0; i < b.length; i++) if (!compare(a[i], b[i])) return false;
+            if (partial && first.length !== second.length) {
+                let offset = 0;
+                for (let i = 0; i < second.length; i++) {
+                    while (offset < first.length && first[offset] !== second[i]) offset++;
+                    if (offset === first.length) return false;
+                    offset++;
+                }
+            } else if (!strict && (type === 'Float16Array' || type === 'Float32Array' || type === 'Float64Array')) {
+                for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
             } else {
                 for (let i = 0; i < second.length; i++) if (first[i] !== second[i]) return false;
             }
@@ -215,7 +224,7 @@ export function deepEqual(
         for (let i = 0; i < keys.length; i++) {
             const key = keys[i];
             if (partial && (type === 'array' || ArrayBufferIsView(a)) &&
-                typeof key === 'string' && /^(?:0|[1-9][0-9]*)$/.test(key) &&
+                typeof key === 'string' && RegExpPrototypeExec(/^(?:0|[1-9][0-9]*)$/, key) !== null &&
                 +key < b.length) continue;
             if (!ObjectGetOwnPropertyDescriptor(partial ? a : b, key)?.enumerable ||
                 !compare(a[key], b[key])) return false;
