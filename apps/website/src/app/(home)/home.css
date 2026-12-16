@@ -39,33 +39,22 @@
     text-align: center;
     padding: 20px 24px 58px;
 }
-.tuki-field {
-    width: min(100%, 860px);
-    aspect-ratio: 720 / 250;
+.tuki-hero-artwork {
     position: relative;
-    display: grid;
-    place-items: center;
-    margin: 4px 0 18px;
+    width: calc(100% + 48px);
+    height: clamp(260px, 40vw, 490px);
+    flex-shrink: 0;
+    margin: -20px 0 -22px;
+    pointer-events: none;
+    mask-image: radial-gradient(ellipse 63% 65% at 50% 48%, #000 42%, #000d 65%, transparent 100%);
 }
-.tuki-field-lines {
-    width: 100%;
-    height: 100%;
-    position: absolute;
-    inset: 0;
-}
-.tuki-mark {
-    position: relative;
-    width: clamp(72px, 13vw, 132px);
-    aspect-ratio: 1;
-    display: grid;
-    place-items: center;
-}
-.tuki-mark img {
-    width: 100%;
-    height: auto;
-    border-radius: 23%;
+.tuki-hero-artwork img {
+    object-fit: cover;
+    object-position: center 46%;
+    mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
 }
 .tuki-hero h1 {
+    position: relative;
     font-size: clamp(44px, 7.5vw, 96px);
     line-height: 0.99;
     letter-spacing: -0.065em;
@@ -669,9 +658,10 @@
     .tuki-hero {
         padding: 22px 14px 36px;
     }
-    .tuki-field {
-        min-height: 120px;
-        margin-bottom: 12px;
+    .tuki-hero-artwork {
+        width: calc(100% + 28px);
+        height: clamp(200px, 55vw, 320px);
+        margin: -22px 0 -12px;
     }
     .tuki-hero h1 {
         font-size: clamp(34px, 8.7vw, 54px);
@@ -786,23 +776,6 @@
 .tuki-hero {
     margin-inline: -1px;
     background: var(--tk-bg);
-}
-.tuki-field-lines {
-    color: var(--tk-accent);
-}
-.tuki-mark {
-    filter: drop-shadow(0 0 32px color-mix(in srgb, var(--tk-accent) 18%, transparent));
-}
-.tuki-field-lines circle {
-    animation: tuki-field-pulse 5s ease-in-out infinite alternate;
-}
-@keyframes tuki-field-pulse {
-    from {
-        opacity: 0.35;
-    }
-    to {
-        opacity: 1;
-    }
 }
 .tuki-hero > p {
     color: color-mix(in srgb, var(--tk-fg) 72%, var(--tk-bg));
@@ -1011,7 +984,6 @@
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .tuki-field-lines circle,
     .tuki-terminal-output {
         animation: none;
     }

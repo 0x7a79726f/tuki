@@ -12,52 +12,17 @@ import './home.css';
 const repository = 'https://github.com/tukijs/tuki';
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
-function LampField() {
+function HeroArtwork() {
     return (
-        <div className="tuki-field" aria-hidden="true">
-            <svg viewBox="0 0 720 250" fill="none" className="tuki-field-lines">
-                <defs>
-                    <pattern id="field-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                        <path d="M24 0H0V24" stroke="currentColor" strokeOpacity=".075" />
-                    </pattern>
-                    <mask id="field-mask">
-                        <radialGradient id="field-fade">
-                            <stop offset="0" stopColor="white" />
-                            <stop offset="1" stopColor="black" />
-                        </radialGradient>
-                        <rect width="720" height="250" fill="url(#field-fade)" />
-                    </mask>
-                </defs>
-                <g mask="url(#field-mask)">
-                    <rect width="720" height="250" fill="url(#field-grid)" />
-                    <g stroke="currentColor" strokeOpacity=".19">
-                        <ellipse cx="360" cy="125" rx="90" ry="56" />
-                        <ellipse cx="360" cy="125" rx="140" ry="83" />
-                        <ellipse cx="360" cy="125" rx="194" ry="107" />
-                        <ellipse cx="360" cy="125" rx="250" ry="134" strokeDasharray="2 7" />
-                        <path
-                            d="M0 125H720M360 0V250M150 0L570 250M570 0L150 250"
-                            strokeDasharray="3 7"
-                        />
-                    </g>
-                </g>
-                <g fill="currentColor" opacity=".45">
-                    <circle cx="270" cy="125" r="2" />
-                    <circle cx="450" cy="125" r="2" />
-                    <circle cx="360" cy="42" r="2" />
-                    <circle cx="360" cy="208" r="2" />
-                </g>
-            </svg>
-            <div className="tuki-mark">
-                <Image
-                    src={basePath + '/icon.webp'}
-                    alt=""
-                    width={132}
-                    height={132}
-                    unoptimized
-                    priority
-                />
-            </div>
+        <div className="tuki-hero-artwork" aria-hidden="true">
+            <Image
+                src={basePath + '/artwork.webp'}
+                alt=""
+                fill
+                sizes="(max-width: 1328px) 100vw, 1280px"
+                unoptimized
+                priority
+            />
         </div>
     );
 }
@@ -310,7 +275,7 @@ export default function HomePage() {
         <main className="tuki-home">
             <div className="tuki-frame">
                 <section className="tuki-hero" aria-labelledby="tuki-title">
-                    <LampField />
+                    <HeroArtwork />
                     <h1 id="tuki-title">
                         A different engine.
                         <br />
