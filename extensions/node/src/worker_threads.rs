@@ -23,6 +23,7 @@ pub fn worker_spawn<'js>(
     env: Vec<String>,
     exec_argv: Option<Vec<String>>,
     resource_limits: Option<Vec<f64>>,
+    transfer: Vec<u32>,
 ) -> Result<Vec<u32>> {
     let mut config = state::with_state(ctx, |state| {
         Ok(state
@@ -62,6 +63,7 @@ pub fn worker_spawn<'js>(
             resource_limits,
         },
         data,
+        &transfer,
         Some(Box::new(config)),
     )
 }

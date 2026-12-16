@@ -3938,6 +3938,7 @@ dependencies = [
 name = "tuki-workers"
 version = "0.1.0"
 dependencies = [
+ "libjs_rust",
  "tokio",
  "tuki-core",
  "tuki-transpiler",

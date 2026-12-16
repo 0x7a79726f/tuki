@@ -19,8 +19,10 @@ import {
     BroadcastChannel,
     MessageChannel,
     MessagePort,
+    completeTransfer,
     createMessagePort,
     receiveMessage,
+    transferables,
 } from 'tuki:workers/interfaces';
 import { workerMarkUncloneable, workerSpawn, queueNextTick } from 'tuki:node/ops';
 const {
@@ -142,10 +144,6 @@ function forwardStdio(stream: any, destination: 'stdout' | 'stderr'): void {
         nodeProcess()[destination].write(chunk);
     });
 }
-function validateTransfer(list?: unknown) {
-    if (list !== undefined && (!ArrayIsArray(list) || list.length !== 0))
-        throw unsupported('transfer lists');
-}
 // The global MessagePort, MessageChannel and BroadcastChannel, as in Node.
 export { MessagePort, MessageChannel, BroadcastChannel };
 export const parentPort = info.parent === undefined ? null : createMessagePort(info.parent);
@@ -172,7 +170,7 @@ export class Worker extends Emitter {
                   ? filename.href
                   : null;
         if (entry === null) throw new TypeError('Worker filename must be a string or file URL');
-        if (options.transferList?.length) throw unsupported('transfer lists');
+        const transfer = transferables(options.transferList);
         if (options.stdin) throw unsupported('worker stdin');
         const env = environmentEntries(options.env);
         const execArgv = validateExecArgv(options.execArgv);
@@ -191,7 +189,9 @@ export class Worker extends Emitter {
             env,
             execArgv,
             this.#resourceLimits,
+            transfer.ids,
         );
+        completeTransfer(transfer);
         this.#id = id;
         this.#threadId = thread;
         PromisePrototypeThen(this.#pump(), undefined, (error: unknown) => {
@@ -250,8 +250,9 @@ export class Worker extends Emitter {
     }
     postMessage(value: unknown, transferList?: unknown): void {
         if (this.#exited) return;
-        validateTransfer(transferList);
-        workerSend(this.#id, value);
+        const transfer = transferables(transferList);
+        workerSend(this.#id, value, transfer.ids);
+        completeTransfer(transfer);
     }
     ref(): this {
         if (!this.#exited) {

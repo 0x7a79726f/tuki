@@ -10,6 +10,7 @@ declare module 'tuki:node/ops' {
         env: string[],
         execArgv: string[] | undefined,
         resourceLimits: number[] | undefined,
+        transfer: number[],
     ): [number, number];
     export function consoleColorsEnabled(): boolean;
     export function utilTypeBrand(value: unknown, kind: string): boolean;

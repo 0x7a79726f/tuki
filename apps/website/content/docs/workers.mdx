@@ -73,6 +73,12 @@ Messages and `workerData` share `SharedArrayBuffer` memory with the receiving th
 (one created with `maxByteLength`) cannot be sent to another thread yet and throws a
 `DataCloneError`.
 
-Transfer lists, transferable ports, remote worker scripts, importScripts(), complete browser
+`postMessage()` accepts a transfer list, either as an array or as `{ transfer }`, and
+`new Worker()` accepts `transferList` for ports sent in `workerData`. A transferred
+`MessagePort` keeps its channel, and the sender's copy is detached. A port that is sent
+without being listed throws a `DataCloneError`. A transferred `ArrayBuffer` is copied to the
+receiver and detached in the sender, so transferring a large buffer still costs a copy.
+
+Remote worker scripts, importScripts(), complete browser
 worker scope behavior, `stdin: true` and `SHARE_ENV` remain unsupported. Worker eval uses ES modules rather than Node's CommonJS wrapper.
 Custom embedders must supply a worker factory that constructs their permitted extension set.

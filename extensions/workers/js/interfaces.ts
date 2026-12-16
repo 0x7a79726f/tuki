@@ -26,11 +26,14 @@ import {
     workerTerminate,
     workerSpawnWeb,
     workerScopeClose,
+    workerRegisterPorts,
 } from 'tuki:workers/ops';
 import { defineGlobal } from 'tuki:core/bootstrap';
 import { queueMicrotask } from 'tuki:core/microtasks';
 
 const {
+    ArrayBufferDetached,
+    ArrayBufferPrototypeTransfer,
     ArrayIsArray,
     ArrayPrototypeIndexOf,
     ArrayPrototypePush,
@@ -48,6 +51,7 @@ const {
     ReflectApply,
     TypeError,
     WeakMap,
+    WeakMapPrototypeDelete,
     WeakMapPrototypeGet,
     WeakMapPrototypeHas,
     WeakMapPrototypeSet,
@@ -128,11 +132,86 @@ export class ErrorEvent extends Event {
         return this.#error;
     }
 }
-function validateTransfer(options: any) {
-    const list = ArrayIsArray(options) ? options : options?.transfer;
-    if (list !== undefined && (!ArrayIsArray(list) || list.length !== 0))
-        throw new DOMException('Transfer lists are not implemented', 'DataCloneError');
+// The id of every open MessagePort of this runtime. Structured serialization reads it
+// natively to move a listed port to the receiving runtime.
+const portIds = new WeakMap<object, number>();
+
+/** The ports and buffers of a transfer list, checked before a message is sent. */
+export interface Transfer {
+    ports: object[];
+    ids: number[];
+    buffers: ArrayBuffer[];
 }
+
+function isArrayBuffer(value: unknown): value is ArrayBuffer {
+    try {
+        ArrayBufferDetached(value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Check a transfer list, either an array or the `transfer` member of the options of
+ * `postMessage()`. MessagePort objects move to the receiver. ArrayBuffer objects are
+ * copied and then detached, so the sender sees them transferred.
+ */
+export function transferables(options: unknown): Transfer {
+    const list = ArrayIsArray(options) ? options : (options as any)?.transfer;
+    const transfer: Transfer = { ports: [], ids: [], buffers: [] };
+
+    if (list === undefined || list === null) return transfer;
+    if (!ArrayIsArray(list)) throw new TypeError('The transfer list must be an array');
+
+    for (let index = 0; index < list.length; index++) {
+        const value = list[index];
+        const id =
+            typeof value === 'object' && value !== null
+                ? WeakMapPrototypeGet(portIds, value)
+                : undefined;
+
+        if (id !== undefined) {
+            if (ArrayPrototypeIndexOf(transfer.ports, value) !== -1)
+                throw new DOMException(
+                    'Transfer list contains duplicate MessagePort',
+                    'DataCloneError',
+                );
+            ArrayPrototypePush(transfer.ports, value);
+            ArrayPrototypePush(transfer.ids, id);
+        } else if (isArrayBuffer(value)) {
+            if (ArrayBufferDetached(value))
+                throw new DOMException(
+                    'An ArrayBuffer is detached and could not be cloned.',
+                    'DataCloneError',
+                );
+            if (ArrayPrototypeIndexOf(transfer.buffers, value) !== -1)
+                throw new DOMException(
+                    'Transfer list contains duplicate ArrayBuffer',
+                    'DataCloneError',
+                );
+            ArrayPrototypePush(transfer.buffers, value);
+        } else {
+            throw new DOMException(
+                `Value at index ${index} does not have a transferable type.`,
+                'DataCloneError',
+            );
+        }
+    }
+
+    return transfer;
+}
+
+/** Detach what a successful send transferred. */
+export function completeTransfer(transfer: Transfer): void {
+    for (const port of transfer.ports) {
+        WeakMapPrototypeDelete(portIds, port);
+        receiverOfPort(port)?.detach();
+    }
+
+    for (const buffer of transfer.buffers) ArrayBufferPrototypeTransfer(buffer);
+}
+
 type Packet = { kind: string; value?: any };
 class Receiver {
     #id: number;
@@ -183,8 +262,15 @@ class Receiver {
     }
     send(value: unknown, options?: unknown) {
         if (this.#closed) return;
-        validateTransfer(options);
-        workerSend(this.#id, value);
+        const transfer = transferables(options);
+        workerSend(this.#id, value, transfer.ids);
+        completeTransfer(transfer);
+    }
+    // The port moved to another runtime, which now owns its native channel.
+    detach() {
+        if (this.#closed) return;
+        this.#closed = true;
+        this.#context = undefined;
     }
     terminate() {
         if (!this.#closed) workerTerminate(this.#id);
@@ -352,6 +438,7 @@ export class MessagePort extends NodeEventTarget {
         super();
         if (token !== portToken || id === undefined) throw new TypeError('Illegal constructor');
         workerRef(id, false);
+        WeakMapPrototypeSet(portIds, this, id);
         this.#receiver = new Receiver(
             id,
             (packet) => {
@@ -423,10 +510,12 @@ export class MessagePort extends NodeEventTarget {
     }
 }
 
-// The port of Node's worker_threads.parentPort.
+// The port of Node's worker_threads.parentPort, and ports that other runtimes transfer.
 export function createMessagePort(id: number): MessagePort {
     return new MessagePort(portToken, id);
 }
+
+workerRegisterPorts(portIds, createMessagePort);
 
 // Node's receiveMessageOnPort().
 export function receiveMessage(port: unknown): { message: unknown } | undefined {

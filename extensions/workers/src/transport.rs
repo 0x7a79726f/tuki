@@ -1,8 +1,10 @@
 //! Native worker ownership and message queues. Only owned serialization records, and
 //! the shared memory they name, cross OS threads; VM-local handles stay on the owner thread.
+use libjs_rust::api;
 use std::{
     any::Any,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
+    rc::Rc,
     sync::{
         Arc, Mutex, OnceLock, Weak,
         atomic::{AtomicBool, AtomicU32, Ordering},
@@ -17,9 +19,15 @@ use tuki_core::{
     runtime::tuki::InterruptHandle,
     state,
     stdio::{self, StdioRedirect, StdioStream},
-    structured_data::{AgentMessage, deserialize_agent_message, serialize_agent_message},
+    structured_data::{
+        AgentMessage, SharedInterface, SharedState, data_clone_exception,
+        deserialize_agent_message, register_shared_interface, serialize_agent_message,
+    },
     termination,
-    values::{Ctx, Error, FromJs, Function, Object, Promise, Result, Uint8Array, Value},
+    values::{
+        Ctx, Error, FromJs, Function, Object, Persistent, Promise, Result, Uint8Array, Value,
+        engine,
+    },
 };
 
 use crate::locks::{LockClient, LockGroup};
@@ -49,13 +57,15 @@ impl Mailbox {
         let mut queue = self.queue.lock().unwrap();
         if !self.closed.load(Ordering::Acquire) {
             queue.push_back(packet);
-            self.notify.notify_one();
+            // A transferred port's old owner may still wait on the inbox, so every
+            // waiter is woken and checks the queue itself.
+            self.notify.notify_waiters();
         }
     }
     fn close(&self) {
         let _queue = self.queue.lock().unwrap();
         self.closed.store(true, Ordering::Release);
-        self.notify.notify_one();
+        self.notify.notify_waiters();
     }
     async fn ready(&self) -> bool {
         loop {
@@ -118,6 +128,15 @@ impl Port {
         }
     }
 }
+impl Port {
+    /// Release the port without closing its channel, after its mailboxes moved to
+    /// another runtime.
+    fn detach(mut self) {
+        self.close_peer = false;
+        self.peer = None;
+        self.inbox = Arc::new(Mailbox::default());
+    }
+}
 impl Drop for Port {
     fn drop(&mut self) {
         if let Some(hold) = self.hold.take() {
@@ -143,6 +162,201 @@ impl Drop for Port {
             peer.close();
         }
     }
+}
+
+/// The channel of a MessagePort that a message transfers. The receiver takes it once.
+/// If the message is dropped unreceived, the port closes as a dropped port would.
+struct TransferredPort {
+    channel: Mutex<Option<(Shared, Option<Shared>, bool)>>,
+    // Set once the sender detached the port, so a failed send leaves its channel open.
+    committed: AtomicBool,
+}
+impl Drop for TransferredPort {
+    fn drop(&mut self) {
+        if !self.committed.load(Ordering::Acquire) {
+            return;
+        }
+        if let Some((inbox, peer, close_peer)) = self.channel.lock().unwrap().take() {
+            inbox.close();
+            if close_peer && let Some(peer) = peer {
+                peer.close();
+            }
+        }
+    }
+}
+
+/// The ports that the current send lists for transfer, and those its value contains.
+#[derive(Default)]
+struct Transfer {
+    listed: HashSet<u32>,
+    shared: Vec<(u32, Arc<TransferredPort>)>,
+}
+
+/// The JavaScript side of the MessagePort objects of a runtime: the map from each port
+/// to its id, and the function that creates a port for an id.
+struct PortObjects {
+    ids: Persistent,
+    create: Persistent,
+}
+
+fn port_id(ctx: Ctx<'_>, ids: &Persistent, object: &Object<'_>) -> Result<Option<u32>> {
+    let map = ids.restore::<Object<'_>>(ctx)?.as_value();
+    // SAFETY: Both values are rooted by their handles for the duration of the lookup.
+    let (map, key) = unsafe { (engine::raw(&map), engine::raw(&object.as_value())) };
+    let map = map
+        .as_object()
+        .downcast::<api::WeakMap>()
+        .ok_or_else(|| Error::message("Invalid MessagePort registry"))?;
+
+    Ok(map
+        .weak_map_get(key.as_object().upcast())
+        .filter(|value| value.is_number())
+        .map(|value| value.as_f64() as u32))
+}
+
+impl SharedInterface for PortObjects {
+    fn share(&self, ctx: Ctx<'_>, object: &Object<'_>) -> Result<Option<SharedState>> {
+        let Some(id) = port_id(ctx, &self.ids, object)? else {
+            return Ok(None);
+        };
+
+        state::with_state(ctx, |state| {
+            let mut workers = state.get_mut::<Workers>()?;
+            let Workers {
+                ports, transfer, ..
+            } = &mut *workers;
+            let listed = transfer
+                .as_ref()
+                .is_some_and(|transfer| transfer.listed.contains(&id));
+
+            if !listed {
+                return Err(data_clone_exception(
+                    ctx,
+                    "Object that needs transfer was found in message but not listed in transferList",
+                ));
+            }
+
+            let port = ports.get(&id).ok_or_else(missing)?;
+            let transferred = Arc::new(TransferredPort {
+                channel: Mutex::new(Some((
+                    port.inbox.clone(),
+                    port.peer.clone(),
+                    port.close_peer,
+                ))),
+                committed: AtomicBool::new(false),
+            });
+
+            if let Some(transfer) = transfer.as_mut() {
+                transfer.shared.push((id, transferred.clone()));
+            }
+
+            Ok(Some(transferred as SharedState))
+        })
+    }
+
+    fn revive<'js>(&self, ctx: Ctx<'js>, shared: &SharedState) -> Result<Value<'js>> {
+        let transferred = Arc::clone(shared)
+            .downcast::<TransferredPort>()
+            .map_err(|_| Error::message("Unknown shared MessagePort"))?;
+        let (inbox, peer, close_peer) = transferred
+            .channel
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or_else(|| Error::message("The MessagePort was already received"))?;
+        let id = state::with_state(ctx, |state| {
+            state
+                .get_mut::<Workers>()?
+                .add(Port::new(inbox, peer, close_peer))
+        })?;
+        let create = self.create.restore::<Function<'js>>(ctx)?;
+
+        create.call(ctx.undefined(), &[ctx.number(f64::from(id))])
+    }
+}
+
+/// Register the MessagePort map and factory of this runtime, so ports can be transferred.
+#[op]
+pub fn worker_register_ports(ctx: Ctx<'_>, ids: Object<'_>, create: Function<'_>) -> Result<()> {
+    let objects = PortObjects {
+        ids: Persistent::save(ids.as_value()),
+        create: Persistent::save(create.as_value()),
+    };
+
+    register_shared_interface(ctx, "MessagePort", Rc::new(objects))
+}
+
+/// Serialize `value` for another runtime, moving the ports of `transfer` with it. Ports
+/// in the value move to the receiver, and other listed ports close. `source` is the port
+/// that sends the message, which cannot transfer itself.
+fn serialize_transfer(
+    ctx: Ctx<'_>,
+    value: &Value<'_>,
+    transfer: &[u32],
+    source: Option<u32>,
+) -> Result<AgentMessage> {
+    if transfer.is_empty() {
+        return serialize_agent_message(value);
+    }
+
+    state::with_state(ctx, |state| {
+        let mut workers = state.get_mut::<Workers>()?;
+        let mut listed = HashSet::new();
+
+        for id in transfer {
+            if Some(*id) == source {
+                return Err(data_clone_exception(
+                    ctx,
+                    "Transfer list contains source port",
+                ));
+            }
+            if !workers.ports.contains_key(id) || !listed.insert(*id) {
+                return Err(data_clone_exception(
+                    ctx,
+                    "MessagePort in transfer list is already detached",
+                ));
+            }
+        }
+
+        workers.transfer = Some(Transfer {
+            listed,
+            shared: Vec::new(),
+        });
+
+        Ok(())
+    })?;
+
+    let result = serialize_agent_message(value);
+    let finished = state::with_state(ctx, |state| Ok(state.get_mut::<Workers>()?.transfer.take()))?;
+    let message = result?;
+    let shared = finished.map(|transfer| transfer.shared).unwrap_or_default();
+
+    for id in transfer {
+        let detached = state::with_state(ctx, |state| {
+            let mut workers = state.get_mut::<Workers>()?;
+            Ok(workers.ports.remove(id))
+        })?;
+        let Some(mut port) = detached else {
+            continue;
+        };
+
+        if let Some(task) = port.pending.take() {
+            ops::set_referenced(ctx, task, false)?;
+        }
+        if let Some(hold) = port.hold.take() {
+            hold.notify_one();
+        }
+
+        match shared.iter().find(|(shared_id, _)| shared_id == id) {
+            Some((_, transferred)) => {
+                transferred.committed.store(true, Ordering::Release);
+                port.detach();
+            }
+            None => drop(port),
+        }
+    }
+
+    Ok(message)
 }
 
 struct Child {
@@ -250,6 +464,7 @@ struct Workers {
     next: u32,
     ports: HashMap<u32, Port>,
     children: HashMap<u32, Child>,
+    transfer: Option<Transfer>,
 }
 impl Workers {
     fn add(&mut self, port: Port) -> Result<u32> {
@@ -366,7 +581,7 @@ pub fn worker_broadcast(ctx: Ctx<'_>, name: String) -> Result<u32> {
     Ok(id)
 }
 #[op]
-pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>) -> Result<()> {
+pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>, transfer: Vec<u32>) -> Result<()> {
     let (inbox, peer, name) = state::with_state(ctx, |state| {
         let workers = state.get::<Workers>()?;
         let port = workers.ports.get(&id).ok_or_else(missing)?;
@@ -376,7 +591,7 @@ pub fn worker_send(ctx: Ctx<'_>, id: u32, value: Value<'_>) -> Result<()> {
             port.broadcast.clone(),
         ))
     })?;
-    let message = Arc::new(serialize_agent_message(&value)?);
+    let message = Arc::new(serialize_transfer(ctx, &value, &transfer, Some(id))?);
     if let Some(peer) = peer {
         peer.push(Packet::Message(message));
     } else if let Some(name) = name {
@@ -576,14 +791,17 @@ pub fn worker_spawn_web(
             resource_limits: None,
         },
         ctx.undefined(),
+        &[],
         None,
     )
 }
 
+/// Start a worker. `transfer` lists the MessagePort ids that `data` moves to it.
 pub fn spawn_worker<'js>(
     ctx: Ctx<'js>,
     launch: WorkerLaunch,
     data: Value<'js>,
+    transfer: &[u32],
     initial: WorkerInitialState,
 ) -> Result<Vec<u32>> {
     let WorkerLaunch {
@@ -594,7 +812,7 @@ pub fn spawn_worker<'js>(
         classic,
         resource_limits,
     } = launch;
-    let data = Arc::new(serialize_agent_message(&data)?);
+    let data = Arc::new(serialize_transfer(ctx, &data, transfer, None)?);
     let factory = state::with_state(ctx, |state| {
         state
             .get::<WorkerFactory>()
