@@ -1019,11 +1019,8 @@ function writeNext(stream, deferFinal = false) {
                 }
             };
 
-            try {
-                stream._write(item.chunk, item.encoding, done);
-            } catch (error) {
-                done(error);
-            }
+            // Like Node's doWrite(), a synchronous throw propagates to the write() caller.
+            stream._write(item.chunk, item.encoding, done);
             synchronous = false;
             if (stream.errored) break;
         }
