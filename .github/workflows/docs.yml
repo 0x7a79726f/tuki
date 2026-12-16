@@ -57,13 +57,17 @@ jobs:
       - uses: actions/configure-pages@v5
         if: steps.check.outputs.enabled == 'true'
         id: pages
-      - uses: pnpm/action-setup@v4
+      - name: Set up Tuki
         if: steps.check.outputs.enabled == 'true'
-      - uses: actions/setup-node@v4
-        if: steps.check.outputs.enabled == 'true'
+        uses: tukijs/setup-tuki@f02caf6c8b64bb17cea7eb3a14f194d9919020cf # main
         with:
-          node-version: 24.22.1
-          cache: pnpm
+          tuki-version: latest
+      - name: Set up standalone pnpm
+        if: steps.check.outputs.enabled == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          standalone: true
+          cache: true
       - name: Restore published compatibility reports
         if: steps.check.outputs.enabled == 'true'
         run: |
@@ -76,15 +80,32 @@ jobs:
             if [ "$status" -ne 2 ]; then exit "$status"; fi
             echo 'No published compatibility data yet.'
           fi
-      - name: Install and build static website
+      - name: Install website dependencies
         if: steps.check.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Build and validate static website with Tuki
+        if: steps.check.outputs.enabled == 'true'
+        working-directory: apps/website
         env:
           NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           NEXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.base_url }}
+          NEXT_TELEMETRY_DISABLED: '1'
         run: |
-          pnpm install --frozen-lockfile
-          pnpm --dir apps/website build
-          pnpm --dir apps/website check:export
+          tuki --version
+
+          # Use standalone pnpm for installation. Redirect the website build
+          # and its child processes to Tuki, including env node shebangs.
+          # The released runtime predates the tuki run node shim.
+          shim="$(mktemp -d "$RUNNER_TEMP/tuki-docs.XXXXXX")"
+          trap 'rm -rf "$shim"' EXIT
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v tuki)" > "$shim/node"
+          chmod +x "$shim/node"
+          export PATH="$shim:$PATH"
+          node -e 'if (!process.versions.tuki) throw new Error("Expected Tuki")'
+
+          tuki ../../tools/reports/prepare.mjs
+          tuki ./node_modules/next/dist/bin/next build
+          tuki scripts/check-export.mjs
       - uses: actions/upload-pages-artifact@v3
         if: steps.check.outputs.enabled == 'true'
         with:
