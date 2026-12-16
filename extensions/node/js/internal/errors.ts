@@ -24,7 +24,14 @@ const {
     StringPrototypeCharCodeAt,
     StringPrototypeIncludes,
     StringPrototypeSlice,
+    StringPrototypeToLowerCase,
     StringPrototypeToUpperCase,
+    StringPrototypeEndsWith,
+    ArrayPrototypeIndexOf,
+    ArrayPrototypePush,
+    ArrayPrototypeSlice,
+    ArrayPrototypeSplice,
+    RegExpPrototypeExec,
 } = primordials;
 
 type ErrorConstructor = typeof Error | typeof TypeError | typeof RangeError;
@@ -183,16 +190,113 @@ function determineSpecificType(value: unknown): string {
 }
 
 function subject(name: string): string {
+    // Node names some arguments by position, such as "first argument".
+    if (StringPrototypeEndsWith(name, ' argument')) {
+        return name;
+    }
+
     return `"${name}" ${StringPrototypeIncludes(name, '.') ? 'property' : 'argument'}`;
 }
 
-/** `expected` is the phrase after "must be", such as "of type number". */
-export function invalidArgType(name: string, expected: string, value: unknown) {
+function formatList(items: string[]): string {
+    switch (items.length) {
+        case 1:
+            return items[0];
+        case 2:
+            return `${items[0]} or ${items[1]}`;
+        default:
+            return `${ArrayPrototypeJoin(ArrayPrototypeSlice(items, 0, -1), ', ')}, or ${items[items.length - 1]}`;
+    }
+}
+
+const primitiveTypeNames = [
+    'string',
+    'function',
+    'number',
+    'object',
+    'Function',
+    'Object',
+    'boolean',
+    'bigint',
+    'symbol',
+];
+const classNamePattern = /^[A-Z][a-zA-Z0-9]*$/;
+
+// Builds the "must be" phrase from Node's list form, such as ['string', 'Buffer'].
+function describeExpected(expected: string[]): string {
+    const types: string[] = [];
+    const instances: string[] = [];
+    const other: string[] = [];
+
+    for (let i = 0; i < expected.length; i++) {
+        const value = expected[i];
+
+        if (ArrayPrototypeIncludes(primitiveTypeNames, value)) {
+            ArrayPrototypePush(types, StringPrototypeToLowerCase(value));
+        } else if (RegExpPrototypeExec(classNamePattern, value) !== null) {
+            ArrayPrototypePush(instances, value);
+        } else {
+            ArrayPrototypePush(other, value);
+        }
+    }
+
+    // Node lists Object with the classes when instances are also allowed.
+    const objectIndex = ArrayPrototypeIndexOf(types, 'object');
+
+    if (instances.length > 0 && objectIndex !== -1) {
+        ArrayPrototypeSplice(types, objectIndex, 1);
+        ArrayPrototypePush(instances, 'Object');
+    }
+
+    const parts: string[] = [];
+
+    if (types.length > 0) {
+        ArrayPrototypePush(
+            parts,
+            `${types.length > 1 ? 'one of type' : 'of type'} ${formatList(types)}`,
+        );
+    }
+
+    if (instances.length > 0) {
+        ArrayPrototypePush(parts, `an instance of ${formatList(instances)}`);
+    }
+
+    if (other.length > 1) {
+        ArrayPrototypePush(parts, `one of ${formatList(other)}`);
+    } else if (other.length === 1) {
+        const article = StringPrototypeToLowerCase(other[0]) !== other[0] ? 'an ' : '';
+
+        ArrayPrototypePush(parts, `${article}${other[0]}`);
+    }
+
+    return ArrayPrototypeJoin(parts, ' or ');
+}
+
+/**
+ * `expected` is either the phrase after "must be", such as "of type number", or Node's list
+ * of type and class names, such as `['string', 'Buffer']`.
+ */
+export function invalidArgType(name: string, expected: string | string[], value: unknown) {
+    const phrase = ArrayIsArray(expected) ? describeExpected(expected) : expected;
+
     return codedError(
         TypeError,
         'ERR_INVALID_ARG_TYPE',
-        `The ${subject(name)} must be ${expected}. Received ${determineSpecificType(value)}`,
+        `The ${subject(name)} must be ${phrase}. Received ${determineSpecificType(value)}`,
     );
+}
+
+/** Node omits the name when the whole access is out of bounds. */
+export function bufferOutOfBounds(name?: string) {
+    const message = name
+        ? `"${name}" is outside of buffer bounds`
+        : 'Attempt to access memory outside buffer bounds';
+
+    return codedError(RangeError, 'ERR_BUFFER_OUT_OF_BOUNDS', message);
+}
+
+export function unknownEncoding(encoding: unknown) {
+    return codedError(TypeError, 'ERR_UNKNOWN_ENCODING', `Unknown encoding: ${String(encoding)}`);
 }
 
 export function invalidArgValue(name: string, value: unknown, reason: string) {
@@ -210,6 +314,14 @@ export function outOfRange(name: string, range: string, value: unknown) {
 
     if (NumberIsInteger(value) && MathAbs(value as number) > 2 ** 32) {
         received = addNumericalSeparator(String(value));
+    } else if (typeof value === 'bigint') {
+        received = String(value);
+
+        if (value > 2n ** 32n || value < -(2n ** 32n)) {
+            received = addNumericalSeparator(received);
+        }
+
+        received += 'n';
     } else {
         received = inspectPrimitive(value);
     }

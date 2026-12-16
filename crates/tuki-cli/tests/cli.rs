@@ -1596,6 +1596,35 @@ fn process_warning_cli_flags() {
     assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "Warning");
 }
 
+#[test]
+fn pending_deprecation_warns_for_buffer_calls_inside_node_modules() {
+    let script = Script::new(
+        r#"
+        import vm from 'node:vm';
+
+        vm.runInNewContext('Buffer(1)', { Buffer }, { filename: '/app/node_modules/x.js' });
+    "#,
+    );
+    let run = |flags: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_tuki"))
+            .args(flags)
+            .arg(&script.0)
+            .output()
+            .unwrap()
+    };
+
+    let default = run(&[]);
+    assert!(default.status.success(), "{default:?}");
+    assert!(default.stderr.is_empty(), "{default:?}");
+
+    let pending = run(&["--pending-deprecation", "--zero-fill-buffers"]);
+    assert!(pending.status.success(), "{pending:?}");
+    assert!(
+        String::from_utf8_lossy(&pending.stderr).contains("[DEP0005] DeprecationWarning"),
+        "{pending:?}"
+    );
+}
+
 // POSIX terminals write synchronously. Windows console writes are asynchronous and
 // need a ConPTY test on Windows instead of this POSIX pseudo-terminal fixture.
 #[cfg(unix)]

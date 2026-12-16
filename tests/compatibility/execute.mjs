@@ -214,6 +214,8 @@ const equivalentNodeFlags = new Map([
     ['--no-deprecation', '--no-deprecation'],
     ['--throw-deprecation', '--throw-deprecation'],
     ['--trace-deprecation', '--trace-deprecation'],
+    ['--pending-deprecation', '--pending-deprecation'],
+    ['--zero-fill-buffers', '--zero-fill-buffers'],
     ['--enable-source-maps', '--enable-source-maps'],
 ]);
 const equivalentNodeValueFlags = new Set([

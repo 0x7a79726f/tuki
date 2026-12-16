@@ -21,13 +21,28 @@ pub fn node_encode<'js>(
     Uint8Array::new(ctx, &bytes)
 }
 
+/// LibJS rejects strings longer than `max_js_string_length()`, which is `u32::MAX - 1` UTF-16 code
+/// units. Node's `buffer.constants.MAX_STRING_LENGTH` reports the same limit.
+const MAX_STRING_LENGTH: usize = u32::MAX as usize - 1;
+
 #[op]
 pub fn node_decode(bytes: Uint8Array<'_>, encoding: String) -> Result<String> {
     let encoding =
         Encoding::parse(&encoding).ok_or_else(|| Error::type_error("Unknown encoding"))?;
 
     // SAFETY: The private wrapper snapshots shared inputs, and decoding runs Rust only.
-    unsafe { with_bytes(&bytes, |bytes| encoding.decode(bytes)) }
+    let decoded = unsafe { with_bytes(&bytes, |bytes| encoding.decode(bytes)) }?;
+
+    // A UTF-8 string never has more UTF-16 code units than bytes, so only long results need
+    // the exact count.
+    if decoded.len() > MAX_STRING_LENGTH && decoded.encode_utf16().count() > MAX_STRING_LENGTH {
+        return Err(Error::message(format!(
+            "Cannot create a string longer than 0x{MAX_STRING_LENGTH:x} characters"
+        ))
+        .with_code("ERR_STRING_TOO_LONG"));
+    }
+
+    Ok(decoded)
 }
 
 pub struct DecoderState {

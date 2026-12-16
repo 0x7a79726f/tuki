@@ -332,6 +332,7 @@ extension! {
     modules = {
         tuki {
             Private "node/buffer" => ts("buffer/core.ts"),
+            Private "node/buffer-accessors" => ts("buffer/accessors.ts"),
             Private "node/bootstrap" => ts("internal/bootstrap.ts"),
             Private "node/process-core" => ts("process/core.ts"),
             Private "node/warnings" => ts("process/warnings.ts"),

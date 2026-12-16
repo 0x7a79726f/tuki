@@ -29,6 +29,7 @@
       "tuki:node/errors": ["./extensions/node/js/internal/errors.ts"],
       "tuki:node/path-impl": ["./extensions/node/js/path/impl.ts"],
       "tuki:node/path-glob": ["./extensions/node/js/path/glob.ts"],
+      "tuki:node/buffer-accessors": ["./extensions/node/js/buffer/accessors.ts"],
       "tuki:crypto/*": ["./extensions/crypto/js/*"],
       "tuki:wasm/*": ["./extensions/wasm/js/*"],
       "tuki:workers/locks": ["./extensions/workers/js/locks.ts"],

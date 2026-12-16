@@ -39,9 +39,22 @@ process === require('process'); // true
 Buffer === require('buffer').Buffer; // true
 ```
 
-`Buffer` is the existing `node:buffer` implementation. `Buffer.alloc()` zero-fills.
+`Buffer` follows Node's `lib/buffer.js`, including its argument validation, error codes and
+messages, offset checks and encoding names. `Buffer.alloc()` zero-fills.
 `Buffer.allocUnsafe()` still allocates zero-initialized memory, because Tuki does not expose
-uninitialized memory to JavaScript.
+uninitialized memory to JavaScript. `--zero-fill-buffers` is accepted and changes nothing.
+
+The size limits come from LibJS rather than V8. `buffer.constants.MAX_LENGTH` is 2<sup>32</sup>
+bytes, the largest ArrayBuffer LibJS creates, and `buffer.constants.MAX_STRING_LENGTH` is
+2<sup>32</sup> - 2 code units. Decoding a buffer into a longer string throws
+`ERR_STRING_TOO_LONG`. Node's own limits depend on V8, so code that hard-codes V8's
+string limit sees different results.
+
+Tuki does not take small buffers from a shared pool. A `Buffer` created from a string, an
+array or `Buffer.allocUnsafe()` owns its `ArrayBuffer`, which can therefore be transferred.
+Node throws when transferring its pool.
+Calling `Buffer()` outside `node_modules` emits the `DEP0005` deprecation warning once.
+`--pending-deprecation` or `NODE_PENDING_DEPRECATION=1` also enables it inside `node_modules`.
 
 ### Global object and navigator
 
@@ -560,7 +573,7 @@ are unsupported. Standard stream forwarding accepts runtime-owned filesystem des
 
 `process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`. The setting is process-wide. Windows does not support changing it. `process.chdir()` follows the same model: the CLI main runtime installs `ProcessChdir`, and other runtimes, including workers, throw `ERR_WORKER_UNSUPPORTED_OPERATION`. The working directory belongs to the whole host process, so embedders with several runtimes should not install it.
 
-`process.kill(pid, signal)` sends OS signals (signal 0 probes the PID). `process.exit()` remains VM-local. Build metadata exposes Ada, ICU4X (`icu4x` and `icu`, not ICU4C), OXC, Tokio and other linked dependency versions. `process.features` reports capabilities without claiming V8, libuv or inspector support. `emitWarning()` supports string/Error warnings, type, code, detail, asynchronous `warning` events and default stderr output. CLI flags include `--no-warnings`, `--trace-warnings`, `--no-deprecation`, `--trace-deprecation` and `--throw-deprecation`. `cached_builtins` is false because Tuki does not use Node-style compiled builtin code caching.
+`process.kill(pid, signal)` sends OS signals (signal 0 probes the PID). `process.exit()` remains VM-local. Build metadata exposes Ada, ICU4X (`icu4x` and `icu`, not ICU4C), OXC, Tokio and other linked dependency versions. `process.features` reports capabilities without claiming V8, libuv or inspector support. `emitWarning()` supports string/Error warnings, type, code, detail, asynchronous `warning` events and default stderr output. CLI flags include `--no-warnings`, `--trace-warnings`, `--no-deprecation`, `--trace-deprecation`, `--throw-deprecation` and `--pending-deprecation`. `cached_builtins` is false because Tuki does not use Node-style compiled builtin code caching.
 
 The runtime dispatches `beforeExit`, `exit`, `unhandledRejection`, `rejectionHandled`, `uncaughtException` and `uncaughtExceptionMonitor`, in addition to IPC message/disconnect and warnings. `beforeExit` can enqueue more work. `exit` runs synchronously. The standalone CLI also handles common Unix signals and Windows console Ctrl-C/Ctrl-Break through unreferenced native subscriptions. Embedders must explicitly opt in. Worker events and full Node fatal-error policy remain incomplete.
 

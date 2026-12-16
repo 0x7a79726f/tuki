@@ -64,6 +64,14 @@ struct Cli {
     #[arg(long)]
     trace_deprecation: bool,
 
+    /// Emit pending deprecation warnings
+    #[arg(long)]
+    pending_deprecation: bool,
+
+    /// Zero-fill new Buffer instances (Tuki always zero-fills them)
+    #[arg(long)]
+    zero_fill_buffers: bool,
+
     /// Load environment variables from a dotenv file (repeatable)
     #[arg(long, value_name = "FILE")]
     env_file: Vec<String>,
@@ -226,6 +234,8 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
         (cli.no_deprecation, "--no-deprecation"),
         (cli.throw_deprecation, "--throw-deprecation"),
         (cli.trace_deprecation, "--trace-deprecation"),
+        (cli.pending_deprecation, "--pending-deprecation"),
+        (cli.zero_fill_buffers, "--zero-fill-buffers"),
     ] {
         if enabled {
             flags.push(flag.into());
