@@ -34,8 +34,9 @@ export function sourceDirectory(pin) {
 }
 
 // Keep the complete Git index for inventory counts, but materialize only the Node
-// tests and their discovery tools. WPT needs its complete tree for its manifest.
-const nodePaths = ['/test/', '/tools/', '/src/node_version.h', '/LICENSE'];
+// tests, their discovery tools, and the benchmarks that the benchmark tests run. WPT
+// needs its complete tree for its manifest.
+const nodePaths = ['/test/', '/tools/', '/benchmark/', '/src/node_version.h', '/LICENSE'];
 
 export async function checkoutSource(pin, directory) {
     await command('git', ['init', directory]);
@@ -98,7 +99,7 @@ export async function verifySource(pin) {
         // test translation units. Reject a cache with a narrower sparse selection.
         const required = await command(
             'git',
-            ['ls-files', '-t', '--', 'test', 'tools', 'src/node_version.h', 'LICENSE'],
+            ['ls-files', '-t', '--', ...nodePaths.map((entry) => entry.replace(/^\/|\/$/g, ''))],
             { ...offline, maxOutput: 64 * 1024 * 1024 },
         );
         if (required.split('\n').some((line) => line.startsWith('S '))) {
@@ -125,9 +126,16 @@ export async function acquire(suite) {
     const directory = sourceDirectory(pin);
     await fs.mkdir(cacheRoot, { recursive: true });
 
+    let cached = true;
+
     try {
         await fs.access(directory);
-    } catch {
+    } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        cached = false;
+    }
+
+    if (!cached) {
         const temporary = await fs.mkdtemp(path.join(cacheRoot, `${suite}-download-`));
 
         try {
@@ -137,6 +145,11 @@ export async function acquire(suite) {
         } finally {
             await fs.rm(temporary, { recursive: true, force: true });
         }
+    } else if (suite === 'node') {
+        // A cache from an older selection gains new paths. Git fetches only their blobs.
+        await command('git', ['sparse-checkout', 'set', '--no-cone', ...nodePaths], {
+            cwd: directory,
+        });
     }
 
     console.error(`Verifying cached ${suite} source`);

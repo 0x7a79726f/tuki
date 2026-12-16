@@ -11,7 +11,7 @@ node tests/compatibility/acquire.mjs node wpt
 
 Git caches pinned sources in `artifacts/compatibility/sources`, outside Cargo output.
 Node uses a shallow partial clone and sparse checkout of `test/`, `tools/`,
-`src/node_version.h`, and `LICENSE`. WPT retains a full shallow checkout for official
+`benchmark/`, `src/node_version.h`, and `LICENSE`. WPT retains a full shallow checkout for official
 manifest discovery. The complete Node Git index remains available for counts. The pins come
 from the existing Node URL and WPT manifests. Acquisition verifies the origin,
 commit, tracked contents, license, and Node source version. Upstream source and
@@ -19,7 +19,8 @@ license files remain together. Do not commit these checkouts.
 
 If the old `target/compatibility/sources` cache already exists and the new path does
 not, move it to `artifacts/compatibility/sources` to avoid downloading WPT again.
-You can reuse a full Node checkout. New checkouts use sparse checkout.
+You can reuse a full Node checkout. New checkouts use sparse checkout. Acquiring again
+adds paths that an older sparse checkout lacks, fetching only their files.
 
 Inventory and execution use the acquired files offline. Python 3.9 or newer and Git
 are required. WPT manifest generation uses its vendored libraries and a checksum-pinned copy of

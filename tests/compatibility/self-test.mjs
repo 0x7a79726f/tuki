@@ -17,6 +17,7 @@ import {
     matchesExpectedOutput,
     nodeEnvironment,
     nodeFlagPlan,
+    usesNodeBenchmarks,
     wptOutcome,
 } from './execute.mjs';
 import {
@@ -487,6 +488,9 @@ try {
     assert.equal(wptResult.subtests.filter((test) => test.status === 'failed').length, 2);
     assert.equal(wptResult.subtestsComplete, true);
     assert.equal(nodeGroup('test/parallel/test-async-local-storage-bind.js'), 'async hooks');
+    assert.equal(usesNodeBenchmarks("const runBenchmark = require('../common/benchmark');"), true);
+    assert.equal(usesNodeBenchmarks("const CLI = require('../../benchmark/_cli.js');"), true);
+    assert.equal(usesNodeBenchmarks("require('../common'); // benchmark of os.cpus()"), false);
     assert.deepEqual(nodeFlagPlan(['--experimental-vm-modules', '--require', 'setup.js']), {
         runtimeArguments: ['--require', 'setup.js'],
     });

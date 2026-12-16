@@ -461,6 +461,12 @@ async function executeWpt(entry, context, temporary, options, logs) {
     };
 }
 
+// Benchmark tests use test/common/benchmark.js, or load ../../benchmark directly, to run
+// the upstream benchmark scripts with the runtime under test.
+export function usesNodeBenchmarks(source) {
+    return /\.\.\/common\/benchmark['"]|\.\.\/\.\.\/benchmark\//.test(source);
+}
+
 // Native recursive copies avoid a JS filesystem round trip for every fixture.
 // APFS and reflink-capable Linux filesystems can share immutable data blocks;
 // both copies still have independent writable files. Never use hard links.
@@ -532,15 +538,20 @@ export async function executeUpstream(entry, context) {
 
     try {
         if (entry.suite === 'node') {
-            // Copy only Node's test tree. Every process gets independent fixtures and
-            // common helpers, including __dirname writes and subprocess fixtures.
+            // Copy Node's test tree, and the benchmark tree for tests that run upstream
+            // benchmarks. Every process gets independent fixtures and common helpers,
+            // including __dirname writes and subprocess fixtures.
+            const source = await fs.readFile(path.join(context.directory, entry.file), 'utf8');
+            const trees = usesNodeBenchmarks(source) ? ['test', 'benchmark'] : ['test'];
             async function prepareTree(name) {
                 const work = path.join(temporary, name);
                 await fs.mkdir(work);
-                await copyFixtureTree(
-                    path.join(context.directory, 'test'),
-                    path.join(work, 'test'),
-                );
+                for (const tree of trees) {
+                    await copyFixtureTree(
+                        path.join(context.directory, tree),
+                        path.join(work, tree),
+                    );
+                }
                 const file = path.join(work, entry.file);
                 if (hash(await fs.readFile(file)) !== entry.sha256) {
                     throw new Error('Source changed after inventory');

@@ -13,7 +13,7 @@ Node.js uses the version pinned in `tests/runner/runtimes.mjs`, currently 24.22.
 source commit in `tests/node/url/manifest.json`. WPT uses the initial revision in
 `tests/wpt/manifest.json`. Pinned Git checkouts are cached under `artifacts/compatibility/sources`, outside Cargo
 output. Node uses a shallow partial clone with sparse checkout of tests, discovery
-tools, the version header, and the license. Its full Git index remains available for
+tools, benchmarks, the version header, and the license. Its full Git index remains available for
 inventory counts. WPT uses a full shallow checkout for manifest discovery. Neither
 checkout is committed to Tuki.
 
@@ -113,7 +113,9 @@ leave only the checkpoint and journal. Do not treat that checkpoint as a complet
 ## Execution boundaries
 
 Node tests run from independent copies of the upstream test tree with original assertions,
-common helpers, and fixtures. Each eligible file runs under pinned Node first. A reference
+common helpers, and fixtures. Benchmark tests, such as `test/benchmark/test-benchmark-os.js`,
+also get a copy of the upstream `benchmark/` tree. They run each benchmark of a module once,
+with the runtime under test, and count like any other upstream test. Each eligible file runs under pinned Node first. A reference
 failure is an environment or infrastructure barrier, and does not become a Tuki failure.
 Reference skips remain explicit. Successful reference files then run under Tuki.
 
