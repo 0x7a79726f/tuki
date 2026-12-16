@@ -12,7 +12,7 @@ import { runInThisContext } from 'node:vm';
 // name is a lazy, non-enumerable global. Assigning to one replaces it with an ordinary
 // global, as if no built-in global had existed.
 function addBuiltinLibsToObject(object) {
-    const require = createRequire(join(process.cwd(), '<eval>'));
+    const require = createRequire(join(process.cwd(), '[eval]'));
 
     for (const name of builtinModules) {
         if (

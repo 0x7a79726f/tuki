@@ -1037,6 +1037,26 @@ fn inline_input_exposes_builtin_modules_as_globals() {
 }
 
 #[test]
+fn inline_require_resolves_from_current_directory() {
+    let fixture = Script::with_extension("module.exports = 42;", "cjs");
+    let directory = fixture.0.parent().unwrap();
+
+    for (code, expected) in [
+        ("console.log(require('./main.cjs'), typeof os.EOL)", "42 string\n"),
+        ("await 0; console.log(typeof os.EOL)", "string\n"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
+            .current_dir(directory)
+            .args(["-e", code])
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    }
+}
+
+#[test]
 fn inline_input_reports_errors_from_builtin_module_globals() {
     let output = inline(&[
         "-e",
