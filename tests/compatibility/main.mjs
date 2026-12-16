@@ -3,7 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { inventory, hash } from './inventory.mjs';
 import { sourceDirectory, sourcePin, command } from './sources.mjs';
-import { executeUpstream, executionBarrier, controlledEnvironment } from './execute.mjs';
+import {
+    adaptNodeFixture,
+    controlledEnvironment,
+    copyFixtureTree,
+    executeUpstream,
+    executionBarrier,
+} from './execute.mjs';
 import { defaultWptHost, startWptServer } from './wpt-server.mjs';
 import { finishReport, statuses, writeJson } from './report.mjs';
 import { execute } from '../runner/execute.mjs';
@@ -131,22 +137,26 @@ export async function metadata(runtime, options) {
     }
 }
 
-// Verify the unmodified upstream common helper before running thousands of tests.
+// Verify each runtime's actual common helper before running thousands of tests.
 // Its exit-time checks are part of the smoke test: printing a marker alone is
 // insufficient if the process exits unsuccessfully.
 async function checkNodeCommon(directory, node, runtime) {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-common-'));
     try {
         const probe = path.join(temporary, 'probe.cjs');
-        const common = path.resolve(directory, 'test/common/index.js');
-        await fs.writeFile(probe, `require(${JSON.stringify(common)});\n`);
-        for (const [name, executable] of [
-            ['Node reference', node],
-            ['Tuki', runtime.executable],
+        await copyFixtureTree(path.join(directory, 'test'), path.join(temporary, 'test'));
+        await adaptNodeFixture(temporary);
+        for (const [name, executable, fixture] of [
+            ['Node reference', node, directory],
+            ['Tuki', runtime.executable, temporary],
         ]) {
+            const common = path.resolve(fixture, 'test/common/index.js');
+            await fs.writeFile(probe, `require(${JSON.stringify(common)});\n`);
+            const env = controlledEnvironment(temporary);
+            if (name === 'Tuki') env.NODE_SKIP_FLAG_CHECK = '1';
             const output = await execute(executable, [probe], {
                 cwd: temporary,
-                env: controlledEnvironment(temporary),
+                env,
                 timeout: 10000,
             });
             if (output.code !== 0 || output.signal || output.failure) {
@@ -394,7 +404,7 @@ export async function main(arguments_) {
         },
         limitations: [
             'File units and observed subtest units are separate. Registration can be incomplete.',
-            'Node reference fixtures are unmodified. Tuki fixtures adapt the common helper crypto capability check and disable its redundant flag respawn; assertions are unchanged. Missing helper dependencies can block API assertions.',
+            'Node reference fixtures are unmodified. Tuki fixtures adapt the common helper crypto and OpenSSL capability checks and disable its redundant flag respawn; assertions are unchanged. Missing helper dependencies can block API assertions.',
             'WPT window variants run on the main thread as standalone shell projections, not as browser documents.',
             'WPT dedicated worker variants run in native Workers. Their META scripts are concatenated because importScripts() is unavailable.',
             'WPT tests read their upstream page URL through a location record. fetch() does not resolve relative URLs against it.',

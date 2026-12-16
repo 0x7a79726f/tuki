@@ -8,6 +8,7 @@ import { execute } from '../runner/execute.mjs';
 import { runPool } from '../runner/pool.mjs';
 import {
     adaptNodeCommon,
+    adaptNodeCryptoHelper,
     classifyProcess,
     classifyNodeProcess,
     controlledEnvironment,
@@ -333,6 +334,17 @@ try {
     const commonPath = path.join(sourceDirectory, 'test/common/index.js');
     await fs.mkdir(path.dirname(commonPath), { recursive: true });
     await fs.writeFile(commonPath, commonSource);
+    const cryptoSource = "function hasOpenSSL() { if (!common.hasCrypto) return false; return Boolean(process.versions.openssl.match(/\\d+/)); }\nmodule.exports = hasOpenSSL;\n";
+    const cryptoPath = path.join(sourceDirectory, 'test/common/crypto.js');
+    await fs.writeFile(cryptoPath, cryptoSource);
+    const opensslCapability = new Function(
+        'common', 'process', 'module', adaptNodeCryptoHelper(cryptoSource),
+    );
+    for (const [versions, expected] of [[{}, false], [{ openssl: '3.0.0' }, true]]) {
+        const module = {};
+        opensslCapability({ hasCrypto: true }, { versions }, module);
+        assert.equal(module.exports(), expected);
+    }
     const adapted = adaptNodeCommon(commonSource);
     assert.equal(adapted.split('\n').length, commonSource.split('\n').length);
     const capability = new Function('require', 'process', 'module', adapted);
@@ -384,6 +396,7 @@ try {
         hash(fixtureSource),
     );
     assert.equal(await fs.readFile(commonPath, 'utf8'), commonSource);
+    assert.equal(await fs.readFile(cryptoPath, 'utf8'), cryptoSource);
 
     // Fetch scripts from a real TLS HTTP/2-only server, including query strings.
     const tlsFixtures = path.join(root, 'crates/tuki-runtime/tests/tls-fixtures');

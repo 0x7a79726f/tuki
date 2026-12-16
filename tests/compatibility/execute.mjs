@@ -498,6 +498,27 @@ export function adaptNodeCommon(source) {
     );
 }
 
+// A crypto-capable runtime need not have an OpenSSL version. Keep OpenSSL-specific
+// helper queries false when the library is absent rather than inventing a version.
+export function adaptNodeCryptoHelper(source) {
+    const gate = 'if (!common.hasCrypto) return false;';
+    if (source.split(gate).length !== 2) {
+        throw new Error('Unrecognized upstream Node OpenSSL capability check');
+    }
+    return source.replace(gate, 'if (!common.hasCrypto || !process.versions.openssl) return false;');
+}
+
+export async function adaptNodeFixture(directory) {
+    const common = path.join(directory, 'test/common');
+    for (const [name, adapt] of [
+        ['index.js', adaptNodeCommon],
+        ['crypto.js', adaptNodeCryptoHelper],
+    ]) {
+        const file = path.join(common, name);
+        await fs.writeFile(file, adapt(await fs.readFile(file, 'utf8')));
+    }
+}
+
 export async function executeUpstream(entry, context) {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tuki-compatibility-'));
     const started = performance.now();
@@ -600,8 +621,7 @@ export async function executeUpstream(entry, context) {
             await fs.rm(referenceTree.options.cwd, { recursive: true, force: true });
             if (context.signal.aborted) return { status: 'not-executed', reason: 'Run cancelled' };
             const runtimeTree = await prepareTree('runtime');
-            const common = path.join(runtimeTree.options.cwd, 'test/common/index.js');
-            await fs.writeFile(common, adaptNodeCommon(await fs.readFile(common, 'utf8')));
+            await adaptNodeFixture(runtimeTree.options.cwd);
             // The runner already applies Env metadata and translates Flags metadata.
             // Do not let the upstream helper respawn Tuki with untranslated Node flags.
             runtimeTree.options.env.NODE_SKIP_FLAG_CHECK = '1';
