@@ -55,12 +55,22 @@ fn client(ctx: Ctx<'_>) -> Result<Client> {
     state::with_state(ctx, |state| {
         let mut client = state.get_mut::<FetchClient>()?;
         if client.0.is_none() {
+            let mut builder = Client::builder()
+                .dns_resolver(Arc::new(CachedResolver(cache)))
+                .redirect(Policy::none())
+                .no_proxy()
+                .user_agent(format!("Tuki/{}", version::version()));
+
+            // The default roots, and the certificates of NODE_EXTRA_CA_CERTS as in Node.
+            for certificate in tuki_tls::extra_ca_certificates() {
+                let certificate = reqwest::Certificate::from_der(certificate)
+                    .map_err(|error| Error::type_error(error.to_string()))?;
+
+                builder = builder.add_root_certificate(certificate);
+            }
+
             client.0 = Some(
-                Client::builder()
-                    .dns_resolver(Arc::new(CachedResolver(cache)))
-                    .redirect(Policy::none())
-                    .no_proxy()
-                    .user_agent(format!("Tuki/{}", version::version()))
+                builder
                     .build()
                     .map_err(|error| Error::type_error(error.to_string()))?,
             );

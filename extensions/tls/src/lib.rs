@@ -6,7 +6,11 @@ use rustls::{
     pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime, pem::PemObject},
     server::WebPkiClientVerifier,
 };
-use std::{io, sync::Arc, time::Duration};
+use std::{
+    io,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 use tuki_core::{
@@ -62,6 +66,43 @@ fn certificates(pem: &str) -> Result<Vec<CertificateDer<'static>>> {
     }
     Ok(certs)
 }
+/// The certificates of the PEM file that `NODE_EXTRA_CA_CERTS` names. As in Node, they
+/// extend the default roots, the file is read once per process, and a file that cannot
+/// be loaded prints a warning and adds nothing.
+pub fn extra_ca_certificates() -> &'static [CertificateDer<'static>] {
+    static CERTIFICATES: OnceLock<Vec<CertificateDer<'static>>> = OnceLock::new();
+
+    CERTIFICATES.get_or_init(load_extra_ca_certificates)
+}
+
+fn load_extra_ca_certificates() -> Vec<CertificateDer<'static>> {
+    let Some(path) = std::env::var_os("NODE_EXTRA_CA_CERTS").filter(|path| !path.is_empty()) else {
+        return Vec::new();
+    };
+    let loaded = std::fs::read(&path)
+        .map_err(|error| error.to_string())
+        .and_then(|pem| {
+            CertificateDer::pem_slice_iter(&pem)
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|error| error.to_string())
+        });
+
+    match loaded {
+        // Node also skips certificates that are not valid trust anchors.
+        Ok(certificates) => certificates
+            .into_iter()
+            .filter(|certificate| RootCertStore::empty().add(certificate.clone()).is_ok())
+            .collect(),
+        Err(error) => {
+            eprintln!(
+                "Warning: Ignoring extra certs from `{}`, load failed: {error}",
+                path.display()
+            );
+            Vec::new()
+        }
+    }
+}
+
 fn roots(ca: Option<String>) -> Result<RootCertStore> {
     let mut roots = RootCertStore::empty();
     if let Some(ca) = ca {
@@ -70,6 +111,7 @@ fn roots(ca: Option<String>) -> Result<RootCertStore> {
         }
     } else {
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        roots.add_parsable_certificates(extra_ca_certificates().iter().cloned());
     }
     Ok(roots)
 }
@@ -249,8 +291,17 @@ pub async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(
 pub use rustls;
 pub use tokio_rustls;
 
+// Node reads NODE_EXTRA_CA_CERTS at startup, so a later change to the environment has
+// no effect and a load failure is reported before user code runs.
+fn initialize(_ctx: Ctx<'_>) -> Result<()> {
+    extra_ca_certificates();
+
+    Ok(())
+}
+
 extension! {
     name = "tls",
+    state = initialize,
     dependencies = ["encoding"],
     grants = ["tcp", "http", "fetch", "node-tls", "node-http"],
     ops = [tls_config],

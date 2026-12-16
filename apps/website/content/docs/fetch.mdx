@@ -39,6 +39,24 @@ TLS uses Rustls certificate verification. Responses support gzip, deflate, Brotl
 Zstandard decoding. Decoding can remove `Content-Encoding` and `Content-Length`.
 `statusText` uses the canonical HTTP reason phrase.
 
+## Trusted certificates
+
+HTTPS requests trust the certificate authorities (CAs) that Mozilla curates, which Tuki
+bundles. Tuki does not read the operating system's certificate store. To reach a server
+whose certificate comes from another CA, such as a private CA, a corporate proxy, or a local
+test server, set `NODE_EXTRA_CA_CERTS` to a PEM file with the extra CA certificates, as with
+Node:
+
+```sh
+NODE_EXTRA_CA_CERTS=./internal-ca.pem tuki main.mjs
+```
+
+The certificates extend the bundled CAs for `fetch()`, `node:https` and `node:tls`
+connections that do not pass their own `ca` option. Tuki reads the file once at startup,
+so changing `process.env` later has no effect. If the file cannot be read or parsed, Tuki
+prints a warning to stderr and continues with the bundled CAs only. Certificates in the file
+that cannot be parsed as trust anchors are skipped.
+
 ## Limits
 
 There is no browser CORS enforcement, ambient cookie jar, browser cache or proxy support.

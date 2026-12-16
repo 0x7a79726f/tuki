@@ -1535,3 +1535,76 @@ fn terminal_stdio_writes_complete_before_forced_exit() {
         assert_eq!(output, expected, "{name}");
     }
 }
+
+const TLS_FIXTURES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../tuki-runtime/tests/tls-fixtures"
+);
+
+fn fetch_from_test_ca(extra_ca_certs: Option<&Path>) -> Output {
+    let source = format!(
+        r#"
+        import {{ serve }} from 'tuki:http';
+
+        const server = serve({{
+            hostname: '127.0.0.1',
+            port: 0,
+            tls: {{ cert: `{cert}`, key: `{key}` }},
+            fetch: () => new Response('trusted'),
+        }});
+
+        try {{
+            const response = await fetch(`https://127.0.0.1:${{server.port}}/`);
+            console.log(await response.text());
+        }} catch (error) {{
+            console.log('rejected');
+        }} finally {{
+            await server.stop(true);
+        }}
+        "#,
+        cert = fs::read_to_string(format!("{TLS_FIXTURES}/server.pem")).unwrap(),
+        key = fs::read_to_string(format!("{TLS_FIXTURES}/server-key.pem")).unwrap(),
+    );
+    let script = Script::new(&source);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+
+    command.arg(&script.0).env_remove("NODE_EXTRA_CA_CERTS");
+    if let Some(path) = extra_ca_certs {
+        command.env("NODE_EXTRA_CA_CERTS", path);
+    }
+
+    execute_command_with_input(command, None)
+}
+
+#[test]
+fn fetch_trusts_the_certificates_of_node_extra_ca_certs() {
+    let ca = PathBuf::from(format!("{TLS_FIXTURES}/ca.pem"));
+
+    let untrusted = fetch_from_test_ca(None);
+    let trusted = fetch_from_test_ca(Some(&ca));
+
+    assert!(untrusted.status.success(), "{untrusted:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&untrusted.stdout).trim(),
+        "rejected"
+    );
+    assert!(trusted.status.success(), "{trusted:?}");
+    assert_eq!(String::from_utf8_lossy(&trusted.stdout).trim(), "trusted");
+    assert!(trusted.stderr.is_empty(), "{trusted:?}");
+}
+
+#[test]
+fn an_unreadable_node_extra_ca_certs_file_prints_a_warning() {
+    let missing = std::env::temp_dir().join("tuki-missing-extra-ca-certs.pem");
+
+    let output = fetch_from_test_ca(Some(&missing));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "rejected");
+    assert!(
+        stderr.starts_with("Warning: Ignoring extra certs from `"),
+        "{output:?}"
+    );
+    assert!(stderr.contains("load failed"), "{output:?}");
+}
