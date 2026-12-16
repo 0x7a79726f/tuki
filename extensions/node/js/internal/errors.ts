@@ -1,6 +1,7 @@
 // Node.js error codes and argument validators, following lib/internal/errors.js and
 // lib/internal/validators.js.
 
+import { commonjsBuiltin } from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
 
 const {
@@ -299,13 +300,31 @@ export function unknownEncoding(encoding: unknown) {
     return codedError(TypeError, 'ERR_UNKNOWN_ENCODING', `Unknown encoding: ${String(encoding)}`);
 }
 
+let utilInspect: ((value: unknown) => string) | undefined;
+
+// node:util depends on this module, so it is loaded when an object first needs describing.
+function inspectValue(value: unknown): string {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+        return inspectPrimitive(value);
+    }
+
+    utilInspect ??= commonjsBuiltin('node:util').inspect as (value: unknown) => string;
+
+    return utilInspect(value);
+}
+
 export function invalidArgValue(name: string, value: unknown, reason: string) {
     const kind = StringPrototypeIncludes(name, '.') ? 'property' : 'argument';
+    let inspected = inspectValue(value);
+
+    if (inspected.length > 128) {
+        inspected = `${StringPrototypeSlice(inspected, 0, 128)}...`;
+    }
 
     return codedError(
         TypeError,
         'ERR_INVALID_ARG_VALUE',
-        `The ${kind} '${name}' ${reason}. Received ${inspectPrimitive(value)}`,
+        `The ${kind} '${name}' ${reason}. Received ${inspected}`,
     );
 }
 
