@@ -29,6 +29,11 @@ the pinned official runner's suite configurations, including non-parallel suites
 Native implementation test translation units are recorded separately. Fixture and
 support files contribute to the source-file total, not the test-file denominator.
 
+WPT retains Test262 and the `js/` and `bigint/` language tests in the upstream
+inventory as not applicable. LibJS owns language conformance. WebAssembly tests
+remain applicable to Tuki's runtime integration. Missing Web APIs and unavailable
+execution drivers still count against overall progress.
+
 To update a pin, update the existing curated manifest and checksums, the pinned
 Node version in `tests/runner/runtimes.mjs` and workflows where relevant, then
 acquire and regenerate the inventories. A revision change creates a distinct

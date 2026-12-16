@@ -38,7 +38,9 @@ count but do not become independent test cases.
 WPT inventory uses its official manifest, including test types, generated URLs, execution
 environments, and variants. Every manifest test file has a status. Browser-only rendering,
 CSS, document, and browsing-context tests stay inventoried with exclusion reasons.
-Missing runtime APIs stay applicable. Relevance that has not been reviewed stays in the
+Test262 and the `js/` and `bigint/` language suites are also out of scope because
+LibJS owns ECMAScript conformance. WebAssembly tests remain applicable to Tuki's
+runtime integration. Missing runtime APIs stay applicable. Relevance that has not been reviewed stays in the
 provisional applicable denominator and is counted separately.
 
 To update sources, update the existing curated manifest pins and checksums first. For Node,
@@ -128,8 +130,8 @@ WPT `.any.js` testharness sources execute with the unmodified official harness a
 support scripts. Distinct query variants run independently. The report calls this a
 standalone shell projection: it does not certify Window or Worker behavior. Worker-only
 sources, HTML wrappers, server substitutions, missing local resources, and other upstream
-drivers are blocked. Test262 files in WPT stay applicable but need a separate Test262
-harness adapter and currently remain blocked.
+drivers are blocked. Test262 is inventoried but is not executed or included in the
+Web API compatibility denominator.
 
 Comprehensive WPT execution never installs the curated adapter's fixture `fetch` replacement
 or placeholder constructors. Fetch interface assertions exercise the installed native runtime
@@ -140,7 +142,7 @@ required before a file can pass. Harness errors are classified as blocked. Proce
 remain distinct. A missing global is labeled unsupported only when the diagnostic identifies
 a recognized Web API. Other assertion failures remain failures.
 
-Local WPT HTTP/WebSocket server integration, browser and Worker drivers, Test262 execution,
+Local WPT HTTP/WebSocket server integration, browser and Worker drivers,
 and complete Node flag and helper support remain infrastructure limitations. These tests
 are visible in reports rather than silently excluded or counted as passes. Upstream harness
 conventions are documented in the [WPT testharness guide](https://web-platform-tests.org/writing-tests/testharness.html).
@@ -160,7 +162,9 @@ only when every attempted standalone query variant completes and passes.
 | Overall progress           | Passed files and raw passing unexpected passes                                                      | Applicable files                        |
 | Public API member coverage | Implemented API members, if reliably inventoried                                                    | Complete versioned API member inventory |
 
-Blocked files remain in the applicable denominator. Expected failures remain failures.
+Blocked applicable files remain in the denominator. Engine-owned language tests are
+excluded regardless of their outcome. Older snapshots retain their original classifications
+and denominators. Expected failures remain failures.
 Unexpected passes have raw passing behavior but violate regression expectations. Neither
 kind is silently removed. Comprehensive runs currently apply no curated snapshots because
 their original execution context differs from the comprehensive upstream context.

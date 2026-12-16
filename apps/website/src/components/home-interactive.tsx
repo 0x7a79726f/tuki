@@ -304,6 +304,14 @@ export function CompatibilityPreview() {
                                     {ratio.denominator.toLocaleString('en-US')} applicable files
                                     passing
                                 </span>
+                                {suite.id === 'wpt' && (
+                                    <span className="tuki-report-description">
+                                        {snapshot.totals.metrics.executedPassRate.percent?.toFixed(1) ?? 'N/A'}
+                                        {'% pass rate · '}
+                                        {snapshot.totals.metrics.executionCoverage.percent?.toFixed(1) ?? 'N/A'}
+                                        {'% execution coverage'}
+                                    </span>
+                                )}
                                 <span className="tuki-report-provenance">
                                     {snapshot.platform} · {snapshot.architecture} ·{' '}
                                     {snapshot.build.configuration} ·{' '}

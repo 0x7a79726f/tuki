@@ -56,7 +56,7 @@ const runtimeStandards = [
     ],
     ['Compression Streams', /^compression\//],
     ['Console', /^console\//],
-    ['ECMAScript', /^(?:js|wasm|bigint|WebAssembly|third_party\/test262)\//],
+    ['WebAssembly', /^(?:wasm|WebAssembly)\//],
     ['Messaging', /^webmessaging\//],
     ['EventSource', /^eventsource\//],
     ['WebTransport', /^webtransport\//],
@@ -67,8 +67,15 @@ const browserStandards =
     /^(?:css|css-fonts|cssom|cssom-view|dom|html|svg|mathml|webgl|webgpu|webxr|webdriver|webdriver-bidi|uievents|pointerevents|touch-events|screen-orientation|screen-capture|fullscreen|intersection-observer|resize-observer|navigation-api|history|webaudio|audio-output|mediacapture-streams|mediacapture-record|encrypted-media|media-source|webcodecs|service-workers|workers|worklets|storage|IndexedDB|cookies|credential-management|permissions-policy|permissions|payment-request|web-animations|selection|editing|content-security-policy|reporting|secure-contexts|mixed-content|upgrade-insecure-requests|referrer-policy|shadow-dom|xhr|webrtc|trusted-types|scroll-animations|custom-elements|speculation-rules|webnn|core-aam|bluetooth|html-aam|client-hints|domparsing|soft-navigation-heuristics|connection-allowlist|layout-instability|fedcm|encoding-detection|largest-contentful-paint|webvtt|event-timing|preload|navigation-timing|signed-exchange|clipboard-apis|paint-timing|long-animation-frame|cookiestore|webauthn|webstorage|close-watcher|element-timing|loading|container-timing|import-maps|sanitizer-api|storage-access-api|webrtc-encoded-transform|focus|wai-aria|domxpath|device-bound-session-credentials|digital-credentials|webusb|inert|orientation-event|web-bundle|input-events|scroll-to-text-fragment|subresource-integrity|notifications|geolocation|animation-worklet|mediacapture-image|accname|document-picture-in-picture|requestidlecallback|visual-viewport|mediacapture-insertable-streams|secure-payment-confirmation|pointerlock|quirks|forced-colors-mode|picture-in-picture|screen-wake-lock|speech-api|battery-status|beacon|orientation-sensor|accelerometer|gyroscope|magnetometer|generic-sensor)\//;
 
 export function wptRelevance(file, type) {
-    const standard = runtimeStandards.find(([, pattern]) => pattern.test(file))?.[0];
-    if (standard) return { group: standard, applicability: 'applicable' };
+    // Language conformance belongs to LibJS. Preserve the upstream inventory,
+    // including Test262's harness files, without counting it as Web API coverage.
+    if (type === 'test262' || /^(?:third_party\/test262|js|bigint)\//.test(file)) {
+        return {
+            group: 'ECMAScript',
+            applicability: 'not-applicable',
+            reason: 'JavaScript language conformance is owned by upstream LibJS',
+        };
+    }
     if (['reftest', 'print-reftest', 'manual', 'visual', 'wdspec', 'crashtest'].includes(type)) {
         return {
             group: file.split('/')[0],
@@ -76,6 +83,8 @@ export function wptRelevance(file, type) {
             reason: `Upstream ${type} requires rendering, browser automation, or manual interaction`,
         };
     }
+    const standard = runtimeStandards.find(([, pattern]) => pattern.test(file))?.[0];
+    if (standard) return { group: standard, applicability: 'applicable' };
     if (browserStandards.test(file)) {
         return {
             group: file.split('/')[0],

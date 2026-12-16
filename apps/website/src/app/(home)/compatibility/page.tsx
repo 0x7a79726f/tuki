@@ -36,8 +36,8 @@ export default function CompatibilityPage() {
                 appear with their exact counts. Expected failures count as failures.
             </p>
             <p>
-                Browser-only tests stay in the inventory with exclusion reasons. Missing runtime
-                APIs stay applicable. Tests that need an unavailable execution driver are blocked.
+                Browser-only and ECMAScript language tests stay in the inventory with exclusion
+                reasons. Missing runtime APIs stay applicable. Tests that need an unavailable execution driver are blocked.
                 Unreviewed relevance stays in the provisional denominator.
             </p>
             <p>

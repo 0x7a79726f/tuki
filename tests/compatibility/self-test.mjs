@@ -159,6 +159,37 @@ try {
     assert.equal(wptRelevance('streams/missing.any.js', 'testharness').applicability, 'applicable');
     assert.equal(wptRelevance('css/render.html', 'reftest').applicability, 'not-applicable');
     assert.equal(wptRelevance('future-standard/test.html', 'testharness').applicability, 'review');
+    const languageFiles = [
+        ['third_party/test262/test/language/expressions/await.js', 'test262'],
+        ['third_party/test262/harness/assert.js', 'test262'],
+        ['other/test.js', 'test262'],
+        ['js/builtins/Array.prototype.join-order.html', 'testharness'],
+        ['bigint/example.any.js', 'testharness'],
+    ];
+    const languageResults = languageFiles.map(([file, type]) => {
+        const relevance = wptRelevance(file, type);
+        assert.equal(relevance.group, 'ECMAScript');
+        assert.equal(relevance.applicability, 'not-applicable');
+        assert.match(relevance.reason, /LibJS/);
+        return result(file, 'not-applicable', { suite: 'wpt', ...relevance });
+    });
+    for (const file of ['wasm/jsapi/example.any.js', 'WebAssembly/example.any.js']) {
+        assert.deepEqual(wptRelevance(file, 'testharness'), {
+            group: 'WebAssembly',
+            applicability: 'applicable',
+        });
+    }
+    assert.equal(wptRelevance('streams/render.html', 'reftest').applicability, 'not-applicable');
+    const webTotals = summarize([
+        ...languageResults,
+        result('streams/pass.any.js', 'passed', { suite: 'wpt' }),
+        result('fetch/blocked.any.js', 'blocked', { suite: 'wpt' }),
+        result('webtransport/missing.any.js', 'unsupported', { suite: 'wpt', attempted: true }),
+    ]);
+    assert.equal(webTotals.inventory, languageResults.length + 3);
+    assert.equal(webTotals.counts['not-applicable'], languageResults.length);
+    assert.equal(webTotals.metrics.overallProgress.denominator, 3);
+    assert.equal(webTotals.metrics.overallProgress.numerator, 1);
     for (let index = 0; index < 100; index++) {
         assert.equal(
             [0, 1, 2].filter((shard) => selectedForShard(String(index), shard, 3)).length,
