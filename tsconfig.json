@@ -16,6 +16,7 @@
       "tuki:node/buffer": ["./extensions/node/js/buffer/core.ts"],
       "tuki:node/mime": ["./extensions/node/js/util/mime.ts"],
       "tuki:node/inspect": ["./extensions/node/js/util/inspect.ts"],
+      "tuki:node/tty-color": ["./extensions/node/js/tty/color.ts"],
       "node:domain": ["./extensions/node/js/domain.ts"],
       "domain": ["./extensions/node/js/domain.ts"],
       "tuki:node/source-map": ["./extensions/node/js/module/source_map.ts"],

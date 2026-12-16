@@ -356,6 +356,7 @@ extension! {
             Private "node/heap-statistics" => ts("internal/heap_statistics.ts"),
             Private "node/util-brands" => ts("util/brands.ts"),
             Private "node/inspect" => ts("util/inspect.ts"),
+            Private "node/tty-color" => ts("tty/color.ts"),
             Private "node/domain-context" => ts("internal/domain_context.ts"),
             Private "node/source-map" => ts("module/source_map.ts"),
             Private "node/module-hooks" => ts("module/hooks.ts"),

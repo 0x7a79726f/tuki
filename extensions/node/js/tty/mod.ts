@@ -2,15 +2,13 @@ import { primordials } from 'tuki:core/primordials';
 import { Stdin, StdioOutput } from 'tuki:node-stream/stdio';
 import { ttyIsatty, ttySize, ttyRawMode, ttyWatchSize, stdioCancel } from 'tuki:node-stream/ops';
 import { codedError, invalidArgType, outOfRange, rethrowUvException } from 'tuki:node/errors';
-import { env as processEnv, platform } from 'tuki:node/process-core';
+import { env as processEnv } from 'tuki:node/process-core';
 import { queueNextTick } from 'tuki:node/ops';
+import { getColorDepth, hasColors } from 'tuki:node/tty-color';
 
 const {
     NumberIsInteger,
     NumberIsFinite,
-    StringPrototypeIncludes,
-    StringPrototypeStartsWith,
-    StringPrototypeToLowerCase,
     MathTrunc,
     Error,
     PromisePrototypeThen,
@@ -79,56 +77,6 @@ export class ReadStream extends Stdin {
     }
 }
 
-function colorDepth(env: Record<string, string | undefined>): number {
-    if (env.FORCE_COLOR !== undefined) {
-        switch (env.FORCE_COLOR) {
-            case '0':
-            case 'false':
-                return 1;
-            case '2':
-                return 8;
-            case '3':
-                return 24;
-            default:
-                return 4;
-        }
-    }
-    if (env.NO_COLOR !== undefined || env.NODE_DISABLE_COLORS !== undefined || env.TERM === 'dumb')
-        return 1;
-    const term = StringPrototypeToLowerCase(env.TERM ?? '');
-    if (
-        env.COLORTERM === 'truecolor' ||
-        env.COLORTERM === '24bit' ||
-        StringPrototypeIncludes(term, 'truecolor') ||
-        StringPrototypeIncludes(term, 'direct') ||
-        env.TERM_PROGRAM === 'iTerm.app' ||
-        env.TERM_PROGRAM === 'WezTerm'
-    )
-        return 24;
-    if (
-        env.TMUX ||
-        StringPrototypeIncludes(term, '256color') ||
-        env.TERM_PROGRAM === 'Apple_Terminal' ||
-        platform === 'win32'
-    )
-        return 8;
-    if (env.CI) {
-        if (env.GITHUB_ACTIONS || env.GITLAB_CI) return 24;
-        return env.TRAVIS || env.CIRCLECI || env.BUILDKITE || env.APPVEYOR || env.DRONE ? 4 : 1;
-    }
-    if (
-        env.COLORTERM ||
-        StringPrototypeStartsWith(term, 'xterm') ||
-        StringPrototypeStartsWith(term, 'screen') ||
-        StringPrototypeStartsWith(term, 'vt100') ||
-        StringPrototypeStartsWith(term, 'linux') ||
-        StringPrototypeIncludes(term, 'color') ||
-        StringPrototypeIncludes(term, 'ansi')
-    )
-        return 4;
-    return 1;
-}
-
 function coordinate(value: unknown, name: string): number {
     if (typeof value !== 'number') throw invalidArgType(name, 'of type number', value);
     if (!NumberIsFinite(value)) throw outOfRange(name, 'a finite number', value);
@@ -176,18 +124,11 @@ export class WriteStream extends StdioOutput {
     }
 
     getColorDepth(env = processEnv): number {
-        return colorDepth(env);
+        return getColorDepth(env);
     }
 
-    hasColors(count: number | Record<string, string | undefined> = 16, env = processEnv): boolean {
-        if (typeof count === 'object' && count !== null) {
-            env = count;
-            count = 16;
-        }
-        if (typeof count !== 'number') throw invalidArgType('count', 'of type number', count);
-        if (!NumberIsInteger(count) || count < 2)
-            throw outOfRange('count', 'an integer >= 2', count);
-        return count <= 2 ** this.getColorDepth(env);
+    hasColors(count?: unknown, env?: Record<string, string | undefined>): boolean {
+        return hasColors(count, env);
     }
 
     clearLine(dir: number, callback?: Function): boolean {

@@ -538,8 +538,8 @@ Terminal stdin/stdout/stderr are instances of the corresponding TTY classes. Rea
 supports boolean raw mode, and WriteStream supports window dimensions, resize events,
 color-depth detection and ANSI cursor/clear methods. Raw mode is restored on normal
 runtime teardown. Resize watching does not keep the runtime alive. Unix accepts borrowed terminal
-file descriptors. Windows supports standard console descriptors. Exact color detection,
-Windows console encoding and `net.Socket` inheritance are not yet compatible.
+file descriptors. Windows supports standard console descriptors. Windows console encoding
+and `net.Socket` inheritance are not yet compatible.
 
 The deprecated `node:constants` module merges `os.constants` (`dlopen`, `errno`, `priority`, `signals`) and `fs.constants` into one frozen object, as Node does. Unlike Node, this module does not include `crypto.constants`.
 
