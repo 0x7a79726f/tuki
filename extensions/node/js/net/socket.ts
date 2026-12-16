@@ -4,6 +4,7 @@ import type { Context } from 'tuki:core/async_context';
 import { Duplex } from 'node:stream';
 import { enumerableMethods } from 'tuki:node-stream/core';
 import { Buffer } from 'node:buffer';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import {
@@ -33,6 +34,8 @@ import { fromBytes } from 'tuki:node/buffer';
 import type { PreparedTLS } from 'tuki:tls/private';
 import {
     addressObject,
+    BlockList,
+    validateBlockList,
     isIP,
     options,
     port,
@@ -87,6 +90,7 @@ export class Socket extends Duplex {
     #pendingConnect: unknown = null;
     #handshake: unknown = null;
     #connectHost: string | undefined;
+    #blockList: BlockList | undefined;
     #readTask: Promise<void> | undefined;
     #upgradeTarget: Socket | undefined;
     #upgradeSource: Socket | undefined;
@@ -114,6 +118,7 @@ export class Socket extends Duplex {
     constructor(opts: any = {}) {
         if (opts === null || typeof opts !== 'object')
             throw invalidArgType('options', 'of type object', opts);
+        validateBlockList(opts.blockList);
         if (opts.fd !== undefined) unsupported('Socket file descriptors');
         super({
             ...opts,
@@ -125,6 +130,7 @@ export class Socket extends Duplex {
             decodeStrings: true,
         });
         this.#context = capture();
+        this.#blockList = opts.blockList;
         if (opts.noDelay !== undefined) this.setNoDelay(opts.noDelay);
         if (opts.keepAlive !== undefined)
             this.setKeepAlive(opts.keepAlive, opts.keepAliveInitialDelay);
@@ -206,6 +212,8 @@ export class Socket extends Duplex {
         if (this.connecting) return this;
         if (this.#handle !== null || this.destroyed) unsupported('Reconnecting an existing Socket');
         const [opts, callback] = options(args);
+        validateBlockList(opts.blockList);
+        if (opts.blockList !== undefined) this.#blockList = opts.blockList;
         if (opts.path !== undefined) {
             this.#connectPathWith(opts, callback);
             return this;
@@ -337,6 +345,18 @@ export class Socket extends Duplex {
                 result.reject(error);
             }
             [address, selectedFamily] = await result.promise;
+        }
+        if (this.#blockList !== undefined) {
+            if (!isIP(address)) {
+                const resolved = await dnsLookup(address, { family: selectedFamily, all: false });
+                address = resolved.address;
+                selectedFamily = resolved.family;
+            }
+            const ipFamily = isIP(address);
+            if (!ipFamily)
+                throw codedError(TypeError, 'ERR_INVALID_IP_ADDRESS', 'Invalid lookup address');
+            if (this.#blockList.check(address, ipFamily === 6 ? 'ipv6' : 'ipv4'))
+                throw codedError(Error, 'ERR_IP_BLOCKED', 'IP address is blocked');
         }
         if (this.destroyed) return;
         const pending = tcpStartConnect(

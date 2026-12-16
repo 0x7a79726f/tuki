@@ -24,7 +24,15 @@ import {
 import type * as tcp from 'tuki:tcp/private';
 import type { PreparedTLS } from 'tuki:tls/private';
 import { Socket, acceptSocket } from 'tuki:node-net/socket';
-import { options, port, addressObject, systemError, unsupported } from 'tuki:node-net/common';
+import {
+    options,
+    port,
+    addressObject,
+    systemError,
+    unsupported,
+    BlockList,
+    validateBlockList,
+} from 'tuki:node-net/common';
 
 const { Error, TypeError, NumberIsInteger, PromisePrototypeThen } = primordials;
 const noop = () => {};
@@ -37,6 +45,7 @@ export class Server extends Emitter {
     pauseOnConnect: boolean;
     maxConnections: number | undefined;
     #opts: any;
+    #blockList: BlockList | undefined;
     #tls: TLSHooks | undefined;
     #handle: unknown = null;
     #address: tcp.Address | string | undefined;
@@ -56,6 +65,8 @@ export class Server extends Emitter {
         }
         if (opts === null || typeof opts !== 'object')
             throw invalidArgType('options', 'of type object', opts);
+        validateBlockList(opts.blockList);
+        this.#blockList = opts.blockList;
         this.#opts = opts;
         this.allowHalfOpen = opts.allowHalfOpen === true;
         this.pauseOnConnect = opts.pauseOnConnect === true;
@@ -222,6 +233,11 @@ export class Server extends Emitter {
             if (this.#closing || this.#handle !== handle) {
                 tcpCloseSocket(connection[0]);
                 break;
+            }
+            const peer = connection[2];
+            if (peer !== undefined && this.#blockList?.check(peer[0], peer[2])) {
+                tcpCloseSocket(connection[0]);
+                continue;
             }
             if (this.maxConnections !== undefined && this.#connections >= this.maxConnections) {
                 tcpCloseSocket(connection[0]);

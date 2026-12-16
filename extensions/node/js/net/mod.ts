@@ -1,6 +1,8 @@
 import { Socket } from 'tuki:node-net/socket';
 import { Server } from 'tuki:node-net/server';
 import {
+    BlockList,
+    SocketAddress,
     isIP,
     isIPv4,
     isIPv6,
@@ -12,6 +14,8 @@ import {
 export {
     Socket,
     Server,
+    BlockList,
+    SocketAddress,
     isIP,
     isIPv4,
     isIPv6,
@@ -30,6 +34,8 @@ export const connect = createConnection;
 export default {
     Socket,
     Server,
+    BlockList,
+    SocketAddress,
     createServer,
     createConnection,
     connect,

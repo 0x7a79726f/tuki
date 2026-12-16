@@ -15,8 +15,13 @@ configured timeout to each attempt except the last. A per-connect option can
 override the timeout. This is not full Node autoSelectFamily parity.
 
 On Linux and macOS, servers and clients also support Unix domain sockets. Windows named pipes, inherited handles,
-BlockList, SocketAddress, reconnecting the same Socket, onread, reusePort,
+reconnecting the same Socket, onread, reusePort,
 server listen AbortSignal, and Node's exact autoSelectFamily race and
 connectionAttempt event semantics are unsupported. Resolver errors and callback ordering may differ from Node.
+
+`BlockList` supports individual IPv4 and IPv6 addresses, ranges, subnets and CIDR rules.
+`SocketAddress` supports IP address and port parsing. The `blockList` option rejects
+blocked TCP peers. Outbound connections with a block list currently resolve a single
+address before connecting; automatic family fallback is not supported in this case.
 
 The private module remains inaccessible to ordinary scripts.
