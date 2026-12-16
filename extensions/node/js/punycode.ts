@@ -124,9 +124,10 @@ function mapDomain(domain, callback) {
     let normalized = '';
     for (let i = 0; i < domain.length; i++) {
         const character = domain[i];
-        normalized += character === '\u3002' || character === '\uFF0E' || character === '\uFF61'
-            ? '.'
-            : character;
+        normalized +=
+            character === '\u3002' || character === '\uFF0E' || character === '\uFF61'
+                ? '.'
+                : character;
     }
     domain = normalized;
     const labels = StringPrototypeSplit(domain, '.');
@@ -372,7 +373,7 @@ const encode = function (input) {
         // larger one:
         let m = maxInt;
         for (let inputIndex = 0; inputIndex < input.length; inputIndex++) {
-        const currentValue = input[inputIndex];
+            const currentValue = input[inputIndex];
             if (currentValue >= n && currentValue < m) {
                 m = currentValue;
             }
@@ -389,7 +390,7 @@ const encode = function (input) {
         n = m;
 
         for (let inputIndex = 0; inputIndex < input.length; inputIndex++) {
-        const currentValue = input[inputIndex];
+            const currentValue = input[inputIndex];
             if (currentValue < n && ++delta > maxInt) {
                 error('overflow');
             }
@@ -403,7 +404,10 @@ const encode = function (input) {
                     }
                     const qMinusT = q - t;
                     const baseMinusT = base - t;
-                    ArrayPrototypePush(output, stringFromCharCode(digitToBasic(t + (qMinusT % baseMinusT), 0)));
+                    ArrayPrototypePush(
+                        output,
+                        stringFromCharCode(digitToBasic(t + (qMinusT % baseMinusT), 0)),
+                    );
                     q = floor(qMinusT / baseMinusT);
                 }
 
@@ -433,7 +437,9 @@ const encode = function (input) {
  */
 const toUnicode = function (input) {
     return mapDomain(input, function (string) {
-        return RegExpPrototypeExec(regexPunycode, string) !== null ? decode(StringPrototypeToLowerCase(StringPrototypeSlice(string, 4))) : string;
+        return RegExpPrototypeExec(regexPunycode, string) !== null
+            ? decode(StringPrototypeToLowerCase(StringPrototypeSlice(string, 4)))
+            : string;
     });
 };
 
@@ -450,7 +456,9 @@ const toUnicode = function (input) {
  */
 const toASCII = function (input) {
     return mapDomain(input, function (string) {
-        return RegExpPrototypeExec(regexNonASCII, string) !== null ? 'xn--' + encode(string) : string;
+        return RegExpPrototypeExec(regexNonASCII, string) !== null
+            ? 'xn--' + encode(string)
+            : string;
     });
 };
 

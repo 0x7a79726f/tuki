@@ -607,7 +607,11 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
     });
     server.closeAllConnections = () => {
         const iterator = SetPrototypeValues(sockets);
-        for (let entry = SetIteratorPrototypeNext(iterator); !entry.done; entry = SetIteratorPrototypeNext(iterator))
+        for (
+            let entry = SetIteratorPrototypeNext(iterator);
+            !entry.done;
+            entry = SetIteratorPrototypeNext(iterator)
+        )
             entry.value.destroy();
     };
     server.closeIdleConnections = () => {
@@ -616,7 +620,8 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
             let entry = SetIteratorPrototypeNext(iterator);
             !entry.done;
             entry = SetIteratorPrototypeNext(iterator)
-        ) entry.value.destroy();
+        )
+            entry.value.destroy();
     };
     server.setTimeout = (ms: number, cb?: Function) => {
         server.timeout = ms;
@@ -644,7 +649,8 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
             SetPrototypeDelete(idleSockets, socket);
         });
         socket.on('timeout', () => {
-            if (SetPrototypeHas(idleSockets, socket) || !server.emit('timeout', socket)) socket.destroy();
+            if (SetPrototypeHas(idleSockets, socket) || !server.emit('timeout', socket))
+                socket.destroy();
         });
         if (server.timeout) socket.setTimeout(server.timeout);
         let current: IncomingMessage | undefined;
@@ -722,7 +728,10 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                     finishExchange();
                 });
                 res.on('error', () => socket.destroy());
-                if (head.headers.expect !== undefined && StringPrototypeToLowerCase(head.headers.expect) === '100-continue') {
+                if (
+                    head.headers.expect !== undefined &&
+                    StringPrototypeToLowerCase(head.headers.expect) === '100-continue'
+                ) {
                     if (server.listenerCount('checkContinue'))
                         server.emit('checkContinue', req, res);
                     else {
@@ -817,7 +826,11 @@ export class Agent extends Emitter {
     }
     destroy(): void {
         const iterator = SetPrototypeValues(this.active);
-        for (let entry = SetIteratorPrototypeNext(iterator); !entry.done; entry = SetIteratorPrototypeNext(iterator))
+        for (
+            let entry = SetIteratorPrototypeNext(iterator);
+            !entry.done;
+            entry = SetIteratorPrototypeNext(iterator)
+        )
             entry.value.destroy();
         SetPrototypeClear(this.active);
     }
@@ -842,13 +855,19 @@ function requestOptions(input: any, options: any, protocol: string): any {
     if (result.protocol !== protocol)
         throw httpError('ERR_INVALID_PROTOCOL', 'Protocol ' + result.protocol + ' not supported');
     result.hostname ??= result.host ?? 'localhost';
-    if (StringPrototypeStartsWith(result.hostname, '[') && StringPrototypeEndsWith(result.hostname, ']'))
+    if (
+        StringPrototypeStartsWith(result.hostname, '[') &&
+        StringPrototypeEndsWith(result.hostname, ']')
+    )
         result.hostname = StringPrototypeSlice(result.hostname, 1, -1);
     result.port = Number(result.port ?? result.defaultPort ?? (protocol === 'https:' ? 443 : 80));
     result.path ??= '/';
     result.method = StringPrototypeToUpperCase(String(result.method ?? 'GET'));
     validateHeaderName(result.method);
-    if (typeof result.path !== 'string' || RegExpPrototypeExec(/[^\x21-\xff]/, result.path) !== null)
+    if (
+        typeof result.path !== 'string' ||
+        RegExpPrototypeExec(/[^\x21-\xff]/, result.path) !== null
+    )
         throw httpError('ERR_UNESCAPED_CHARACTERS', 'Invalid request path');
     return result;
 }
@@ -890,7 +909,9 @@ export class ClientRequest extends OutgoingMessage {
             throw httpError('ERR_INVALID_PROTOCOL', 'Agent protocol mismatch');
         this.applyHeaders(opts.headers);
         if (opts.setHost !== false && !this.hasHeader('host')) {
-            const host = StringPrototypeIncludes(opts.hostname, ':') ? '[' + opts.hostname + ']' : opts.hostname;
+            const host = StringPrototypeIncludes(opts.hostname, ':')
+                ? '[' + opts.hostname + ']'
+                : opts.hostname;
             this.setHeader(
                 'Host',
                 host +
@@ -1053,8 +1074,11 @@ export class ClientRequest extends OutgoingMessage {
     }
     flushHeaders(): void {
         if (this.headersSent) return;
-        const bytes = headBytes(this.head(!ArrayPrototypeIncludes(['GET', 'HEAD', 'CONNECT'], this.method)));
-        PromisePrototypeThen(this.ready,
+        const bytes = headBytes(
+            this.head(!ArrayPrototypeIncludes(['GET', 'HEAD', 'CONNECT'], this.method)),
+        );
+        PromisePrototypeThen(
+            this.ready,
             (socket) => socket.write(bytes),
             (error) => this.destroy(asError(error)),
         );

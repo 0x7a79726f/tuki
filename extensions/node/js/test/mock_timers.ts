@@ -227,7 +227,11 @@ export class MockTimers {
         }
 
         for (let index = 0; index < names.length; index++) {
-            MapPrototypeSet(saved, names[index], ObjectGetOwnPropertyDescriptor(target, names[index]));
+            MapPrototypeSet(
+                saved,
+                names[index],
+                ObjectGetOwnPropertyDescriptor(target, names[index]),
+            );
         }
     }
 
@@ -235,7 +239,8 @@ export class MockTimers {
         const saved = MapPrototypeGet(this.#realDescriptors, target);
 
         for (let index = 0; index < names.length; index++) {
-            const descriptor = saved === undefined ? undefined : MapPrototypeGet(saved, names[index]);
+            const descriptor =
+                saved === undefined ? undefined : MapPrototypeGet(saved, names[index]);
 
             if (descriptor !== undefined) {
                 ObjectDefineProperty(target, names[index], descriptor);

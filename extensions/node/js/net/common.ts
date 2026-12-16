@@ -25,7 +25,12 @@ const {
     StringPrototypeSplit,
     StringPrototypeToLowerCase,
     StringPrototypeTrim,
-    Error, TypeError, RangeError, Number, NumberIsInteger, String,
+    Error,
+    TypeError,
+    RangeError,
+    Number,
+    NumberIsInteger,
+    String,
 } = primordials;
 
 let defaultAttemptTimeout = 250;
@@ -153,7 +158,8 @@ function parseIP(address: string, family: IPFamily): IPAddress | undefined {
     }
     const halves = StringPrototypeSplit(hex, '::');
     const left = halves[0] === '' ? [] : StringPrototypeSplit(halves[0], ':');
-    const right = halves.length === 2 && halves[1] !== '' ? StringPrototypeSplit(halves[1], ':') : [];
+    const right =
+        halves.length === 2 && halves[1] !== '' ? StringPrototypeSplit(halves[1], ':') : [];
     const groups: number[] = [];
     for (let i = 0; i < left.length; i++) groups[i] = NumberParseInt(left[i], 16);
     if (halves.length === 2) {
@@ -171,7 +177,7 @@ function parseIP(address: string, family: IPFamily): IPAddress | undefined {
     }
     let bestStart = -1;
     let bestLength = 1;
-    for (let i = 0; i < groups.length; ) {
+    for (let i = 0; i < groups.length;) {
         if (groups[i] !== 0) {
             i++;
             continue;
@@ -304,9 +310,18 @@ function ipFamilyLabel(family: IPFamily): string {
 
 let isBlockList: (value: unknown) => value is BlockList;
 let addBlockAddress: (list: BlockList, address: string | SocketAddress, family: string) => void;
-let addBlockSubnet: (list: BlockList, network: string | SocketAddress, prefix: number, family: string) => void;
+let addBlockSubnet: (
+    list: BlockList,
+    network: string | SocketAddress,
+    prefix: number,
+    family: string,
+) => void;
 let addBlockCIDR: (list: BlockList, cidr: string) => void;
-export let checkBlockList: (list: BlockList, address: string | SocketAddress, family: string) => boolean;
+export let checkBlockList: (
+    list: BlockList,
+    address: string | SocketAddress,
+    family: string,
+) => boolean;
 
 export class BlockList {
     #rules: BlockRule[] = [];
@@ -315,7 +330,8 @@ export class BlockList {
         isBlockList = (value): value is BlockList =>
             typeof value === 'object' && value !== null && #rules in value;
         addBlockAddress = (list, address, family) => list.#addAddress(address, family);
-        addBlockSubnet = (list, network, prefix, family) => list.#addSubnet(network, prefix, family);
+        addBlockSubnet = (list, network, prefix, family) =>
+            list.#addSubnet(network, prefix, family);
         addBlockCIDR = (list, cidr) => list.#addCIDR(cidr);
         checkBlockList = (list, address, family) => list.#check(address, family);
     }
@@ -343,8 +359,7 @@ export class BlockList {
         const last = blockIP(end, family, true)!;
         if (first.family !== last.family)
             throw invalidArgValue('end', end, 'must have the same address family as start');
-        if (first.value > last.value)
-            throw invalidArgValue('start', start, 'must come before end');
+        if (first.value > last.value) throw invalidArgValue('start', start, 'must come before end');
         ArrayPrototypeUnshift(this.#rules, {
             family: first.family,
             start: first.value,
@@ -416,7 +431,12 @@ export class BlockList {
         const parts = StringPrototypeSplit(cidr, '/');
         if (parts.length !== 2 || RegExpPrototypeExec(/^[0-9]+$/, parts[1]) === null)
             throw invalidArgValue('cidr', cidr, 'is invalid');
-        addBlockSubnet(this, parts[0], Number(parts[1]), StringPrototypeIncludes(parts[0], ':') ? 'ipv6' : 'ipv4');
+        addBlockSubnet(
+            this,
+            parts[0],
+            Number(parts[1]),
+            StringPrototypeIncludes(parts[0], ':') ? 'ipv6' : 'ipv4',
+        );
     }
 
     addCIDRs(cidrs: string[]): void {

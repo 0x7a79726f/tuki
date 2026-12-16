@@ -114,13 +114,10 @@ function pairs(headers: any): string[] {
         if (name !== StringPrototypeToLowerCase(name))
             throw httpError('ERR_INVALID_HTTP_TOKEN', 'HTTP/2 header names must be lowercase');
         if (
-            ArrayPrototypeIncludes([
-                'connection',
-                'upgrade',
-                'keep-alive',
-                'proxy-connection',
-                'transfer-encoding',
-            ], name)
+            ArrayPrototypeIncludes(
+                ['connection', 'upgrade', 'keep-alive', 'proxy-connection', 'transfer-encoding'],
+                name,
+            )
         )
             throw httpError(
                 'ERR_HTTP2_INVALID_CONNECTION_HEADERS',
@@ -169,21 +166,24 @@ export class Http2Stream extends Duplex {
         this.readReady = PromisePrototypeThen(source, (value) => {
             const reader = nativeReader(value);
             this.reader = reader;
-            if (this.destroyed && reader) PromisePrototypeThen(cancelDefaultReader(reader), undefined, noop);
+            if (this.destroyed && reader)
+                PromisePrototypeThen(cancelDefaultReader(reader), undefined, noop);
             return reader;
         });
         this.writerReady = PromisePrototypeThen(
             sink ??
-            new Promise((resolve, reject) => {
-                this.writerResolve = resolve;
-                this.writerReject = reject;
-            }),
+                new Promise((resolve, reject) => {
+                    this.writerResolve = resolve;
+                    this.writerReject = reject;
+                }),
             (value) => {
-            const writer = nativeWriter(value);
-            this.writer = writer;
-            if (this.destroyed && writer) PromisePrototypeThen(abortWriter(writer, undefined), undefined, noop);
-            return writer;
-        });
+                const writer = nativeWriter(value);
+                this.writer = writer;
+                if (this.destroyed && writer)
+                    PromisePrototypeThen(abortWriter(writer, undefined), undefined, noop);
+                return writer;
+            },
+        );
         PromisePrototypeThen(this.readReady, undefined, (error) => this.destroy(errorOf(error)));
         PromisePrototypeThen(this.writerReady, undefined, noop);
     }
@@ -255,7 +255,9 @@ export class Http2Stream extends Duplex {
             return;
         }
         PromisePrototypeThen(
-            PromisePrototypeThen(this.writerReady, (writer) => writer === null ? undefined : closeWriter(writer)),
+            PromisePrototypeThen(this.writerReady, (writer) =>
+                writer === null ? undefined : closeWriter(writer),
+            ),
             () => callback(),
             (error) => callback(errorOf(error)),
         );
@@ -269,8 +271,10 @@ export class Http2Stream extends Duplex {
         this.closed = true;
         if (this.writerReject && !this.headersSent)
             this.writerReject(error ?? new Error('HTTP/2 stream closed'));
-        if (this.reader) PromisePrototypeThen(cancelDefaultReader(this.reader, error), undefined, noop);
-        if (this.writer && !this.writableFinished) PromisePrototypeThen(abortWriter(this.writer, error), undefined, noop);
+        if (this.reader)
+            PromisePrototypeThen(cancelDefaultReader(this.reader, error), undefined, noop);
+        if (this.writer && !this.writableFinished)
+            PromisePrototypeThen(abortWriter(this.writer, error), undefined, noop);
         callback(error);
     }
     setTimeout(_ms: number, _callback?: Function): this {
@@ -312,30 +316,34 @@ export class ClientHttp2Session extends Emitter {
             ? prepare({ ...options, ALPNProtocols: ['h2'] }, false)
             : undefined;
         if (listener) this.once('connect', listener);
-        this.ready = PromisePrototypeThen(h2Connect(
-            host,
-            port,
-            tls?.handle ?? null,
-            tls?.servername ?? host,
-            tls?.timeout ?? 10000,
-        ), (result) => {
-            const handle = result[0];
-            const driver = result[1];
-            this.handle = handle;
-            this.connecting = false;
-            h2Ref(handle, this.referenced);
-            PromisePrototypeThen(driver,
-                () => this.finish(),
-                (error) => this.finish(errorOf(error)),
-            );
-            if (this.destroyed) {
-                h2Close(handle, true);
-                throw httpError('ERR_HTTP2_INVALID_SESSION', 'Session destroyed');
-            }
-            this.alpnProtocol = 'h2';
-            this.emit('connect', this, undefined);
-            return handle;
-        });
+        this.ready = PromisePrototypeThen(
+            h2Connect(
+                host,
+                port,
+                tls?.handle ?? null,
+                tls?.servername ?? host,
+                tls?.timeout ?? 10000,
+            ),
+            (result) => {
+                const handle = result[0];
+                const driver = result[1];
+                this.handle = handle;
+                this.connecting = false;
+                h2Ref(handle, this.referenced);
+                PromisePrototypeThen(
+                    driver,
+                    () => this.finish(),
+                    (error) => this.finish(errorOf(error)),
+                );
+                if (this.destroyed) {
+                    h2Close(handle, true);
+                    throw httpError('ERR_HTTP2_INVALID_SESSION', 'Session destroyed');
+                }
+                this.alpnProtocol = 'h2';
+                this.emit('connect', this, undefined);
+                return handle;
+            },
+        );
         PromisePrototypeThen(this.ready, undefined, (error) => this.finish(errorOf(error)));
     }
     private finish(error?: any) {
@@ -345,7 +353,11 @@ export class ClientHttp2Session extends Emitter {
         this.destroyed = true;
         this.handle = null;
         const iterator = SetPrototypeValues(this.streams);
-        for (let entry = SetIteratorPrototypeNext(iterator); !entry.done; entry = SetIteratorPrototypeNext(iterator)) {
+        for (
+            let entry = SetIteratorPrototypeNext(iterator);
+            !entry.done;
+            entry = SetIteratorPrototypeNext(iterator)
+        ) {
             if (!entry.value.destroyed) entry.value.destroy(error);
         }
         if (error) this.emit('error', error);
@@ -357,14 +369,18 @@ export class ClientHttp2Session extends Emitter {
         if (options.waitForTrailers) throw unsupported('HTTP/2 trailers');
         const method = String(headers[':method'] ?? 'GET');
         const path = String(headers[':path'] ?? '/');
-        const scheme = String(headers[':scheme'] ?? StringPrototypeSlice(this.origin.protocol, 0, -1));
+        const scheme = String(
+            headers[':scheme'] ?? StringPrototypeSlice(this.origin.protocol, 0, -1),
+        );
         const authority = String(headers[':authority'] ?? this.origin.host);
         if (!StringPrototypeStartsWith(path, '/') || method === 'CONNECT')
             throw unsupported('HTTP/2 CONNECT or non-origin request target');
         const url = scheme + '://' + authority + path;
         const raw = pairs(headers);
         const end = options.endStream ?? ArrayPrototypeIncludes(['GET', 'HEAD', 'DELETE'], method);
-        const request = PromisePrototypeThen(this.ready, (handle) => h2Request(handle, method, url, raw, end));
+        const request = PromisePrototypeThen(this.ready, (handle) =>
+            h2Request(handle, method, url, raw, end),
+        );
         const response = PromisePrototypeThen(request, (result) => result[1]);
         const stream = new ClientHttp2Stream(
             this,
@@ -373,14 +389,16 @@ export class ClientHttp2Session extends Emitter {
         );
         SetPrototypeAdd(this.streams, stream);
         stream.once('close', () => SetPrototypeDelete(this.streams, stream));
-        PromisePrototypeThen(request,
+        PromisePrototypeThen(
+            request,
             () => {
                 stream.pending = false;
                 stream.emit('ready');
             },
             (error) => stream.destroy(errorOf(error)),
         );
-        PromisePrototypeThen(response,
+        PromisePrototypeThen(
+            response,
             (result) => {
                 const status = result[0];
                 const raw = result[1];
@@ -405,7 +423,11 @@ export class ClientHttp2Session extends Emitter {
         PromisePrototypeThen(this.ready, (handle) => h2Close(handle, true), noop);
         if (error) {
             const iterator = SetPrototypeValues(this.streams);
-            for (let entry = SetIteratorPrototypeNext(iterator); !entry.done; entry = SetIteratorPrototypeNext(iterator))
+            for (
+                let entry = SetIteratorPrototypeNext(iterator);
+                !entry.done;
+                entry = SetIteratorPrototypeNext(iterator)
+            )
                 entry.value.destroy(error);
         }
     }
@@ -628,7 +650,8 @@ export class Http2Server extends Emitter {
                 serverStop(handle, true);
                 this.emit('error', errorOf(error));
             });
-            PromisePrototypeThen(run,
+            PromisePrototypeThen(
+                run,
                 () => this.finish(handle),
                 (error) => {
                     this.finish(handle);
@@ -685,9 +708,13 @@ export class Http2Server extends Emitter {
             stream.on('finish', () => {
                 if (!stream.readableEnded) stream.resume();
             });
-            PromisePrototypeThen(requestDone(ticket), (completed) => {
-                if (!completed && !stream.destroyed) stream.destroy();
-            }, noop);
+            PromisePrototypeThen(
+                requestDone(ticket),
+                (completed) => {
+                    if (!completed && !stream.destroyed) stream.destroy();
+                },
+                noop,
+            );
             stream.once('close', () => {
                 if (!stream.headersSent) requestFail(ticket);
             });

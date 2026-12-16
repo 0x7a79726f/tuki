@@ -386,7 +386,9 @@ export class Parser {
                     if (end > this.limit)
                         throw httpError('HPE_HEADER_OVERFLOW', 'Trailers too large');
                     const lines = StringPrototypeSplit(
-                        this.consume(end + 4).subarray(0, end).toString('latin1'),
+                        this.consume(end + 4)
+                            .subarray(0, end)
+                            .toString('latin1'),
                         '\r\n',
                     );
                     const pairs: string[] = [];
@@ -400,13 +402,16 @@ export class Parser {
                         validateHeaderName(name);
                         validateHeaderValue(name, value);
                         if (
-                            ArrayPrototypeIncludes([
-                                'content-length',
-                                'transfer-encoding',
-                                'host',
-                                'connection',
-                                'upgrade',
-                            ], StringPrototypeToLowerCase(name))
+                            ArrayPrototypeIncludes(
+                                [
+                                    'content-length',
+                                    'transfer-encoding',
+                                    'host',
+                                    'connection',
+                                    'upgrade',
+                                ],
+                                StringPrototypeToLowerCase(name),
+                            )
                         )
                             throw httpError('HPE_INVALID_HEADER_TOKEN', 'Forbidden trailer');
                         ArrayPrototypePush(pairs, name, value);

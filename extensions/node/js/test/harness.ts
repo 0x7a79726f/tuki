@@ -67,9 +67,13 @@ function PromiseAll(promises: Promise<unknown>[]): Promise<void> {
     let remaining = promises.length;
     if (remaining === 0) resolve();
     for (let i = 0; i < promises.length; i++) {
-        PromisePrototypeThen(promises[i], () => {
-            if (--remaining === 0) resolve();
-        }, reject);
+        PromisePrototypeThen(
+            promises[i],
+            () => {
+                if (--remaining === 0) resolve();
+            },
+            reject,
+        );
     }
     return promise;
 }
@@ -787,7 +791,10 @@ export class Test {
         this.assignReportOrder(subtest);
         MapPrototypeSet(this.readySubtests, subtest.reportOrder, subtest);
 
-        if (SetPrototypeDelete(this.unfinishedSubtests, subtest) && SetPrototypeGetSize(this.unfinishedSubtests) === 0) {
+        if (
+            SetPrototypeDelete(this.unfinishedSubtests, subtest) &&
+            SetPrototypeGetSize(this.unfinishedSubtests) === 0
+        ) {
             this.subtestsPromise!.resolve();
         }
     }
