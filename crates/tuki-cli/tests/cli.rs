@@ -822,7 +822,6 @@ fn cli_forwards_known_runtime_flags_after_the_entrypoint() {
         "--watch",
         "--eval",
         "-p",
-        "--run",
         "--env-file",
         "--import",
         "--require",
@@ -1096,24 +1095,258 @@ fn preloads_require_before_import_without_draining_host_work() {
     );
 }
 
-#[test]
-fn run_finds_package_scripts_in_parent_directory() {
+/// A package directory for `tuki run`, with `package.json` scripts.
+fn package_fixture(scripts: serde_json::Value) -> Script {
     let script = Script::new("");
-    let directory = script.0.parent().unwrap();
-    let nested = directory.join("nested");
-    fs::create_dir(&nested).unwrap();
+    let manifest = serde_json::json!({ "scripts": scripts });
+
     fs::write(
-        directory.join("package.json"),
-        r#"{"scripts":{"hello":"echo hello"}}"#,
+        script.0.parent().unwrap().join("package.json"),
+        manifest.to_string(),
     )
     .unwrap();
+    script
+}
+
+fn tuki_run(directory: &Path, arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .current_dir(directory)
+        .arg("run")
+        .args(arguments)
+        .env_remove("TUKI_NODE_SHIM_DIR")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn run_finds_package_scripts_in_parent_directory() {
+    let package = package_fixture(serde_json::json!({ "hello": "echo hello" }));
+    let directory = package.0.parent().unwrap();
+    let nested = directory.join("nested");
+    fs::create_dir(&nested).unwrap();
+
+    let output = tuki_run(&nested, &["hello"]);
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hello");
+}
+
+#[test]
+fn the_run_flag_is_gone() {
+    let package = package_fixture(serde_json::json!({ "hello": "echo hello" }));
     let output = Command::new(env!("CARGO_BIN_EXE_tuki"))
-        .current_dir(nested)
+        .current_dir(package.0.parent().unwrap())
         .args(["--run", "hello"])
         .output()
         .unwrap();
+
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("--run"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn run_redirects_node_to_tuki_and_forwards_arguments() {
+    let package = package_fixture(serde_json::json!({
+        "versions": "node -p \"typeof process.versions.tuki\"",
+        "arguments": "node -e \"console.log(JSON.stringify(process.argv.slice(1)))\" --",
+        "nested": "node -e \"require('node:child_process').execFileSync('node', ['-p', 'typeof process.versions.tuki'], { stdio: 'inherit' })\"",
+        "version": "node --version",
+    }));
+    let directory = package.0.parent().unwrap();
+
+    let versions = tuki_run(directory, &["versions"]);
+    assert!(versions.status.success(), "{versions:?}");
+    assert_eq!(String::from_utf8_lossy(&versions.stdout).trim(), "string");
+
+    // Like npm, the first `--` is dropped wherever it appears.
+    for forwarded in [
+        &["a b", "--flag", "-n"][..],
+        &["--", "a b", "--flag", "-n"],
+        &["a b", "--", "--flag", "-n"],
+    ] {
+        let arguments = tuki_run(directory, &[&["arguments"], forwarded].concat());
+        assert!(arguments.status.success(), "{arguments:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&arguments.stdout).trim(),
+            r#"["a b","--flag","-n"]"#
+        );
+    }
+    let separators = tuki_run(directory, &["arguments", "--", "--", "x"]);
+    assert_eq!(
+        String::from_utf8_lossy(&separators.stdout).trim(),
+        r#"["--","x"]"#,
+        "{separators:?}"
+    );
+
+    let nested = tuki_run(directory, &["nested"]);
+    assert!(nested.status.success(), "{nested:?}");
+    assert_eq!(String::from_utf8_lossy(&nested.stdout).trim(), "string");
+
+    let version = tuki_run(directory, &["version"]);
+    assert!(version.status.success(), "{version:?}");
+    assert!(
+        String::from_utf8_lossy(&version.stdout).starts_with("v24."),
+        "{version:?}"
+    );
+}
+
+#[test]
+fn run_through_the_shim_treats_run_and_upgrade_as_script_names() {
+    let package = package_fixture(serde_json::json!({ "start": "node run && node upgrade" }));
+    let directory = package.0.parent().unwrap();
+    fs::write(directory.join("run"), "console.log('run file');").unwrap();
+    fs::write(directory.join("upgrade"), "console.log('upgrade file');").unwrap();
+
+    let output = tuki_run(directory, &["start"]);
+
     assert!(output.status.success(), "{output:?}");
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hello");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        if cfg!(windows) {
+            "run file\r\nupgrade file\r\n"
+        } else {
+            "run file\nupgrade file\n"
+        }
+    );
+}
+
+#[test]
+fn run_reports_exit_codes_and_removes_the_shim() {
+    let package = package_fixture(serde_json::json!({
+        "fail": "exit 7",
+        "shim": "node -p process.env.TUKI_NODE_SHIM_DIR",
+    }));
+    let directory = package.0.parent().unwrap();
+
+    let fail = tuki_run(directory, &["fail"]);
+    assert_eq!(fail.status.code(), Some(7), "{fail:?}");
+
+    let shim = tuki_run(directory, &["shim"]);
+    assert!(shim.status.success(), "{shim:?}");
+    let shim_directory = String::from_utf8_lossy(&shim.stdout).trim().to_owned();
+    assert!(!shim_directory.is_empty(), "{shim:?}");
+    assert!(!Path::new(&shim_directory).exists(), "{shim_directory}");
+}
+
+#[test]
+fn run_without_the_shim_leaves_node_alone() {
+    let package = package_fixture(serde_json::json!({
+        "shim": "tuki-print-shim",
+    }));
+    let directory = package.0.parent().unwrap();
+    let bin = directory.join("node_modules").join(".bin");
+    fs::create_dir_all(&bin).unwrap();
+    // Prints the shim variable, which only a shimmed run sets.
+    if cfg!(windows) {
+        fs::write(
+            bin.join("tuki-print-shim.cmd"),
+            "@echo [%TUKI_NODE_SHIM_DIR%]\r\n",
+        )
+        .unwrap();
+    } else {
+        let launcher = bin.join("tuki-print-shim");
+        fs::write(&launcher, "#!/bin/sh\necho \"[$TUKI_NODE_SHIM_DIR]\"\n").unwrap();
+        make_executable(&launcher);
+    }
+
+    for flag in ["-n", "--no-node-shim"] {
+        let output = tuki_run(directory, &[flag, "shim"]);
+        assert!(output.status.success(), "{output:?}");
+        let printed = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            printed.trim() == "[]" || printed.trim() == "[%TUKI_NODE_SHIM_DIR%]",
+            "{output:?}"
+        );
+    }
+}
+
+#[test]
+fn run_executes_node_modules_bin_from_parent_directories() {
+    let package = package_fixture(serde_json::json!({}));
+    let root = package.0.parent().unwrap();
+    let workspace = root.join("packages").join("app");
+    let bin = root.join("node_modules").join(".bin");
+    fs::create_dir_all(&workspace).unwrap();
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(workspace.join("package.json"), "{}").unwrap();
+    fs::write(
+        root.join("node_modules").join("greet.js"),
+        "console.log(`${typeof process.versions.tuki} ${process.argv.slice(2).join(',')}`);",
+    )
+    .unwrap();
+    // The launchers npm installs: a shebang script on Unix and a .cmd file on Windows.
+    if cfg!(windows) {
+        fs::write(
+            bin.join("greet.cmd"),
+            "@node \"%~dp0\\..\\greet.js\" %*\r\n",
+        )
+        .unwrap();
+    } else {
+        let launcher = bin.join("greet");
+        fs::write(
+            &launcher,
+            format!(
+                "#!/usr/bin/env node\nrequire({:?});\n",
+                root.join("node_modules").join("greet.js")
+            ),
+        )
+        .unwrap();
+        make_executable(&launcher);
+    }
+
+    let output = tuki_run(&workspace, &["greet", "a", "--b"]);
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "string a,--b"
+    );
+
+    let missing = tuki_run(&workspace, &["missing"]);
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("Missing package script \"missing\""),
+        "{missing:?}"
+    );
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) {}
+
+/// The child handles a termination request, and `tuki run` reports how it exited.
+#[cfg(unix)]
+#[test]
+fn run_forwards_termination_requests_to_the_child() {
+    let package = package_fixture(serde_json::json!({
+        "wait": "node -e \"process.on('SIGTERM', () => process.exit(3)); setInterval(() => {}, 1000); console.log('ready')\"",
+    }));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tuki"))
+        .current_dir(package.0.parent().unwrap())
+        .args(["run", "wait"])
+        .env_remove("TUKI_NODE_SHIM_DIR")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = [0; 6];
+    child.stdout.take().unwrap().read_exact(&mut ready).unwrap();
+    assert_eq!(&ready, b"ready\n");
+
+    // SAFETY: Sends a signal to the child process started above.
+    unsafe {
+        libc::kill(child.id() as libc::pid_t, libc::SIGTERM);
+    }
+
+    assert_eq!(child.wait().unwrap().code(), Some(3));
 }
 
 #[test]

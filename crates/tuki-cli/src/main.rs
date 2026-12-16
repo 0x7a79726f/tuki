@@ -14,7 +14,7 @@ use tuki_runtime::{
 #[command(
     name = "tuki",
     version = tuki_runtime::version::version(),
-    after_help = "Run without a file, --eval, or --print to start the REPL.\n\nCommands:\n  upgrade [--version X.Y.Z] [--force]  Install a published Tuki release",
+    after_help = "Run without a file, --eval, or --print to start the REPL.\n\nCommands:\n  run [-n] <SCRIPT> [ARGS]...          Run a package.json script or node_modules/.bin executable\n  upgrade [--version X.Y.Z] [--force]  Install a published Tuki release",
     disable_version_flag = true,
     about = "A lightweight JavaScript and TypeScript runtime",
     long_about = None,
@@ -102,12 +102,8 @@ struct Cli {
     #[arg(long, value_name = "MODULE")]
     import: Vec<String>,
 
-    /// Run a script from the nearest package.json
-    #[arg(long, value_name = "SCRIPT", conflicts_with_all = ["eval", "print", "require", "import"])]
-    run: Option<String>,
-
     /// Restart the script when source files in its directory change
-    #[arg(long, conflicts_with_all = ["eval", "print", "run"])]
+    #[arg(long, conflicts_with_all = ["eval", "print"])]
     watch: bool,
 
     /// Watch additional files or directories (repeatable)
@@ -130,8 +126,8 @@ struct Cli {
     )]
     version: Option<bool>,
 
-    // Split from the first positional after parsing. Inline evaluation and
-    // package scripts also use this field for their first forwarded argument.
+    // Split from the first positional after parsing. Inline evaluation also uses this
+    // field for its first forwarded argument.
     #[arg(skip)]
     file: Option<String>,
 }
@@ -394,13 +390,30 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
     }
 }
 
+/// The arguments clap parses. `node --version` and `node -v` print the Node version Tuki
+/// is compatible with, as tools that check `node -v` expect.
+fn cli_arguments(as_node: bool) -> Vec<std::ffi::OsString> {
+    let mut arguments: Vec<_> = env::args_os().collect();
+
+    if as_node && arguments.len() == 2 && (arguments[1] == "--version" || arguments[1] == "-v") {
+        arguments.splice(1.., ["--print".into(), "process.version".into()]);
+    }
+
+    arguments
+}
+
 fn main() {
     // Installed first so that panics during startup are reported too.
     panic::install();
 
+    // Started as `node` (through the `tuki run` shim), the arguments are Node's, so a
+    // script named run or upgrade still runs.
+    let as_node = scripts::invoked_as_node();
+
     // Reserve only the first literal argument; ./upgrade and -- upgrade remain script paths.
     let mut args = env::args_os().skip(1);
-    if args.next().is_some_and(|arg| arg == "upgrade") {
+    let first = if as_node { None } else { args.next() };
+    if first.as_ref().is_some_and(|arg| arg == "upgrade") {
         let code = match upgrade::command(args) {
             Ok(()) => 0,
             Err(error) => {
@@ -410,8 +423,11 @@ fn main() {
         };
         std::process::exit(code);
     }
+    if first.as_ref().is_some_and(|arg| arg == "run") {
+        scripts::exit(scripts::command(args));
+    }
 
-    let matches = Cli::command().get_matches();
+    let matches = Cli::command().get_matches_from(cli_arguments(as_node));
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
     if !cli.args.is_empty() {
         cli.file = Some(cli.args.remove(0));
@@ -434,22 +450,6 @@ fn main() {
         );
         let code = match result {
             Ok(()) => 0,
-            Err(error) => {
-                eprintln!("{error}");
-                1
-            }
-        };
-        std::process::exit(code);
-    }
-    if let Some(name) = &cli.run {
-        let args: Vec<&str> = cli
-            .file
-            .iter()
-            .chain(cli.args.iter())
-            .map(String::as_str)
-            .collect();
-        let code = match scripts::run(name, &args) {
-            Ok(code) => code,
             Err(error) => {
                 eprintln!("{error}");
                 1

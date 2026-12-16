@@ -31,7 +31,8 @@ tuki --enable-source-maps main.ts
 tuki --no-enable-source-maps main.ts
 tuki --watch main.ts
 tuki --watch --watch-path ../shared main.ts
-tuki --run build -- --flag
+tuki run build -- --flag
+tuki run -n build
 ```
 
 - `-e`/`--eval` evaluates inline JavaScript as an ES module. `-p`/`--print`
@@ -46,10 +47,13 @@ tuki --run build -- --flag
 - `--watch` restarts a child process on changes to JavaScript, TypeScript or JSON files
   under the entrypoint directory, excluding .git, node_modules and target. It also
   watches explicit paths and env files. This is polling, not Node's loaded-module graph.
-- `--run` executes a script from the nearest package.json with ancestor node_modules/.bin
-  entries on PATH. It does not run pre/post lifecycle scripts or install packages.
-  Windows script arguments containing quotes, percent signs, exclamation marks or
-  line breaks are rejected to avoid ambiguous cmd.exe expansion.
+- `tuki run <script> [args...]` executes a script from the nearest package.json, or else
+  an executable from an ancestor node_modules/.bin, with ancestor node_modules/.bin
+  entries on PATH. A temporary `node` link to the Tuki executable comes first on the
+  child's PATH, so `#!/usr/bin/env node` launchers and spawned `node` processes run under
+  Tuki. `-n`/`--no-node-shim` keeps the system `node`. It does not run pre/post lifecycle
+  scripts or install packages. Windows script arguments containing quotes, percent signs,
+  exclamation marks or line breaks are rejected to avoid ambiguous cmd.exe expansion.
 
 Arguments following the entrypoint become `process.argv.slice(2)`. The CLI copies host arguments and environment into `ProcessConfig`. Embedded runtimes do not do this automatically.
 

@@ -64,7 +64,7 @@ cargo build --release -p tuki-cli --no-default-features
 ./target/release/tuki --env-file=.env application.mjs
 ./target/release/tuki --require ./setup.cjs --import ./setup.mjs application.mjs
 ./target/release/tuki --watch application.mjs
-./target/release/tuki --run build
+./target/release/tuki run build
 ./target/release/tuki --help
 ./target/release/tuki --version # or -v
 ```
@@ -84,8 +84,50 @@ TypeScript.
 
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the
 file to disable both the LibJS and LibWasm JITs. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
-and package.json script execution. It does not generally accept all Node.js runtime flags. `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies
+and [package scripts](#package-scripts). It does not generally accept all Node.js runtime flags. `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies
 the engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.
+
+## Package scripts
+
+`tuki run` replaces `npm run` for scripts in `package.json`:
+
+```sh
+tuki run build
+tuki run test -- --watch
+tuki run tsc --noEmit
+```
+
+The name is looked up in the `scripts` of the nearest `package.json`. If there is no such
+script, `tuki run` looks for an executable with that name in `node_modules/.bin`, in the
+current directory and each parent directory, so a workspace package can run tools
+installed at the monorepo root. Arguments after the name are passed on unchanged, except
+that the first `--` among them is dropped, as with npm.
+
+Scripts run in the package directory through `/bin/sh` on macOS and Linux and through
+`cmd.exe` on Windows, with every `node_modules/.bin` from the package upwards on `PATH`.
+Executables run directly in the current directory. The child inherits the environment,
+standard streams and working directory, and `tuki run` exits with its exit code. When an
+interrupt or termination signal stops the child, `tuki run` ends with the same signal.
+Termination requests sent to `tuki run` itself are forwarded to the child.
+
+While the command runs, `node` resolves to Tuki. `tuki run` creates a temporary directory
+with a `node` link to the Tuki executable and puts it first on the child's `PATH`. On
+Windows this is a hard link, or a copy when the temporary directory is on another drive. Package
+executables with a `#!/usr/bin/env node` line, npm's `.cmd` launchers on Windows and
+scripts that spawn `node` therefore run under Tuki, including their own subprocesses. The
+directory is removed when the command exits, and nested `tuki run` calls reuse it. Nothing
+outside the child process tree changes, so your shell and `PATH` are untouched.
+
+Pass `-n` or `--no-node-shim` to keep the system `node` instead:
+
+```sh
+tuki run -n build
+```
+
+Started as `node`, Tuki takes the usual Tuki options, and `node --version` prints the Node
+version Tuki is compatible with. Node options that Tuki does not support are rejected.
+Lifecycle scripts such as `prebuild` and `postbuild` do not run, and `tuki run` does not
+install packages.
 
 Linked JavaScript source maps are enabled by default outside `node_modules`. Pass `--enable-source-maps` to include dependency maps or `--no-enable-source-maps` to ignore linked maps. Tuki's own TypeScript maps remain active. See [source maps](/docs/modules#source-maps).
 

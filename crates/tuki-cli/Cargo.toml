@@ -25,5 +25,8 @@ zip = { version = "2.6.1", default-features = false, features = ["deflate"] }
 tuki-runtime = { path = "../tuki-runtime", default-features = false, features = ["standard"] }
 tokio = { workspace = true, features = ["rt", "time"] }
 
-[target.'cfg(unix)'.dev-dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
