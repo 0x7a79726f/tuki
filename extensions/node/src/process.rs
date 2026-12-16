@@ -5,6 +5,7 @@
 
 use std::time::Instant;
 
+use tuki_core::module_loader::source_map::{SourceMapSupport, SourceMaps};
 use tuki_core::{
     engine, scheduling, state, termination,
     values::{Array, Ctx, Function, Object, Result},
@@ -51,12 +52,38 @@ pub struct ProcessUmask;
 pub struct ProcessChdir;
 
 pub(crate) fn install(ctx: Ctx<'_>) -> Result<()> {
-    state::with_state(ctx, |state| {
+    let exec_argv = state::with_state(ctx, |state| {
         state.insert(ProcessClock(Instant::now()))?;
         state.insert(crate::process_signals::Subscriptions::default())?;
 
-        Ok(())
-    })
+        Ok(state
+            .get::<ProcessConfig>()
+            .map(|config| config.exec_argv.clone())
+            .unwrap_or_default())
+    })?;
+
+    let support = source_map_support(SourceMaps::support(ctx)?, &exec_argv);
+
+    SourceMaps::set_support(ctx, support)
+}
+
+/// Apply the source map flags in `exec_argv`. The last flag wins.
+fn source_map_support(mut support: SourceMapSupport, exec_argv: &[String]) -> SourceMapSupport {
+    for argument in exec_argv {
+        match argument.as_str() {
+            "--enable-source-maps" => {
+                support = SourceMapSupport {
+                    enabled: true,
+                    node_modules: true,
+                    generated_code: true,
+                };
+            }
+            "--no-enable-source-maps" => support.enabled = false,
+            _ => {}
+        }
+    }
+
+    support
 }
 
 fn elapsed(ctx: Ctx<'_>) -> Result<std::time::Duration> {

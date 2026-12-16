@@ -3610,6 +3610,7 @@ name = "tuki-core"
 version = "0.1.0"
 dependencies = [
  "ak",
+ "base64 0.23.1",
  "cc",
  "http",
  "libgc_rust",

@@ -315,7 +315,6 @@ throw `ERR_NOT_IMPLEMENTED`.
 
 Some exports exist so that code written for Node loads, but they do not have Node's effect:
 
-- The Node source map control APIs are incomplete: `getSourceMapsSupport()` reports support as disabled, `setSourceMapsSupport()` validates arguments without changing state, and `findSourceMap()` returns `undefined`. Tuki's own [native source mapping](#native-source-mapping) operates independently of these APIs.
 - `register()` and `registerHooks()` validate their arguments, warn once, and install no
   hooks.
 - There is no compile cache. `enableCompileCache()` returns the `FAILED` status,
@@ -327,6 +326,33 @@ Some exports exist so that code written for Node loads, but they do not have Nod
 Errors carry Node's codes: `MODULE_NOT_FOUND` with a require stack, `ERR_INVALID_ARG_TYPE`,
 `ERR_INVALID_ARG_VALUE`, `ERR_REQUIRE_ASYNC_MODULE`, `ERR_REQUIRE_CYCLE_MODULE`,
 `ERR_UNKNOWN_FILE_EXTENSION` for JSX, TSX, and declaration files. Native addon loading requires the Node-API extension.
+
+#### Source maps
+
+Stack traces are mapped through source maps. The maps Tuki creates when it transpiles
+TypeScript always apply. A JavaScript file can also name its own map with a
+`//# sourceMappingURL=` comment, either as a `data:application/json` URL or as a path
+relative to the file. Tuki reads such a map only when a stack trace or `findSourceMap()`
+needs it.
+
+Unlike Node, Tuki applies these external maps by default. Files under `node_modules` are
+skipped unless `nodeModules` is set. A map is recorded when its module loads, so a module
+loaded while support was off has no map.
+
+```js
+import { findSourceMap, setSourceMapsSupport } from 'node:module';
+
+setSourceMapsSupport(true, { nodeModules: true });
+
+const map = findSourceMap('/app/dist/server.js');
+console.log(map?.findEntry(10, 4));
+```
+
+`findSourceMap()` also returns the maps of transpiled TypeScript. `--enable-source-maps`
+and `process.setSourceMapsEnabled(true)` enable every option, including `nodeModules`.
+`--no-enable-source-maps` turns external maps off, and transpilation maps still apply.
+Workers read the flags from their `execArgv`. Tuki records `generatedCode` but does not map
+code created by `eval()` or `new Function()`.
 
 ### TypeScript CommonJS
 

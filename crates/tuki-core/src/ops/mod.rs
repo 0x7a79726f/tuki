@@ -17,7 +17,10 @@ use modules::{
     commonjs_lookup_paths, commonjs_require_module, commonjs_resolve, commonjs_resolve_extensions,
     is_builtin_module, register_webassembly_loader, strip_typescript_types,
 };
-use stack::{capture_stack_frames, map_stack_frames, stack_frames};
+use stack::{
+    capture_stack_frames, map_stack_frames, set_source_map_support, source_map_id,
+    source_map_payload, source_map_support, stack_frames,
+};
 
 generate_ops_module!(
     ops = [
@@ -39,6 +42,10 @@ generate_ops_module!(
         stack_frames,
         capture_stack_frames,
         map_stack_frames,
+        source_map_support,
+        set_source_map_support,
+        source_map_id,
+        source_map_payload,
         register_dom_exception,
     ],
     name = CoreOps

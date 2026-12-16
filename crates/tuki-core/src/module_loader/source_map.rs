@@ -6,16 +6,22 @@
 //! lives in the `tuki:core/stack` built-in.
 
 use std::{
-    cell::{OnceCell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::HashMap,
     ops::{ControlFlow, Range},
     rc::Rc,
 };
 
+use base64::{
+    Engine,
+    engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
+};
 use libjs_rust::api::{self, ErrorDataCell, Gc};
 use oxc_sourcemap::SourceMap;
+use tuki_url_native::Url;
 
 use crate::{
+    module_loader::identity,
     runtime::host,
     values::{Array, Ctx, Object, Result, Value},
 };
@@ -76,13 +82,22 @@ enum MapRecord {
         json: &'static str,
         prepared: OnceCell<Option<PreparedMap>>,
     },
-    Runtime(PreparedMap),
+    // Maps that Tuki produced while transpiling TypeScript.
+    Runtime {
+        id: u32,
+        map: PreparedMap,
+    },
+    // Maps that a `sourceMappingURL` comment links to.
+    External {
+        id: u32,
+        map: ExternalMap,
+    },
 }
 
 impl MapRecord {
-    fn prepared(&self) -> Option<&PreparedMap> {
+    fn prepared(&self, identity: &str, support: SourceMapSupport) -> Option<&PreparedMap> {
         match self {
-            Self::Runtime(map) => Some(map),
+            Self::Runtime { map, .. } => Some(map),
             Self::Embedded { json, prepared } => prepared
                 .get_or_init(|| {
                     let map = SourceMap::from_json_string(json).ok()?.into_owned();
@@ -90,8 +105,187 @@ impl MapRecord {
                     Some(PreparedMap::new(map))
                 })
                 .as_ref(),
+            Self::External { map, .. } if support.enabled => {
+                map.decoded(identity)?.prepared.as_ref()
+            }
+            Self::External { .. } => None,
         }
     }
+}
+
+struct DecodedMap {
+    // The payload with absolute `sources`, as `findSourceMap()` exposes it.
+    json: String,
+    prepared: Option<PreparedMap>,
+}
+
+/// A linked source map. It is read and decoded the first time a stack or
+/// `findSourceMap()` needs it.
+struct ExternalMap {
+    url: String,
+    line_lengths: Vec<u32>,
+    decoded: OnceCell<Option<DecodedMap>>,
+}
+
+impl ExternalMap {
+    fn decoded(&self, identity: &str) -> Option<&DecodedMap> {
+        self.decoded
+            .get_or_init(|| {
+                let json = linked_map_json(identity, &self.url)?;
+                let prepared = SourceMap::from_json_string(&json)
+                    .ok()
+                    .map(|map| PreparedMap::new(map.into_owned()));
+
+                Some(DecodedMap { json, prepared })
+            })
+            .as_ref()
+    }
+}
+
+/// Which source maps Tuki applies, as `module.setSourceMapsSupport()` configures them.
+/// TypeScript maps that Tuki creates itself always apply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SourceMapSupport {
+    /// Whether modules compiled from now on record their `sourceMappingURL`, and whether
+    /// recorded maps apply to stack traces.
+    pub enabled: bool,
+    /// Whether modules under `node_modules` record their maps too.
+    pub node_modules: bool,
+    /// Recorded for `module.getSourceMapsSupport()`. Code from `eval()` and
+    /// `new Function()` is never source mapped.
+    pub generated_code: bool,
+}
+
+impl Default for SourceMapSupport {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            node_modules: false,
+            generated_code: false,
+        }
+    }
+}
+
+const KEY: &str = "sourceMappingURL=";
+
+fn is_js_whitespace(character: char) -> bool {
+    (character.is_whitespace() && character != '\u{85}') || character == '\u{feff}'
+}
+
+/// The URL of the last `//# sourceMappingURL=` or `/*# sourceMappingURL=` comment, as
+/// Node's `/\/[*/]#\s+sourceMappingURL=([^\s]+)/g` finds it.
+fn source_mapping_url(source: &str) -> Option<&str> {
+    let mut end = source.len();
+
+    while let Some(index) = source[..end].rfind(KEY) {
+        end = index;
+
+        let before = source[..index].trim_end_matches(is_js_whitespace);
+        let url = &source[index + KEY.len()..];
+        let url = &url[..url.find(is_js_whitespace).unwrap_or(url.len())];
+
+        if before.len() < index
+            && (before.ends_with("//#") || before.ends_with("/*#"))
+            && !url.is_empty()
+        {
+            return Some(url);
+        }
+    }
+
+    None
+}
+
+/// Lengths of each line in UTF-16 code units, as Node reports them in
+/// `SourceMap.prototype.lineLengths`.
+fn line_lengths(source: &str) -> Vec<u32> {
+    source
+        .split(['\n', '\u{2028}', '\u{2029}'])
+        .map(|line| line.encode_utf16().count() as u32)
+        .collect()
+}
+
+fn is_under_node_modules(identity: &str) -> bool {
+    identity.contains("/node_modules/")
+}
+
+/// Read the map that `url` links to from the module at `identity`. Like Node, only
+/// `data:` URLs and relative file references are supported.
+fn linked_map_json(identity: &str, url: &str) -> Option<String> {
+    if let Ok(absolute) = Url::parse(url, None) {
+        if absolute.protocol() != "data:" {
+            return None;
+        }
+
+        let data = data_url_json(absolute.pathname())?;
+
+        return absolute_sources(identity, &data);
+    }
+
+    let map_url = Url::parse(url, Some(identity)).ok()?;
+    let path = identity::file_path(map_url.as_str()).ok()?;
+    let data = std::fs::read_to_string(path).ok()?;
+
+    absolute_sources(map_url.as_str(), &data)
+}
+
+fn data_url_json(path: &str) -> Option<String> {
+    let (format, data) = path.split_once(',')?;
+    let mut parameters = format.split(';');
+
+    if parameters.next() != Some("application/json") {
+        return None;
+    }
+
+    if format.rsplit(';').next() != Some("base64") {
+        return Some(data.to_owned());
+    }
+
+    // Buffer.from(data, 'base64') accepts missing padding.
+    let engine = GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        GeneralPurposeConfig::new()
+            .with_decode_padding_mode(DecodePaddingMode::Indifferent)
+            .with_decode_allow_trailing_bits(true),
+    );
+    let bytes = engine.decode(data).ok()?;
+
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Resolve `sourceRoot` and every source against `base`, as Node's `sourcesToAbsolute`
+/// does. Index maps have no `sources`, so they are not supported, as in Node.
+fn absolute_sources(base: &str, data: &str) -> Option<String> {
+    let mut payload: serde_json::Value = serde_json::from_str(data).ok()?;
+    let object = payload.as_object_mut()?;
+    let root = match object.get("sourceRoot") {
+        Some(serde_json::Value::String(root)) => root.clone(),
+        _ => String::new(),
+    };
+    let sources = object.get_mut("sources")?.as_array_mut()?;
+
+    for source in sources {
+        let Some(text) = source.as_str() else {
+            continue;
+        };
+        let joined = format!("{root}{text}");
+        let absolute = std::path::Path::new(&joined).is_absolute()
+            || joined.starts_with('/')
+            || (cfg!(windows) && joined.starts_with('\\'));
+        let url = if absolute {
+            identity::file_url(std::path::Path::new(&joined)).ok()?
+        } else {
+            Url::parse(&joined, Some(base)).ok()?
+        };
+
+        *source = serde_json::Value::String(url.as_str().to_owned());
+    }
+
+    object.insert(
+        "sourceRoot".into(),
+        serde_json::Value::String(String::new()),
+    );
+
+    serde_json::to_string(&payload).ok()
 }
 
 /// One-based code point columns of the characters outside the Basic Multilingual Plane,
@@ -142,6 +336,8 @@ pub(crate) struct SourceMapState {
     // CommonJS sources share their first line with the wrapper header.
     first_line_offsets: RefCell<HashMap<String, u32>>,
     astral_columns: RefCell<HashMap<String, AstralColumns>>,
+    support: Cell<SourceMapSupport>,
+    next_id: Cell<u32>,
 }
 
 /// A saved frame with a UTF-16, one-based position.
@@ -191,9 +387,20 @@ impl SourceMapState {
 
     fn map(&self, file: &str, line: u32, column: u32) -> Option<(String, u32, u32)> {
         let maps = self.maps.borrow();
-        let (source, line, column) = maps.get(file)?.prepared()?.lookup(line - 1, column - 1)?;
+        let record = maps.get(file)?;
+        let (source, line, column) = record
+            .prepared(file, self.support.get())?
+            .lookup(line - 1, column - 1)?;
 
         Some((source.to_owned(), line + 1, column + 1))
+    }
+
+    fn next_id(&self) -> u32 {
+        let id = self.next_id.get().wrapping_add(1);
+
+        self.next_id.set(id);
+
+        id
     }
 }
 
@@ -202,10 +409,13 @@ pub struct SourceMaps;
 
 impl SourceMaps {
     pub fn register(ctx: Ctx<'_>, identity: &str, map: SourceMap<'static>) -> Result<()> {
-        host::source_maps(ctx)?
-            .maps
-            .borrow_mut()
-            .insert(identity.into(), MapRecord::Runtime(PreparedMap::new(map)));
+        let state = host::source_maps(ctx)?;
+        let record = MapRecord::Runtime {
+            id: state.next_id(),
+            map: PreparedMap::new(map),
+        };
+
+        state.maps.borrow_mut().insert(identity.into(), record);
 
         Ok(())
     }
@@ -250,6 +460,89 @@ impl SourceMaps {
 
         Ok(())
     }
+
+    /// Record the map that a `sourceMappingURL` comment in `content`, the text of a file
+    /// module, links to. The map is read only when it is needed. A TypeScript map that
+    /// Tuki created for the module takes precedence.
+    pub(crate) fn register_linked_map(ctx: Ctx<'_>, identity: &str, content: &str) -> Result<()> {
+        let state = host::source_maps(ctx)?;
+        let support = state.support.get();
+        let mut maps = state.maps.borrow_mut();
+
+        if matches!(
+            maps.get(identity),
+            Some(MapRecord::Runtime { .. } | MapRecord::Embedded { .. })
+        ) {
+            return Ok(());
+        }
+
+        let applies = support.enabled
+            && identity::is_file_url(identity)
+            && (support.node_modules || !is_under_node_modules(identity));
+
+        match source_mapping_url(content).filter(|_| applies) {
+            Some(url) => {
+                let map = ExternalMap {
+                    url: url.to_owned(),
+                    line_lengths: line_lengths(content),
+                    decoded: OnceCell::new(),
+                };
+
+                maps.insert(
+                    identity.into(),
+                    MapRecord::External {
+                        id: state.next_id(),
+                        map,
+                    },
+                );
+            }
+            None => {
+                maps.remove(identity);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn support(ctx: Ctx<'_>) -> Result<SourceMapSupport> {
+        Ok(host::source_maps(ctx)?.support.get())
+    }
+
+    pub fn set_support(ctx: Ctx<'_>, support: SourceMapSupport) -> Result<()> {
+        host::source_maps(ctx)?.support.set(support);
+
+        Ok(())
+    }
+}
+
+/// The id of the map that `findSourceMap()` returns for a module URL. A new id means the
+/// module was compiled again with a different map.
+pub(crate) fn public_map_id(ctx: Ctx<'_>, url: &str) -> Result<Option<u32>> {
+    let state = host::source_maps(ctx)?;
+    let maps = state.maps.borrow();
+
+    Ok(match maps.get(url) {
+        Some(MapRecord::Runtime { id, .. }) => Some(*id),
+        Some(MapRecord::External { id, map }) => map.decoded(url).map(|_| *id),
+        _ => None,
+    })
+}
+
+/// The payload JSON and generated line lengths of the map that `findSourceMap()` returns.
+pub(crate) fn public_map_payload(
+    ctx: Ctx<'_>,
+    url: &str,
+) -> Result<Option<(String, Option<Vec<u32>>)>> {
+    let state = host::source_maps(ctx)?;
+    let maps = state.maps.borrow();
+
+    Ok(match maps.get(url) {
+        Some(MapRecord::Runtime { map, .. }) => Some((map.map.to_json_string(), None)),
+        Some(MapRecord::External { map, .. }) => map
+            .decoded(url)
+            .map(|decoded| (decoded.json.clone(), Some(map.line_lengths.clone()))),
+        _ => None,
+    })
 }
 
 fn frames_object<'js>(ctx: Ctx<'js>, frames: impl Iterator<Item = Frame>) -> Result<Object<'js>> {

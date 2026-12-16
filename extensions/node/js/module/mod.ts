@@ -1,5 +1,12 @@
 import { builtinModules, createRequire, isBuiltin, Module, runMainFile } from 'tuki:core/commonjs';
-import { commonjsBuiltin, stripTypescriptTypes } from 'tuki:core/ops';
+import {
+    commonjsBuiltin,
+    setSourceMapSupport,
+    sourceMapId,
+    sourceMapPayload,
+    sourceMapSupport,
+    stripTypescriptTypes,
+} from 'tuki:core/ops';
 import { primordials } from 'tuki:core/primordials';
 import {
     codedError,
@@ -26,7 +33,13 @@ const {
     ObjectCreate,
     ObjectFreeze,
     ReflectApply,
+    RegExpPrototypeExec,
+    Map,
+    MapPrototypeDelete,
+    MapPrototypeGet,
+    MapPrototypeSet,
     StringPrototypeCharAt,
+    StringPrototypeIncludes,
     StringPrototypeIndexOf,
     StringPrototypeSlice,
     StringPrototypeSplit,
@@ -64,42 +77,100 @@ function warnOnce(key: string, message: string, type = 'Warning', code: string =
     }
 }
 
-// Tuki does not map stack traces through source maps, so support stays disabled, which
-// is Node's default without --enable-source-maps.
-const sourceMapsSupport = ObjectFreeze({
-    __proto__: null,
-    enabled: false,
-    nodeModules: false,
-    generatedCode: false,
-});
+let sourceMapsSupport = supportObject(sourceMapSupport());
 
+function supportObject([enabled, nodeModules, generatedCode]: boolean[]) {
+    return ObjectFreeze({ __proto__: null, enabled, nodeModules, generatedCode });
+}
+
+/** The same frozen object until the support changes, as in Node. */
 export function getSourceMapsSupport() {
+    const current = sourceMapSupport();
+
+    if (
+        current[0] !== sourceMapsSupport.enabled ||
+        current[1] !== sourceMapsSupport.nodeModules ||
+        current[2] !== sourceMapsSupport.generatedCode
+    ) {
+        sourceMapsSupport = supportObject(current);
+    }
+
     return sourceMapsSupport;
 }
 
-/** Validates like Node. Support stays disabled because Tuki cannot remap stack traces. */
-export function setSourceMapsSupport(enabled: unknown, options?: unknown): void {
+/**
+ * Choose whether modules compiled from now on record the maps their `sourceMappingURL`
+ * comments link to, and whether stack traces use recorded maps. Tuki's own TypeScript
+ * maps always apply.
+ */
+export function setSourceMapsSupport(enabled: unknown, options: unknown = {}): void {
     validateBoolean(enabled, 'enabled');
+    validateObject(options, 'options');
 
-    if (options !== undefined) {
-        validateObject(options, 'options');
+    const { nodeModules = false, generatedCode = false } = options as {
+        nodeModules?: unknown;
+        generatedCode?: unknown;
+    };
 
-        const { nodeModules = false, generatedCode = false } = options as {
-            nodeModules?: unknown;
-            generatedCode?: unknown;
-        };
-
-        validateBoolean(nodeModules, 'options.nodeModules');
-        validateBoolean(generatedCode, 'options.generatedCode');
-    }
+    validateBoolean(nodeModules, 'options.nodeModules');
+    validateBoolean(generatedCode, 'options.generatedCode');
+    setSourceMapSupport(enabled, nodeModules, generatedCode);
 }
 
-/**
- * Node caches source maps only while source map support is enabled and returns
- * undefined otherwise, without validating its argument.
- */
-export function findSourceMap(_path: unknown): undefined {
-    return undefined;
+const leadingProtocol = /^\w+:\/\//;
+const sourceMapCache = new Map<string, { id: number; sourceMap: SourceMap }>();
+
+function isUnderNodeModules(path: string): boolean {
+    return (
+        StringPrototypeIncludes(path, '/node_modules/') ||
+        (process.platform === 'win32' && StringPrototypeIncludes(path, '\\node_modules\\'))
+    );
+}
+
+/** The source map of a module, by file path or URL. Node returns undefined for any failure. */
+export function findSourceMap(sourceURL: unknown): SourceMap | undefined {
+    if (typeof sourceURL !== 'string' || StringPrototypeStartsWith(sourceURL, 'node:')) {
+        return undefined;
+    }
+
+    if (!getSourceMapsSupport().nodeModules && isUnderNodeModules(sourceURL)) {
+        return undefined;
+    }
+
+    let key = sourceURL;
+
+    if (RegExpPrototypeExec(leadingProtocol, key) === null) {
+        try {
+            key = url().pathToFileURL(key).href;
+        } catch {
+            return undefined;
+        }
+    }
+
+    const id = sourceMapId(key);
+
+    if (id === undefined) {
+        MapPrototypeDelete(sourceMapCache, key);
+        return undefined;
+    }
+
+    const cached = MapPrototypeGet(sourceMapCache, key);
+
+    if (cached !== undefined && cached.id === id) {
+        return cached.sourceMap;
+    }
+
+    const payload = sourceMapPayload(key);
+
+    if (payload === undefined) {
+        return undefined;
+    }
+
+    const sourceMap = new SourceMap(JSONParse(payload[0]), { lineLengths: payload[1] });
+
+    MapPrototypeSet(sourceMapCache, key, { id, sourceMap });
+
+    return sourceMap;
 }
 
 export const constants = ObjectFreeze({

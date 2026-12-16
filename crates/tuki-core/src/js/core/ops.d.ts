@@ -43,6 +43,17 @@ declare module 'tuki:core/ops' {
     export function captureStackFrames(constructorOpt: unknown, limit: number): StackFrame[];
     export function mapStackFrames(frames: StackFrame[]): StackFrame[];
 
+    /** `[enabled, nodeModules, generatedCode]`. */
+    export function sourceMapSupport(): [boolean, boolean, boolean];
+    export function setSourceMapSupport(
+        enabled: boolean,
+        nodeModules: boolean,
+        generatedCode: boolean,
+    ): void;
+    /** The id of the map recorded for a module URL. It changes when the module is recompiled. */
+    export function sourceMapId(url: string): number | undefined;
+    export function sourceMapPayload(url: string): [string, number[] | undefined] | undefined;
+
     /** Give structured serialization the interfaces and the WeakMap of internal slots. */
     export function registerDomException(
         domException: Function,

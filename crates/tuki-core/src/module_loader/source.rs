@@ -313,6 +313,7 @@ pub(crate) fn declare_javascript(
     javascript: &str,
 ) -> values::Result<Gc<Module>> {
     SourceMaps::register_source(ctx, identity, javascript)?;
+    SourceMaps::register_linked_map(ctx, identity, javascript)?;
 
     let code = SourceCode::create(utf16(identity), utf16(javascript));
     let module = SourceTextModule::parse(ctx.vm(), code, ctx.realm()?, identity)

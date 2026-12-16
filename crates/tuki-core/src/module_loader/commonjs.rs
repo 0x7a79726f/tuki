@@ -367,6 +367,7 @@ pub(crate) fn compile_wrapper<'js>(
 
     SourceMaps::register_first_line_offset(ctx, identity, WRAPPER_HEADER.len() as u32)?;
     SourceMaps::register_source(ctx, identity, &wrapped)?;
+    SourceMaps::register_linked_map(ctx, identity, &javascript)?;
 
     let script = Script::parse_with_filename(ctx.vm(), &utf16(&wrapped), ctx.realm()?, identity)
         .map_err(|errors| evaluation::parse_error(identity, &errors))?;

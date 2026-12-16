@@ -21,7 +21,8 @@
     "tests/modules/packages/fixtures/json-modules-are-data-with-one-default-export-and-stable-identity/malformed.json",
     "tests/modules/packages/fixtures/package-types-explicit-extensions-and-ambiguous-dependencies-explicit-cjs/node_modules/explicit-cjs/index.cjs",
     "tests/modules/typescript/fixtures/parser-diagnostics-*/broken.ts",
-    "tests/modules/esm/fixtures/unicode-columns-and-console-trace-map-to-original-typescript/unicode.ts"
+    "tests/modules/esm/fixtures/unicode-columns-and-console-trace-map-to-original-typescript/unicode.ts",
+    "tests/node/module/fixtures/source-maps/*.{cjs,mjs}"
   ],
   "overrides": [
     {

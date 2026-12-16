@@ -27,8 +27,13 @@ import { EventEmitter } from 'node:events';
 import { activeDomain, setActiveDomain, dispatchDomainError } from 'tuki:node/domain-context';
 import { getStdio } from 'tuki:node/stdio-config';
 import { setWarningEmitter } from 'tuki:node/warnings';
-import { commonjsBuiltin, isBuiltinModule } from 'tuki:core/ops';
-import { rethrowUvException } from 'tuki:node/errors';
+import {
+    commonjsBuiltin,
+    isBuiltinModule,
+    setSourceMapSupport,
+    sourceMapSupport,
+} from 'tuki:core/ops';
+import { rethrowUvException, validateBoolean } from 'tuki:node/errors';
 import { primordials } from 'tuki:core/primordials';
 
 const {
@@ -607,6 +612,13 @@ const processProperties = {
     },
     get channel() {
         return channel;
+    },
+    get sourceMapsEnabled() {
+        return sourceMapSupport()[0];
+    },
+    setSourceMapsEnabled(enabled: unknown): void {
+        validateBoolean(enabled, 'enabled');
+        setSourceMapSupport(enabled, enabled, enabled);
     },
     argv,
     argv0,

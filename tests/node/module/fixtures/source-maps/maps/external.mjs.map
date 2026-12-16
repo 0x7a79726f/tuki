@@ -1,0 +1,13 @@
+{
+    "version": 3,
+    "file": "external.mjs",
+    "sourceRoot": "../src/",
+    "sources": [
+        "external.ts"
+    ],
+    "sourcesContent": [
+        "// original\n"
+    ],
+    "names": [],
+    "mappings": "AAOA;EACM;AACN"
+}

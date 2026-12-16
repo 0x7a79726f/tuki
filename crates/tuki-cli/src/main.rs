@@ -32,6 +32,14 @@ struct Cli {
     #[arg(long)]
     expose_gc: bool,
 
+    /// Apply linked source maps in node_modules and generated code too
+    #[arg(long, overrides_with = "no_enable_source_maps")]
+    enable_source_maps: bool,
+
+    /// Ignore sourceMappingURL comments (TypeScript maps still apply)
+    #[arg(long, overrides_with = "enable_source_maps")]
+    no_enable_source_maps: bool,
+
     /// SQLite file used by localStorage
     #[arg(long, value_name = "FILE")]
     localstorage_file: Option<String>,
@@ -211,6 +219,8 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
     }
     for (enabled, flag) in [
         (cli.expose_gc, "--expose-gc"),
+        (cli.enable_source_maps, "--enable-source-maps"),
+        (cli.no_enable_source_maps, "--no-enable-source-maps"),
         (cli.no_warnings, "--no-warnings"),
         (cli.trace_warnings, "--trace-warnings"),
         (cli.no_deprecation, "--no-deprecation"),
