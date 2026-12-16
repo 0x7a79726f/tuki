@@ -1042,7 +1042,10 @@ fn inline_require_resolves_from_current_directory() {
     let directory = fixture.0.parent().unwrap();
 
     for (code, expected) in [
-        ("console.log(require('./main.cjs'), typeof os.EOL)", "42 string\n"),
+        (
+            "console.log(require('./main.cjs'), typeof os.EOL)",
+            "42 string\n",
+        ),
         ("await 0; console.log(typeof os.EOL)", "string\n"),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_tuki"))

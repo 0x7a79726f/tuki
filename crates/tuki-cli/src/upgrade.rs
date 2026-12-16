@@ -227,9 +227,8 @@ async fn upgrade(requested: Option<&str>, force: bool) -> Result<()> {
         Some(version) => format!("{API}/tags/v{version}"),
         None => format!("{API}/latest"),
     };
-    let release: Value = serde_json::from_slice(
-        &download(&client, &endpoint, 2 * 1024 * 1024, false).await?,
-    )?;
+    let release: Value =
+        serde_json::from_slice(&download(&client, &endpoint, 2 * 1024 * 1024, false).await?)?;
     if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
         return Err("release is not a published stable release".into());
     }
