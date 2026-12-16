@@ -55,6 +55,5 @@ Deno's Node-API implementation: https://github.com/denoland/deno/tree/main/ext/n
 Deno's V8 handles, weak references, task dispatch, and export list were design
 references. The LibJS implementation was written independently without copying Deno source.
 
-
 Node's public Node-API headers define the ABI signatures, layouts and statuses:
 https://github.com/nodejs/node/tree/main/src.

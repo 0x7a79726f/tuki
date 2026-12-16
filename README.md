@@ -44,10 +44,10 @@ Save the following as `server.ts`:
 import { serve } from 'tuki:http';
 
 const server = serve({
-  port: 3000,
-  fetch() {
-    return new Response('Hello from Tuki');
-  },
+    port: 3000,
+    fetch() {
+        return new Response('Hello from Tuki');
+    },
 });
 
 console.log(server.url.href);
