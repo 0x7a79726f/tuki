@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
+import type { CSSProperties } from 'react';
 import {
     InstallCommand,
     CodeDemo,
@@ -14,16 +15,16 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 function HeroArtwork() {
     return (
-        <div className="tuki-hero-artwork" aria-hidden="true">
-            <Image
-                src={basePath + '/artwork.webp'}
-                alt=""
-                fill
-                sizes="(max-width: 1328px) 100vw, 1280px"
-                unoptimized
-                priority
-            />
-        </div>
+        <div
+            className="tuki-hero-artwork"
+            aria-hidden="true"
+            style={
+                {
+                    '--tk-artwork-light': `url(${basePath}/artwork-light.webp)`,
+                    '--tk-artwork-dark': `url(${basePath}/artwork.webp)`,
+                } as CSSProperties
+            }
+        />
     );
 }
 

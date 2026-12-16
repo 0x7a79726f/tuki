@@ -46,11 +46,24 @@
     flex-shrink: 0;
     margin: -20px 0 -22px;
     pointer-events: none;
+    mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+}
+.tuki-hero-artwork::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: var(--tk-artwork-light);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    mask-image: linear-gradient(to bottom, #000 75%, transparent 100%);
+}
+.dark .tuki-hero-artwork {
     mask-image: radial-gradient(ellipse 63% 65% at 50% 48%, #000 42%, #000d 65%, transparent 100%);
 }
-.tuki-hero-artwork img {
-    object-fit: cover;
-    object-position: center 46%;
+.dark .tuki-hero-artwork::before {
+    background-image: var(--tk-artwork-dark);
+    background-position: center 46%;
     mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
 }
 .tuki-hero h1 {
