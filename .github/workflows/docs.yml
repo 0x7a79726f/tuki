@@ -96,7 +96,49 @@ jobs:
           # tuki run redirects node invocations in package scripts and their children.
           tuki run prebuild
           tuki run build
-          tuki run check:export
+          tuki run check:export || {
+            status=$?
+            echo "::group::Static export diagnostics"
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          for directory in ("out", ".next/server/app", ".next/server/pages"):
+              root = Path(directory)
+              files = sorted(root.rglob("*.html"))
+              print(f"{directory}: {len(files)} HTML files")
+              for file in files[:10]:
+                  print(f"  {file} ({file.stat().st_size} bytes)")
+
+          for filename in (".next/prerender-manifest.json", ".next/export-detail.json"):
+              path = Path(filename)
+              if path.is_file():
+                  data = json.loads(path.read_text())
+                  if "routes" in data:
+                      print(f"{filename}: {len(data['routes'])} routes, {len(data.get('notFoundRoutes', []))} not-found routes")
+                      print("  Sample routes:", list(data["routes"])[:10])
+                  else:
+                      print(f"{filename}: {data}")
+
+          for filename in ("out/index.html", "out/docs/index.html", "out/benchmarks/index.html"):
+              print(f"{filename}: exists={Path(filename).is_file()}")
+          PY
+            tuki -e '
+              const fs = require("node:fs");
+              const path = require("node:path");
+              for (const name of ["/", "/docs", "/benchmarks"]) {
+                const file = path.join(process.cwd(), "out", name, "index.html");
+                try {
+                  const info = await fs.promises.stat(file);
+                  console.log(file, info.mode, info.isFile());
+                } catch (error) {
+                  console.log(file, error.code, error.message);
+                }
+              }
+            ' || true
+            echo "::endgroup::"
+            exit "$status"
+          }
       - uses: actions/upload-pages-artifact@v3
         if: steps.check.outputs.enabled == 'true'
         with:
