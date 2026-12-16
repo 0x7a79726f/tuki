@@ -405,52 +405,37 @@ export function BenchmarkPreview() {
     const dataset = catalog?.datasets
         .filter(
             (entry) =>
-                !entry.historical &&
-                entry.operations.some(
-                    (operation) =>
-                        operation.values.filter(
-                            (value) =>
-                                !value.clientLimited &&
-                                Number.isFinite(value.median) &&
-                                value.median >= 0,
-                        ).length > 1,
-                ),
+                entry.id === 'http-release-native-default-wrk' &&
+                entry.kind === 'http' &&
+                !entry.historical,
         )
         .sort((a, b) => (b.recordedAt ?? '').localeCompare(a.recordedAt ?? ''))[0];
     const operation = dataset?.operations.find(
-        (entry) =>
-            entry.values.filter(
-                (value) =>
-                    !value.clientLimited && Number.isFinite(value.median) && value.median >= 0,
-            ).length > 1,
+        (entry) => entry.metric === 'successfulRps' && entry.connections === 100,
     );
-    if (!dataset || !operation) {
+    const values = (operation?.values ?? [])
+        .filter(
+            (value) =>
+                !value.clientLimited && Number.isFinite(value.median) && value.median >= 0,
+        )
+        .sort((a, b) => a.runtime.localeCompare(b.runtime));
+    if (!dataset || !operation || values.length < 2) {
         return (
             <p className="tuki-benchmark-empty" role="status">
                 {failed
                     ? 'Benchmark catalog unavailable'
                     : catalog
-                      ? 'No current comparable measurements published'
+                      ? 'No current comparable HTTP throughput measurements published'
                       : 'Loading published benchmarks…'}
             </p>
         );
     }
-    const values = operation.values.filter(
-        (value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0,
-    );
     const maximum = Math.max(1, ...values.map((value) => value.median));
     return (
         <figure className="tuki-benchmark-preview">
             <figcaption>
-                <strong>{operation.label}</strong>
-                <span>
-                    Median {operation.unit}
-                    {operation.direction === 'higher'
-                        ? ' · Higher is better'
-                        : operation.direction === 'lower'
-                          ? ' · Lower is better'
-                          : ''}
-                </span>
+                <strong>Successful HTTP requests</strong>
+                <span>Median {operation.unit} · 100 concurrent connections · Higher is better</span>
             </figcaption>
             {values.map((value) => (
                 <div
@@ -469,8 +454,14 @@ export function BenchmarkPreview() {
             ))}
             <p>
                 {dataset.platform} · {dataset.recordedAt?.slice(0, 10) ?? 'Date not recorded'} ·{' '}
-                {dataset.rounds} rounds
+                {dataset.rounds} rounds · wrk, native HTTP APIs
             </p>
+            {values.length < Object.keys(dataset.binaries).length && (
+                <p>
+                    Runtimes without valid comparable measurements are omitted. See all benchmarks
+                    for details.
+                </p>
+            )}
         </figure>
     );
 }

@@ -340,7 +340,7 @@ export default function HomePage() {
                 <section className="tuki-benchmarks" aria-labelledby="benchmarks-title">
                     <div className="tuki-section-heading">
                         <h2 id="benchmarks-title">Benchmarks</h2>
-                        <p>Compare release binaries using published workload measurements.</p>
+                        <p>Compare HTTP server throughput using published release measurements.</p>
                     </div>
                     <BenchmarkPreview />
                     <div className="tuki-report-links">
