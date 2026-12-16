@@ -287,8 +287,11 @@ and `all` selections, plus weekly all-suite measurements. Shard and filter apply
 Node and WPT. The benchmark job runs URL/startup and native HTTP comparisons against
 Node, Bun, and Deno on its own runner. Executable versions and hashes are recorded. It builds one binary for all shards, verifies cached
 sources, and runs tests offline in containers without network access or publishing
-credentials. No compatibility test receives the checkout token, host home, proxies,
-`NODE_OPTIONS`, or registry credentials. Local execution uses controlled environments and
+credentials. The container runs as the runner's user and group, without root or Linux
+capabilities. The image defines an account for those IDs, because `os.userInfo()` and
+`os.homedir()` read the account database and fail in both runtimes without an entry. No
+compatibility test receives the checkout token, host home, proxies, `NODE_OPTIONS`, or
+registry credentials. Local execution uses controlled environments and
 temporary directories. These are not an operating-system security sandbox.
 
 Compatibility failures become report data. Orchestration failures still fail the job.

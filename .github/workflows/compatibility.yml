@@ -99,7 +99,14 @@ jobs:
         run: node tests/compatibility/acquire.mjs "$SUITE"
       - name: Prepare isolated execution image
         if: matrix.suite == 'node' || matrix.suite == 'wpt'
-        run: docker build -t tuki-compatibility -f tests/compatibility/Dockerfile tests/compatibility
+        run: |
+          # The image defines an account for the runner's IDs, which the container runs as.
+          docker build -t tuki-compatibility \
+            --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" \
+            -f tests/compatibility/Dockerfile tests/compatibility
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --user "$(id -u):$(id -g)" tuki-compatibility \
+            node -e "const { userInfo } = require('node:os'); console.log(userInfo().username)"
       - name: Classify and execute the complete shard offline
         if: matrix.suite == 'node' || matrix.suite == 'wpt'
         env:
