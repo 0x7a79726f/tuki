@@ -3,7 +3,6 @@ import { capture, inContext } from 'tuki:core/async_context';
 import type { Context } from 'tuki:core/async_context';
 import { Duplex } from 'node:stream';
 import { enumerableMethods } from 'tuki:node-stream/core';
-import { Buffer } from 'node:buffer';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { codedError, invalidArgType } from 'tuki:node/errors';
@@ -30,7 +29,7 @@ import {
 import type * as tcp from 'tuki:tcp/private';
 import { platform } from 'tuki:node/process-core';
 import { processUptime } from 'tuki:node/ops';
-import { fromBytes } from 'tuki:node/buffer';
+import { bufferConcat, bufferFrom, fromBytes } from 'tuki:node/buffer';
 import type { PreparedTLS } from 'tuki:tls/private';
 import {
     addressObject,
@@ -483,7 +482,7 @@ export class Socket extends Duplex {
         const handle = source.#handle;
         if (handle === null || source.#local === undefined || source.#remote === undefined)
             throw closedError();
-        const prefix = Buffer.concat(source.#upgradePrefix);
+        const prefix = bufferConcat(source.#upgradePrefix);
         source.#upgradePrefix = [];
         source.#handle = null;
         let connection: tcp.Connection;
@@ -668,7 +667,7 @@ export class Socket extends Duplex {
         };
         let pending: void | Promise<void>;
         try {
-            const data = typeof chunk === 'string' ? Buffer.from(chunk, encoding) : tcpBytes(chunk);
+            const data = typeof chunk === 'string' ? bufferFrom(chunk, encoding) : tcpBytes(chunk);
             const handle = this.#handle;
             pending =
                 handle === null ? this.#writeAfterConnect(data) : this.#writeReady(handle, data);

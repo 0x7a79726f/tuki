@@ -1,6 +1,6 @@
 import net from 'node:net';
 import tls from 'node:tls';
-import { Buffer } from 'node:buffer';
+import { bufferAlloc, bufferFrom, bufferConcat, bufferIsBuffer, bufferToString } from 'tuki:node/buffer';
 import { Readable, Writable } from 'node:stream';
 import { enumerableMethods } from 'tuki:node-stream/core';
 import { EventEmitter } from 'node:events';
@@ -405,27 +405,27 @@ export class OutgoingMessage extends Writable {
         return head;
     }
     protected frame(chunk: any): any {
-        if (!this.bodyAllowed) return Buffer.alloc(0);
-        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        if (!this.bodyAllowed) return bufferAlloc(0);
+        const bytes = bufferIsBuffer(chunk) ? chunk : bufferFrom(chunk);
         this.written += bytes.length;
         if (this.expected !== undefined && this.written > this.expected)
             throw httpError('ERR_HTTP_CONTENT_LENGTH_MISMATCH', 'Content-Length exceeded');
         return this.chunked && bytes.length
-            ? Buffer.concat([
-                  Buffer.from(NumberPrototypeToString(bytes.length, 16) + '\r\n'),
+            ? bufferConcat([
+                  bufferFrom(NumberPrototypeToString(bytes.length, 16) + '\r\n'),
                   bytes,
-                  Buffer.from('\r\n'),
+                  bufferFrom('\r\n'),
               ])
             : bytes;
     }
     protected finishBytes(): any {
         if (this.expected !== undefined && this.expected !== this.written)
             throw httpError('ERR_HTTP_CONTENT_LENGTH_MISMATCH', 'Content-Length mismatch');
-        if (!this.chunked) return Buffer.alloc(0);
+        if (!this.chunked) return bufferAlloc(0);
         let text = '0\r\n';
         for (let i = 0; i < this.outgoingTrailers.length; i += 2)
             text += this.outgoingTrailers[i] + ': ' + this.outgoingTrailers[i + 1] + '\r\n';
-        return Buffer.from(text + '\r\n', 'latin1');
+        return bufferFrom(text + '\r\n', 'latin1');
     }
     addTrailers(headers: any): void {
         const names = ObjectKeys(headers);
@@ -528,7 +528,7 @@ export class ServerResponse extends OutgoingMessage {
             // A complete response needs neither chunk framing nor a terminal
             // write. Encode strings once and pass those bytes to Writable.end.
             if (typeof chunk === 'string') {
-                chunk = Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined);
+                chunk = bufferFrom(chunk, typeof encoding === 'string' ? encoding : undefined);
             }
             // Like Node, the implicit length does not go through setHeader().
             MapPrototypeSet(this.headers, 'content-length', [
@@ -921,7 +921,7 @@ export class ClientRequest extends OutgoingMessage {
             );
         }
         if (opts.auth !== undefined && !this.hasHeader('authorization'))
-            this.setHeader('Authorization', 'Basic ' + Buffer.from(opts.auth).toString('base64'));
+            this.setHeader('Authorization', 'Basic ' + ReflectApply(bufferToString, bufferFrom(opts.auth), ['base64']));
         if (callback) this.once('response', callback);
         this.timeoutValue = opts.timeout;
         this.ready = new Promise((resolve, reject) =>

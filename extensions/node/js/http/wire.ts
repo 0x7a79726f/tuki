@@ -1,6 +1,12 @@
 // HTTP/1 message framing over an existing Node socket. Head parsing is native.
-import { Buffer } from 'node:buffer';
-import { bufferAllocUnsafe } from 'tuki:node/buffer';
+import {
+    bufferAlloc,
+    bufferAllocUnsafe,
+    bufferConcat,
+    bufferIndexOf,
+    bufferSubarray,
+    bufferToString,
+} from 'tuki:node/buffer';
 import { primordials } from 'tuki:core/primordials';
 import { parseHead, encodeHead } from 'tuki:http/ops';
 
@@ -22,6 +28,8 @@ const {
     StringPrototypeTrim,
     TypedArrayByteLength,
     TypedArraySet,
+    ReflectApply,
+    TypedArrayLength,
 } = primordials;
 const headerNamePattern = /^[!#$%&'*+\-.^_\x60|~0-9A-Za-z]+$/;
 const invalidHeaderValuePattern = /[^\t\x20-\x7e\x80-\xff]/;
@@ -29,7 +37,7 @@ const decimalPattern = /^[0-9]+$/;
 const hexPattern = /^[0-9a-fA-F]+$/;
 
 export const maxHeaderSize = 16 * 1024;
-const emptyBuffer = Buffer.alloc(0);
+const emptyBuffer = bufferAlloc(0);
 export function httpError(code: string, message: string): Error {
     const error: any = new Error(message);
     error.code = code;
@@ -206,7 +214,7 @@ export type Head = {
 type Body = { message: any; mode: 'none' | 'length' | 'chunked' | 'eof'; length?: number };
 
 export class Parser {
-    private buffer = Buffer.alloc(0);
+    private buffer = bufferAlloc(0);
     private mode = 'head';
     private remaining = 0;
     private body: any;
@@ -217,7 +225,7 @@ export class Parser {
     private eof = false;
     private onData = (bytes: any) => {
         if (this.stopped) return;
-        this.buffer = this.buffer.length === 0 ? bytes : Buffer.concat([this.buffer, bytes]);
+        this.buffer = TypedArrayLength(this.buffer) === 0 ? bytes : bufferConcat([this.buffer, bytes]);
         if (this.blocked) this.pauseSocket();
         else this.pump();
     };
@@ -241,9 +249,9 @@ export class Parser {
         this.socket.removeListener('data', this.onData);
         this.socket.removeListener('end', this.onEnd);
         const head = this.buffer;
-        this.buffer = Buffer.alloc(0);
+        this.buffer = bufferAlloc(0);
         // The shared empty buffer must not reach user code.
-        return head === emptyBuffer ? Buffer.alloc(0) : head;
+        return head === emptyBuffer ? bufferAlloc(0) : head;
     }
     // The socket is paused only when data arrives while parsing is blocked. A client rarely
     // sends its next request before the current response ends, and pausing a socket
@@ -266,14 +274,14 @@ export class Parser {
         this.socket.pause();
     }
     private consume(n: number): any {
-        const bytes = this.buffer.subarray(0, n);
+        const bytes = ReflectApply(bufferSubarray, this.buffer, [0, n]);
         this.skip(n);
         return bytes;
     }
     // Drops bytes without creating a view of them. Creating views is expensive in LibJS,
     // and a request usually leaves nothing behind its head.
     private skip(n: number): void {
-        this.buffer = n === this.buffer.length ? emptyBuffer : this.buffer.subarray(n);
+        this.buffer = n === TypedArrayLength(this.buffer) ? emptyBuffer : ReflectApply(bufferSubarray, this.buffer, [n]);
     }
     private push(n: number): void {
         if (n === 0) return;
@@ -297,16 +305,16 @@ export class Parser {
         try {
             while (!this.stopped && !this.blocked) {
                 if (this.mode === 'head') {
-                    if (this.buffer.length === 0) break;
+                    if (TypedArrayLength(this.buffer) === 0) break;
                     // Limit bytes passed to the native parser, including on partial heads.
                     const parsed = parseHead(
-                        this.buffer.length <= this.limit + 1
+                        TypedArrayLength(this.buffer) <= this.limit + 1
                             ? this.buffer
-                            : this.buffer.subarray(0, this.limit + 1),
+                            : ReflectApply(bufferSubarray, this.buffer, [0, this.limit + 1]),
                         this.response,
                     );
                     if (parsed === undefined) {
-                        if (this.buffer.length > this.limit)
+                        if (TypedArrayLength(this.buffer) > this.limit)
                             throw httpError('HPE_HEADER_OVERFLOW', 'HTTP header too large');
                         break;
                     }
@@ -338,28 +346,26 @@ export class Parser {
                         else this.mode = 'chunk-crlf';
                         continue;
                     }
-                    if (this.buffer.length === 0) break;
-                    const n = MathMin(this.remaining, this.buffer.length, 64 * 1024);
+                    if (TypedArrayLength(this.buffer) === 0) break;
+                    const n = MathMin(this.remaining, TypedArrayLength(this.buffer), 64 * 1024);
                     this.remaining -= n;
                     this.push(n);
                 } else if (this.mode === 'eof') {
-                    if (!this.buffer.length) {
+                    if (!TypedArrayLength(this.buffer)) {
                         if (this.eof) this.complete();
                         break;
                     }
-                    this.push(MathMin(this.buffer.length, 64 * 1024));
+                    this.push(MathMin(TypedArrayLength(this.buffer), 64 * 1024));
                 } else if (this.mode === 'chunked') {
-                    const end = this.buffer.indexOf('\r\n');
+                    const end = ReflectApply(bufferIndexOf, this.buffer, ['\r\n']);
                     if (end < 0) {
-                        if (this.buffer.length > 1024)
+                        if (TypedArrayLength(this.buffer) > 1024)
                             throw httpError('HPE_INVALID_CHUNK_SIZE', 'Chunk size too long');
                         break;
                     }
                     if (end > 1024)
                         throw httpError('HPE_INVALID_CHUNK_SIZE', 'Chunk size too long');
-                    const line = this.consume(end + 2)
-                        .subarray(0, end)
-                        .toString('latin1');
+                    const line = ReflectApply(bufferToString, this.consume(end + 2), ['latin1', 0, end]);
                     const size = StringPrototypeSplit(line, ';', 1)[0];
                     const n = NumberParseInt(size, 16);
                     if (RegExpPrototypeExec(hexPattern, size) === null || !NumberIsSafeInteger(n))
@@ -367,28 +373,26 @@ export class Parser {
                     this.remaining = n;
                     this.mode = n === 0 ? 'trailers' : 'chunk-data';
                 } else if (this.mode === 'chunk-crlf') {
-                    if (this.buffer.length < 2) break;
-                    if (this.consume(2).toString('latin1') !== '\r\n')
+                    if (TypedArrayLength(this.buffer) < 2) break;
+                    if (ReflectApply(bufferToString, this.consume(2), ['latin1']) !== '\r\n')
                         throw httpError('HPE_INVALID_CHUNK_SIZE', 'Invalid chunk terminator');
                     this.mode = 'chunked';
                 } else if (this.mode === 'trailers') {
-                    if (this.buffer.length >= 2 && this.buffer[0] === 13 && this.buffer[1] === 10) {
+                    if (TypedArrayLength(this.buffer) >= 2 && this.buffer[0] === 13 && this.buffer[1] === 10) {
                         this.skip(2);
                         this.complete();
                         continue;
                     }
-                    const end = this.buffer.indexOf('\r\n\r\n');
+                    const end = ReflectApply(bufferIndexOf, this.buffer, ['\r\n\r\n']);
                     if (end < 0) {
-                        if (this.buffer.length > this.limit)
+                        if (TypedArrayLength(this.buffer) > this.limit)
                             throw httpError('HPE_HEADER_OVERFLOW', 'Trailers too large');
                         break;
                     }
                     if (end > this.limit)
                         throw httpError('HPE_HEADER_OVERFLOW', 'Trailers too large');
                     const lines = StringPrototypeSplit(
-                        this.consume(end + 4)
-                            .subarray(0, end)
-                            .toString('latin1'),
+                        ReflectApply(bufferToString, this.consume(end + 4), ['latin1', 0, end]),
                         '\r\n',
                     );
                     const pairs: string[] = [];
@@ -425,7 +429,7 @@ export class Parser {
                 this.eof &&
                 !this.stopped &&
                 !this.blocked &&
-                (this.mode !== 'head' || this.buffer.length !== 0)
+                (this.mode !== 'head' || TypedArrayLength(this.buffer) !== 0)
             )
                 throw httpError('HPE_INVALID_EOF_STATE', 'Unexpected end of HTTP message');
         } catch (error) {

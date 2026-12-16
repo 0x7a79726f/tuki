@@ -2,7 +2,7 @@
 import { primordials } from 'tuki:core/primordials';
 import { EventEmitter } from 'node:events';
 import { Duplex, Readable, Writable } from 'node:stream';
-import { Buffer } from 'node:buffer';
+import { bufferFrom } from 'tuki:node/buffer';
 import { URL } from 'node:url';
 import { nextTick } from 'node:process';
 import { prepare } from 'tuki:tls/private';
@@ -202,7 +202,7 @@ export class Http2Stream extends Duplex {
                 if (this.destroyed) return;
                 this.reading = false;
                 if (result.done) this.push(null);
-                else this.push(Buffer.from(result.value));
+                else this.push(bufferFrom(result.value));
             }),
             undefined,
             (error) => {

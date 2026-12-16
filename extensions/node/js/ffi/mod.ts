@@ -1,6 +1,6 @@
 import { primordials } from 'tuki:core/primordials';
 import { byteView } from 'tuki:encoding/bytes';
-import { Buffer } from 'node:buffer';
+import { bufferFrom, bufferIsBuffer } from 'tuki:node/buffer';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import {
     ffiOpen,
@@ -205,7 +205,7 @@ function pointerArgument(value: unknown, roots: unknown[]): string {
     if (typeof value === 'bigint') return pointerString(value);
     const view =
         typeof value === 'string'
-            ? stableView(Buffer.from(value + '\0', 'utf8'))
+            ? stableView(bufferFrom(value + '\0', 'utf8'))
             : stableView(value);
     roots[roots.length] = view;
     return ffiRawPointer(view);
@@ -452,8 +452,8 @@ export function toBuffer(
     pointer: bigint,
     length: number,
     copy = true,
-): ReturnType<typeof Buffer.from> {
-    return Buffer.from(toArrayBuffer(pointer, length, copy));
+): ReturnType<typeof bufferFrom> {
+    return bufferFrom(toArrayBuffer(pointer, length, copy));
 }
 function exportBytes(source: unknown, pointer: bigint, length: number): void {
     // Native Bytes conversion snapshots the input before writing any foreign memory,
@@ -461,11 +461,11 @@ function exportBytes(source: unknown, pointer: bigint, length: number): void {
     ffiExport(pointerString(pointer), size(length, 'length'), byteView(source));
 }
 export function exportBuffer(
-    buffer: ReturnType<typeof Buffer.from>,
+    buffer: ReturnType<typeof bufferFrom>,
     pointer: bigint,
     length: number,
 ): void {
-    if (!Buffer.isBuffer(buffer)) throw invalidArgType('buffer', 'a Buffer', buffer);
+    if (!bufferIsBuffer(buffer)) throw invalidArgType('buffer', 'a Buffer', buffer);
     exportBytes(buffer, pointer, length);
 }
 export function exportArrayBuffer(buffer: ArrayBuffer, pointer: bigint, length: number): void {
@@ -493,7 +493,7 @@ export function exportString(
 ): void {
     if (typeof string !== 'string') throw invalidArgType('string', 'of type string', string);
     if (typeof encoding !== 'string') throw invalidArgType('encoding', 'of type string', encoding);
-    const data = Buffer.from(string, encoding);
+    const data = bufferFrom(string, encoding);
     const enc = StringPrototypeToLowerCase(encoding);
     const terminator =
         enc === 'utf16le' || enc === 'utf-16le' || enc === 'ucs2' || enc === 'ucs-2' ? 2 : 1;

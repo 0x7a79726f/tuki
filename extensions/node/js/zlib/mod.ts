@@ -1,5 +1,5 @@
 import { primordials } from 'tuki:core/primordials';
-import { Buffer } from 'node:buffer';
+import { bufferFrom, bufferAlloc } from 'tuki:node/buffer';
 import { Transform } from 'node:stream';
 import { nativeBytes } from 'tuki:encoding/bytes';
 import {
@@ -348,7 +348,7 @@ function create(mode: number, config: Configuration): unknown {
     return zlibCreate(mode, config.level, config.window, config.rejectGarbage, config.params);
 }
 function asBytes(input: unknown): Uint8Array {
-    return typeof input === 'string' ? Buffer.from(input) : nativeBytes(input);
+    return typeof input === 'string' ? bufferFrom(input) : nativeBytes(input);
 }
 const brotliDecoderFailure = 'Brotli decoding failed: ';
 const trailingJunk = 'Trailing junk found after the end of the compressed stream';
@@ -431,19 +431,19 @@ class ZlibBase extends Transform {
             (output) => {
                 if (this.destroyed) return;
                 this.bytesWritten += TypedArrayByteLength(input);
-                callback(undefined, TypedArrayByteLength(output) ? Buffer.from(output) : undefined);
+                callback(undefined, TypedArrayByteLength(output) ? bufferFrom(output) : undefined);
             },
             (error) => callback(codecError(error)),
         );
     }
     _flush(callback: (error?: any, output?: any) => void): void {
         PromisePrototypeThen(
-            zlibProcess(this.#handle, Buffer.alloc(0), this.#config.finish, this.#config.limit),
+            zlibProcess(this.#handle, bufferAlloc(0), this.#config.finish, this.#config.limit),
             (output) => {
                 if (!this.destroyed)
                     callback(
                         undefined,
-                        TypedArrayByteLength(output) ? Buffer.from(output) : undefined,
+                        TypedArrayByteLength(output) ? bufferFrom(output) : undefined,
                     );
             },
             (error) => callback(codecError(error)),
@@ -466,7 +466,7 @@ class ZlibBase extends Transform {
             if (callback) this.once('end', callback);
             return;
         }
-        const marker = Buffer.alloc(0);
+        const marker = bufferAlloc(0);
         MapPrototypeSet(this.#markers, TypedArrayBuffer(marker), mode);
         this.write(marker, (error?: Error) => {
             // Data pushed by Transform is drained on the next tick. Invoke a
@@ -511,7 +511,7 @@ function sync(mode: number, input: unknown, options?: Options): any {
     const opts = config(options, mode);
     const data = asBytes(input);
     try {
-        return Buffer.from(
+        return bufferFrom(
             zlibSync(
                 mode,
                 data,
@@ -553,7 +553,7 @@ function asyncCodec(
             opts.limit,
         ),
         (output) => {
-            queueNextTick(done, [null, Buffer.from(output)]);
+            queueNextTick(done, [null, bufferFrom(output)]);
         },
         (error) => {
             queueNextTick(done, [codecError(error)]);

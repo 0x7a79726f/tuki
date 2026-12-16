@@ -4,7 +4,7 @@ import { Server as NetServer, configureServerTLS } from 'tuki:node-net/server';
 import { options as netOptions } from 'tuki:node-net/common';
 import { prepare } from 'tuki:tls/private';
 import type { TLSOptions, PreparedTLS } from 'tuki:tls/private';
-import { Buffer } from 'node:buffer';
+import { bufferFrom } from 'tuki:node/buffer';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 
 const { Error, ObjectFreeze, StringPrototypeStartsWith, StringPrototypeSlice } = primordials;
@@ -123,7 +123,7 @@ export class TLSSocket extends Socket {
     }
     getPeerCertificate(_detailed = false) {
         const certificate = tlsInfo(this)?.peerCertificate;
-        return certificate === undefined ? {} : { raw: Buffer.from(certificate) };
+        return certificate === undefined ? {} : { raw: bufferFrom(certificate) };
     }
     disableRenegotiation(): void {}
     renegotiate(_options: any, callback?: Function): boolean {

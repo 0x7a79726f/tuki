@@ -91,6 +91,8 @@ const {
     TypeError,
     Uint8Array,
     Uint8ArrayPrototype,
+    ReflectApply,
+    FunctionPrototypeSymbolHasInstance,
 } = primordials;
 
 // LibJS limits an ArrayBuffer to MAX_ARRAY_BUFFER_BYTE_LENGTH (2 ** 32 bytes) and a string to
@@ -873,10 +875,10 @@ export function Buffer(arg, encodingOrOffset?, length?) {
             throw invalidArgType('string', ['string'], arg);
         }
 
-        return Buffer.alloc(arg);
+        return bufferAlloc(arg);
     }
 
-    return Buffer.from(arg, encodingOrOffset, length);
+    return bufferFrom(arg, encodingOrOffset, length);
 }
 
 FastBuffer.prototype.constructor = Buffer;
@@ -1156,7 +1158,7 @@ function fromObject(obj) {
 // Static methods
 
 Buffer.isBuffer = function isBuffer(b) {
-    return b instanceof Buffer;
+    return bufferIsBuffer(b);
 };
 
 Buffer.compare = function compare(buf1, buf2) {
@@ -1372,7 +1374,7 @@ function encodingOf(encoding) {
 // to their upper/lower bounds if the value passed is out of range.
 Buffer.prototype.toString = function toString(encoding?, start?, end?) {
     if (arguments.length === 0) {
-        return utf8Slice(this, 0, this.length);
+        return utf8Slice(this, 0, TypedArrayLength(this));
     }
 
     const bufferLength = TypedArrayLength(this);
@@ -1628,9 +1630,9 @@ function bidirectionalIndexOf(buffer, val, byteOffset, end, encoding, dir) {
 Buffer.prototype.indexOf = function indexOf(val, offset, end, encoding) {
     if (typeof end === 'string') {
         encoding = end;
-        end = this.length;
+        end = TypedArrayLength(this);
     } else if (end === undefined) {
-        end = this.length;
+        end = TypedArrayLength(this);
     }
 
     return bidirectionalIndexOf(this, val, offset, end, encoding, true);
@@ -1639,9 +1641,9 @@ Buffer.prototype.indexOf = function indexOf(val, offset, end, encoding) {
 Buffer.prototype.lastIndexOf = function lastIndexOf(val, offset, end, encoding) {
     if (typeof end === 'string') {
         encoding = end;
-        end = this.length;
+        end = TypedArrayLength(this);
     } else if (end === undefined) {
-        end = this.length;
+        end = TypedArrayLength(this);
     }
 
     return bidirectionalIndexOf(this, val, offset, end, encoding, false);
@@ -1650,9 +1652,9 @@ Buffer.prototype.lastIndexOf = function lastIndexOf(val, offset, end, encoding) 
 Buffer.prototype.includes = function includes(val, offset, end, encoding) {
     if (typeof end === 'string') {
         encoding = end;
-        end = this.length;
+        end = TypedArrayLength(this);
     } else if (end === undefined) {
-        end = this.length;
+        end = TypedArrayLength(this);
     }
 
     return bidirectionalIndexOf(this, val, offset, end, encoding, true) !== -1;
@@ -1847,11 +1849,11 @@ Buffer.prototype.subarray = function subarray(start, end) {
 
     const newLength = end > start ? end - start : 0;
 
-    return new FastBuffer(this.buffer, this.byteOffset + start, newLength);
+    return new FastBuffer(TypedArrayBuffer(this), TypedArrayByteOffset(this) + start, newLength);
 };
 
 Buffer.prototype.slice = function slice(start, end) {
-    return this.subarray(start, end);
+    return ReflectApply(bufferSubarray, this, [start, end]);
 };
 
 function swap(b, n, m) {
@@ -1977,7 +1979,7 @@ export function isAscii(input) {
 }
 
 function wrap(value) {
-    return ObjectSetPrototypeOf(value, Buffer.prototype);
+    return ObjectSetPrototypeOf(value, FastBuffer.prototype);
 }
 
 export { atob, btoa, Blob, File };
@@ -2022,6 +2024,12 @@ export default bufferModule;
 
 // Trusted internal callers reuse these identities even if public methods change.
 export const bufferAllocUnsafe = Buffer.allocUnsafe;
+export const bufferAlloc = Buffer.alloc;
+export function bufferIsBuffer(value: unknown): boolean {
+    return FunctionPrototypeSymbolHasInstance(FastBuffer, value);
+}
+export const bufferSubarray = Buffer.prototype.subarray;
+export const bufferIndexOf = Buffer.prototype.indexOf;
 export const bufferFrom = Buffer.from;
 export const bufferToString: (
     this: Uint8Array,
