@@ -99,3 +99,24 @@ test('path validates arguments and matches ordinary glob patterns', () => {
     equal(posix.matchesGlob('\ud800', '\ud801'), false);
     equal(posix.matchesGlob('z', '{x,{y,z}}'), true);
 });
+
+test('resolve reads the current directory through process.cwd()', () => {
+    const originalCwd = process.cwd;
+
+    try {
+        process.cwd = () => '/overridden/cwd';
+        equal(posix.resolve(), '/overridden/cwd');
+        equal(posix.resolve('.'), '/overridden/cwd');
+        equal(posix.resolve('child'), '/overridden/cwd/child');
+
+        process.cwd = () => 'C:\\overridden\\cwd';
+        equal(win32.resolve('child'), 'C:\\overridden\\cwd\\child');
+
+        // Node falls back to a relative result when process.cwd() returns an empty string.
+        process.cwd = () => '';
+        equal(posix.resolve('.'), '.');
+        equal(posix.resolve('a/b'), 'a/b');
+    } finally {
+        process.cwd = originalCwd;
+    }
+});

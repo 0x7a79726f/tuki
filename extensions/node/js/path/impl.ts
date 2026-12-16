@@ -21,8 +21,7 @@
 
 // Adapted from Node.js v24.22.1, lib/path.js. Retain the upstream license above.
 import { primordials } from 'tuki:core/primordials';
-import { processCwd } from 'tuki:node/ops';
-import { env, platform } from 'node:process';
+import process, { platform } from 'node:process';
 import { validateObject, validateString } from 'tuki:node/errors';
 import { matchGlob } from 'tuki:node/path-glob';
 
@@ -248,7 +247,7 @@ const win32: PathAPI = {
                     continue;
                 }
             } else if (resolvedDevice.length === 0) {
-                path = processCwd();
+                path = process.cwd();
                 // Fast path for current directory
                 if (
                     args.length === 0 ||
@@ -267,7 +266,7 @@ const win32: PathAPI = {
                 // absolute path, get cwd for that drive, or the process cwd if
                 // the drive cwd is not available. We're sure the device is not
                 // a UNC path at this points, because UNC paths are always absolute.
-                path = env[`=${resolvedDevice}`] || processCwd();
+                path = process.env[`=${resolvedDevice}`] || process.cwd();
 
                 // Verify that a cwd was found and that it actually points
                 // to our drive. If not, default to the drive's root.
@@ -383,7 +382,7 @@ const win32: PathAPI = {
         }
 
         // At this point the path should be resolved to a full absolute path,
-        // but handle relative paths to be safe (might happen when processCwd()
+        // but handle relative paths to be safe (might happen when process.cwd()
         // fails)
 
         // Normalize the tail path
@@ -1267,13 +1266,13 @@ const posixCwd = (() => {
         // and truncates any drive indicator
         const regexp = /\\/g;
         return () => {
-            const cwd = StringPrototypeReplace(processCwd(), regexp, '/');
+            const cwd = StringPrototypeReplace(process.cwd(), regexp, '/');
             return StringPrototypeSlice(cwd, StringPrototypeIndexOf(cwd, '/'));
         };
     }
 
     // We're already on POSIX, no need for any transformations
-    return () => processCwd();
+    return () => process.cwd();
 })();
 
 const posix: PathAPI = {
@@ -1312,7 +1311,7 @@ const posix: PathAPI = {
         }
 
         // At this point the path should be resolved to a full absolute path, but
-        // handle relative paths to be safe (might happen when processCwd() fails)
+        // handle relative paths to be safe (might happen when process.cwd() fails)
 
         // Normalize the path
         resolvedPath = normalizeString(resolvedPath, !resolvedAbsolute, '/', isPosixPathSeparator);
