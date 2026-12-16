@@ -204,12 +204,15 @@ export function transferables(options: unknown): Transfer {
 
 /** Detach what a successful send transferred. */
 export function completeTransfer(transfer: Transfer): void {
-    for (const port of transfer.ports) {
-        WeakMapPrototypeDelete(portIds, port);
-        receiverOfPort(port)?.detach();
-    }
+    for (const port of transfer.ports) detachMessagePort(port);
 
     for (const buffer of transfer.buffers) ArrayBufferPrototypeTransfer(buffer);
+}
+
+// A transferred port no longer owns its channel, which belongs to the receiving port.
+function detachMessagePort(port: object): void {
+    WeakMapPrototypeDelete(portIds, port);
+    receiverOfPort(port)?.detach();
 }
 
 // A message posted from a closed port is dropped after its transfer list is detached, so
@@ -529,7 +532,7 @@ export function createMessagePort(id: number): MessagePort {
     return new MessagePort(portToken, id);
 }
 
-workerRegisterPorts(portIds, createMessagePort);
+workerRegisterPorts(portIds, createMessagePort, detachMessagePort);
 
 // Node's receiveMessageOnPort().
 export function receiveMessage(port: unknown): { message: unknown } | undefined {

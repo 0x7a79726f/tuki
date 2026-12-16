@@ -97,6 +97,7 @@ export async function runWpt(test, expectedFailures) {
             '@@TUKI_TEST@@' +
                 JSON.stringify({ type: 'complete', count: tests.length, selected: tests.length }),
         );
+        closePage();
     });
     if (test.classicScript !== undefined) {
         // Indirect eval runs sloppy-mode code in the global scope, as a classic script does.

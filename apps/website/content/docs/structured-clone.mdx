@@ -65,7 +65,7 @@ getters run and their exceptions propagate. Serialization uses internal slots ra
 globals or prototype methods, so replacing `Map.prototype.forEach` or deleting the
 `DOMException` global does not change the result.
 
-## Transferring buffers
+## Transferring buffers and ports
 
 The `transfer` option moves `ArrayBuffer` objects instead of copying them. The original
 buffers are detached and the clone takes over their memory without a copy:
@@ -78,10 +78,22 @@ buffer.byteLength; // 0, detached
 copy.byteLength; // 1048576
 ```
 
-The call throws a `DataCloneError` without detaching anything when the list contains the
-same buffer twice, a `SharedArrayBuffer`, a detached buffer, or a value that is not an
-`ArrayBuffer`. If serialization fails, for example because a getter throws, no buffer is
-detached either.
+It also moves `MessagePort` objects, when the `workers` extension is installed. The clone
+gets a new port on the same channel, including messages that were already waiting. The
+original port is detached, so posting from it does nothing and transferring it again throws:
+
+```js
+const { port1, port2 } = new MessageChannel();
+const { port } = structuredClone({ port: port2 }, { transfer: [port2] });
+
+port.onmessage = ({ data }) => console.log(data); // "hello"
+port1.postMessage('hello');
+```
+
+A port in the value must also be in the transfer list. The call throws a `DataCloneError`
+without detaching anything when the list contains the same object twice, a
+`SharedArrayBuffer`, a detached buffer or port, or a value that cannot be transferred. If
+serialization fails, for example because a getter throws, nothing is detached either.
 
 ## Differences from Node
 
@@ -103,7 +115,7 @@ after prototype changes. A rejected clone does not detach transfer buffers.
 Some other JavaScript Web API classes, including `TextEncoder`, still clone as ordinary
 objects.
 
-`structuredClone()` does not transfer `MessagePort` objects. Worker and message port `postMessage()` calls can transfer them using the [worker messaging API](/docs/workers#transfer-lists). Error stacks are not copied.
+Error stacks are not copied.
 The serialized form is an in-memory record for one runtime, not a storage format.
 
 ## Reuse from Rust
@@ -135,6 +147,13 @@ change. The `blob` extension uses this for `Blob` and `File`. Extensions reject 
 other platform objects with `mark_uncloneable(object)`, which uses a runtime-owned weak
 registry rather than inspecting prototypes or globals.
 
+An extension makes its objects transferable through the `SharedInterface` it registers
+with `register_shared_interface`. `is_transferable(object)` tells serialization that the
+object can appear in a transfer list. It runs before the value is serialized and must not
+change the object. `transfer(object)` runs the transfer steps after serialization succeeds:
+it detaches the object and returns its state. Deserialization passes that state to
+`revive` to create the new object. The `workers` extension uses this for `MessagePort`.
+
 ## Testing
 
 ```sh
@@ -144,6 +163,6 @@ cargo test -p tuki-runtime --test structured_clone
 ```
 
 Conformance tests are in `tests/web/structured-clone`. Files without a `META` comment also
-run under Node. The WPT suite runs the upstream `structured-clone.any.js` battery. Expected failures include cases that require `OffscreenCanvas`, transferable streams or port transfers through `structuredClone()`. The growable `SharedArrayBuffer` case also fails in the Node reference because it checks the cloned buffer as an `ArrayBuffer`.
+run under Node. The WPT suite runs the upstream `structured-clone.any.js` battery. Expected failures include cases that require `OffscreenCanvas` or transferable streams. The growable `SharedArrayBuffer` case also fails in the Node reference because it checks the cloned buffer as an `ArrayBuffer`.
 
 See [the measurements](/docs/benchmarks/structured-clone) for size, startup, and throughput.

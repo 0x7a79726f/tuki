@@ -35,6 +35,7 @@ declare module 'tuki:workers/ops' {
     export function workerRegisterPorts(
         ids: WeakMap<object, number>,
         create: (id: number) => object,
+        detach: (port: object) => void,
     ): void;
     export function workerWait(id: number): Promise<boolean>;
     export function workerTake(id: number): { kind: string; value?: any } | undefined;

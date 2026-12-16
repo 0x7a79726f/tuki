@@ -198,6 +198,8 @@ struct Transfer {
 struct PortObjects {
     ids: Persistent,
     create: Persistent,
+    /// Detaches the JavaScript object of a port that `structuredClone()` transferred.
+    detach: Persistent,
 }
 
 fn port_id(ctx: Ctx<'_>, ids: &Persistent, object: &Object<'_>) -> Result<Option<u32>> {
@@ -255,6 +257,46 @@ impl SharedInterface for PortObjects {
         })
     }
 
+    fn is_transferable(&self, ctx: Ctx<'_>, object: &Object<'_>) -> Result<bool> {
+        let Some(id) = port_id(ctx, &self.ids, object)? else {
+            return Ok(false);
+        };
+
+        state::with_state(ctx, |state| {
+            Ok(state.get::<Workers>()?.ports.contains_key(&id))
+        })
+    }
+
+    // The transfer steps of `structuredClone()`. The copy takes over the channel, so
+    // messages that wait in the inbox go to it.
+    fn transfer(&self, ctx: Ctx<'_>, object: &Object<'_>) -> Result<SharedState> {
+        let detached = match port_id(ctx, &self.ids, object)? {
+            Some(id) => take_port(ctx, id)?,
+            None => None,
+        };
+        let Some(port) = detached else {
+            return Err(data_clone_exception(
+                ctx,
+                "MessagePort in transfer list is already detached",
+            ));
+        };
+        let transferred = Arc::new(TransferredPort {
+            channel: Mutex::new(Some((
+                port.inbox.clone(),
+                port.peer.clone(),
+                port.close_peer,
+            ))),
+            committed: AtomicBool::new(true),
+        });
+
+        port.detach();
+        self.detach
+            .restore::<Function<'_>>(ctx)?
+            .call(ctx.undefined(), &[object.as_value()])?;
+
+        Ok(transferred as SharedState)
+    }
+
     fn revive<'js>(&self, ctx: Ctx<'js>, shared: &SharedState) -> Result<Value<'js>> {
         let transferred = Arc::clone(shared)
             .downcast::<TransferredPort>()
@@ -278,13 +320,39 @@ impl SharedInterface for PortObjects {
 
 /// Register the MessagePort map and factory of this runtime, so ports can be transferred.
 #[op]
-pub fn worker_register_ports(ctx: Ctx<'_>, ids: Object<'_>, create: Function<'_>) -> Result<()> {
+pub fn worker_register_ports(
+    ctx: Ctx<'_>,
+    ids: Object<'_>,
+    create: Function<'_>,
+    detach: Function<'_>,
+) -> Result<()> {
     let objects = PortObjects {
         ids: Persistent::save(ids.as_value()),
         create: Persistent::save(create.as_value()),
+        detach: Persistent::save(detach.as_value()),
     };
 
     register_shared_interface(ctx, "MessagePort", Rc::new(objects))
+}
+
+/// Remove a port from this runtime, and release the tasks that wait for it.
+fn take_port(ctx: Ctx<'_>, id: u32) -> Result<Option<Port>> {
+    let detached = state::with_state(ctx, |state| {
+        let mut workers = state.get_mut::<Workers>()?;
+        Ok(workers.ports.remove(&id))
+    })?;
+    let Some(mut port) = detached else {
+        return Ok(None);
+    };
+
+    if let Some(task) = port.pending.take() {
+        ops::set_referenced(ctx, task, false)?;
+    }
+    if let Some(hold) = port.hold.take() {
+        hold.notify_one();
+    }
+
+    Ok(Some(port))
 }
 
 /// Serialize `value` for another runtime, moving the ports of `transfer` with it. Ports
@@ -333,20 +401,9 @@ fn serialize_transfer(
     let shared = finished.map(|transfer| transfer.shared).unwrap_or_default();
 
     for id in transfer {
-        let detached = state::with_state(ctx, |state| {
-            let mut workers = state.get_mut::<Workers>()?;
-            Ok(workers.ports.remove(id))
-        })?;
-        let Some(mut port) = detached else {
+        let Some(port) = take_port(ctx, *id)? else {
             continue;
         };
-
-        if let Some(task) = port.pending.take() {
-            ops::set_referenced(ctx, task, false)?;
-        }
-        if let Some(hold) = port.hold.take() {
-            hold.notify_one();
-        }
 
         match shared.iter().find(|(shared_id, _)| shared_id == id) {
             Some((_, transferred)) => {

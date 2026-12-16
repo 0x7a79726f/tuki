@@ -30,6 +30,20 @@ pub trait SharedInterface: 'static {
         None
     }
 
+    /// Whether a transfer list can transfer `object`: it is an instance of the interface
+    /// that is not detached. Serialization checks the list before it serializes the value,
+    /// so this must not change the object.
+    fn is_transferable(&self, _ctx: Ctx<'_>, _object: &Object<'_>) -> Result<bool> {
+        Ok(false)
+    }
+
+    /// The transfer steps of an object that [`Self::is_transferable`] accepted: detach it
+    /// and return the state that [`Self::revive`] receives. Runs after the value has been
+    /// serialized, in transfer list order.
+    fn transfer(&self, _ctx: Ctx<'_>, _object: &Object<'_>) -> Result<SharedState> {
+        Err(Error::message("The interface has no transfer steps"))
+    }
+
     /// A new SharedArrayBuffer in `ctx` over state that [`Self::share_buffer`] returned.
     fn revive_buffer(
         &self,
@@ -120,6 +134,36 @@ pub(super) fn share_object(ctx: Ctx<'_>, object: &Object<'_>) -> Result<Option<C
     }
 
     Ok(None)
+}
+
+/// An interface object that a transfer list names, before its transfer steps run.
+pub(super) struct Transferable {
+    name: &'static str,
+    interface: Rc<dyn SharedInterface>,
+}
+
+impl Transferable {
+    /// The interface that can transfer `object`, if one claims it.
+    pub(super) fn find(ctx: Ctx<'_>, object: &Object<'_>) -> Result<Option<Self>> {
+        for registered in registered_interfaces(ctx)? {
+            if registered.interface.is_transferable(ctx, object)? {
+                return Ok(Some(Self {
+                    name: registered.name,
+                    interface: registered.interface,
+                }));
+            }
+        }
+
+        Ok(None)
+    }
+
+    /// Run the transfer steps of `object`, and return its data holder.
+    pub(super) fn transfer(&self, ctx: Ctx<'_>, object: &Object<'_>) -> Result<Carried> {
+        Ok(Carried::Interface {
+            name: self.name,
+            state: self.interface.transfer(ctx, object)?,
+        })
+    }
 }
 
 /// The state that a SharedArrayBuffer shares with another runtime, if it can be shared.

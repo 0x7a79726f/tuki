@@ -95,7 +95,7 @@ port1.postMessage(buffer, [buffer]);
 console.log(buffer.byteLength); // 0
 ```
 
-Worker messaging copies transferred `ArrayBuffer` contents before detaching the original. It does not provide zero-copy buffer transfers. The standalone `structuredClone()` API has different transfer behavior. See [structured cloning](/docs/structured-clone).
+Worker messaging copies transferred `ArrayBuffer` contents before detaching the original. It does not provide zero-copy buffer transfers. The standalone `structuredClone()` API moves transferred buffers without a copy and can also transfer `MessagePort` objects. See [structured cloning](/docs/structured-clone#transferring-buffers-and-ports).
 
 ## Limitations
 

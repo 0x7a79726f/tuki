@@ -151,8 +151,8 @@ const TYPED_ARRAY_KINDS: [TypedArrayKind; 12] = [
 
 const DATA_VIEW: u8 = u8::MAX;
 
-/// The result of StructuredSerializeWithTransfer: a record, and the data of the
-/// `ArrayBuffer` objects that the serialization transferred and detached.
+/// The result of StructuredSerializeWithTransfer: a record, and the data holders of the
+/// objects that the serialization transferred and detached.
 ///
 /// The record refers to `SharedArrayBuffer` objects of its runtime, so it can only be
 /// deserialized there.
@@ -162,19 +162,32 @@ pub struct SerializedTransfer<'js> {
     shared_buffers: MarkedVec<'js, Gc<ArrayBuffer>>,
     platform_objects: MarkedVec<'js, Gc<Object>>,
     carried: Vec<Carried>,
-    transferred: Vec<TransferredArrayBuffer>,
+    transferred: Vec<TransferDataHolder>,
 }
 
-/// The data holder of a transferred `ArrayBuffer`. Its data block moves to the new buffer
-/// without being copied.
-struct TransferredArrayBuffer {
-    block: DataBlock,
-    max_byte_length: Option<usize>,
+/// The data holder of a transferred object, in transfer list order.
+enum TransferDataHolder {
+    /// An `ArrayBuffer`, whose data block moves to the new buffer without being copied.
+    ArrayBuffer {
+        block: DataBlock,
+        max_byte_length: Option<usize>,
+    },
+    /// An object of an extension interface, such as a `MessagePort`.
+    Interface(Carried),
+}
+
+/// A transfer list entry that passed the checks before serialization.
+enum PendingTransfer {
+    /// The position of the buffer in the list of buffers.
+    ArrayBuffer(usize),
+    /// The position of the object in the list of interface objects, and its interface.
+    Interface(usize, shared::Transferable),
 }
 
 /// StructuredSerializeWithTransfer: serialize `value`, then detach the `ArrayBuffer`
-/// objects of `transfer`. Values that cannot be serialized throw a "DataCloneError"
-/// `DOMException`, and exceptions from getters propagate.
+/// objects and the transferable interface objects of `transfer`. Values that cannot be
+/// serialized throw a "DataCloneError" `DOMException`, and exceptions from getters
+/// propagate.
 pub fn serialize_with_transfer<'js>(
     value: &Value<'js>,
     transfer: &Values<'js>,
@@ -182,6 +195,8 @@ pub fn serialize_with_transfer<'js>(
     let ctx = value.ctx();
     let mut serializer = Serializer::new(ctx, false)?;
     let buffers = MarkedVec::<Gc<ArrayBuffer>>::with_capacity(ctx.vm(), transfer.len());
+    let objects = MarkedVec::<Gc<Object>>::new(ctx.vm());
+    let mut pending = Vec::with_capacity(transfer.len());
 
     // 2. For each transferable of transferList:
     for index in 0..transfer.len() {
@@ -193,57 +208,91 @@ pub fn serialize_with_transfer<'js>(
 
         let raw = transferable.raw();
 
-        // 1. If transferable has neither an [[ArrayBufferData]] internal slot nor a
-        //    [[Detached]] internal slot, then throw a "DataCloneError" DOMException.
-        let Some(buffer) = raw
+        let buffer = raw
             .is_object()
             .then(|| raw.as_object().downcast::<ArrayBuffer>())
-            .flatten()
-        else {
-            return Err(serializer.data_clone_error("Only ArrayBuffer objects can be transferred"));
-        };
+            .flatten();
 
-        // 2. If IsSharedArrayBuffer(transferable) is true, then throw a "DataCloneError".
-        if buffer.is_shared_array_buffer() {
-            return Err(serializer.data_clone_error("A SharedArrayBuffer cannot be transferred"));
-        }
+        // 1. If transferable has neither an [[ArrayBufferData]] internal slot nor a
+        //    [[Detached]] internal slot, then throw a "DataCloneError" DOMException.
+        //    An interface object that is already detached is not transferable either.
+        let entry = if let Some(buffer) = buffer {
+            // 2. If IsSharedArrayBuffer(transferable) is true, then throw a "DataCloneError".
+            if buffer.is_shared_array_buffer() {
+                return Err(
+                    serializer.data_clone_error("A SharedArrayBuffer cannot be transferred")
+                );
+            }
+
+            buffers.push(buffer);
+            PendingTransfer::ArrayBuffer(buffers.len() - 1)
+        } else if let Some(interface) = raw
+            .is_object()
+            .then(|| crate::values::Object::from_raw(ctx, raw.as_object()))
+            .map(|object| shared::Transferable::find(ctx, &object))
+            .transpose()?
+            .flatten()
+        {
+            objects.push(raw.as_object());
+            PendingTransfer::Interface(objects.len() - 1, interface)
+        } else {
+            return Err(serializer.data_clone_error(&format!(
+                "Value at index {index} does not have a transferable type"
+            )));
+        };
 
         // 3. If memory[transferable] exists, then throw a "DataCloneError" DOMException.
         if serializer.memory.contains(raw) {
-            return Err(serializer.data_clone_error(
-                "The transfer list contains the same ArrayBuffer more than once",
-            ));
+            return Err(serializer
+                .data_clone_error("The transfer list contains the same object more than once"));
         }
 
         // 4. Set memory[transferable] to { [[Type]]: an uninitialized value }.
         serializer.memory.insert(raw);
-        buffers.push(buffer);
+        pending.push(entry);
     }
 
     // 3. Let serialized be ? StructuredSerializeInternal(value, false, memory).
     serializer.serialize(value.raw())?;
 
     // 5. For each transferable of transferList:
-    let mut transferred = Vec::with_capacity(buffers.len());
+    let mut transferred = Vec::with_capacity(pending.len());
 
-    for &buffer in buffers.values().iter() {
-        // 1. If IsDetachedBuffer(transferable) is true, then throw a "DataCloneError".
-        if buffer.is_detached() {
-            return Err(serializer.data_clone_error("A detached ArrayBuffer cannot be transferred"));
-        }
+    for entry in pending {
+        let holder = match entry {
+            PendingTransfer::ArrayBuffer(position) => {
+                let buffer = buffers.values()[position];
 
-        // 4. Set dataHolder.[[ArrayBufferData]], [[ArrayBufferByteLength]], and
-        //    [[ArrayBufferMaxByteLength]] for a resizable buffer, then
-        //    perform ? DetachArrayBuffer(transferable).
-        let max_byte_length = (!buffer.is_fixed_length()).then(|| buffer.max_byte_length());
-        let block = buffer
-            .detach_and_take_data_block(ctx.vm())
-            .map_err(|thrown| Error::from_throw(ctx, thrown))?;
+                // 1. If IsDetachedBuffer(transferable) is true, then throw a "DataCloneError".
+                if buffer.is_detached() {
+                    return Err(
+                        serializer.data_clone_error("A detached ArrayBuffer cannot be transferred")
+                    );
+                }
 
-        transferred.push(TransferredArrayBuffer {
-            block,
-            max_byte_length,
-        });
+                // 4. Set dataHolder.[[ArrayBufferData]], [[ArrayBufferByteLength]], and
+                //    [[ArrayBufferMaxByteLength]] for a resizable buffer, then
+                //    perform ? DetachArrayBuffer(transferable).
+                let max_byte_length = (!buffer.is_fixed_length()).then(|| buffer.max_byte_length());
+                let block = buffer
+                    .detach_and_take_data_block(ctx.vm())
+                    .map_err(|thrown| Error::from_throw(ctx, thrown))?;
+
+                TransferDataHolder::ArrayBuffer {
+                    block,
+                    max_byte_length,
+                }
+            }
+            // 3. Otherwise, perform the transfer steps of the interface, which detach the
+            //    object.
+            PendingTransfer::Interface(position, interface) => {
+                let object = crate::values::Object::from_raw(ctx, objects.values()[position]);
+
+                TransferDataHolder::Interface(interface.transfer(ctx, &object)?)
+            }
+        };
+
+        transferred.push(holder);
     }
 
     Ok(SerializedTransfer {
@@ -345,17 +394,33 @@ pub fn deserialize_with_transfer<'js>(serialized: SerializedTransfer<'js>) -> Re
 
     // 5. For each transferDataHolder of serializeWithTransferResult.[[TransferDataHolders]]:
     for holder in transferred {
-        // 2. Set value to a new ArrayBuffer object in targetRealm whose [[ArrayBufferData]] is
-        //    transferDataHolder.[[ArrayBufferData]].
-        let buffer = ArrayBuffer::create_from_data_block(vm, deserializer.realm, holder.block);
+        let value = match holder {
+            TransferDataHolder::ArrayBuffer {
+                block,
+                max_byte_length,
+            } => {
+                // 2. Set value to a new ArrayBuffer object in targetRealm whose
+                //    [[ArrayBufferData]] is transferDataHolder.[[ArrayBufferData]].
+                let buffer = ArrayBuffer::create_from_data_block(vm, deserializer.realm, block);
 
-        // 3. A resizable buffer also keeps its [[ArrayBufferMaxByteLength]].
-        if let Some(max_byte_length) = holder.max_byte_length {
-            buffer.set_max_byte_length(max_byte_length);
-        }
+                // 3. A resizable buffer also keeps its [[ArrayBufferMaxByteLength]].
+                if let Some(max_byte_length) = max_byte_length {
+                    buffer.set_max_byte_length(max_byte_length);
+                }
+
+                api::Value::from_object(buffer)
+            }
+            // 3. Otherwise, perform the transfer-receiving steps of the interface.
+            TransferDataHolder::Interface(carried) => shared::revive_object(ctx, &carried)?
+                .ok_or_else(|| {
+                    deserializer
+                        .data_clone_error("This object cannot be transferred to this runtime")
+                })?
+                .raw(),
+        };
 
         // 5. Set memory[transferDataHolder] to value.
-        deserializer.memory.push(api::Value::from_object(buffer));
+        deserializer.memory.push(value);
     }
 
     // 6. Let deserialized be ? StructuredDeserialize(serialized, targetRealm, memory).
