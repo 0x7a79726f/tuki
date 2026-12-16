@@ -114,6 +114,7 @@ export async function startWptServer(directory, host, temporary) {
         host: started.browserHost,
         ports: started.ports,
         ca,
+        caFile: started.caCertificate,
         async stop() {
             if (child.exitCode !== null || child.signalCode !== null) return;
             const exited = new Promise((resolve) => child.once('exit', resolve));

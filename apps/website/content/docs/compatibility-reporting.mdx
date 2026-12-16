@@ -152,8 +152,10 @@ test URL. This is a projection: Tuki has no `Window`, and the record is test met
 the HTML `Location` interface. Dedicated worker variants run the same scripts inside a
 native Tuki `Worker`, classic or module as the variant requires. Tests written as
 `.worker.js` run in a worker and report through `fetch_tests_from_worker()`, like a browser
-run. Results show the environment of each variant. Fetch requests use Tuki's normal
-certificate store, which does not trust the WPT test CA, so HTTPS requests from tests fail.
+run. Results show the environment of each variant. The runner sets `NODE_EXTRA_CA_CERTS`
+to the upstream test CA, so HTTPS requests from tests verify the server like a browser run
+does. The upstream certificates only name `web-platform.test` hosts, so HTTPS requests
+fail when you pass another `--wpt-host`.
 Test262 is inventoried but is not executed or included in the Web API compatibility
 denominator.
 

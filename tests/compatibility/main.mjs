@@ -398,7 +398,7 @@ export async function main(arguments_) {
             'WPT window variants run on the main thread as standalone shell projections, not as browser documents.',
             'WPT dedicated worker variants run in native Workers. Their META scripts are concatenated because importScripts() is unavailable.',
             'WPT tests read their upstream page URL through a location record. fetch() does not resolve relative URLs against it.',
-            'The runtime does not trust the WPT test certificate authority, so HTTPS requests to the local server fail.',
+            'The runtime trusts the WPT test certificate authority through NODE_EXTRA_CA_CERTS. Its certificates name only web-platform.test hosts, so HTTPS requests fail with another --wpt-host.',
             'Tests that require HTML documents or shared, service, or ShadowRealm workers are not applicable.',
             'ECMAScript language conformance is out of scope and belongs to upstream LibJS. WebAssembly remains applicable.',
             'Public API member coverage is unavailable without a reliable complete API inventory.',

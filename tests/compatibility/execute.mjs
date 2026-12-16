@@ -424,6 +424,9 @@ async function executeWpt(entry, context, temporary, options, logs) {
         const driver = await variantDriver(entry, variant, context, directory, harnessSource);
         const output = await execute(context.runtime.executable, [driver], {
             ...options,
+            // Tests reach HTTPS resources through the upstream test CA, as browsers that
+            // run WPT trust it. Tuki reads extra trust anchors from this variable, as Node does.
+            env: { ...options.env, NODE_EXTRA_CA_CERTS: context.server.caFile },
             cwd: directory,
             timeout: variant.long ? options.timeout * 6 : options.timeout,
         });
