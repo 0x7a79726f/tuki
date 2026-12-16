@@ -7,9 +7,20 @@ FROM ubuntu:24.04
 ARG UID=1000
 ARG GID=1000
 
-RUN apt-get update \
-    && apt-get install --yes --no-install-recommends python3 git ca-certificates libstdc++6 libatomic1 \
-    && rm -rf /var/lib/apt/lists/*
+# Refresh package indexes on each attempt: Ubuntu mirrors can briefly advertise
+# packages that are not available yet, or serve an inconsistent index.
+RUN set -eu; \
+    for attempt in 1 2 3 4 5; do \
+        rm -rf /var/lib/apt/lists/*; \
+        if apt-get -o APT::Update::Error-Mode=any -o Acquire::http::No-Cache=true update \
+            && apt-get install --yes --no-install-recommends python3 git ca-certificates libstdc++6 libatomic1; then \
+            rm -rf /var/lib/apt/lists/*; \
+            exit 0; \
+        fi; \
+        if [ "$attempt" -eq 5 ]; then exit 1; fi; \
+        echo "APT attempt $attempt failed; refreshing indexes and retrying" >&2; \
+        sleep "$((attempt * 15))"; \
+    done
 
 RUN groupadd --non-unique --gid "$GID" tuki \
     && useradd --non-unique --uid "$UID" --gid "$GID" --home-dir /home/tuki --create-home \
