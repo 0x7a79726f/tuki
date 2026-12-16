@@ -9,7 +9,24 @@ import {
 } from 'tuki:node/errors';
 import { netIp, netError } from 'tuki:node-net/ops';
 import { TransportError } from 'tuki:tcp/private';
-const { Error, TypeError, RangeError, Number, NumberIsInteger, String } = primordials;
+const {
+    ArrayIsArray,
+    ArrayPrototypeJoin,
+    ArrayPrototypePush,
+    ArrayPrototypeUnshift,
+    BigInt,
+    BigIntPrototypeToString,
+    NumberParseInt,
+    NumberPrototypeToString,
+    RegExpPrototypeExec,
+    StringPrototypeIncludes,
+    StringPrototypeLastIndexOf,
+    StringPrototypeSlice,
+    StringPrototypeSplit,
+    StringPrototypeToLowerCase,
+    StringPrototypeTrim,
+    Error, TypeError, RangeError, Number, NumberIsInteger, String,
+} = primordials;
 
 let defaultAttemptTimeout = 250;
 export function getDefaultAutoSelectFamilyAttemptTimeout(): number {
@@ -41,7 +58,7 @@ export function isIPv6(input: unknown): boolean {
 export function port(value: unknown, name = 'Port'): number {
     if (
         (typeof value !== 'number' && typeof value !== 'string') ||
-        (typeof value === 'string' && value.trim() === '') ||
+        (typeof value === 'string' && StringPrototypeTrim(value) === '') ||
         !NumberIsInteger(Number(value)) ||
         Number(value) < 0 ||
         Number(value) > 65535
@@ -116,38 +133,41 @@ const mappedPrefix = 0xffffn << 32n;
 const ipv4Mask = (1n << 32n) - 1n;
 
 function parseIP(address: string, family: IPFamily): IPAddress | undefined {
-    const input = family === 'ipv6' ? address.split('%')[0] : address;
+    const input = family === 'ipv6' ? StringPrototypeSplit(address, '%')[0] : address;
     if (isIP(input) !== (family === 'ipv4' ? 4 : 6)) return undefined;
     if (family === 'ipv4') {
         let value = 0n;
-        for (const part of input.split('.')) value = (value << 8n) | BigInt(part);
+        const parts = StringPrototypeSplit(input, '.');
+        for (let i = 0; i < parts.length; i++) value = (value << 8n) | BigInt(parts[i]);
         return { family, value, address: input };
     }
     let hex = input;
-    if (hex.includes('.')) {
-        const index = hex.lastIndexOf(':');
-        const tail = parseIP(hex.slice(index + 1), 'ipv4')!;
+    if (StringPrototypeIncludes(hex, '.')) {
+        const index = StringPrototypeLastIndexOf(hex, ':');
+        const tail = parseIP(StringPrototypeSlice(hex, index + 1), 'ipv4')!;
         hex =
-            hex.slice(0, index + 1) +
-            (tail.value >> 16n).toString(16) +
+            StringPrototypeSlice(hex, 0, index + 1) +
+            BigIntPrototypeToString(tail.value >> 16n, 16) +
             ':' +
-            (tail.value & 0xffffn).toString(16);
+            BigIntPrototypeToString(tail.value & 0xffffn, 16);
     }
-    const halves = hex.split('::');
-    const left = halves[0] === '' ? [] : halves[0].split(':');
-    const right = halves.length === 2 && halves[1] !== '' ? halves[1].split(':') : [];
-    const groups = left.map((part) => parseInt(part, 16));
+    const halves = StringPrototypeSplit(hex, '::');
+    const left = halves[0] === '' ? [] : StringPrototypeSplit(halves[0], ':');
+    const right = halves.length === 2 && halves[1] !== '' ? StringPrototypeSplit(halves[1], ':') : [];
+    const groups: number[] = [];
+    for (let i = 0; i < left.length; i++) groups[i] = NumberParseInt(left[i], 16);
     if (halves.length === 2) {
-        while (groups.length < 8 - right.length) groups.push(0);
-        for (const part of right) groups.push(parseInt(part, 16));
+        while (groups.length < 8 - right.length) ArrayPrototypePush(groups, 0);
+        for (let i = 0; i < right.length; i++)
+            ArrayPrototypePush(groups, NumberParseInt(right[i], 16));
     }
     let value = 0n;
-    for (const group of groups) value = (value << 16n) | BigInt(group);
+    for (let i = 0; i < groups.length; i++) value = (value << 16n) | BigInt(groups[i]);
     if (value >> 32n === 0xffffn) {
-        const octets = [24n, 16n, 8n, 0n].map((shift) =>
-            ((value >> shift) & 255n).toString(),
-        );
-        return { family, value, address: '::ffff:' + octets.join('.') };
+        const octets: string[] = [];
+        for (let shift = 24n; shift >= 0n; shift -= 8n)
+            octets[octets.length] = BigIntPrototypeToString((value >> shift) & 255n);
+        return { family, value, address: '::ffff:' + ArrayPrototypeJoin(octets, '.') };
     }
     let bestStart = -1;
     let bestLength = 1;
@@ -164,21 +184,28 @@ function parseIP(address: string, family: IPFamily): IPAddress | undefined {
         }
         i = end;
     }
-    const parts = groups.map((group) => group.toString(16));
-    const canonical =
-        bestStart === -1
-            ? parts.join(':')
-            : parts.slice(0, bestStart).join(':') +
-              '::' +
-              parts.slice(bestStart + bestLength).join(':');
+    const parts: string[] = [];
+    for (let i = 0; i < groups.length; i++) parts[i] = NumberPrototypeToString(groups[i], 16);
+    let canonical = '';
+    for (let i = 0; i < parts.length; i++) {
+        if (i === bestStart) {
+            canonical += '::';
+            i += bestLength - 1;
+        } else {
+            if (i !== 0 && i !== bestStart + bestLength) canonical += ':';
+            canonical += parts[i];
+        }
+    }
     return { family, value, address: canonical };
 }
 
 function normalizeFamily(family: unknown): IPFamily | undefined {
     if (typeof family !== 'string') return undefined;
-    const lower = family.toLowerCase();
+    const lower = StringPrototypeToLowerCase(family);
     return lower === 'ipv4' || lower === 'ipv6' ? lower : undefined;
 }
+
+let socketAddressIP: (value: unknown) => IPAddress | undefined;
 
 export class SocketAddress {
     #ip: IPAddress;
@@ -206,6 +233,11 @@ export class SocketAddress {
         this.#flowlabel = family === 'ipv6' ? flowlabel : 0;
     }
 
+    static {
+        socketAddressIP = (value) =>
+            typeof value === 'object' && value !== null && #ip in value ? value.#ip : undefined;
+    }
+
     get address(): string {
         return this.#ip.address;
     }
@@ -228,8 +260,8 @@ export class SocketAddress {
     }
     static parse(input: string): SocketAddress | undefined {
         validateString(input, 'input');
-        const ipv6 = /^\[([^\]]+)\](?::([0-9]+))?$/.exec(input);
-        const ipv4 = /^([^:]+)(?::([0-9]+))?$/.exec(input);
+        const ipv6 = RegExpPrototypeExec(/^\[([^\]]+)\](?::([0-9]+))?$/, input);
+        const ipv4 = RegExpPrototypeExec(/^([^:]+)(?::([0-9]+))?$/, input);
         if (isIP(input) === 6) return new SocketAddress({ address: input, family: 'ipv6' });
         const match = ipv6 ?? ipv4;
         if (match === null) return undefined;
@@ -254,7 +286,8 @@ function blockIP(
     family: string,
     strict: boolean,
 ): IPAddress | undefined {
-    if (address instanceof SocketAddress) return parseIP(address.address, address.family);
+    const ipAddress = socketAddressIP(address);
+    if (ipAddress !== undefined) return ipAddress;
     validateString(address, 'address');
     validateString(family, 'family');
     const normalized = normalizeFamily(family);
@@ -270,16 +303,35 @@ function ipFamilyLabel(family: IPFamily): string {
     return family === 'ipv4' ? 'IPv4' : 'IPv6';
 }
 
+let isBlockList: (value: unknown) => value is BlockList;
+let addBlockAddress: (list: BlockList, address: string | SocketAddress, family: string) => void;
+let addBlockSubnet: (list: BlockList, network: string | SocketAddress, prefix: number, family: string) => void;
+let addBlockCIDR: (list: BlockList, cidr: string) => void;
+export let checkBlockList: (list: BlockList, address: string | SocketAddress, family: string) => boolean;
+
 export class BlockList {
     #rules: BlockRule[] = [];
 
+    static {
+        isBlockList = (value): value is BlockList =>
+            typeof value === 'object' && value !== null && #rules in value;
+        addBlockAddress = (list, address, family) => list.#addAddress(address, family);
+        addBlockSubnet = (list, network, prefix, family) => list.#addSubnet(network, prefix, family);
+        addBlockCIDR = (list, cidr) => list.#addCIDR(cidr);
+        checkBlockList = (list, address, family) => list.#check(address, family);
+    }
+
     static isBlockList(value: unknown): value is BlockList {
-        return typeof value === 'object' && value !== null && #rules in value;
+        return isBlockList(value);
     }
 
     addAddress(address: string | SocketAddress, family = 'ipv4'): void {
+        this.#addAddress(address, family);
+    }
+
+    #addAddress(address: string | SocketAddress, family: string): void {
         const ip = blockIP(address, family, true)!;
-        this.#rules.unshift({
+        ArrayPrototypeUnshift(this.#rules, {
             family: ip.family,
             start: ip.value,
             end: ip.value,
@@ -294,7 +346,7 @@ export class BlockList {
             throw invalidArgValue('end', end, 'must have the same address family as start');
         if (first.value > last.value)
             throw invalidArgValue('start', start, 'must come before end');
-        this.#rules.unshift({
+        ArrayPrototypeUnshift(this.#rules, {
             family: first.family,
             start: first.value,
             end: last.value,
@@ -304,12 +356,16 @@ export class BlockList {
     }
 
     addSubnet(network: string | SocketAddress, prefix: number, family = 'ipv4'): void {
+        this.#addSubnet(network, prefix, family);
+    }
+
+    #addSubnet(network: string | SocketAddress, prefix: number, family: string): void {
         const ip = blockIP(network, family, true)!;
         const bits = ip.family === 'ipv4' ? 32 : 128;
         validateInteger(prefix, 'prefix', 0, bits);
         const hostBits = BigInt(bits - prefix);
         const start = (ip.value >> hostBits) << hostBits;
-        this.#rules.unshift({
+        ArrayPrototypeUnshift(this.#rules, {
             family: ip.family,
             start,
             end: start + (1n << hostBits) - 1n,
@@ -318,9 +374,14 @@ export class BlockList {
     }
 
     check(address: string | SocketAddress, family = 'ipv4'): boolean {
+        return this.#check(address, family);
+    }
+
+    #check(address: string | SocketAddress, family: string): boolean {
         const ip = blockIP(address, family, false);
         if (ip === undefined) return false;
-        for (const rule of this.#rules) {
+        for (let i = 0; i < this.#rules.length; i++) {
+            const rule = this.#rules[i];
             let value = ip.value;
             if (rule.family !== ip.family) {
                 if (ip.family === 'ipv4') value |= mappedPrefix;
@@ -343,29 +404,35 @@ export class BlockList {
     }
 
     addAddresses(addresses: (string | SocketAddress)[], family = 'ipv4'): void {
-        if (!Array.isArray(addresses)) throw invalidArgType('addresses', 'an Array', addresses);
-        for (const address of addresses) this.addAddress(address, family);
+        if (!ArrayIsArray(addresses)) throw invalidArgType('addresses', 'an Array', addresses);
+        for (let i = 0; i < addresses.length; i++) addBlockAddress(this, addresses[i], family);
     }
 
     addCIDR(cidr: string): void {
+        this.#addCIDR(cidr);
+    }
+
+    #addCIDR(cidr: string): void {
         validateString(cidr, 'cidr');
-        const parts = cidr.split('/');
-        if (parts.length !== 2 || !/^[0-9]+$/.test(parts[1]))
+        const parts = StringPrototypeSplit(cidr, '/');
+        if (parts.length !== 2 || RegExpPrototypeExec(/^[0-9]+$/, parts[1]) === null)
             throw invalidArgValue('cidr', cidr, 'is invalid');
-        this.addSubnet(parts[0], Number(parts[1]), parts[0].includes(':') ? 'ipv6' : 'ipv4');
+        addBlockSubnet(this, parts[0], Number(parts[1]), StringPrototypeIncludes(parts[0], ':') ? 'ipv6' : 'ipv4');
     }
 
     addCIDRs(cidrs: string[]): void {
-        if (!Array.isArray(cidrs)) throw invalidArgType('cidrs', 'an Array', cidrs);
-        for (const cidr of cidrs) this.addCIDR(cidr);
+        if (!ArrayIsArray(cidrs)) throw invalidArgType('cidrs', 'an Array', cidrs);
+        for (let i = 0; i < cidrs.length; i++) addBlockCIDR(this, cidrs[i]);
     }
 
     get rules(): string[] {
-        return this.#rules.map((rule) => rule.description);
+        const rules: string[] = [];
+        for (let i = 0; i < this.#rules.length; i++) rules[i] = this.#rules[i].description;
+        return rules;
     }
 }
 
 export function validateBlockList(value: unknown): asserts value is BlockList | undefined {
-    if (value !== undefined && !BlockList.isBlockList(value))
+    if (value !== undefined && !isBlockList(value))
         throw invalidArgType('options.blockList', 'an instance of BlockList', value);
 }

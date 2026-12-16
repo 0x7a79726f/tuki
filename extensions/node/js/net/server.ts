@@ -32,6 +32,7 @@ import {
     unsupported,
     BlockList,
     validateBlockList,
+    checkBlockList,
 } from 'tuki:node-net/common';
 
 const { Error, TypeError, NumberIsInteger, PromisePrototypeThen } = primordials;
@@ -235,7 +236,11 @@ export class Server extends Emitter {
                 break;
             }
             const peer = connection[2];
-            if (peer !== undefined && this.#blockList?.check(peer[0], peer[2])) {
+            if (
+                peer !== undefined &&
+                this.#blockList !== undefined &&
+                checkBlockList(this.#blockList, peer[0], peer[2])
+            ) {
                 tcpCloseSocket(connection[0]);
                 continue;
             }

@@ -113,6 +113,7 @@ const primordials = Object.freeze({
     DataViewByteLength: uncurryGetter(DataView.prototype, 'byteLength'),
     DataViewMethods,
     StringFromCharCode: String.fromCharCode,
+    StringFromCodePoint: String.fromCodePoint,
     StringPrototypeToLowerCase: uncurryThis(String.prototype.toLowerCase),
     StringPrototypeTrimEnd: uncurryThis(String.prototype.trimEnd),
     StringPrototypeToUpperCase: uncurryThis(String.prototype.toUpperCase),
@@ -252,6 +253,8 @@ const primordials = Object.freeze({
     // Promise
     PromiseResolve: Promise.resolve.bind(Promise),
     PromiseReject: Promise.reject.bind(Promise),
+    PromiseAll: Promise.all.bind(Promise),
+    PromiseRace: Promise.race.bind(Promise),
     PromiseWithResolvers: promiseWithResolvers,
     PromisePrototypeThen: uncurryThis(Promise.prototype.then),
 

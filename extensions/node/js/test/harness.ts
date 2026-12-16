@@ -23,6 +23,10 @@ import { clearInterval, clearTimeout, setInterval, setTimeout } from 'node:timer
 import { MockTracker } from 'tuki:node-test/mock';
 
 const {
+    MapPrototypeForEach,
+    MapPrototypeHas,
+    PromiseAll,
+    PromiseRace,
     Error,
     Map,
     Number,
@@ -372,7 +376,7 @@ export class TestContext {
 
             this.#assert = methods;
 
-            getAssertionMap().forEach((method, name) => {
+            MapPrototypeForEach(getAssertionMap(), (method, name) => {
                 methods[name] = (...args: unknown[]) => {
                     plan?.count();
 
@@ -380,7 +384,7 @@ export class TestContext {
                 };
             });
 
-            if (!getAssertionMap().has('ok')) {
+            if (!MapPrototypeHas(getAssertionMap(), 'ok')) {
                 methods.ok = (...args: unknown[]) => {
                     plan?.count();
 
@@ -1093,18 +1097,18 @@ export class Test {
             }
 
             ArrayPrototypePush(promises, stop.promise);
-            await Promise.race(promises);
+            await PromiseRace(promises);
             this.shouldAbort();
 
             if (this.subtestsPromise !== null) {
-                await Promise.race([this.subtestsPromise.promise, stop.promise]);
+                await PromiseRace([this.subtestsPromise.promise, stop.promise]);
             }
 
             if (this.plan !== null) {
                 const planPromise = this.plan.check();
 
                 if (planPromise) {
-                    await Promise.race([planPromise, stop.promise]);
+                    await PromiseRace([planPromise, stop.promise]);
                 }
             }
 
@@ -1428,7 +1432,7 @@ export class Suite extends Test {
                 ArrayPrototypePush(started, subtests[index].start());
             }
 
-            await Promise.race([Promise.all(started), stop.promise]);
+            await PromiseRace([PromiseAll(started), stop.promise]);
             await after();
             this.pass();
         } catch (error) {
@@ -1730,7 +1734,7 @@ function lazyBootstrapRoot(): Test {
             isWaitingForBuildPhase: false,
             async waitForBuildPhase() {
                 if (harness.buildSuites.length > 0) {
-                    await Promise.all(harness.buildSuites);
+                    await PromiseAll(harness.buildSuites);
                 }
 
                 buildPhase.resolve();

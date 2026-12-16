@@ -36,6 +36,7 @@ import {
     addressObject,
     BlockList,
     validateBlockList,
+    checkBlockList,
     isIP,
     options,
     port,
@@ -355,7 +356,7 @@ export class Socket extends Duplex {
             const ipFamily = isIP(address);
             if (!ipFamily)
                 throw codedError(TypeError, 'ERR_INVALID_IP_ADDRESS', 'Invalid lookup address');
-            if (this.#blockList.check(address, ipFamily === 6 ? 'ipv6' : 'ipv4'))
+            if (checkBlockList(this.#blockList, address, ipFamily === 6 ? 'ipv6' : 'ipv4'))
                 throw codedError(Error, 'ERR_IP_BLOCKED', 'IP address is blocked');
         }
         if (this.destroyed) return;

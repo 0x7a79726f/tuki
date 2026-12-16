@@ -25,6 +25,7 @@ import { statValuesAsync, statsFromValues } from 'tuki:fs/path_api';
 import process, { platform } from 'node:process';
 
 const {
+    DateNow,
     Error,
     ArrayIsArray,
     ArrayPrototypePush,
@@ -358,14 +359,14 @@ function emitStatChange(watcher: any, current: number[], previous: number[]) {
 }
 
 function poll(watcher: any, state: PollState) {
-    const started = Date.now();
+    const started = DateNow();
 
     const next = () => {
         if (watcher._handle !== state) {
             return;
         }
 
-        const elapsed = Date.now() - started;
+        const elapsed = DateNow() - started;
         const delay = elapsed >= state.interval ? 0 : state.interval - elapsed;
 
         schedulePoll(watcher, state, delay);

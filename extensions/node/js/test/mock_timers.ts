@@ -12,6 +12,12 @@ import nodeTimers from 'node:timers';
 import nodeTimersPromises from 'node:timers/promises';
 
 const {
+    Map,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    DatePrototypeToString,
+    FunctionPrototypeToString,
+    SymbolDispose,
     Error,
     Symbol,
     ArrayIsArray,
@@ -33,9 +39,6 @@ const {
 
 const NativeAbortController = AbortController;
 const NativeAbortSignal = AbortSignal;
-const SymbolDispose: typeof Symbol.dispose = Symbol.dispose;
-const nativeDateToString = Date.prototype.toString;
-const nativeFunctionToString = Function.prototype.toString;
 const TIMEOUT_MAX = 2 ** 31 - 1;
 const kInitialEpoch = 0;
 const kImmediateDelay = -1;
@@ -216,23 +219,23 @@ export class MockTimers {
     #clearImmediate = FunctionPrototypeBind(this.#clearTimer, this);
 
     #store(target: object, names: string[]) {
-        let saved = this.#realDescriptors.get(target);
+        let saved = MapPrototypeGet(this.#realDescriptors, target);
 
         if (saved === undefined) {
             saved = new Map();
-            this.#realDescriptors.set(target, saved);
+            MapPrototypeSet(this.#realDescriptors, target, saved);
         }
 
         for (let index = 0; index < names.length; index++) {
-            saved.set(names[index], ObjectGetOwnPropertyDescriptor(target, names[index]));
+            MapPrototypeSet(saved, names[index], ObjectGetOwnPropertyDescriptor(target, names[index]));
         }
     }
 
     #restore(target: object, names: string[]) {
-        const saved = this.#realDescriptors.get(target);
+        const saved = MapPrototypeGet(this.#realDescriptors, target);
 
         for (let index = 0; index < names.length; index++) {
-            const descriptor = saved?.get(names[index]);
+            const descriptor = saved === undefined ? undefined : MapPrototypeGet(saved, names[index]);
 
             if (descriptor !== undefined) {
                 ObjectDefineProperty(target, names[index], descriptor);
@@ -293,7 +296,7 @@ export class MockTimers {
             const nativeDate = source.#nativeDateDescriptor!.value as DateConstructor;
 
             if (!new.target) {
-                return ReflectApply(nativeDateToString, new nativeDate(source.#now), []);
+                return DatePrototypeToString(new nativeDate(source.#now));
             }
 
             if (dateArgs.length === 0) {
@@ -311,7 +314,7 @@ export class MockTimers {
             return timers.#now;
         };
         MockDate.toString = function toString() {
-            return ReflectApply(nativeFunctionToString, timers.#nativeDateDescriptor!.value, []);
+            return FunctionPrototypeToString(timers.#nativeDateDescriptor!.value);
         };
 
         ObjectDefineProperties(MockDate, {

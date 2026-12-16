@@ -21,6 +21,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 // Adapted from Node.js v24's bundled Punycode.js 2.1.0 implementation.
+import { primordials } from 'tuki:core/primordials';
 import { emitWarning } from 'tuki:node/process-core';
 emitWarning(
     'The `punycode` module is deprecated. Please use a userland alternative instead.',
@@ -44,7 +45,6 @@ const delimiter = '-'; // '\x2D'
 /** Regular expressions */
 const regexPunycode = /^xn--/;
 const regexNonASCII = /[^\0-\x7F]/; // Note: U+007F DEL is excluded too.
-const regexSeparators = /[\x2E\u3002\uFF0E\uFF61]/g; // RFC 3490 separators
 
 /** Error messages */
 const errors = {
@@ -55,8 +55,22 @@ const errors = {
 
 /** Convenience shortcuts */
 const baseMinusTMin = base - tMin;
-const floor = Math.floor;
-const stringFromCharCode = String.fromCharCode;
+const {
+    MathFloor: floor,
+    StringFromCharCode: stringFromCharCode,
+    StringFromCodePoint,
+    RangeError,
+    ReflectApply,
+    StringPrototypeSplit,
+    StringPrototypeCharCodeAt,
+    StringPrototypeLastIndexOf,
+    StringPrototypeSlice,
+    StringPrototypeToLowerCase,
+    ArrayPrototypeJoin,
+    ArrayPrototypePush,
+    ArrayPrototypeSplice,
+    RegExpPrototypeExec,
+} = primordials;
 
 /*--------------------------------------------------------------------------*/
 
@@ -98,7 +112,7 @@ function map(array, callback) {
  * function.
  */
 function mapDomain(domain, callback) {
-    const parts = domain.split('@');
+    const parts = StringPrototypeSplit(domain, '@');
     let result = '';
     if (parts.length > 1) {
         // In email addresses, only the domain name should be punycoded. Leave
@@ -107,9 +121,16 @@ function mapDomain(domain, callback) {
         domain = parts[1];
     }
     // Avoid `split(regex)` for IE8 compatibility. See #17.
-    domain = domain.replace(regexSeparators, '\x2E');
-    const labels = domain.split('.');
-    const encoded = map(labels, callback).join('.');
+    let normalized = '';
+    for (let i = 0; i < domain.length; i++) {
+        const character = domain[i];
+        normalized += character === '\u3002' || character === '\uFF0E' || character === '\uFF61'
+            ? '.'
+            : character;
+    }
+    domain = normalized;
+    const labels = StringPrototypeSplit(domain, '.');
+    const encoded = ArrayPrototypeJoin(map(labels, callback), '.');
     return result + encoded;
 }
 
@@ -131,21 +152,21 @@ function ucs2decode(string) {
     let counter = 0;
     const length = string.length;
     while (counter < length) {
-        const value = string.charCodeAt(counter++);
+        const value = StringPrototypeCharCodeAt(string, counter++);
         if (value >= 0xd800 && value <= 0xdbff && counter < length) {
             // It's a high surrogate, and there is a next character.
-            const extra = string.charCodeAt(counter++);
+            const extra = StringPrototypeCharCodeAt(string, counter++);
             if ((extra & 0xfc00) == 0xdc00) {
                 // Low surrogate.
-                output.push(((value & 0x3ff) << 10) + (extra & 0x3ff) + 0x10000);
+                ArrayPrototypePush(output, ((value & 0x3ff) << 10) + (extra & 0x3ff) + 0x10000);
             } else {
                 // It's an unmatched surrogate; only append this code unit, in case the
                 // next code unit is the high surrogate of a surrogate pair.
-                output.push(value);
+                ArrayPrototypePush(output, value);
                 counter--;
             }
         } else {
-            output.push(value);
+            ArrayPrototypePush(output, value);
         }
     }
     return output;
@@ -159,7 +180,7 @@ function ucs2decode(string) {
  * @param {Array} codePoints The array of numeric code points.
  * @returns {String} The new Unicode string (UCS-2).
  */
-const ucs2encode = (codePoints) => String.fromCodePoint(...codePoints);
+const ucs2encode = (codePoints) => ReflectApply(StringFromCodePoint, undefined, codePoints);
 
 /**
  * Converts a basic code point into a digit/integer.
@@ -234,17 +255,17 @@ const decode = function (input) {
     // points before the last delimiter, or `0` if there is none, then copy
     // the first basic code points to the output.
 
-    let basic = input.lastIndexOf(delimiter);
+    let basic = StringPrototypeLastIndexOf(input, delimiter);
     if (basic < 0) {
         basic = 0;
     }
 
     for (let j = 0; j < basic; ++j) {
         // if it's not a basic code point
-        if (input.charCodeAt(j) >= 0x80) {
+        if (StringPrototypeCharCodeAt(input, j) >= 0x80) {
             error('not-basic');
         }
-        output.push(input.charCodeAt(j));
+        ArrayPrototypePush(output, StringPrototypeCharCodeAt(input, j));
     }
 
     // Main decoding loop: start just after the last delimiter if any basic code
@@ -262,7 +283,7 @@ const decode = function (input) {
                 error('invalid-input');
             }
 
-            const digit = basicToDigit(input.charCodeAt(index++));
+            const digit = basicToDigit(StringPrototypeCharCodeAt(input, index++));
 
             if (digit >= base) {
                 error('invalid-input');
@@ -299,10 +320,10 @@ const decode = function (input) {
         i %= out;
 
         // Insert `n` at position `i` of the output.
-        output.splice(i++, 0, n);
+        ArrayPrototypeSplice(output, i++, 0, n);
     }
 
-    return String.fromCodePoint(...output);
+    return ReflectApply(StringFromCodePoint, undefined, output);
 };
 
 /**
@@ -327,9 +348,10 @@ const encode = function (input) {
     let bias = initialBias;
 
     // Handle the basic code points.
-    for (const currentValue of input) {
+    for (let inputIndex = 0; inputIndex < input.length; inputIndex++) {
+        const currentValue = input[inputIndex];
         if (currentValue < 0x80) {
-            output.push(stringFromCharCode(currentValue));
+            ArrayPrototypePush(output, stringFromCharCode(currentValue));
         }
     }
 
@@ -341,7 +363,7 @@ const encode = function (input) {
 
     // Finish the basic string with a delimiter unless it's empty.
     if (basicLength) {
-        output.push(delimiter);
+        ArrayPrototypePush(output, delimiter);
     }
 
     // Main encoding loop:
@@ -349,7 +371,8 @@ const encode = function (input) {
         // All non-basic code points < n have been handled already. Find the next
         // larger one:
         let m = maxInt;
-        for (const currentValue of input) {
+        for (let inputIndex = 0; inputIndex < input.length; inputIndex++) {
+        const currentValue = input[inputIndex];
             if (currentValue >= n && currentValue < m) {
                 m = currentValue;
             }
@@ -365,7 +388,8 @@ const encode = function (input) {
         delta += (m - n) * handledCPCountPlusOne;
         n = m;
 
-        for (const currentValue of input) {
+        for (let inputIndex = 0; inputIndex < input.length; inputIndex++) {
+        const currentValue = input[inputIndex];
             if (currentValue < n && ++delta > maxInt) {
                 error('overflow');
             }
@@ -379,11 +403,11 @@ const encode = function (input) {
                     }
                     const qMinusT = q - t;
                     const baseMinusT = base - t;
-                    output.push(stringFromCharCode(digitToBasic(t + (qMinusT % baseMinusT), 0)));
+                    ArrayPrototypePush(output, stringFromCharCode(digitToBasic(t + (qMinusT % baseMinusT), 0)));
                     q = floor(qMinusT / baseMinusT);
                 }
 
-                output.push(stringFromCharCode(digitToBasic(q, 0)));
+                ArrayPrototypePush(output, stringFromCharCode(digitToBasic(q, 0)));
                 bias = adapt(delta, handledCPCountPlusOne, handledCPCount === basicLength);
                 delta = 0;
                 ++handledCPCount;
@@ -393,7 +417,7 @@ const encode = function (input) {
         ++delta;
         ++n;
     }
-    return output.join('');
+    return ArrayPrototypeJoin(output, '');
 };
 
 /**
@@ -409,7 +433,7 @@ const encode = function (input) {
  */
 const toUnicode = function (input) {
     return mapDomain(input, function (string) {
-        return regexPunycode.test(string) ? decode(string.slice(4).toLowerCase()) : string;
+        return RegExpPrototypeExec(regexPunycode, string) !== null ? decode(StringPrototypeToLowerCase(StringPrototypeSlice(string, 4))) : string;
     });
 };
 
@@ -426,7 +450,7 @@ const toUnicode = function (input) {
  */
 const toASCII = function (input) {
     return mapDomain(input, function (string) {
-        return regexNonASCII.test(string) ? 'xn--' + encode(string) : string;
+        return RegExpPrototypeExec(regexNonASCII, string) !== null ? 'xn--' + encode(string) : string;
     });
 };
 

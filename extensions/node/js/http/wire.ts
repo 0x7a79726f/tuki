@@ -5,6 +5,12 @@ import { primordials } from 'tuki:core/primordials';
 import { parseHead, encodeHead } from 'tuki:http/ops';
 
 const {
+    Error,
+    String,
+    MathMin,
+    NumberParseInt,
+    StringPrototypeIndexOf,
+    StringPrototypeSlice,
     ArrayPrototypeIncludes,
     ArrayPrototypePush,
     Number,
@@ -333,7 +339,7 @@ export class Parser {
                         continue;
                     }
                     if (this.buffer.length === 0) break;
-                    const n = Math.min(this.remaining, this.buffer.length, 64 * 1024);
+                    const n = MathMin(this.remaining, this.buffer.length, 64 * 1024);
                     this.remaining -= n;
                     this.push(n);
                 } else if (this.mode === 'eof') {
@@ -341,7 +347,7 @@ export class Parser {
                         if (this.eof) this.complete();
                         break;
                     }
-                    this.push(Math.min(this.buffer.length, 64 * 1024));
+                    this.push(MathMin(this.buffer.length, 64 * 1024));
                 } else if (this.mode === 'chunked') {
                     const end = this.buffer.indexOf('\r\n');
                     if (end < 0) {
@@ -354,9 +360,9 @@ export class Parser {
                     const line = this.consume(end + 2)
                         .subarray(0, end)
                         .toString('latin1');
-                    const size = line.split(';', 1)[0];
-                    const n = Number.parseInt(size, 16);
-                    if (RegExpPrototypeExec(hexPattern, size) === null || !Number.isSafeInteger(n))
+                    const size = StringPrototypeSplit(line, ';', 1)[0];
+                    const n = NumberParseInt(size, 16);
+                    if (RegExpPrototypeExec(hexPattern, size) === null || !NumberIsSafeInteger(n))
                         throw httpError('HPE_INVALID_CHUNK_SIZE', 'Invalid chunk size');
                     this.remaining = n;
                     this.mode = n === 0 ? 'trailers' : 'chunk-data';
@@ -379,30 +385,31 @@ export class Parser {
                     }
                     if (end > this.limit)
                         throw httpError('HPE_HEADER_OVERFLOW', 'Trailers too large');
-                    const lines = this.consume(end + 4)
-                        .subarray(0, end)
-                        .toString('latin1')
-                        .split('\r\n');
+                    const lines = StringPrototypeSplit(
+                        this.consume(end + 4).subarray(0, end).toString('latin1'),
+                        '\r\n',
+                    );
                     const pairs: string[] = [];
-                    for (const line of lines) {
-                        const colon = line.indexOf(':');
+                    for (let i = 0; i < lines.length; i++) {
+                        const line = lines[i];
+                        const colon = StringPrototypeIndexOf(line, ':');
                         if (colon <= 0)
                             throw httpError('HPE_INVALID_HEADER_TOKEN', 'Invalid trailer');
-                        const name = line.slice(0, colon),
-                            value = line.slice(colon + 1).trim();
+                        const name = StringPrototypeSlice(line, 0, colon),
+                            value = StringPrototypeTrim(StringPrototypeSlice(line, colon + 1));
                         validateHeaderName(name);
                         validateHeaderValue(name, value);
                         if (
-                            [
+                            ArrayPrototypeIncludes([
                                 'content-length',
                                 'transfer-encoding',
                                 'host',
                                 'connection',
                                 'upgrade',
-                            ].includes(name.toLowerCase())
+                            ], StringPrototypeToLowerCase(name))
                         )
                             throw httpError('HPE_INVALID_HEADER_TOKEN', 'Forbidden trailer');
-                        pairs.push(name, value);
+                        ArrayPrototypePush(pairs, name, value);
                     }
                     this.body.rawTrailers = pairs;
                     this.body.trailers = headerObject(pairs);

@@ -1,4 +1,5 @@
 // HTTP/2 core and compatibility APIs. Hyper owns multiplexing, HPACK and flow control.
+import { primordials } from 'tuki:core/primordials';
 import { EventEmitter } from 'node:events';
 import { Duplex, Readable, Writable } from 'node:stream';
 import { Buffer } from 'node:buffer';
@@ -37,12 +38,37 @@ import {
     validateHeaderValue,
 } from 'tuki:node-http/wire';
 
+const {
+    Error,
+    Number,
+    String,
+    Symbol,
+    Date,
+    Promise,
+    Set,
+    ObjectFreeze,
+    ObjectKeys,
+    ObjectCreate,
+    ArrayIsArray,
+    ArrayPrototypeIncludes,
+    ArrayPrototypePush,
+    StringPrototypeStartsWith,
+    StringPrototypeToLowerCase,
+    StringPrototypeSlice,
+    StringPrototypeIncludes,
+    DatePrototypeToUTCString,
+    PromiseResolve,
+    PromisePrototypeThen,
+    SetPrototypeAdd,
+    SetPrototypeDelete,
+} = primordials;
+
 const Emitter = EventEmitter as any;
 const noop = () => {};
 const errorOf = (error: any) => (error instanceof Error ? error : new Error(String(error)));
 const unsupported = (feature: string) =>
     httpError('ERR_NOT_IMPLEMENTED', feature + ' is not implemented');
-export const constants = Object.freeze({
+export const constants = ObjectFreeze({
     NGHTTP2_NO_ERROR: 0,
     NGHTTP2_PROTOCOL_ERROR: 1,
     NGHTTP2_INTERNAL_ERROR: 2,
@@ -79,28 +105,31 @@ export const constants = Object.freeze({
 export const sensitiveHeaders = Symbol('sensitiveHeaders');
 function pairs(headers: any): string[] {
     const result: string[] = [];
-    for (const name of Object.keys(headers ?? {})) {
-        if (name.startsWith(':')) continue;
-        if (name !== name.toLowerCase())
+    const names = ObjectKeys(headers ?? {});
+    for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+        if (StringPrototypeStartsWith(name, ':')) continue;
+        if (name !== StringPrototypeToLowerCase(name))
             throw httpError('ERR_INVALID_HTTP_TOKEN', 'HTTP/2 header names must be lowercase');
         if (
-            [
+            ArrayPrototypeIncludes([
                 'connection',
                 'upgrade',
                 'keep-alive',
                 'proxy-connection',
                 'transfer-encoding',
-            ].includes(name)
+            ], name)
         )
             throw httpError(
                 'ERR_HTTP2_INVALID_CONNECTION_HEADERS',
                 'Forbidden HTTP/2 connection header: ' + name,
             );
-        const values = Array.isArray(headers[name]) ? headers[name] : [headers[name]];
-        for (const value of values) {
+        const values = ArrayIsArray(headers[name]) ? headers[name] : [headers[name]];
+        for (let j = 0; j < values.length; j++) {
+            const value = values[j];
             validateHeaderName(name);
             validateHeaderValue(name, value);
-            result.push(name, String(value));
+            ArrayPrototypePush(result, name, String(value));
         }
     }
     return result;
@@ -135,7 +164,7 @@ export class Http2Stream extends Duplex {
         super({ allowHalfOpen: true, autoDestroy: true });
         this.session = session;
         this.respondNative = respond;
-        this.readReady = source.then((value) => {
+        this.readReady = PromisePrototypeThen(source, (value) => {
             const reader = nativeReader(value);
             this.reader = reader;
             if (this.destroyed && reader) cancelDefaultReader(reader).catch(noop);
@@ -275,7 +304,7 @@ export class ClientHttp2Session extends Emitter {
         if (options.settings) throw unsupported('Custom HTTP/2 settings');
         this.encrypted = this.origin.protocol === 'https:';
         let host = this.origin.hostname;
-        if (host.startsWith('[')) host = host.slice(1, -1);
+        if (StringPrototypeStartsWith(host, '[')) host = StringPrototypeSlice(host, 1, -1);
         const port = Number(this.origin.port || (this.encrypted ? 443 : 80));
         const tls = this.encrypted
             ? prepare({ ...options, ALPNProtocols: ['h2'] }, false)
@@ -291,7 +320,7 @@ export class ClientHttp2Session extends Emitter {
             this.handle = handle;
             this.connecting = false;
             h2Ref(handle, this.referenced);
-            driver.then(
+            PromisePrototypeThen(driver, 
                 () => this.finish(),
                 (error) => this.finish(errorOf(error)),
             );
@@ -321,30 +350,30 @@ export class ClientHttp2Session extends Emitter {
         if (options.waitForTrailers) throw unsupported('HTTP/2 trailers');
         const method = String(headers[':method'] ?? 'GET');
         const path = String(headers[':path'] ?? '/');
-        const scheme = String(headers[':scheme'] ?? this.origin.protocol.slice(0, -1));
+        const scheme = String(headers[':scheme'] ?? StringPrototypeSlice(this.origin.protocol, 0, -1));
         const authority = String(headers[':authority'] ?? this.origin.host);
-        if (!path.startsWith('/') || method === 'CONNECT')
+        if (!StringPrototypeStartsWith(path, '/') || method === 'CONNECT')
             throw unsupported('HTTP/2 CONNECT or non-origin request target');
         const url = scheme + '://' + authority + path;
         const raw = pairs(headers);
-        const end = options.endStream ?? ['GET', 'HEAD', 'DELETE'].includes(method);
-        const request = this.ready.then((handle) => h2Request(handle, method, url, raw, end));
-        const response = request.then(([, reply]) => reply);
+        const end = options.endStream ?? ArrayPrototypeIncludes(['GET', 'HEAD', 'DELETE'], method);
+        const request = PromisePrototypeThen(this.ready, (handle) => h2Request(handle, method, url, raw, end));
+        const response = PromisePrototypeThen(request, ([, reply]) => reply);
         const stream = new ClientHttp2Stream(
             this,
-            response.then((reply) => reply[2]),
-            request.then((result) => result[0]),
+            PromisePrototypeThen(response, (reply) => reply[2]),
+            PromisePrototypeThen(request, (result) => result[0]),
         );
-        this.streams.add(stream);
-        stream.once('close', () => this.streams.delete(stream));
-        request.then(
+        SetPrototypeAdd(this.streams, stream);
+        stream.once('close', () => SetPrototypeDelete(this.streams, stream));
+        PromisePrototypeThen(request, 
             () => {
                 stream.pending = false;
                 stream.emit('ready');
             },
             (error) => stream.destroy(errorOf(error)),
         );
-        response.then(
+        PromisePrototypeThen(response, 
             ([status, raw]) => {
                 if (!stream.destroyed)
                     stream.emit('response', { ':status': status, ...headerObject(raw) }, 0, raw);
@@ -358,13 +387,13 @@ export class ClientHttp2Session extends Emitter {
         if (callback) this.once('close', callback);
         if (this.closed) return;
         this.closed = true;
-        this.ready.then((handle) => h2Close(handle, false), noop);
+        PromisePrototypeThen(this.ready, (handle) => h2Close(handle, false), noop);
     }
     destroy(error?: any, _code?: number): void {
         if (this.destroyed) return;
         this.destroyed = true;
         this.closed = true;
-        this.ready.then((handle) => h2Close(handle, true), noop);
+        PromisePrototypeThen(this.ready, (handle) => h2Close(handle, true), noop);
         if (error) for (const stream of this.streams) stream.destroy(error);
     }
     ref(): this {
@@ -451,7 +480,7 @@ export class Http2ServerResponse extends Writable {
     req: Http2ServerRequest;
     stream: ServerHttp2Stream;
     socket: any;
-    private headers: any = Object.create(null);
+    private headers: any = ObjectCreate(null);
     constructor(req: Http2ServerRequest) {
         super({ autoDestroy: false });
         this.req = req;
@@ -468,35 +497,35 @@ export class Http2ServerResponse extends Writable {
         if (this.headersSent) throw httpError('ERR_HTTP2_HEADERS_SENT', 'Headers already sent');
         validateHeaderName(name);
         validateHeaderValue(name, value);
-        this.headers[name.toLowerCase()] = value;
+        this.headers[StringPrototypeToLowerCase(name)] = value;
         return this;
     }
     getHeader(name: string) {
-        return this.headers[name.toLowerCase()];
+        return this.headers[StringPrototypeToLowerCase(name)];
     }
     hasHeader(name: string) {
         return this.getHeader(name) !== undefined;
     }
     getHeaderNames() {
-        return Object.keys(this.headers);
+        return ObjectKeys(this.headers);
     }
     getHeaders() {
         return { ...this.headers };
     }
     removeHeader(name: string) {
         if (this.headersSent) throw httpError('ERR_HTTP2_HEADERS_SENT', 'Headers already sent');
-        delete this.headers[name.toLowerCase()];
+        delete this.headers[StringPrototypeToLowerCase(name)];
     }
     writeHead(status: number, headers?: any): this {
         this.statusCode = status;
-        if (headers) for (const key of Object.keys(headers)) this.setHeader(key, headers[key]);
+        if (headers) for (const key of ObjectKeys(headers)) this.setHeader(key, headers[key]);
         this.flushHeaders();
         return this;
     }
     flushHeaders() {
         if (!this.headersSent) {
             if (this.sendDate && !this.hasHeader('date'))
-                this.setHeader('date', new Date().toUTCString());
+                this.setHeader('date', DatePrototypeToUTCString(new Date()));
             this.stream.respond({ ...this.headers, ':status': this.statusCode });
         }
     }
@@ -575,7 +604,7 @@ export class Http2Server extends Emitter {
             this.addressValue = {
                 address,
                 port: bound,
-                family: address.includes(':') ? 'IPv6' : 'IPv4',
+                family: StringPrototypeIncludes(address, ':') ? 'IPv6' : 'IPv4',
             };
             serverRef(handle, this.referenced);
             const run = serverRun(handle);
@@ -583,7 +612,7 @@ export class Http2Server extends Emitter {
                 serverStop(handle, true);
                 this.emit('error', errorOf(error));
             });
-            run.then(
+            PromisePrototypeThen(run, 
                 () => this.finish(handle),
                 (error) => {
                     this.finish(handle);
@@ -613,17 +642,17 @@ export class Http2Server extends Emitter {
                 incoming;
             const parsed = new URL(url);
             const raw: string[] = [];
-            for (let i = 0; i < names.length; i++) raw.push(names[i], values[i]);
+            for (let i = 0; i < names.length; i++) ArrayPrototypePush(raw, names[i], values[i]);
             const headers = {
                 ':method': method,
                 ':path': parsed.pathname + parsed.search,
-                ':scheme': parsed.protocol.slice(0, -1),
+                ':scheme': StringPrototypeSlice(parsed.protocol, 0, -1),
                 ':authority': parsed.host,
                 ...headerObject(raw),
             };
             const stream = new ServerHttp2Stream(
                 undefined,
-                Promise.resolve(source),
+                PromiseResolve(source),
                 undefined,
                 (response, end) => {
                     const flat = pairs(response);
