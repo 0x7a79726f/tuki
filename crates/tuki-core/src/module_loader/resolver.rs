@@ -307,7 +307,21 @@ impl ModuleResolution {
                 &custom
             }
         };
-        let resolved = match resolver.resolve(directory, name) {
+        let result = resolver.resolve(directory, name).or_else(|cause| {
+            // Oxc caches missing filesystem entries. CommonJS callers can create a
+            // file after a failed require(), so retry path misses with a fresh cache.
+            if mode == ResolveMode::Require && is_path && matches!(&cause, ResolveError::NotFound(_))
+            {
+                let fresh = PackageResolver::new(resolver.options().clone());
+                let result = fresh.resolve(directory, name);
+                if result.is_ok() {
+                    resolver.clear_cache();
+                }
+                return result;
+            }
+            Err(cause)
+        });
+        let resolved = match result {
             Ok(resolved) => resolved,
             Err(ResolveError::Builtin {
                 resolved,
