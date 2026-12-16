@@ -284,6 +284,11 @@ back to a native addon: the oxc parser, Tailwind's Oxide scanner and the Rolldow
 Their asynchronous functions run on WASI threads in workers that share the WebAssembly
 memory.
 
+The tsx check runs TypeScript files through the tsx CLI and through `--import tsx`. tsx
+installs its loader with `module.registerHooks()`, transforms files with esbuild on a worker
+thread, and enables source maps, so the check also confirms that a thrown error reports its
+TypeScript line.
+
 The Next.js 16 check builds a small App Router app with Turbopack and serves it with
 `next start`. It covers server and client components, the RSC payload, static and generated
 pages, a proxy, route handlers and a custom Turbopack loader. A `node` shim on `PATH` points

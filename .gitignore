@@ -27,5 +27,6 @@ tools/*-probe
 /apps/website/public/install.sh
 /apps/website/public/install.ps1
 
-# Temporary projects created by tests/npm-smoke/nextjs.mjs
+# Temporary projects created by the tests/npm-smoke scripts
 tests/npm-smoke/.nextjs-*/
+tests/npm-smoke/.tsx-*/

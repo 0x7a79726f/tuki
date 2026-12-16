@@ -1067,6 +1067,15 @@
     "lines": 4
   },
   {
+    "id": "npm/tsx.mjs",
+    "suite": "npm",
+    "mode": "npm",
+    "runtimes": ["tuki"],
+    "file": "tests/npm-smoke/tsx.mjs",
+    "timeout": 120000,
+    "lines": 5
+  },
+  {
     "id": "npm/smoke.cjs",
     "suite": "npm",
     "mode": "npm",
