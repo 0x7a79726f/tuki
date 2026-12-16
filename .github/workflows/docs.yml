@@ -57,18 +57,17 @@ jobs:
       - uses: actions/configure-pages@v5
         if: steps.check.outputs.enabled == 'true'
         id: pages
-      - uses: pnpm/action-setup@v4
-        if: steps.check.outputs.enabled == 'true'
-      - uses: actions/setup-node@v4
-        if: steps.check.outputs.enabled == 'true'
-        with:
-          node-version: 24.22.1
-          cache: pnpm
       - name: Set up Tuki
         if: steps.check.outputs.enabled == 'true'
         uses: tukijs/setup-tuki@f02caf6c8b64bb17cea7eb3a14f194d9919020cf # main
         with:
           tuki-version: latest
+      - name: Set up standalone pnpm
+        if: steps.check.outputs.enabled == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          standalone: true
+          cache: true
       - name: Restore published compatibility reports
         if: steps.check.outputs.enabled == 'true'
         run: |
@@ -94,7 +93,7 @@ jobs:
         run: |
           tuki --version
 
-          # Keep dependency installation on Node. Redirect only the website build
+          # Use standalone pnpm for installation. Redirect the website build
           # and its child processes to Tuki, including env node shebangs.
           # The released runtime predates the tuki run node shim.
           shim="$(mktemp -d "$RUNNER_TEMP/tuki-docs.XXXXXX")"
