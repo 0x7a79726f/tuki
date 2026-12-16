@@ -13,7 +13,9 @@ const { PromiseWithResolvers, TypeError, Error, ArrayIsArray, ObjectCreate } = p
 
 function invalid(name: string, expected: string, value: unknown) {
     const received = value === null ? 'null' : typeof value;
-    const error = new TypeError('The "' + name + '" argument must be ' + expected + '. Received ' + received);
+    const error = new TypeError(
+        'The "' + name + '" argument must be ' + expected + '. Received ' + received,
+    );
     error.code = 'ERR_INVALID_ARG_TYPE';
     return error;
 }
@@ -31,9 +33,14 @@ function validateOptions(options: Options = {}) {
     if (options === null || typeof options !== 'object' || ArrayIsArray(options))
         throw invalid('options', 'of type object', options);
     const { ref = true, signal } = options;
-    if (signal !== undefined && (signal === null || typeof signal !== 'object' ||
-        typeof signal.aborted !== 'boolean' || typeof signal.addEventListener !== 'function' ||
-        typeof signal.removeEventListener !== 'function'))
+    if (
+        signal !== undefined &&
+        (signal === null ||
+            typeof signal !== 'object' ||
+            typeof signal.aborted !== 'boolean' ||
+            typeof signal.addEventListener !== 'function' ||
+            typeof signal.removeEventListener !== 'function')
+    )
         throw invalid('options.signal', 'an instance of AbortSignal', signal);
     if (typeof ref !== 'boolean') throw invalid('options.ref', 'of type boolean', ref);
     return { ref, signal };

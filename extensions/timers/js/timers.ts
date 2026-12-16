@@ -43,7 +43,10 @@ function normalizeDelay(delay) {
     if (delay >= 1 && delay <= MAX_DELAY) return MathTrunc(delay);
     const suffix = '\nTimeout duration was set to 1.';
     if (delay > MAX_DELAY) {
-        warn(delay + ' does not fit into a 32-bit signed integer.' + suffix, 'TimeoutOverflowWarning');
+        warn(
+            delay + ' does not fit into a 32-bit signed integer.' + suffix,
+            'TimeoutOverflowWarning',
+        );
     } else if (delay < 0 && !warnedNegative) {
         warnedNegative = true;
         warn(delay + ' is a negative number.' + suffix, 'TimeoutNegativeWarning');

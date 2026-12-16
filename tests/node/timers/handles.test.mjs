@@ -11,11 +11,15 @@ import { test, assertStrictEquals as equal, assertThrows } from '../../harness/m
 
 test('timer handles are callback receivers and track destruction', async () => {
     await new Promise((resolve) => {
-        const timer = setTimeout(function (value) {
-            equal(this, timer);
-            equal(value, 42);
-            resolve();
-        }, 1, 42);
+        const timer = setTimeout(
+            function (value) {
+                equal(this, timer);
+                equal(value, 42);
+                resolve();
+            },
+            1,
+            42,
+        );
         equal(timer._destroyed, false);
     });
     const completed = setTimeout(() => {}, 1);
@@ -41,7 +45,9 @@ test('timer handles are callback receivers and track destruction', async () => {
 test('timer disposal and callback validation', async () => {
     for (const schedule of [setTimeout, setInterval, setImmediate]) {
         assertThrows(() => schedule(null), { code: 'ERR_INVALID_ARG_TYPE' });
-        const handle = schedule(() => { throw new Error('disposed timer fired'); }, 1);
+        const handle = schedule(() => {
+            throw new Error('disposed timer fired');
+        }, 1);
         handle[Symbol.dispose]();
         equal(handle._destroyed, true);
     }
@@ -72,7 +78,9 @@ test('promise timer cancellation and scheduler validation', async () => {
     const waiting = scheduler.wait(10000, { signal: controller.signal });
     controller.abort(reason);
     await assert.rejects(waiting, { name: 'AbortError', code: 'ABORT_ERR', cause: reason });
-    await assert.rejects(immediate(undefined, { signal: controller.signal }), { code: 'ABORT_ERR' });
+    await assert.rejects(immediate(undefined, { signal: controller.signal }), {
+        code: 'ABORT_ERR',
+    });
     const active = new AbortController();
     const ticks = interval(10000, undefined, { signal: active.signal });
     const pending = ticks.next();
