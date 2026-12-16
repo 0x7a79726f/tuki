@@ -9,7 +9,7 @@
     "test:npm": "node tests/runner/main.mjs --mode npm",
     "test:runtime": "node tests/runner/main.mjs",
     "test:differential": "node tests/runner/main.mjs --mode differential",
-    "test:npm:install": "pnpm --dir tests/npm-smoke install --frozen-lockfile --ignore-workspace",
+    "test:npm:install": "pnpm --dir tests/npm-smoke install --frozen-lockfile",
     "test:wpt": "node tests/runner/main.mjs --mode wpt",
     "test:harness": "node tests/runner/self-test.mjs && node tests/compatibility/self-test.mjs && node tools/reports/self-test.mjs",
     "test": "pnpm test:harness && pnpm test:runtime",
