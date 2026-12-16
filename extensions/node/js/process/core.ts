@@ -69,6 +69,7 @@ const {
     StringPrototypeStartsWith,
     StringPrototypeTrimEnd,
     SymbolToStringTag,
+    RegExpPrototypeExec,
 } = primordials;
 
 const captureWarningStack = Error.captureStackTrace;
@@ -394,7 +395,7 @@ let signalNames: Record<string, number> | undefined;
 export function umask(mask?: number | string): number {
     if (mask === undefined) return processUmask(undefined);
     if (typeof mask === 'string') {
-        if (!/^[0-7]+$/.test(mask))
+        if (RegExpPrototypeExec(/^[0-7]+$/, mask) === null)
             throw codedError(TypeError, 'ERR_INVALID_ARG_VALUE', 'Invalid octal umask');
         mask = primordials.NumberParseInt(mask, 8);
     } else if (typeof mask !== 'number') {

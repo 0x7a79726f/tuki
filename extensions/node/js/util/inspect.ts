@@ -118,6 +118,11 @@ const {
     TypedArrayTag: TypedArrayPrototypeGetSymbolToStringTag,
     Uint8Array,
     WeakMap,
+    MapPrototypeGet,
+    MapPrototypeSet,
+    SetPrototypeAdd,
+    SetPrototypeHas,
+    SetPrototypeDelete,
 } = primordials;
 
 const TypedArrayPrototype = ObjectGetPrototypeOf(Uint8Array.prototype);
@@ -148,25 +153,61 @@ function ArrayPrototypePushApply(target: unknown[], values: unknown[]) {
     }
 }
 
-// Map and Set subclasses whose methods stay intact when user code patches the built-in
-// prototypes, like Node's SafeMap and SafeSet.
-function makeSafe(base, safe) {
-    const descriptors = primordials.ObjectGetOwnPropertyDescriptors(base.prototype);
-    const keys = ReflectOwnKeys(descriptors);
+// Private collection wrappers only call intrinsics captured during bootstrap.
+class SafeMap {
+    #map = new Map();
 
-    for (let i = 0; i < keys.length; i++) {
-        if (keys[i] !== 'constructor') {
-            ObjectDefineProperty(safe.prototype, keys[i], descriptors[keys[i] as string]);
+    get(key) {
+        return MapPrototypeGet(this.#map, key);
+    }
+
+    set(key, value) {
+        MapPrototypeSet(this.#map, key, value);
+        return this;
+    }
+
+    get size() {
+        return MapPrototypeGetSize(this.#map);
+    }
+}
+
+class SafeSet {
+    #set = new Set();
+
+    constructor(values?) {
+        if (values !== undefined) {
+            for (let i = 0; i < values.length; i++) SetPrototypeAdd(this.#set, values[i]);
         }
     }
 
-    ObjectSetPrototypeOf(safe.prototype, null);
+    add(value) {
+        SetPrototypeAdd(this.#set, value);
+        return this;
+    }
 
-    return safe;
+    has(value) {
+        return SetPrototypeHas(this.#set, value);
+    }
+
+    delete(value) {
+        return SetPrototypeDelete(this.#set, value);
+    }
+
+    get size() {
+        return SetPrototypeGetSize(this.#set);
+    }
+
+    [SymbolIterator]() {
+        const iterator = SetPrototypeValues(this.#set);
+        return {
+            __proto__: null,
+            next: () => SetIteratorPrototypeNext(iterator),
+            [SymbolIterator]() {
+                return this;
+            },
+        };
+    }
 }
-
-const SafeMap = makeSafe(Map, class SafeMap extends Map {});
-const SafeSet = makeSafe(Set, class SafeSet extends Set {});
 
 const {
     isAnyArrayBuffer,
@@ -1781,7 +1822,7 @@ function getDuplicateErrorFrameRanges(frames) {
                     maxRange = range;
                     maxDuplicates = duplicateRanges;
                 }
-                range = extraSteps.pop();
+                range = ArrayPrototypePop(extraSteps);
                 nextStart = i;
                 duplicateRanges = 0;
                 continue;

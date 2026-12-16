@@ -119,8 +119,8 @@ export class FileHandle extends Emitter {
     }
 }
 
-if (primordials.Symbol.asyncDispose !== undefined) {
-    primordials.ObjectDefineProperty(FileHandle.prototype, primordials.Symbol.asyncDispose, {
+if (primordials.SymbolAsyncDispose !== undefined) {
+    primordials.ObjectDefineProperty(FileHandle.prototype, primordials.SymbolAsyncDispose, {
         value: FileHandle.prototype.close,
         configurable: true,
         writable: true,

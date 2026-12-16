@@ -40,7 +40,7 @@ const {
     BigInt,
     String,
     Uint8Array,
-    Symbol,
+    SymbolDispose,
     StringPrototypeToLowerCase,
 } = primordials;
 const pointerMax = (1n << BigInt(ffiPointerBits())) - 1n;
@@ -353,8 +353,8 @@ export class DynamicLibrary {
         unsupported('FFI callbacks');
     }
 }
-if (Symbol.dispose !== undefined)
-    ObjectDefineProperty(DynamicLibrary.prototype, Symbol.dispose, {
+if (SymbolDispose !== undefined)
+    ObjectDefineProperty(DynamicLibrary.prototype, SymbolDispose, {
         value: DynamicLibrary.prototype.close,
         writable: true,
         configurable: true,
@@ -364,8 +364,8 @@ export function dlopen(path: string | null, definitions?: Definitions) {
     try {
         const functions = lib.getFunctions(definitions);
         const handle = { lib, functions };
-        if (Symbol.dispose !== undefined)
-            ObjectDefineProperty(handle, Symbol.dispose, { value: () => lib.close() });
+        if (SymbolDispose !== undefined)
+            ObjectDefineProperty(handle, SymbolDispose, { value: () => lib.close() });
         return handle;
     } catch (error) {
         lib.close();

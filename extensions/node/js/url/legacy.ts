@@ -52,6 +52,7 @@ const {
     SetPrototypeAdd,
     SetPrototypeHas,
     ReflectApply,
+    StringPrototypeCharAt,
 } = primordials;
 
 function safeProtocols(values: string[]) {
@@ -978,12 +979,12 @@ Url.prototype.resolveObject = function resolveObject(relative) {
     // Hrefs like //foo/bar always cut to the protocol.
     if (relative.slashes && !relative.protocol) {
         // Take everything except the protocol from relative
-        const relativeWithoutProtocol = ObjectKeys(relative).reduce((acc, key) => {
-            if (key !== 'protocol') {
-                acc[key] = relative[key];
-            }
-            return acc;
-        }, {});
+        const relativeWithoutProtocol = { __proto__: null };
+        const keys = ObjectKeys(relative);
+        for (let i = 0; i < keys.length; i++) {
+            const key = keys[i];
+            if (key !== 'protocol') relativeWithoutProtocol[key] = relative[key];
+        }
         ObjectAssign(result, relativeWithoutProtocol);
 
         // urlParse appends trailing / to urls like http://www.example.com
@@ -1043,8 +1044,8 @@ Url.prototype.resolveObject = function resolveObject(relative) {
         return result;
     }
 
-    const isSourceAbs = result.pathname && result.pathname.charAt(0) === '/';
-    const isRelAbs = relative.host || (relative.pathname && relative.pathname.charAt(0) === '/');
+    const isSourceAbs = result.pathname && StringPrototypeCharAt(result.pathname, 0) === '/';
+    const isRelAbs = relative.host || (relative.pathname && StringPrototypeCharAt(relative.pathname, 0) === '/');
     let mustEndAbs = isRelAbs || isSourceAbs || (result.host && relative.pathname);
     const removeAllDots = mustEndAbs;
     let srcPath = (result.pathname && StringPrototypeSplit(result.pathname, '/')) || [];
@@ -1173,7 +1174,7 @@ Url.prototype.resolveObject = function resolveObject(relative) {
         }
     }
 
-    if (mustEndAbs && srcPath[0] !== '' && (!srcPath[0] || srcPath[0].charAt(0) !== '/')) {
+    if (mustEndAbs && srcPath[0] !== '' && (!srcPath[0] || StringPrototypeCharAt(srcPath[0], 0) !== '/')) {
         ArrayPrototypeUnshift(srcPath, '');
     }
 
@@ -1181,7 +1182,7 @@ Url.prototype.resolveObject = function resolveObject(relative) {
         ArrayPrototypePush(srcPath, '');
     }
 
-    const isAbsolute = srcPath[0] === '' || (srcPath[0] && srcPath[0].charAt(0) === '/');
+    const isAbsolute = srcPath[0] === '' || (srcPath[0] && StringPrototypeCharAt(srcPath[0], 0) === '/');
 
     // put the host back
     if (noLeadingSlashes) {

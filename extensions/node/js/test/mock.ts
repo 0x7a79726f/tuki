@@ -26,6 +26,10 @@ const {
     ReflectApply,
     ReflectConstruct,
     ReflectGet,
+    MapPrototypeSet,
+    MapPrototypeGet,
+    MapPrototypeHas,
+    MapPrototypeDelete,
 } = primordials;
 
 const kEmptyObject = ObjectFreeze({ __proto__: null }) as Record<string, unknown>;
@@ -86,7 +90,7 @@ export class MockFunctionContext {
         const call = onCall ?? nextCall;
 
         validateInteger(call, 'onCall', nextCall);
-        this.#mocks.set(call, implementation);
+        MapPrototypeSet(this.#mocks, call, implementation);
     }
 
     restore() {
@@ -113,14 +117,14 @@ export class MockFunctionContext {
 
         nextImpl = (context) => {
             const nextCall = context.#calls.length;
-            const mock = context.#mocks.get(nextCall);
+            const mock = MapPrototypeGet(context.#mocks, nextCall);
             const implementation = mock ?? context.#implementation;
 
             if (nextCall + 1 === context.#times) {
                 context.restore();
             }
 
-            context.#mocks.delete(nextCall);
+            MapPrototypeDelete(context.#mocks, nextCall);
 
             return implementation;
         };
@@ -210,10 +214,10 @@ export class MockPropertyContext {
     #getAccessValue(value: unknown) {
         const accessIndex = this.#accesses.length;
 
-        if (this.#onceValues.has(accessIndex)) {
-            const onceValue = this.#onceValues.get(accessIndex);
+        if (MapPrototypeHas(this.#onceValues, accessIndex)) {
+            const onceValue = MapPrototypeGet(this.#onceValues, accessIndex);
 
-            this.#onceValues.delete(accessIndex);
+            MapPrototypeDelete(this.#onceValues, accessIndex);
 
             return onceValue;
         }
@@ -226,7 +230,7 @@ export class MockPropertyContext {
         const accessIndex = onAccess ?? nextAccess;
 
         validateInteger(accessIndex, 'onAccess', nextAccess);
-        this.#onceValues.set(accessIndex, value);
+        MapPrototypeSet(this.#onceValues, accessIndex, value);
     }
 
     resetAccesses() {

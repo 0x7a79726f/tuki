@@ -57,6 +57,7 @@ const {
     WeakMapPrototypeSet,
     DOMException,
     String,
+    RegExpPrototypeExec,
 } = primordials;
 const { addEventListener, removeEventListener, dispatchEvent } = EventTarget.prototype;
 
@@ -623,9 +624,9 @@ export class Worker extends EventTarget {
         if (type !== 'module' && type !== 'classic') throw new TypeError('Invalid Worker type');
         // Local file paths and file URLs only; Tuki has no remote script loader.
         if (
-            /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(entry) &&
-            !/^file:/i.test(entry) &&
-            !/^[a-zA-Z]:[\\/]/.test(entry)
+            RegExpPrototypeExec(/^[a-zA-Z][a-zA-Z0-9+.-]*:/, entry) !== null &&
+            RegExpPrototypeExec(/^file:/i, entry) === null &&
+            RegExpPrototypeExec(/^[a-zA-Z]:[\\/]/, entry) === null
         )
             throw new DOMException('Only local worker scripts are supported', 'NotSupportedError');
         const [id] = workerSpawnWeb(entry, String(options?.name ?? ''), type === 'classic');

@@ -2,7 +2,7 @@ import { primordials } from 'tuki:core/primordials';
 import { capture, inContext } from 'tuki:core/async_context';
 import type { Context } from 'tuki:core/async_context';
 import { EventEmitter } from 'node:events';
-import { Buffer } from 'node:buffer';
+import { bufferFrom, bufferConcat } from 'tuki:node/buffer';
 import { codedError, invalidArgType } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 import { dgramError } from 'tuki:node-dgram/ops';
@@ -23,6 +23,10 @@ const {
     TypedArrayTag,
     Uint8Array,
     ArrayBufferIsView,
+    ArrayPrototypePop,
+    ArrayPrototypeShift,
+    TypedArrayBuffer,
+    TypedArrayByteOffset,
 } = primordials;
 const Emitter = EventEmitter as any;
 const noop = () => {};
@@ -64,7 +68,7 @@ function address(value: udp.Address) {
     return { address: value[0], family: value[2], port: value[1] };
 }
 function toBuffer(value: any): Uint8Array {
-    if (typeof value === 'string') return Buffer.from(value);
+    if (typeof value === 'string') return bufferFrom(value);
     if (TypedArrayTag(value) === 'Uint8Array' || ArrayBufferIsView(value)) return udp.bytes(value);
     throw invalidArgType('msg', 'a string, Buffer, or ArrayBufferView', value);
 }
@@ -72,7 +76,7 @@ function message(value: any): Uint8Array {
     if (!ArrayIsArray(value)) return toBuffer(value);
     const parts = [];
     for (let i = 0; i < value.length; i++) parts[i] = toBuffer(value[i]);
-    return Buffer.concat(parts);
+    return bufferConcat(parts);
 }
 function callback(value: any) {
     if (value !== undefined && typeof value !== 'function')
@@ -200,7 +204,7 @@ export class Socket extends Emitter {
             const info = { ...address(packet[1]), size: udp.length(bytes) };
             inContext(this.#context, this.emit, this, [
                 'message',
-                Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+                bufferFrom(bytes.buffer, bytes.byteOffset, bytes.byteLength),
                 info,
             ]);
         }
@@ -279,7 +283,7 @@ export class Socket extends Emitter {
     send(msg: any, ...args: any[]): void {
         this.#check();
         let bytes = message(msg);
-        const cb = typeof args[args.length - 1] === 'function' ? args.pop() : undefined;
+        const cb = typeof args[args.length - 1] === 'function' ? ArrayPrototypePop(args) : undefined;
         let destination: number | undefined;
         let host: string | undefined;
         const connected = this.#peer !== undefined;
@@ -288,8 +292,8 @@ export class Socket extends Emitter {
             ? args.length === 2
             : args.length >= 3 && typeof args[1] === 'number';
         if (range) {
-            const offset = args.shift(),
-                length = args.shift();
+            const offset = ArrayPrototypeShift(args),
+                length = ArrayPrototypeShift(args);
             if (
                 !NumberIsInteger(offset) ||
                 !NumberIsInteger(length) ||
@@ -302,13 +306,13 @@ export class Socket extends Emitter {
                     'ERR_BUFFER_OUT_OF_BOUNDS',
                     'Invalid offset or length',
                 );
-            bytes = bytes.subarray(offset, offset + length);
+            bytes = new Uint8Array(TypedArrayBuffer(bytes), TypedArrayByteOffset(bytes) + offset, length);
         }
         if (connected) {
             if (args.length !== 0) throw fail('ERR_SOCKET_DGRAM_IS_CONNECTED', 'Already connected');
         } else {
-            destination = port(args.shift());
-            host = args.shift() ?? this.#loopback();
+            destination = port(ArrayPrototypeShift(args));
+            host = ArrayPrototypeShift(args) ?? this.#loopback();
             if (typeof host !== 'string') throw invalidArgType('address', 'of type string', host);
         }
         const count = udp.length(bytes);

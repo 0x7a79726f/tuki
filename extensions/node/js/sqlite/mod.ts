@@ -40,7 +40,7 @@ const {
     WeakMap,
     WeakMapPrototypeGet,
     WeakMapPrototypeSet,
-    Symbol,
+    SymbolDispose,
 } = primordials;
 const SymbolIterator: typeof Symbol.iterator = primordials.SymbolIterator;
 
@@ -198,7 +198,7 @@ export class DatabaseSync {
     close(): void {
         sqliteClose(this.#handle);
     }
-    [Symbol.dispose](): void {
+    [SymbolDispose](): void {
         if (this.isOpen) this.close();
     }
     exec(source: string | SQLQuery): void {
@@ -431,7 +431,7 @@ export class StatementSync {
         sqliteStatementClose(this.#handle);
         this.#closed = true;
     }
-    [Symbol.dispose](): void {
+    [SymbolDispose](): void {
         this.close();
     }
 }

@@ -140,6 +140,12 @@ Use the existing primordials module when implementing built-ins.
 Capture required intrinsic constructors, functions, and prototype methods before user code executes.
 
 Do not depend on mutable global objects or prototype methods that user code can override.
+Use captured static functions such as `ArrayIsArray`, uncurried methods such as
+`StringPrototypeSplit`, and captured constructors. Do not read methods from a captured
+constructor or its prototype after bootstrap. Avoid implicit array iteration, spread, and
+array destructuring for internal data where a user-replaced iterator would run.
+Add regression tests that replace affected intrinsics before calling the built-in, including
+before its first import when the module is lazy. Restore the intrinsics after the test.
 
 Avoid unnecessary JavaScript wrapper functions and intermediate allocations, particularly in frequently executed APIs.
 

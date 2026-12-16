@@ -40,6 +40,7 @@ const {
     RegExpPrototypeExec,
     StringPrototypeIncludes,
     Symbol,
+    ReflectApply,
 } = primordials;
 
 const kUseBigint = Symbol('kUseBigint');
@@ -189,7 +190,7 @@ interface WatchHandle {
 }
 
 export function FSWatcher(this: any) {
-    EventEmitter.call(this);
+    ReflectApply(EventEmitter, this, []);
 
     this._handle = null;
     this._ignoreMatcher = null;
@@ -322,7 +323,7 @@ interface PollState {
 }
 
 export function StatWatcher(this: any, bigint: boolean) {
-    EventEmitter.call(this);
+    ReflectApply(EventEmitter, this, []);
 
     this._handle = null;
     this[kUseBigint] = !!bigint;
