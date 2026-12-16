@@ -221,6 +221,11 @@ Schema version 1 contains:
 | `completeness`            | Inventory completeness, run completion, execution coverage, applicability review, and subtest inventory completeness                                  |
 | `limitations`             | Execution and interpretation boundaries                                                                                                               |
 
+Node results are grouped by the subsystem at the start of the test name, which upstream
+writes as `test-<subsystem>-<detail>.js`. For example, `test-http-buffer-sanity.js` counts
+under HTTP and `test-console-table.js` under Console. Benchmark tests count under the module
+they benchmark. Names that match no group count as other runtime behavior.
+
 Statuses are `passed`, `failed`, `expected-failure`, `unexpected-pass`, `unsupported`,
 `blocked`, `timeout`, `crash`, `platform-skip`, `not-applicable`, and `not-executed`.
 Results retain their raw outcome independently of expectations. Public reasons use

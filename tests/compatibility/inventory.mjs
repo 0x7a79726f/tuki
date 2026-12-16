@@ -9,32 +9,48 @@ export function hash(value) {
     return createHash('sha256').update(value).digest('hex');
 }
 
+// Upstream Node tests are named `test-<subsystem>-<detail>`, so a group matches the
+// subsystem at the start of the name. Matching anywhere would count, for example,
+// test-http-buffer-sanity.js as Buffer and test-require-resolve-paths.js as Path.
+// Benchmark tests are named after the module whose benchmarks they run.
 const nodeGroups = [
-    ['buffer', /buffer/],
-    ['assert', /assert/],
-    ['path', /path/],
-    ['os', /(?:^|-)os(?:-|\.)/],
-    ['url and querystring', /url|querystring/],
-    ['filesystem', /(?:^|-)(?:fs|file|dir|glob)(?:-|\.)/],
-    ['crypto', /crypto/],
-    ['events', /event/],
-    ['timers', /timer|immediate/],
-    ['process', /process|next-tick/],
-    ['streams', /stream|pipe/],
-    ['http, https and http2', /http|fetch|undici/],
-    ['tls', /tls|cert/],
-    ['dns', /dns/],
-    ['networking', /net-|socket|tcp|udp|dgram/],
-    ['child processes', /child|spawn|fork|exec/],
-    ['worker threads', /worker/],
-    ['module loading', /module|require|import|esm/],
-    ['async hooks', /async-hooks|async-context|async-local-storage/],
-    ['vm', /(?:^|-)vm(?:-|\.)/],
+    ['buffer', /^(?:buffer|blob)(?:-|$)/],
+    ['console', /^console(?:-|$)/],
+    ['assert', /^assert(?:-|$)/],
+    ['path', /^path(?:-|$)/],
+    ['os', /^os(?:-|$)/],
+    ['url and querystring', /^(?:url|urlpattern|whatwg-url|querystring)(?:-|$)/],
+    ['filesystem', /^(?:fs|file|dir|glob)(?:-|$)/],
+    ['crypto', /^(?:crypto|webcrypto)(?:-|$)/],
+    ['events', /^(?:events?|eventtarget|eventemitter|event-emitter|whatwg-events)(?:-|$)/],
+    ['timers', /^(?:timers?|immediate)(?:-|$)/],
+    ['process', /^(?:process|next-tick)(?:-|$)/],
+    ['streams', /^(?:stream\d?|streams|readable|writable|duplex|transform|webstreams?)(?:-|$)/],
+    [
+        'streams',
+        /^whatwg-(?:webstreams|readablestream|readablebytestream\w*|writablestream|transformstream)(?:-|$)/,
+    ],
+    ['http, https and http2', /^(?:https?|http2|fetch|undici|whatwg-headers)(?:-|$)/],
+    ['tls', /^tls(?:-|$)/],
+    ['dns', /^dns(?:-|$)/],
+    ['networking', /^(?:net|socket|tcp-wrap|udp|dgram|pipe)(?:-|$)/],
+    ['child processes', /^(?:child-process|spawn|fork|exec)(?:-|$)/],
+    ['worker threads', /^worker(?:-|$)/],
+    ['module loading', /^(?:module|require|import|esm|cjs|async-loader-hooks)(?:-|$)/],
+    ['async hooks', /^(?:async-hooks|async-context|async-local-storage|async-wrap)(?:-|$)/],
+    ['vm', /^vm(?:-|$)/],
 ];
 
 export function nodeGroup(file) {
-    const name = path.posix.basename(file);
-    return nodeGroups.find(([, pattern]) => pattern.test(name))?.[0] ?? 'other runtime behavior';
+    const subsystem = path.posix
+        .basename(file)
+        .replace(/^test-/, '')
+        .replace(/^benchmark-/, '')
+        .replace(/\.[cm]?js$/, '');
+
+    return (
+        nodeGroups.find(([, pattern]) => pattern.test(subsystem))?.[0] ?? 'other runtime behavior'
+    );
 }
 
 const runtimeStandards = [

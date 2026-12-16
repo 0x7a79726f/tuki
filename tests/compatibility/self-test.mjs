@@ -502,6 +502,17 @@ try {
     });
     assert.throws(() => nodeEnvironment('INVALID'), /Invalid upstream Env metadata/);
     const expectedOutput = 'before\n\n%(basename)s:*\n    at *\n';
+    assert.equal(nodeGroup('test/parallel/test-buffer-alloc.js'), 'buffer');
+    assert.equal(nodeGroup('test/parallel/test-http-buffer-sanity.js'), 'http, https and http2');
+    assert.equal(nodeGroup('test/parallel/test-fs-cp-async-buffer.js'), 'filesystem');
+    assert.equal(nodeGroup('test/parallel/test-console-table.js'), 'console');
+    assert.equal(nodeGroup('test/parallel/test-path-resolve.js'), 'path');
+    assert.equal(
+        nodeGroup('test/parallel/test-module-hooks-resolve-require-resolve-paths.js'),
+        'module loading',
+    );
+    assert.equal(nodeGroup('test/benchmark/test-benchmark-os.js'), 'os');
+    assert.equal(nodeGroup('test/parallel/test-make-buffer.js'), 'other runtime behavior');
     assert.equal(
         matchesExpectedOutput(expectedOutput, 'message.js', {
             stdout: 'before\n',
