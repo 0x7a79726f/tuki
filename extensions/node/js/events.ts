@@ -1,5 +1,5 @@
 import { primordials } from 'tuki:core/primordials';
-import { codedError, invalidArgType, outOfRange } from 'tuki:node/errors';
+import { codedError, invalidArgType, outOfRange, validateString } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 import { isEventTarget, targetState } from 'tuki:events/interfaces';
 import { activeDomain, domainsEnabled } from 'tuki:node/domain-context';
@@ -88,31 +88,46 @@ export function EventEmitter(this: any, options?: { captureRejections?: boolean 
     if (domainsEnabled()) this.domain = activeDomain();
 }
 
+class EventEmitterReferencingAsyncResource extends AsyncResource {
+    #eventEmitter: EventEmitterAsyncResource;
+
+    constructor(
+        emitter: EventEmitterAsyncResource,
+        name: string,
+        options?: EventEmitterAsyncResourceOptions,
+    ) {
+        super(name, options);
+        this.#eventEmitter = emitter;
+    }
+
+    get eventEmitter(): EventEmitterAsyncResource {
+        return this.#eventEmitter;
+    }
+}
+
 export class EventEmitterAsyncResource extends EventEmitterConstructor {
-    #asyncResource: AsyncResource;
+    #asyncResource: EventEmitterReferencingAsyncResource;
 
-    constructor(options: EventEmitterAsyncResourceOptions | string = {}) {
-        const normalized = typeof options === 'string' ? { name: options } : options;
-        if (normalized.name !== undefined && typeof normalized.name !== 'string') {
-            throw invalidArgType('options.name', 'of type string', normalized.name);
+    constructor(options?: EventEmitterAsyncResourceOptions | string) {
+        let name: string;
+        if (typeof options === 'string') {
+            name = options;
+            options = undefined;
+        } else {
+            if (new.target === EventEmitterAsyncResource) {
+                validateString(options?.name, 'options.name');
+            }
+            name = options?.name || new.target.name;
         }
-        super(normalized);
+        super(options);
 
-        this.#asyncResource = new AsyncResource(normalized.name || new.target.name, normalized);
-        const emitter = this;
-        ObjectDefineProperty(this.#asyncResource, 'eventEmitter', {
-            get() {
-                return emitter;
-            },
-            configurable: true,
-        });
+        this.#asyncResource = new EventEmitterReferencingAsyncResource(this, name, options);
     }
 
     emit(name: string | symbol, ...args: any[]): boolean {
-        return this.#asyncResource.runInAsyncScope(
-            () => ReflectApply(prototype.emit, this, [name, ...args]),
-            this,
-        );
+        const resource = this.#asyncResource;
+        ArrayPrototypeUnshift(args, super.emit, this, name);
+        return ReflectApply(resource.runInAsyncScope, resource, args);
     }
 
     emitDestroy(): void {
@@ -127,7 +142,7 @@ export class EventEmitterAsyncResource extends EventEmitterConstructor {
         return this.#asyncResource.triggerAsyncId();
     }
 
-    get asyncResource(): AsyncResource {
+    get asyncResource(): EventEmitterReferencingAsyncResource {
         return this.#asyncResource;
     }
 }

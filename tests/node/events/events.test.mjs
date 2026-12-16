@@ -8,7 +8,9 @@ import events, {
     listenerCount,
 } from 'node:events';
 import bare from 'events';
+import { createRequire } from 'node:module';
 import {
+    AsyncLocalStorage,
     AsyncResource,
     createHook,
     executionAsyncId,
@@ -16,9 +18,14 @@ import {
 } from 'node:async_hooks';
 import { test, assert, assertStrictEquals as equal, assertThrows } from '../../harness/mod.mjs';
 
+const require = createRequire(import.meta.url);
+
 test('identity, inheritance, listener ordering and mutation during dispatch', () => {
     equal(events, bare);
     equal(events, EventEmitter);
+    equal(events.EventEmitterAsyncResource, EventEmitterAsyncResource);
+    equal(require('node:events').EventEmitterAsyncResource, EventEmitterAsyncResource);
+    equal(require('events').EventEmitterAsyncResource, EventEmitterAsyncResource);
     const emitter = new EventEmitter();
     const calls = [];
     const second = () => calls.push('second');
@@ -67,21 +74,133 @@ test('EventEmitterAsyncResource emits in its async resource scope', () => {
 test('EventEmitterAsyncResource supports string names and subclass defaults', () => {
     class NamedEmitter extends EventEmitterAsyncResource {}
 
-    const named = new EventEmitterAsyncResource('LegacyName');
-    const subclass = new NamedEmitter();
     const initialized = [];
     const hook = createHook({
         init(_id, type) {
             if (type === 'LegacyName' || type === 'NamedEmitter') initialized.push(type);
         },
     }).enable();
-    const hooked = new NamedEmitter();
-    hook.disable();
+    try {
+        const named = new EventEmitterAsyncResource('LegacyName');
+        const subclass = new NamedEmitter();
+        equal(named.asyncResource instanceof AsyncResource, true);
+        equal(subclass.asyncResource instanceof AsyncResource, true);
+        equal(initialized.join(','), 'LegacyName,NamedEmitter');
+    } finally {
+        hook.disable();
+    }
+});
 
-    equal(named.asyncResource instanceof AsyncResource, true);
-    equal(subclass.asyncResource instanceof AsyncResource, true);
-    equal(hooked.asyncResource instanceof AsyncResource, true);
-    equal(initialized.join(','), 'NamedEmitter');
+test('EventEmitterAsyncResource validates names and trigger IDs', () => {
+    class NamedEmitter extends EventEmitterAsyncResource {}
+
+    for (const options of [undefined, null, {}, { name: 0 }, { name: false }, { name: [] }]) {
+        assertThrows(() => new EventEmitterAsyncResource(options), {
+            code: 'ERR_INVALID_ARG_TYPE',
+        });
+    }
+
+    assert(new EventEmitterAsyncResource({ name: '' }) instanceof EventEmitter);
+    assert(new NamedEmitter({ name: false }) instanceof EventEmitter);
+    assertThrows(() => new NamedEmitter({ name: 12 }), { code: 'ERR_INVALID_ARG_TYPE' });
+    assertThrows(() => new NamedEmitter(null), TypeError);
+    assertThrows(() => new EventEmitterAsyncResource({ name: 'task', triggerAsyncId: null }), {
+        code: 'ERR_INVALID_ASYNC_ID',
+    });
+    assertThrows(() => new EventEmitterAsyncResource({ name: 'task', triggerAsyncId: -2 }), {
+        code: 'ERR_INVALID_ASYNC_ID',
+    });
+
+    const types = [];
+    const hook = createHook({
+        init(_id, type) {
+            types.push(type);
+        },
+    }).enable();
+    try {
+        assertThrows(() => new EventEmitterAsyncResource(''), { code: 'ERR_ASYNC_TYPE' });
+        new EventEmitterAsyncResource({ name: '' });
+        new NamedEmitter({ name: '' });
+        equal(types.join(','), 'EventEmitterAsyncResource,NamedEmitter');
+    } finally {
+        hook.disable();
+    }
+});
+
+test('EventEmitterAsyncResource exposes the backreference through its prototype', () => {
+    const emitter = new EventEmitterAsyncResource('task');
+    const resource = emitter.asyncResource;
+    const descriptor = Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(resource),
+        'eventEmitter',
+    );
+    equal(Object.hasOwn(resource, 'eventEmitter'), false);
+    equal(descriptor.get.call(resource), emitter);
+    equal(descriptor.enumerable, false);
+    equal(descriptor.configurable, true);
+    equal(descriptor.set, undefined);
+    assertThrows(() => descriptor.get.call({}), TypeError);
+});
+
+test('EventEmitterAsyncResource restores async context even when listeners throw', () => {
+    const storage = new AsyncLocalStorage();
+    const emitter = storage.run('creation', () => new EventEmitterAsyncResource('task'));
+    const marker = new Error('listener failure');
+    const event = Symbol('work');
+
+    emitter.on(event, function (first, second) {
+        equal(this, emitter);
+        equal(first, 1);
+        equal(second, 2);
+        equal(storage.getStore(), 'creation');
+        equal(executionAsyncId(), emitter.asyncId);
+        throw marker;
+    });
+
+    storage.run('caller', () => {
+        const callerId = executionAsyncId();
+        equal(emitter.emit('missing'), false);
+        equal(assertThrows(() => emitter.emit(event, 1, 2), Error), marker);
+        equal(storage.getStore(), 'caller');
+        equal(executionAsyncId(), callerId);
+    });
+    equal(storage.getStore(), undefined);
+});
+
+test('EventEmitterAsyncResource forwards lifecycle hooks', async () => {
+    const calls = [];
+    let id;
+    const hook = createHook({
+        init(asyncId, type) {
+            if (type === 'EmitterLifecycle') {
+                id = asyncId;
+                calls.push('init');
+            }
+        },
+        before(asyncId) {
+            if (asyncId === id) calls.push('before');
+        },
+        after(asyncId) {
+            if (asyncId === id) calls.push('after');
+        },
+        destroy(asyncId) {
+            if (asyncId === id) calls.push('destroy');
+        },
+    }).enable();
+    try {
+        const emitter = new EventEmitterAsyncResource({
+            name: 'EmitterLifecycle',
+            requireManualDestroy: true,
+        });
+        equal(emitter.asyncId, id);
+        emitter.on('work', () => calls.push('listener'));
+        equal(emitter.emit('work'), true);
+        equal(emitter.emitDestroy(), undefined);
+        await new Promise((resolve) => setImmediate(resolve));
+        equal(calls.join(','), 'init,before,listener,after,destroy');
+    } finally {
+        hook.disable();
+    }
 });
 
 test('once exposes original listeners and removes before recursive emit', () => {

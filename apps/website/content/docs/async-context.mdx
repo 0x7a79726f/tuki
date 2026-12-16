@@ -59,6 +59,8 @@ report the resource.
 `EventEmitterAsyncResource` from `node:events` associates an emitter with an
 `AsyncResource`. Its `emit()` method runs listeners in that resource's async scope, and
 `asyncId`, `triggerAsyncId`, and `asyncResource` expose the associated resource details.
+Pass a string name or an options object with a `name` when constructing the emitter directly.
+Subclasses use their class name when no name is supplied.
 
 Hooks from `createHook()` receive `init`, `before`, `after` and `destroy` events for
 `AsyncResource` instances. `destroy` is emitted only from `emitDestroy()`, because Tuki does

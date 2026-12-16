@@ -307,8 +307,11 @@ export class AsyncResource {
 
         // Without manual destruction Node emits `destroy` when the resource is garbage
         // collected. Tuki only emits it from emitDestroy().
-        let trigger: unknown =
-            typeof options === 'number' ? options : (options?.triggerAsyncId ?? executionAsyncId());
+        let trigger: unknown = options;
+        if (typeof options !== 'number') {
+            trigger =
+                options.triggerAsyncId === undefined ? executionAsyncId() : options.triggerAsyncId;
+        }
 
         if (!NumberIsSafeInteger(trigger) || (trigger as number) < -1) {
             throw codedError(
