@@ -277,20 +277,27 @@ export function CompatibilityPreview() {
                     )[0];
                 const ratio = snapshot?.totals.metrics.overallProgress;
                 const percent = ratio?.percent;
-                const history = snapshot && catalog
-                    ? catalog.reports
-                          .filter((report) =>
-                              report.key === snapshot.key &&
-                              report.source.revision === snapshot.source.revision &&
-                              report.generatedAt <= snapshot.generatedAt &&
-                              report.totals.metrics.overallProgress.denominator === ratio?.denominator &&
-                              report.completeness.execution === snapshot.completeness.execution,
-                          )
-                          .sort((a, b) => a.generatedAt.localeCompare(b.generatedAt))
-                          .map((report) => report.totals.metrics.overallProgress.percent)
-                          .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
-                          .slice(-12)
-                    : [];
+                const history =
+                    snapshot && catalog
+                        ? catalog.reports
+                              .filter(
+                                  (report) =>
+                                      report.key === snapshot.key &&
+                                      report.source.revision === snapshot.source.revision &&
+                                      report.generatedAt <= snapshot.generatedAt &&
+                                      report.totals.metrics.overallProgress.denominator ===
+                                          ratio?.denominator &&
+                                      report.completeness.execution ===
+                                          snapshot.completeness.execution,
+                              )
+                              .sort((a, b) => a.generatedAt.localeCompare(b.generatedAt))
+                              .map((report) => report.totals.metrics.overallProgress.percent)
+                              .filter(
+                                  (value): value is number =>
+                                      typeof value === 'number' && Number.isFinite(value),
+                              )
+                              .slice(-12)
+                        : [];
                 return (
                     <Link href={suite.href} className="tuki-report" key={suite.id}>
                         <div className="tuki-report-title">
@@ -319,18 +326,35 @@ export function CompatibilityPreview() {
                                 </span>
                                 {suite.id !== 'npm' && (
                                     <span className="tuki-report-description">
-                                        {snapshot.totals.metrics.executedPassRate.percent?.toFixed(1) ?? 'N/A'}
+                                        {snapshot.totals.metrics.executedPassRate.percent?.toFixed(
+                                            1,
+                                        ) ?? 'N/A'}
                                         {'% pass rate · '}
-                                        {snapshot.totals.metrics.executionCoverage.percent?.toFixed(1) ?? 'N/A'}
+                                        {snapshot.totals.metrics.executionCoverage.percent?.toFixed(
+                                            1,
+                                        ) ?? 'N/A'}
                                         {'% execution coverage'}
                                     </span>
                                 )}
                                 {history.length > 1 && (
-                                    <svg className="tuki-report-history" viewBox="0 0 240 36" preserveAspectRatio="none"
-                                        role="img" aria-label={`Comparable snapshots: ${history.map((value) => value.toFixed(1) + '%').join(', ')}`}>
+                                    <svg
+                                        className="tuki-report-history"
+                                        viewBox="0 0 240 36"
+                                        preserveAspectRatio="none"
+                                        role="img"
+                                        aria-label={`Comparable snapshots: ${history.map((value) => value.toFixed(1) + '%').join(', ')}`}
+                                    >
                                         <polyline
-                                            points={history.map((value, index) => `${4 + index * 232 / (history.length - 1)},${32 - Math.max(0, Math.min(100, value)) * 0.28}`).join(' ')}
-                                            fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke"
+                                            points={history
+                                                .map(
+                                                    (value, index) =>
+                                                        `${4 + (index * 232) / (history.length - 1)},${32 - Math.max(0, Math.min(100, value)) * 0.28}`,
+                                                )
+                                                .join(' ')}
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="1.5"
+                                            vectorEffect="non-scaling-stroke"
                                         />
                                     </svg>
                                 )}
@@ -356,13 +380,14 @@ export function CompatibilityPreview() {
     );
 }
 
-
 export function BenchmarkPreview() {
     const [catalog, setCatalog] = useState<BenchmarkCatalog>();
     const [failed, setFailed] = useState(false);
     useEffect(() => {
         const controller = new AbortController();
-        fetch(`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/benchmark-data/catalog.json`, { signal: controller.signal })
+        fetch(`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/benchmark-data/catalog.json`, {
+            signal: controller.signal,
+        })
             .then((response) => {
                 if (!response.ok) throw new Error('Benchmark catalog unavailable');
                 return response.json() as Promise<BenchmarkCatalog>;
@@ -378,32 +403,74 @@ export function BenchmarkPreview() {
         return () => controller.abort();
     }, []);
     const dataset = catalog?.datasets
-        .filter((entry) => !entry.historical && entry.operations.some((operation) =>
-            operation.values.filter((value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0).length > 1,
-        ))
+        .filter(
+            (entry) =>
+                !entry.historical &&
+                entry.operations.some(
+                    (operation) =>
+                        operation.values.filter(
+                            (value) =>
+                                !value.clientLimited &&
+                                Number.isFinite(value.median) &&
+                                value.median >= 0,
+                        ).length > 1,
+                ),
+        )
         .sort((a, b) => (b.recordedAt ?? '').localeCompare(a.recordedAt ?? ''))[0];
-    const operation = dataset?.operations.find((entry) =>
-        entry.values.filter((value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0).length > 1,
+    const operation = dataset?.operations.find(
+        (entry) =>
+            entry.values.filter(
+                (value) =>
+                    !value.clientLimited && Number.isFinite(value.median) && value.median >= 0,
+            ).length > 1,
     );
     if (!dataset || !operation) {
-        return <p className="tuki-benchmark-empty" role="status">{failed ? 'Benchmark catalog unavailable' : catalog ? 'No current comparable measurements published' : 'Loading published benchmarks…'}</p>;
+        return (
+            <p className="tuki-benchmark-empty" role="status">
+                {failed
+                    ? 'Benchmark catalog unavailable'
+                    : catalog
+                      ? 'No current comparable measurements published'
+                      : 'Loading published benchmarks…'}
+            </p>
+        );
     }
-    const values = operation.values.filter((value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0);
+    const values = operation.values.filter(
+        (value) => !value.clientLimited && Number.isFinite(value.median) && value.median >= 0,
+    );
     const maximum = Math.max(1, ...values.map((value) => value.median));
     return (
         <figure className="tuki-benchmark-preview">
             <figcaption>
                 <strong>{operation.label}</strong>
-                <span>Median {operation.unit}{operation.direction === 'higher' ? ' · Higher is better' : operation.direction === 'lower' ? ' · Lower is better' : ''}</span>
+                <span>
+                    Median {operation.unit}
+                    {operation.direction === 'higher'
+                        ? ' · Higher is better'
+                        : operation.direction === 'lower'
+                          ? ' · Lower is better'
+                          : ''}
+                </span>
             </figcaption>
             {values.map((value) => (
-                <div className="tuki-benchmark-row" key={value.runtime} data-tuki={value.runtime.toLowerCase().startsWith('tuki')}>
+                <div
+                    className="tuki-benchmark-row"
+                    key={value.runtime}
+                    data-tuki={value.runtime.toLowerCase().startsWith('tuki')}
+                >
                     <span>{value.runtime}</span>
-                    <div className="tuki-benchmark-track" aria-hidden="true"><span style={{ width: value.median / maximum * 100 + '%' }} /></div>
-                    <strong>{value.median.toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong>
+                    <div className="tuki-benchmark-track" aria-hidden="true">
+                        <span style={{ width: (value.median / maximum) * 100 + '%' }} />
+                    </div>
+                    <strong>
+                        {value.median.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                    </strong>
                 </div>
             ))}
-            <p>{dataset.platform} · {dataset.recordedAt?.slice(0, 10) ?? 'Date not recorded'} · {dataset.rounds} rounds</p>
+            <p>
+                {dataset.platform} · {dataset.recordedAt?.slice(0, 10) ?? 'Date not recorded'} ·{' '}
+                {dataset.rounds} rounds
+            </p>
         </figure>
     );
 }

@@ -1,6 +1,11 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { InstallCommand, CodeDemo, CompatibilityPreview, BenchmarkPreview } from '@/components/home-interactive';
+import {
+    InstallCommand,
+    CodeDemo,
+    CompatibilityPreview,
+    BenchmarkPreview,
+} from '@/components/home-interactive';
 import { NextJsIcon, DiscordJsIcon, OxcIcon, TailwindIcon } from '@/components/home-brand-icons';
 import './home.css';
 
@@ -279,7 +284,10 @@ function PackageExamples() {
         <section className="tuki-packages" aria-labelledby="packages-title">
             <div className="tuki-section-heading">
                 <h2 id="packages-title">Run existing JavaScript packages</h2>
-                <p>Selected manual and automated smoke-test workloads. Package support is still in development.</p>
+                <p>
+                    Selected manual and automated smoke-test workloads. Package support is still in
+                    development.
+                </p>
             </div>
             <div className="tuki-package-grid">
                 {packageExamples.map(({ name, Icon, detail, href }) => (
@@ -333,7 +341,10 @@ export default function HomePage() {
                     </div>
                     <div className="tuki-feature-grid">
                         {features.map((feature) => (
-                            <article key={feature.kind} className={`tuki-feature tuki-feature-${feature.kind}`}>
+                            <article
+                                key={feature.kind}
+                                className={`tuki-feature tuki-feature-${feature.kind}`}
+                            >
                                 <FeatureArt kind={feature.kind} />
                                 <div>
                                     <h3>{feature.title}</h3>
@@ -350,8 +361,8 @@ export default function HomePage() {
                     <div className="tuki-section-heading">
                         <h2 id="compat-title">Compatibility</h2>
                         <p>
-                            Track published Node.js, Web Platform and npm test results, including failures
-                            and tests that have not run.
+                            Track published Node.js, Web Platform and npm test results, including
+                            failures and tests that have not run.
                         </p>
                     </div>
                     <CompatibilityPreview />
@@ -380,8 +391,9 @@ export default function HomePage() {
                     <div>
                         <h2>Open source</h2>
                         <p>
-                            Tuki is an independent, MIT-licensed project. It is experimental and is not
-                            a security sandbox. Try it locally, report issues, or contribute on GitHub.
+                            Tuki is an independent, MIT-licensed project. It is experimental and is
+                            not a security sandbox. Try it locally, report issues, or contribute on
+                            GitHub.
                         </p>
                     </div>
                     <div className="tuki-actions">

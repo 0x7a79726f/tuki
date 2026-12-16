@@ -57,10 +57,18 @@ test('Assert instances, missing arguments and partial comparisons', () => {
     assertThrows(() => assert.deepEqual({}), { code: 'ERR_MISSING_ARGS' });
     instance.deepStrictEqual(Object.create(null, { a: { value: 1, enumerable: true } }), { a: 1 });
     assert.partialDeepStrictEqual({ a: [1, 2, 3], b: true }, { a: [1, 3] });
-    assert.partialDeepStrictEqual(new Map([[1, { x: 1, y: 2 }], [2, 3]]), new Map([[1, { x: 1 }]]));
+    assert.partialDeepStrictEqual(
+        new Map([
+            [1, { x: 1, y: 2 }],
+            [2, 3],
+        ]),
+        new Map([[1, { x: 1 }]]),
+    );
     assert.partialDeepStrictEqual(new Set([1, 2, 3]), new Set([2]));
     assertThrows(() => assert.partialDeepStrictEqual([1, 2], [2, 1]), { code: 'ERR_ASSERTION' });
-    assertThrows(() => assert.partialDeepStrictEqual({ a: 1 }, { a: 2 }), { code: 'ERR_ASSERTION' });
+    assertThrows(() => assert.partialDeepStrictEqual({ a: 1 }, { a: 2 }), {
+        code: 'ERR_ASSERTION',
+    });
     equal(strict.Assert, assert.Assert);
     equal(strict.partialDeepStrictEqual, assert.partialDeepStrictEqual);
 });
@@ -72,7 +80,9 @@ test('AssertionError metadata and CallTracker', () => {
     equal(error.toString(), 'AssertionError [ERR_ASSERTION]: ' + error.message);
     equal(error.diff, 'simple');
     const tracker = new assert.CallTracker();
-    const tracked = tracker.calls(function add(n) { return this.value + n; }, 2);
+    const tracked = tracker.calls(function add(n) {
+        return this.value + n;
+    }, 2);
     const receiver = { value: 3, tracked };
     equal(receiver.tracked(2), 5);
     equal(tracker.getCalls(tracked)[0].thisArg, receiver);
@@ -87,14 +97,32 @@ test('AssertionError metadata and CallTracker', () => {
 });
 
 test('exception validation reports mismatches as assertion failures', async () => {
-    assertThrows(() => assert.throws(() => { throw new Error('wrong'); }, TypeError),
-        { code: 'ERR_ASSERTION' });
-    assertThrows(() => assert.throws(() => { throw new Error('wrong'); }, /right/),
-        { code: 'ERR_ASSERTION' });
-    assertThrows(() => assert.throws(() => { throw new Error('wrong'); }, {}),
-        { code: 'ERR_INVALID_ARG_VALUE' });
+    assertThrows(
+        () =>
+            assert.throws(() => {
+                throw new Error('wrong');
+            }, TypeError),
+        { code: 'ERR_ASSERTION' },
+    );
+    assertThrows(
+        () =>
+            assert.throws(() => {
+                throw new Error('wrong');
+            }, /right/),
+        { code: 'ERR_ASSERTION' },
+    );
+    assertThrows(
+        () =>
+            assert.throws(() => {
+                throw new Error('wrong');
+            }, {}),
+        { code: 'ERR_INVALID_ARG_VALUE' },
+    );
     await assert.rejects(assert.rejects(42), { code: 'ERR_INVALID_ARG_TYPE' });
-    await assert.rejects(assert.rejects(() => 42), { code: 'ERR_INVALID_RETURN_VALUE' });
+    await assert.rejects(
+        assert.rejects(() => 42),
+        { code: 'ERR_INVALID_RETURN_VALUE' },
+    );
     assertThrows(() => assert.match(42, /42/), { code: 'ERR_ASSERTION' });
     assert.partialDeepStrictEqual(new Uint8Array([1, 2, 3]), new Uint8Array([1, 3]));
 });

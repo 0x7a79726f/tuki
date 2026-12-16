@@ -495,14 +495,17 @@ export async function copyFixtureTree(source, destination) {
 // The pinned Node helper equates crypto availability with its OpenSSL build.
 // Adapt only the runtime copy, leaving test assertions and version metadata intact.
 export function adaptNodeCommon(source) {
-    const gate = "const hasCrypto = Boolean(process.versions.openssl) &&\n                  !process.env.NODE_SKIP_CRYPTO;";
+    const gate =
+        'const hasCrypto = Boolean(process.versions.openssl) &&\n                  !process.env.NODE_SKIP_CRYPTO;';
     if (source.split(gate).length !== 2) {
         throw new Error('Unrecognized upstream Node crypto capability check');
     }
     // Keep the helper's line numbers stable for bootstrap error classification.
-    return source.replace(gate, () =>
-        "const hasCrypto = !process.env.NODE_SKIP_CRYPTO &&\n" +
-        "                  (() => { try { return typeof require('node:crypto').createHash === 'function'; } catch { return false; } })();",
+    return source.replace(
+        gate,
+        () =>
+            'const hasCrypto = !process.env.NODE_SKIP_CRYPTO &&\n' +
+            "                  (() => { try { return typeof require('node:crypto').createHash === 'function'; } catch { return false; } })();",
     );
 }
 
@@ -513,7 +516,10 @@ export function adaptNodeCryptoHelper(source) {
     if (source.split(gate).length !== 2) {
         throw new Error('Unrecognized upstream Node OpenSSL capability check');
     }
-    return source.replace(gate, 'if (!common.hasCrypto || !process.versions.openssl) return false;');
+    return source.replace(
+        gate,
+        'if (!common.hasCrypto || !process.versions.openssl) return false;',
+    );
 }
 
 export async function adaptNodeFixture(directory) {

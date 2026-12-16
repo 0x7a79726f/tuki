@@ -797,8 +797,12 @@
     animation: tuki-field-pulse 5s ease-in-out infinite alternate;
 }
 @keyframes tuki-field-pulse {
-    from { opacity: 0.35; }
-    to { opacity: 1; }
+    from {
+        opacity: 0.35;
+    }
+    to {
+        opacity: 1;
+    }
 }
 .tuki-hero > p {
     color: color-mix(in srgb, var(--tk-fg) 72%, var(--tk-bg));
@@ -814,8 +818,14 @@
     animation: tuki-output-in 180ms ease-out;
 }
 @keyframes tuki-output-in {
-    from { opacity: 0.4; transform: translateY(3px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0.4;
+        transform: translateY(3px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 .tuki-packages,
 .tuki-benchmarks {
@@ -878,8 +888,12 @@
 .tuki-feature-web {
     grid-column: span 4;
 }
-.tuki-feature-embed { order: -2; }
-.tuki-feature-typescript { order: -1; }
+.tuki-feature-embed {
+    order: -2;
+}
+.tuki-feature-typescript {
+    order: -1;
+}
 .tuki-feature-embed .tuki-feature-art,
 .tuki-feature-web .tuki-feature-art {
     max-width: 420px;
@@ -952,9 +966,15 @@
     .tuki-package-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .tuki-package:nth-child(3) { border-left: 0; }
-    .tuki-package:nth-child(n + 3) { border-top: 1px solid var(--tk-border); }
-    .tuki-feature { padding: 24px; }
+    .tuki-package:nth-child(3) {
+        border-left: 0;
+    }
+    .tuki-package:nth-child(n + 3) {
+        border-top: 1px solid var(--tk-border);
+    }
+    .tuki-feature {
+        padding: 24px;
+    }
 }
 @media (max-width: 640px) {
     .tuki-package-grid,
@@ -964,17 +984,35 @@
     .tuki-benchmark-empty {
         margin-inline: 18px;
     }
-    .tuki-feature-grid { grid-template-columns: minmax(0, 1fr); margin-bottom: 36px; }
+    .tuki-feature-grid {
+        grid-template-columns: minmax(0, 1fr);
+        margin-bottom: 36px;
+    }
     .tuki-feature,
     .tuki-feature-embed,
-    .tuki-feature-web { grid-column: auto; }
-    .tuki-feature:nth-child(odd) { border-right: 1px solid var(--tk-border); }
-    .tuki-package { padding: 20px 14px; }
-    .tuki-benchmark-preview { padding: 16px; }
-    .tuki-benchmark-row { grid-template-columns: 72px minmax(0, 1fr) 70px; gap: 8px; }
-    .tuki-demo-top { align-items: center; }
+    .tuki-feature-web {
+        grid-column: auto;
+    }
+    .tuki-feature:nth-child(odd) {
+        border-right: 1px solid var(--tk-border);
+    }
+    .tuki-package {
+        padding: 20px 14px;
+    }
+    .tuki-benchmark-preview {
+        padding: 16px;
+    }
+    .tuki-benchmark-row {
+        grid-template-columns: 72px minmax(0, 1fr) 70px;
+        gap: 8px;
+    }
+    .tuki-demo-top {
+        align-items: center;
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     .tuki-field-lines circle,
-    .tuki-terminal-output { animation: none; }
+    .tuki-terminal-output {
+        animation: none;
+    }
 }

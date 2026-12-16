@@ -160,7 +160,10 @@ test('EventEmitterAsyncResource restores async context even when listeners throw
     storage.run('caller', () => {
         const callerId = executionAsyncId();
         equal(emitter.emit('missing'), false);
-        equal(assertThrows(() => emitter.emit(event, 1, 2), Error), marker);
+        equal(
+            assertThrows(() => emitter.emit(event, 1, 2), Error),
+            marker,
+        );
         equal(storage.getStore(), 'caller');
         equal(executionAsyncId(), callerId);
     });

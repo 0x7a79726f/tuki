@@ -37,8 +37,9 @@ export default function CompatibilityPage() {
             </p>
             <p>
                 Browser-only and ECMAScript language tests stay in the inventory with exclusion
-                reasons. Missing runtime APIs stay applicable. Tests that need an unavailable execution driver are blocked.
-                Unreviewed relevance stays in the provisional denominator.
+                reasons. Missing runtime APIs stay applicable. Tests that need an unavailable
+                execution driver are blocked. Unreviewed relevance stays in the provisional
+                denominator.
             </p>
             <p>
                 Published snapshots identify the binary's commit, platform, configuration, upstream

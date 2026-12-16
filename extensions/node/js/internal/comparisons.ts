@@ -165,7 +165,8 @@ export function deepEqual(
         if (type === 'ArrayBuffer' || type === 'SharedArrayBuffer' || ArrayBufferIsView(a)) {
             const first = byteView(a, true);
             const second = byteView(b, true);
-            if (partial ? first.length < second.length : first.length !== second.length) return false;
+            if (partial ? first.length < second.length : first.length !== second.length)
+                return false;
             if (partial && first.length !== second.length) {
                 let offset = 0;
                 for (let i = 0; i < second.length; i++) {
@@ -173,7 +174,10 @@ export function deepEqual(
                     if (offset === first.length) return false;
                     offset++;
                 }
-            } else if (!strict && (type === 'Float16Array' || type === 'Float32Array' || type === 'Float64Array')) {
+            } else if (
+                !strict &&
+                (type === 'Float16Array' || type === 'Float32Array' || type === 'Float64Array')
+            ) {
                 for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
             } else {
                 for (let i = 0; i < second.length; i++) if (first[i] !== second[i]) return false;
@@ -223,11 +227,19 @@ export function deepEqual(
         if (!partial && keys.length !== ownEnumerable(b, strict).length) return false;
         for (let i = 0; i < keys.length; i++) {
             const key = keys[i];
-            if (partial && (type === 'array' || ArrayBufferIsView(a)) &&
-                typeof key === 'string' && RegExpPrototypeExec(/^(?:0|[1-9][0-9]*)$/, key) !== null &&
-                +key < b.length) continue;
-            if (!ObjectGetOwnPropertyDescriptor(partial ? a : b, key)?.enumerable ||
-                !compare(a[key], b[key])) return false;
+            if (
+                partial &&
+                (type === 'array' || ArrayBufferIsView(a)) &&
+                typeof key === 'string' &&
+                RegExpPrototypeExec(/^(?:0|[1-9][0-9]*)$/, key) !== null &&
+                +key < b.length
+            )
+                continue;
+            if (
+                !ObjectGetOwnPropertyDescriptor(partial ? a : b, key)?.enumerable ||
+                !compare(a[key], b[key])
+            )
+                return false;
         }
         return true;
     }

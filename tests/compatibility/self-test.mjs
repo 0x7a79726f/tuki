@@ -331,17 +331,25 @@ try {
     const environment = controlledEnvironment(temporary);
     const sourceDirectory = path.join(temporary, 'source');
     await fs.mkdir(path.join(sourceDirectory, 'test/parallel'), { recursive: true });
-    const commonSource = "const hasCrypto = Boolean(process.versions.openssl) &&\n                  !process.env.NODE_SKIP_CRYPTO;\nmodule.exports = hasCrypto;\n";
+    const commonSource =
+        'const hasCrypto = Boolean(process.versions.openssl) &&\n                  !process.env.NODE_SKIP_CRYPTO;\nmodule.exports = hasCrypto;\n';
     const commonPath = path.join(sourceDirectory, 'test/common/index.js');
     await fs.mkdir(path.dirname(commonPath), { recursive: true });
     await fs.writeFile(commonPath, commonSource);
-    const cryptoSource = "function hasOpenSSL() { if (!common.hasCrypto) return false; return Boolean(process.versions.openssl.match(/\\d+/)); }\nmodule.exports = hasOpenSSL;\n";
+    const cryptoSource =
+        'function hasOpenSSL() { if (!common.hasCrypto) return false; return Boolean(process.versions.openssl.match(/\\d+/)); }\nmodule.exports = hasOpenSSL;\n';
     const cryptoPath = path.join(sourceDirectory, 'test/common/crypto.js');
     await fs.writeFile(cryptoPath, cryptoSource);
     const opensslCapability = new Function(
-        'common', 'process', 'module', adaptNodeCryptoHelper(cryptoSource),
+        'common',
+        'process',
+        'module',
+        adaptNodeCryptoHelper(cryptoSource),
     );
-    for (const [versions, expected] of [[{}, false], [{ openssl: '3.0.0' }, true]]) {
+    for (const [versions, expected] of [
+        [{}, false],
+        [{ openssl: '3.0.0' }, true],
+    ]) {
         const module = {};
         opensslCapability({ hasCrypto: true }, { versions }, module);
         assert.equal(module.exports(), expected);
@@ -352,7 +360,13 @@ try {
     for (const [env, requireCrypto, expected] of [
         [{}, () => ({ createHash() {} }), true],
         [{ NODE_SKIP_CRYPTO: '1' }, () => ({ createHash() {} }), false],
-        [{}, () => { throw new Error('missing'); }, false],
+        [
+            {},
+            () => {
+                throw new Error('missing');
+            },
+            false,
+        ],
     ]) {
         const module = {};
         capability(requireCrypto, { versions: {}, env }, module);
