@@ -1,6 +1,9 @@
 import { strict } from 'node:assert';
 export {
     AssertionError,
+    Assert,
+    CallTracker,
+    partialDeepStrictEqual,
     ok,
     fail,
     strictEqual,

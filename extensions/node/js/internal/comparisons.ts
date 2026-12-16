@@ -82,7 +82,13 @@ function ownEnumerable(value, strict: boolean) {
 
 // Pair stacks track the active comparison path, not all previously visited objects.
 // This permits equal repeated values while terminating cyclic graphs.
-export function deepEqual(a: unknown, b: unknown, strict = true, skipPrototype = false): boolean {
+export function deepEqual(
+    a: unknown,
+    b: unknown,
+    strict = true,
+    skipPrototype = false,
+    partial = false,
+): boolean {
     const left = [];
     const right = [];
 
@@ -115,7 +121,25 @@ export function deepEqual(a: unknown, b: unknown, strict = true, skipPrototype =
     }
 
     function compareObject(a, b, type): boolean {
-        if (type === 'array' && a.length !== b.length) return false;
+        if (type === 'array') {
+            if (!partial && a.length !== b.length) return false;
+            if (partial) {
+                // Expected array elements must occur in order in the actual array.
+                let cursor = 0;
+                for (let i = 0; i < b.length; i++) {
+                    if (!ObjectGetOwnPropertyDescriptor(b, i)) continue;
+                    let found = false;
+                    while (cursor < a.length) {
+                        const index = cursor++;
+                        if (ObjectGetOwnPropertyDescriptor(a, index) && compare(a[index], b[i])) {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) return false;
+                }
+            }
+        }
         if (type === 'Date' && !ObjectIs(DatePrototypeGetTime(a), DatePrototypeGetTime(b)))
             return false;
         if (
@@ -139,31 +163,28 @@ export function deepEqual(a: unknown, b: unknown, strict = true, skipPrototype =
         if (type === 'ArrayBuffer' || type === 'SharedArrayBuffer' || ArrayBufferIsView(a)) {
             const first = byteView(a, true);
             const second = byteView(b, true);
-            if (first.length !== second.length) return false;
+            if (partial ? first.length < second.length : first.length !== second.length) return false;
             if (type === 'Float16Array' || type === 'Float32Array' || type === 'Float64Array') {
-                for (let i = 0; i < a.length; i++) if (!compare(a[i], b[i])) return false;
+                for (let i = 0; i < b.length; i++) if (!compare(a[i], b[i])) return false;
             } else {
-                for (let i = 0; i < first.length; i++) if (first[i] !== second[i]) return false;
+                for (let i = 0; i < second.length; i++) if (first[i] !== second[i]) return false;
             }
         }
         if (type === 'Map' || type === 'Set') {
             const map = type === 'Map';
-            if (
-                (map ? MapPrototypeGetSize(a) : SetPrototypeGetSize(a)) !==
-                (map ? MapPrototypeGetSize(b) : SetPrototypeGetSize(b))
-            )
-                return false;
+            const size = map ? MapPrototypeGetSize : SetPrototypeGetSize;
+            if (partial ? size(a) < size(b) : size(a) !== size(b)) return false;
             const iterate = map ? MapPrototypeEntries : SetPrototypeValues;
             const next = map ? MapIteratorPrototypeNext : SetIteratorPrototypeNext;
             const candidates = [];
-            const rightIterator = iterate(b);
+            const rightIterator = iterate(partial ? a : b);
             while (true) {
                 const item = next(rightIterator);
                 if (item.done) break;
                 ArrayPrototypePush(candidates, item.value);
             }
             const used = [];
-            const leftIterator = iterate(a);
+            const leftIterator = iterate(partial ? b : a);
             while (true) {
                 const item = next(leftIterator);
                 if (item.done) break;
@@ -172,9 +193,14 @@ export function deepEqual(a: unknown, b: unknown, strict = true, skipPrototype =
                     if (used[i]) continue;
                     if (
                         map
-                            ? compare(item.value[0], candidates[i][0]) &&
-                              compare(item.value[1], candidates[i][1])
-                            : compare(item.value, candidates[i])
+                            ? partial
+                                ? compare(candidates[i][0], item.value[0]) &&
+                                  compare(candidates[i][1], item.value[1])
+                                : compare(item.value[0], candidates[i][0]) &&
+                                  compare(item.value[1], candidates[i][1])
+                            : partial
+                              ? compare(candidates[i], item.value)
+                              : compare(item.value, candidates[i])
                     ) {
                         used[i] = true;
                         matched = true;
@@ -184,14 +210,21 @@ export function deepEqual(a: unknown, b: unknown, strict = true, skipPrototype =
                 if (!matched) return false;
             }
         }
-        const keys = ownEnumerable(a, strict);
-        if (keys.length !== ownEnumerable(b, strict).length) return false;
+        const keys = ownEnumerable(partial ? b : a, strict);
+        if (!partial && keys.length !== ownEnumerable(b, strict).length) return false;
         for (let i = 0; i < keys.length; i++) {
             const key = keys[i];
-            if (!ObjectGetOwnPropertyDescriptor(b, key)?.enumerable || !compare(a[key], b[key]))
-                return false;
+            if (partial && (type === 'array' || ArrayBufferIsView(a)) &&
+                typeof key === 'string' && /^(?:0|[1-9][0-9]*)$/.test(key) &&
+                +key < b.length) continue;
+            if (!ObjectGetOwnPropertyDescriptor(partial ? a : b, key)?.enumerable ||
+                !compare(a[key], b[key])) return false;
         }
         return true;
     }
     return compare(a, b);
+}
+
+export function partialDeepEqual(actual: unknown, expected: unknown): boolean {
+    return deepEqual(actual, expected, true, true, true);
 }
