@@ -59,9 +59,9 @@ jobs:
         id: pages
       - name: Set up Tuki
         if: steps.check.outputs.enabled == 'true'
-        uses: tukijs/setup-tuki@f02caf6c8b64bb17cea7eb3a14f194d9919020cf # main
+        uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # 0.1.1 release candidate
         with:
-          tuki-version: latest
+          tuki-version: '0.1.2'
       - name: Set up standalone pnpm
         if: steps.check.outputs.enabled == 'true'
         uses: pnpm/action-setup@v4
@@ -93,19 +93,10 @@ jobs:
         run: |
           tuki --version
 
-          # Use standalone pnpm for installation. Redirect the website build
-          # and its child processes to Tuki, including env node shebangs.
-          # The released runtime predates the tuki run node shim.
-          shim="$(mktemp -d "$RUNNER_TEMP/tuki-docs.XXXXXX")"
-          trap 'rm -rf "$shim"' EXIT
-          printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v tuki)" > "$shim/node"
-          chmod +x "$shim/node"
-          export PATH="$shim:$PATH"
-          node -e 'if (!process.versions.tuki) throw new Error("Expected Tuki")'
-
-          tuki ../../tools/reports/prepare.mjs
-          tuki ./node_modules/next/dist/bin/next build
-          tuki scripts/check-export.mjs
+          # tuki run redirects node invocations in package scripts and their children.
+          tuki run prebuild
+          tuki run build
+          tuki run check:export
       - uses: actions/upload-pages-artifact@v3
         if: steps.check.outputs.enabled == 'true'
         with:
