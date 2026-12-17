@@ -122,15 +122,43 @@ export const METHODS = [
 ];
 const Emitter = EventEmitter as any;
 const noop = () => {};
+// Returned for framing that produces no bytes. Only the length of these results is read,
+// so the shared buffer never reaches user code.
+const noBytes = bufferAlloc(0);
+// Header entries that a message adds itself. Entries are replaced, never changed in place,
+// so messages can share these.
+const keepAliveEntry = ['Connection', 'keep-alive'];
+const closeEntry = ['Connection', 'close'];
+const chunkedEntry = ['Transfer-Encoding', 'chunked'];
 let dateSecond = -1;
-let dateValue = '';
-function responseDate(): string {
+let dateEntry = ['Date', ''];
+function responseDateEntry(): string[] {
     const second = MathFloor(DateNow() / 1000);
     if (second !== dateSecond) {
         dateSecond = second;
-        dateValue = DatePrototypeToUTCString(new Date(second * 1000));
+        dateEntry = ['Date', DatePrototypeToUTCString(new Date(second * 1000))];
     }
-    return dateValue;
+    return dateEntry;
+}
+
+// Rendered status lines by code, with the reason each one was rendered for. STATUS_CODES
+// can be changed, so a line is used only while its reason still matches.
+const statusLines = ObjectCreate(null);
+const statusLineReasons = ObjectCreate(null);
+function statusLine(code: number, reason: string): string {
+    if (statusLineReasons[code] === reason) return statusLines[code];
+
+    validateHeaderValue('statusMessage', reason);
+    const line = 'HTTP/1.1 ' + code + ' ' + reason + '\r\n';
+
+    statusLines[code] = line;
+    statusLineReasons[code] = reason;
+
+    return line;
+}
+function validateStatusCode(code: unknown): void {
+    if (!NumberIsInteger(code) || (code as number) < 100 || (code as number) > 999)
+        throw httpError('ERR_HTTP_INVALID_STATUS_CODE', 'Invalid status code');
 }
 // Records one header value for the framing and renders its line.
 function renderHeader(frame: Framing, key: string, name: string, value: unknown): string {
@@ -388,18 +416,20 @@ export class OutgoingMessage extends Writable {
             }
         }
     }
-    // Commits the headers and returns the head text. Like Node, the implicit headers are
-    // stored without calling setHeader().
+    // Commits the headers and returns the head text, which starts with `line`, a validated
+    // request or status line. Like Node, the implicit headers are stored without calling
+    // setHeader().
     protected start(line: string, body: boolean): string {
         const headers = this.headers;
 
         if (this.sendDate && !MapPrototypeHas(headers, 'date'))
-            MapPrototypeSet(headers, 'date', ['Date', responseDate()]);
+            MapPrototypeSet(headers, 'date', responseDateEntry());
         if (!MapPrototypeHas(headers, 'connection'))
-            MapPrototypeSet(headers, 'connection', [
-                'Connection',
-                this.shouldKeepAlive ? 'keep-alive' : 'close',
-            ]);
+            MapPrototypeSet(
+                headers,
+                'connection',
+                this.shouldKeepAlive ? keepAliveEntry : closeEntry,
+            );
         const connection = MapPrototypeGet(headers, 'connection')[1];
         if (connection !== 'keep-alive' && hasToken(connection, 'close'))
             this.shouldKeepAlive = false;
@@ -409,10 +439,10 @@ export class OutgoingMessage extends Writable {
             !MapPrototypeHas(headers, 'content-length') &&
             !MapPrototypeHas(headers, 'transfer-encoding')
         )
-            MapPrototypeSet(headers, 'transfer-encoding', ['Transfer-Encoding', 'chunked']);
+            MapPrototypeSet(headers, 'transfer-encoding', chunkedEntry);
 
         const frame: Framing = { chunked: false, length: undefined };
-        let head = headLine(line);
+        let head = line;
 
         // forEach visits the entries in iteration order, with less overhead per entry in
         // LibJS than an iterator.
@@ -443,7 +473,7 @@ export class OutgoingMessage extends Writable {
         return head;
     }
     protected frame(chunk: any): any {
-        if (!this.bodyAllowed) return bufferAlloc(0);
+        if (!this.bodyAllowed) return noBytes;
         const bytes = bufferIsBuffer(chunk) ? chunk : bufferFrom(chunk);
         this.written += bytes.length;
         if (this.expected !== undefined && this.written > this.expected)
@@ -459,7 +489,7 @@ export class OutgoingMessage extends Writable {
     protected finishBytes(): any {
         if (this.expected !== undefined && this.expected !== this.written)
             throw httpError('ERR_HTTP_CONTENT_LENGTH_MISMATCH', 'Content-Length mismatch');
-        if (!this.chunked) return bufferAlloc(0);
+        if (!this.chunked) return noBytes;
         let text = '0\r\n';
         for (let i = 0; i < this.outgoingTrailers.length; i += 2)
             text += this.outgoingTrailers[i] + ': ' + this.outgoingTrailers[i + 1] + '\r\n';
@@ -521,11 +551,13 @@ export class ServerResponse extends OutgoingMessage {
     }
     writeHead(code: number, message?: any, headers?: any): this {
         if (this.headersSent) throw httpError('ERR_HTTP_HEADERS_SENT', 'Headers already sent');
-        if (!NumberIsInteger(code) || code < 100 || code > 999)
-            throw httpError('ERR_HTTP_INVALID_STATUS_CODE', 'Invalid status code');
+        validateStatusCode(code);
         this.statusCode = code;
         if (typeof message === 'string') this.statusMessage = message;
-        else headers = message;
+        else {
+            this.statusMessage ||= STATUS_CODES[code] || 'unknown';
+            headers = message;
+        }
         this.applyHeaders(headers);
         // Commit the headers now, but coalesce them with the first body write.
         // Explicit flushHeaders() still sends them immediately.
@@ -533,17 +565,22 @@ export class ServerResponse extends OutgoingMessage {
         return this;
     }
     private head(body: boolean): string {
+        const code = this.statusCode;
+
+        // Responses that end without writeHead() are validated here, as Node's implicit
+        // writeHead() call does.
+        validateStatusCode(code);
         this.bodyAllowed =
-            this.req.method !== 'HEAD' &&
-            this.statusCode >= 200 &&
-            this.statusCode !== 204 &&
-            this.statusCode !== 304;
-        const reason = this.statusMessage ?? STATUS_CODES[this.statusCode] ?? 'unknown';
-        validateHeaderValue('statusMessage', reason);
-        return this.start('HTTP/1.1 ' + this.statusCode + ' ' + reason, body);
+            this.req.method !== 'HEAD' && code >= 200 && code !== 204 && code !== 304;
+
+        return this.start(statusLine(code, this.statusMessage!), body);
     }
     private takeHead(body: boolean): string | undefined {
-        if (!this.headersSent) return this.head(body);
+        if (!this.headersSent) {
+            this.statusMessage ||= STATUS_CODES[this.statusCode] || 'unknown';
+
+            return this.head(body);
+        }
         const head = this.pendingHead;
         this.pendingHead = undefined;
         return head;
@@ -735,7 +772,9 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                 const frame = framing(head.pairs);
                 let hostSeen = false;
                 for (let i = 0; i < head.pairs.length; i += 2) {
-                    if (StringPrototypeToLowerCase(head.pairs[i]) !== 'host') continue;
+                    const name = head.pairs[i];
+
+                    if (name.length !== 4 || StringPrototypeToLowerCase(name) !== 'host') continue;
                     if (hostSeen)
                         throw httpError('HPE_INVALID_HEADER_TOKEN', 'Duplicate Host header');
                     hostSeen = true;
@@ -1127,7 +1166,7 @@ export class ClientRequest extends OutgoingMessage {
         this.emit('socket', socket);
     }
     private head(body: boolean): string {
-        return this.start(this.method + ' ' + this.path + ' HTTP/1.1', body);
+        return this.start(headLine(this.method + ' ' + this.path + ' HTTP/1.1'), body);
     }
     flushHeaders(): void {
         if (this.headersSent) return;
@@ -1163,7 +1202,11 @@ export class ClientRequest extends OutgoingMessage {
                     this.setHeader('Content-Length', '0');
                 const first = this.headersSent ? undefined : this.head(false);
                 const last = this.finishBytes();
-                socket.write(first === undefined ? last : headBytes(first, last), callback);
+
+                // Earlier writes have completed, so an empty final frame needs no write.
+                if (first !== undefined) socket.write(headBytes(first, last), callback);
+                else if (last.length === 0) callback();
+                else socket.write(last, callback);
             }),
             undefined,
             callback,
