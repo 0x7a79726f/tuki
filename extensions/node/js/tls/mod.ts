@@ -137,7 +137,9 @@ export class TLSSocket extends Socket {
         return tlsInfo(this)?.resumed ?? false;
     }
     connect(...args: any[]): this {
-        const [opts, callback] = netOptions(args);
+        const parsed = netOptions(args);
+        const opts = parsed[0];
+        const callback = parsed[1];
         const options = { ...this.#options, ...opts };
         const prepared = context(options, false);
         if (callback !== undefined) this.once('secureConnect', callback as any);
@@ -175,7 +177,8 @@ export function createServer(options: any, listener?: Function): Server {
     return new Server(options, listener);
 }
 export function connect(...args: any[]): TLSSocket {
-    const [options] = netOptions(args);
+    const parsed = netOptions(args);
+    const options = parsed[0];
     return new TLSSocket(null, options).connect(...args);
 }
 export default {

@@ -180,7 +180,7 @@ export class Worker extends Emitter {
         this.stderr = createStdioStream();
         if (!options.stdout) forwardStdio(this.stdout, 'stdout');
         if (!options.stderr) forwardStdio(this.stderr, 'stderr');
-        const [id, thread] = workerSpawn(
+        const spawned = workerSpawn(
             entry,
             !!options.eval,
             this.threadName,
@@ -191,6 +191,8 @@ export class Worker extends Emitter {
             this.#resourceLimits,
             transfer.ids,
         );
+        const id = spawned[0];
+        const thread = spawned[1];
         completeTransfer(transfer);
         this.#id = id;
         this.#threadId = thread;

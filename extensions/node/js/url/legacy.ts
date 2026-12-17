@@ -1099,7 +1099,9 @@ Url.prototype.resolveObject = function resolveObject(relative) {
         // throw away the existing file, and take the new path instead.
         srcPath ||= [];
         ArrayPrototypePop(srcPath);
-        srcPath = srcPath.concat(relPath);
+        for (let index = 0; index < relPath.length; index++) {
+            ArrayPrototypePush(srcPath, relPath[index]);
+        }
         result.search = relative.search;
         result.query = relative.query;
     } else if (relative.search !== null && relative.search !== undefined) {

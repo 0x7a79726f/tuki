@@ -15,6 +15,9 @@ const {
     SymbolFor,
     SymbolToStringTag,
     TypeError,
+    DataViewBuffer,
+    TypedArrayBuffer,
+    TypedArrayTag,
 } = primordials;
 
 type Adapters = typeof import('tuki:node-stream/web-adapters');
@@ -34,10 +37,16 @@ function isSharedArrayBuffer(value: unknown): boolean {
     }
 }
 
+function viewBuffer(chunk: any): unknown {
+    if (TypedArrayTag(chunk) !== undefined) return TypedArrayBuffer(chunk);
+
+    return ArrayBufferIsView(chunk) ? DataViewBuffer(chunk) : chunk;
+}
+
 // The Compression Streams spec takes BufferSource chunks, which excludes shared memory.
 // Other values, such as strings, go to zlib, which accepts them like Node does.
 function validateBufferSourceChunk(chunk: any): void {
-    const buffer = ArrayBufferIsView(chunk) ? chunk.buffer : chunk;
+    const buffer = viewBuffer(chunk);
 
     if (isSharedArrayBuffer(buffer)) {
         throw invalidArgType(

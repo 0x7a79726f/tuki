@@ -94,7 +94,9 @@ export class Server extends Emitter {
                 'ERR_SERVER_ALREADY_LISTEN',
                 'Listen method has been called more than once without closing',
             );
-        const [opts, callback] = options(args, true);
+        const parsed = options(args, true);
+        const opts = parsed[0];
+        const callback = parsed[1];
         if (opts.fd !== undefined || opts.handle !== undefined)
             unsupported('Inherited server handles');
         if (opts.path !== undefined) {
@@ -191,7 +193,8 @@ export class Server extends Emitter {
             if (!fallback) throw error;
             bound = await tcpBindOptions('0.0.0.0', p, backlog, false, reusePort);
         }
-        const [handle, address] = bound;
+        const handle = bound[0];
+        const address = bound[1];
         clusterServerBound(this, address);
         this.#bound(handle, address, shared);
     }

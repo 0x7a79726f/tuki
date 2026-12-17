@@ -422,10 +422,12 @@ export class Server<T = unknown> {
         if (this.#handle !== null) throw new TypeError('Server is already running or stopping');
         const tls = options.tls ?? this.#tlsOptions;
         this.#tlsContext = tls === undefined || tls === false ? undefined : prepare(tls, true);
-        const [handle, address] = transport.bind(
+        const binding = transport.bind(
             options.hostname ?? this.#hostname,
             options.port ?? this.#port,
         );
+        const handle = binding[0];
+        const address = binding[1];
         this.#handle = handle;
         this.#hostname = address[0];
         this.#port = address[1];

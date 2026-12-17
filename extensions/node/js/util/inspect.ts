@@ -11,6 +11,7 @@ import {
     utilProxyDetails,
     utilStringWidth,
 } from 'tuki:node/ops';
+import { byteLengthOf } from 'tuki:encoding/bytes';
 
 const {
     Array,
@@ -1389,7 +1390,7 @@ function formatRaw(ctx, value, recurseTimes, typedArray?) {
             const size = TypedArrayPrototypeGetLength(value);
             const prefix = getPrefix(constructor, tag, fallback, `(${size})`);
             braces = [`${prefix}[`, ']'];
-            if (value.length === 0 && keys.length === 0 && !ctx.showHidden) return `${braces[0]}]`;
+            if (size === 0 && keys.length === 0 && !ctx.showHidden) return `${braces[0]}]`;
             // Special handle the value. The original value is required below. The
             // bound function is required to reconstruct missing information.
             formatter = FunctionPrototypeBind(formatTypedArray, null, bound, size);
@@ -1463,7 +1464,7 @@ function formatRaw(ctx, value, recurseTimes, typedArray?) {
             } else if (keys.length === 0 && protoProps === undefined) {
                 return (
                     prefix +
-                    `{ [byteLength]: ${formatNumber(ctx.stylize, value.byteLength, false)} }`
+                    `{ [byteLength]: ${formatNumber(ctx.stylize, byteLengthOf(value), false)} }`
                 );
             }
             braces[0] = `${prefix}{`;
@@ -2455,7 +2456,8 @@ function formatArrayBuffer(ctx, value) {
     } catch {
         return [ctx.stylize('(detached)', 'special')];
     }
-    const rawString = hexSlice(buffer, 0, MathMin(ctx.maxArrayLength, buffer.length));
+    const bufferLength = TypedArrayPrototypeGetLength(buffer);
+    const rawString = hexSlice(buffer, 0, MathMin(ctx.maxArrayLength, bufferLength));
     let str = '';
     let i = 0;
     for (; i < rawString.length - 2; i += 2) {
@@ -2464,7 +2466,7 @@ function formatArrayBuffer(ctx, value) {
     if (rawString.length > 0) {
         str += `${rawString[i]}${rawString[i + 1]}`;
     }
-    const remaining = buffer.length - ctx.maxArrayLength;
+    const remaining = bufferLength - ctx.maxArrayLength;
     if (remaining > 0) str += ` ... ${remaining} more byte${remaining > 1 ? 's' : ''}`;
     return [`${ctx.stylize('[Uint8Contents]', 'special')}: <${str}>`];
 }
@@ -2491,10 +2493,11 @@ function formatArray(ctx, value, recurseTimes) {
 
 function formatTypedArray(value, length, ctx) {
     const maxLength = MathMin(MathMax(0, ctx.maxArrayLength), length);
-    const remaining = value.length - maxLength;
+    const valueLength = TypedArrayPrototypeGetLength(value);
+    const remaining = valueLength - maxLength;
     const output = new Array(maxLength);
     const elementFormatter =
-        value.length > 0 && typeof value[0] === 'number' ? formatNumber : formatBigInt;
+        valueLength > 0 && typeof value[0] === 'number' ? formatNumber : formatBigInt;
     for (let i = 0; i < maxLength; ++i) {
         output[i] = elementFormatter(ctx.stylize, value[i], ctx.numericSeparator);
     }

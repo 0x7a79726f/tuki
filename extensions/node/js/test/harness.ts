@@ -52,6 +52,7 @@ const {
     SetPrototypeAdd,
     SetPrototypeDelete,
     SetPrototypeGetSize,
+    MapPrototypeGetSize,
 } = primordials;
 
 function PromiseRace(promises: Promise<unknown>[]): Promise<unknown> {
@@ -801,7 +802,7 @@ export class Test {
 
     processReadySubtestRange(canSend: boolean) {
         const start = this.waitingOn;
-        const end = start + this.readySubtests.size;
+        const end = start + MapPrototypeGetSize(this.readySubtests);
 
         for (let index = start; index < end; index++) {
             const subtest = MapPrototypeGet(this.readySubtests, index);

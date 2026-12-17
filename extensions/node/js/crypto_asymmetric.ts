@@ -47,6 +47,7 @@ const {
     ReflectApply,
     SymbolFor,
     TypedArraySet,
+    TypedArrayLength,
 } = primordials;
 
 const PUBLIC_KEY_INPUT =
@@ -386,7 +387,7 @@ function concatenate(chunks: Uint8Array[]): Uint8Array {
     let length = 0;
 
     for (let index = 0; index < chunks.length; index++) {
-        length += chunks[index].length;
+        length += TypedArrayLength(chunks[index]);
     }
 
     const result = new Uint8Array(length);
@@ -394,7 +395,7 @@ function concatenate(chunks: Uint8Array[]): Uint8Array {
 
     for (let index = 0; index < chunks.length; index++) {
         TypedArraySet(result, chunks[index], offset);
-        offset += chunks[index].length;
+        offset += TypedArrayLength(chunks[index]);
     }
 
     return result;
@@ -447,7 +448,7 @@ class SignatureBuilder {
 }
 
 function copyOf(bytes: Uint8Array): Uint8Array {
-    const copy = new Uint8Array(bytes.length);
+    const copy = new Uint8Array(TypedArrayLength(bytes));
 
     TypedArraySet(copy, bytes);
 

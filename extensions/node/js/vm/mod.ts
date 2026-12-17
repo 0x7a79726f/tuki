@@ -183,7 +183,9 @@ export function createContext(contextObject: any = {}, contextOptionsValue?: any
         if (!ObjectIsExtensible(contextObject)) unsupported('non-extensible sandbox objects');
     }
     contextOptions(contextOptionsValue);
-    const [handle, global] = vmCreateContext();
+    const context = vmCreateContext();
+    const handle = context[0];
+    const global = context[1];
     const sandbox = direct ? global : contextObject;
     const record: RecordState = {
         handle,

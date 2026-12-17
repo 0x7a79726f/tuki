@@ -26,7 +26,8 @@ export function createServer(options?: any, connectionListener?: Function): Serv
     return new Server(options, connectionListener);
 }
 export function createConnection(...args: any[]): Socket {
-    const [opts] = options(args);
+    const parsed = options(args);
+    const opts = parsed[0];
     return new Socket(opts).connect(...args);
 }
 export const connect = createConnection;

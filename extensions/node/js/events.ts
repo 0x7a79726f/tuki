@@ -441,6 +441,28 @@ function abortError(signal: AbortSignal) {
     return error;
 }
 
+// Like Node, these accept any object with `on` or `addEventListener`. Wrappers such as
+// tinypool's workers forward `on` and `once` without implementing `removeListener`.
+function addAgnosticListener(emitter: any, name: any, listener: Function, once = false): void {
+    if (typeof emitter.on === 'function') {
+        if (once) emitter.once(name, listener);
+        else emitter.on(name, listener);
+    } else if (typeof emitter.addEventListener === 'function') {
+        emitter.addEventListener(name, listener, once ? { once: true } : undefined);
+    } else {
+        throw invalidArgType('emitter', 'an EventEmitter or EventTarget', emitter);
+    }
+}
+function removeAgnosticListener(emitter: any, name: any, listener: Function): void {
+    if (typeof emitter.removeListener === 'function') {
+        emitter.removeListener(name, listener);
+    } else if (typeof emitter.removeEventListener === 'function') {
+        emitter.removeEventListener(name, listener);
+    } else {
+        throw invalidArgType('emitter', 'an EventEmitter or EventTarget', emitter);
+    }
+}
+
 export function once(
     emitter: any,
     name: string | symbol,
@@ -452,34 +474,28 @@ export function once(
             reject(abortError(signal));
             return;
         }
-        const node =
-            typeof emitter.on === 'function' && typeof emitter.removeListener === 'function';
-        if (!node && typeof emitter.addEventListener !== 'function') {
-            reject(invalidArgType('emitter', 'an EventEmitter or EventTarget', emitter));
-            return;
-        }
-        function cleanup() {
-            if (node) {
-                emitter.removeListener(name, listener);
-                if (name !== 'error') emitter.removeListener('error', error);
-            } else emitter.removeEventListener(name, listener);
-            signal?.removeEventListener('abort', aborted);
-        }
+        // EventTargets have no 'error' event semantics, so only emitters with `once` get
+        // an error listener, as in Node.
+        const watchErrors = name !== 'error' && typeof emitter.once === 'function';
         function listener(...args: unknown[]) {
-            cleanup();
+            if (watchErrors && typeof emitter.removeListener === 'function') {
+                emitter.removeListener('error', error);
+            }
+            signal?.removeEventListener('abort', aborted);
             resolve(args);
         }
         function error(reason: unknown) {
-            cleanup();
+            removeAgnosticListener(emitter, name, listener);
+            signal?.removeEventListener('abort', aborted);
             reject(reason);
         }
         function aborted() {
-            error(abortError(signal!));
+            removeAgnosticListener(emitter, name, listener);
+            if (watchErrors) removeAgnosticListener(emitter, 'error', error);
+            reject(abortError(signal!));
         }
-        if (node) {
-            emitter.on(name, listener);
-            if (name !== 'error') emitter.on('error', error);
-        } else emitter.addEventListener(name, listener);
+        addAgnosticListener(emitter, name, listener, true);
+        if (watchErrors) emitter.once('error', error);
         signal?.addEventListener('abort', aborted, { once: true });
     });
 }
@@ -496,13 +512,9 @@ export function on(
     let ended = false;
     let failed = false;
     let failure: unknown;
-    const node = typeof emitter.on === 'function' && typeof emitter.removeListener === 'function';
-    const addListener = (event, listener) =>
-        node ? emitter.on(event, listener) : emitter.addEventListener(event, listener);
-    const removeListener = (event, listener) =>
-        node
-            ? emitter.removeListener(event, listener)
-            : emitter.removeEventListener(event, listener);
+    const node = typeof emitter.on === 'function';
+    const addListener = (event, listener) => addAgnosticListener(emitter, event, listener);
+    const removeListener = (event, listener) => removeAgnosticListener(emitter, event, listener);
     function listener(...args: unknown[]) {
         if (waiting.length) ArrayPrototypeShift(waiting).resolve({ value: args, done: false });
         else ArrayPrototypePush(values, args);

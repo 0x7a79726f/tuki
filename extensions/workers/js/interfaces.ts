@@ -58,6 +58,7 @@ const {
     DOMException,
     String,
     RegExpPrototypeExec,
+    MapPrototypeForEach,
 } = primordials;
 const { addEventListener, removeEventListener, dispatchEvent } = EventTarget.prototype;
 
@@ -424,9 +425,9 @@ class NodeEventTarget extends EventTarget {
         const { listeners } = targetState(this);
         const names: string[] = [];
         if (listeners === null) return names;
-        for (const [name] of listeners) {
+        MapPrototypeForEach(listeners, (_entries: unknown, name: string) => {
             if (this.listenerCount(name) > 0) ArrayPrototypePush(names, name);
-        }
+        });
         return names;
     }
     setMaxListeners(count: unknown): this {
@@ -549,7 +550,9 @@ export class MessageChannel {
     #port1: MessagePort;
     #port2: MessagePort;
     constructor() {
-        const [a, b] = workerChannel();
+        const ports = workerChannel();
+        const a = ports[0];
+        const b = ports[1];
         this.#port1 = new MessagePort(portToken, a);
         this.#port2 = new MessagePort(portToken, b);
     }
@@ -629,7 +632,8 @@ export class Worker extends EventTarget {
             RegExpPrototypeExec(/^[a-zA-Z]:[\\/]/, entry) === null
         )
             throw new DOMException('Only local worker scripts are supported', 'NotSupportedError');
-        const [id] = workerSpawnWeb(entry, String(options?.name ?? ''), type === 'classic');
+        const spawned = workerSpawnWeb(entry, String(options?.name ?? ''), type === 'classic');
+        const id = spawned[0];
         this.#receiver = new Receiver(id, (packet) => {
             if (packet.kind === 'exit') {
                 this.#receiver.close();

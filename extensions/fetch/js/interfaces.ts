@@ -1007,7 +1007,9 @@ function defaultRequestState(url: string): RequestState {
 
 function requestHeaders(state: RequestState): Headers {
     if (state.lazyHeaders !== undefined) {
-        const [names, values] = state.lazyHeaders();
+        const headerLists = state.lazyHeaders();
+        const names = headerLists[0];
+        const values = headerLists[1];
         state.headers = createHeaders('immutable', names, values);
         state.lazyHeaders = undefined;
     }

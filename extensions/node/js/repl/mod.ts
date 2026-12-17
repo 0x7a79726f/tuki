@@ -139,7 +139,9 @@ function importModule(
             }
         }
 
-        const [evaluation, namespace] = replImport(base, name, keys, kind);
+        const imported = replImport(base, name, keys, kind);
+        const evaluation = imported[0];
+        const namespace = imported[1];
 
         return PromisePrototypeThen(evaluation, () => {
             for (let i = 0; i < (requestedExports?.length ?? 0); i++) {

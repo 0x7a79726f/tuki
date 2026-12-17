@@ -960,9 +960,10 @@ function bufferToHex(bytes: Uint8Array): string {
 }
 
 function firstNonZero(bytes: Uint8Array): number {
+    const length = TypedArrayLength(bytes);
     let index = 0;
 
-    while (index < bytes.length && bytes[index] === 0) {
+    while (index < length && bytes[index] === 0) {
         index++;
     }
 
@@ -973,13 +974,14 @@ function firstNonZero(bytes: Uint8Array): number {
 function compareUnsigned(left: Uint8Array, right: Uint8Array): number {
     const leftStart = firstNonZero(left);
     const rightStart = firstNonZero(right);
-    const lengthDifference = left.length - leftStart - (right.length - rightStart);
+    const leftLength = TypedArrayLength(left);
+    const lengthDifference = leftLength - leftStart - (TypedArrayLength(right) - rightStart);
 
     if (lengthDifference !== 0) {
         return lengthDifference;
     }
 
-    for (let offset = 0; leftStart + offset < left.length; offset++) {
+    for (let offset = 0; leftStart + offset < leftLength; offset++) {
         const difference = left[leftStart + offset] - right[rightStart + offset];
 
         if (difference !== 0) {
@@ -993,11 +995,11 @@ function compareUnsigned(left: Uint8Array, right: Uint8Array): number {
 function bitLength(bytes: Uint8Array): number {
     const start = firstNonZero(bytes);
 
-    if (start === bytes.length) {
+    if (start === TypedArrayLength(bytes)) {
         return 0;
     }
 
-    return (bytes.length - start - 1) * 8 + (32 - MathClz32(bytes[start]));
+    return (TypedArrayLength(bytes) - start - 1) * 8 + (32 - MathClz32(bytes[start]));
 }
 
 interface PrimeJob {

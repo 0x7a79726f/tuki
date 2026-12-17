@@ -176,7 +176,9 @@ export class WriteStream extends StdioOutput {
     #startWatch(): void {
         if (this.#watch !== undefined || this.destroyed || !this.listenerCount('resize')) return;
         if (this.#columns === undefined || this.#rows === undefined) return;
-        const [handle, promise] = ttyWatchSize(this.#terminalFd, this.#columns, this.#rows);
+        const watchResult = ttyWatchSize(this.#terminalFd, this.#columns, this.#rows);
+        const handle = watchResult[0];
+        const promise = watchResult[1];
         this.#watch = handle;
         PromisePrototypeThen(
             promise,

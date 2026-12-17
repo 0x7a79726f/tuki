@@ -48,6 +48,23 @@ export function isArrayBuffer(value) {
     return false;
 }
 
+/** The byte length of an ArrayBuffer, SharedArrayBuffer or view, read through intrinsic getters. */
+export function byteLengthOf(value) {
+    if (ArrayBufferIsView(value)) {
+        return TypedArrayTag(value) !== undefined
+            ? TypedArrayByteLength(value)
+            : DataViewByteLength(value);
+    }
+
+    try {
+        return ArrayBufferByteLength(value);
+    } catch (error) {
+        if (!SharedArrayBufferByteLength) throw error;
+
+        return SharedArrayBufferByteLength(value);
+    }
+}
+
 export function isUint8Array(value) {
     return TypedArrayTag(value) === 'Uint8Array';
 }

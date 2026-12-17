@@ -494,25 +494,37 @@ function chownArguments(path, uid, gid) {
 }
 
 export function chownSync(path, uid, gid) {
-    const [validated, user, group] = chownArguments(path, uid, gid);
+    const chown = chownArguments(path, uid, gid);
+    const validated = chown[0];
+    const user = chown[1];
+    const group = chown[2];
 
     runSync(CHOWN, validated, '', 0, user, group);
 }
 
 export function chownAsync(path, uid, gid) {
-    const [validated, user, group] = chownArguments(path, uid, gid);
+    const chown = chownArguments(path, uid, gid);
+    const validated = chown[0];
+    const user = chown[1];
+    const group = chown[2];
 
     return runAsync(CHOWN, validated, '', 0, user, group);
 }
 
 export function lchownSync(path, uid, gid) {
-    const [validated, user, group] = chownArguments(path, uid, gid);
+    const chown = chownArguments(path, uid, gid);
+    const validated = chown[0];
+    const user = chown[1];
+    const group = chown[2];
 
     runSync(CHOWN, validated, '', NO_FOLLOW, user, group);
 }
 
 export function lchownAsync(path, uid, gid) {
-    const [validated, user, group] = chownArguments(path, uid, gid);
+    const chown = chownArguments(path, uid, gid);
+    const validated = chown[0];
+    const user = chown[1];
+    const group = chown[2];
 
     return runAsync(CHOWN, validated, '', NO_FOLLOW, user, group);
 }
@@ -571,13 +583,21 @@ function cpArguments(src, dest, options) {
 }
 
 export function cpSync(src, dest, options) {
-    const [implementation, source, target, validated] = cpArguments(src, dest, options);
+    const copy = cpArguments(src, dest, options);
+    const implementation = copy[0];
+    const source = copy[1];
+    const target = copy[2];
+    const validated = copy[3];
 
     implementation.cpSync(source, target, validated);
 }
 
 export function cpAsync(src, dest, options) {
-    const [implementation, source, target, validated] = cpArguments(src, dest, options);
+    const copy = cpArguments(src, dest, options);
+    const implementation = copy[0];
+    const source = copy[1];
+    const target = copy[2];
+    const validated = copy[3];
 
     return implementation.cpAsync(source, target, validated);
 }
@@ -591,13 +611,19 @@ function copyFileArguments(src, dest, mode) {
 }
 
 export function copyFileSync(src, dest, mode) {
-    const [source, target, flags] = copyFileArguments(src, dest, mode);
+    const copy = copyFileArguments(src, dest, mode);
+    const source = copy[0];
+    const target = copy[1];
+    const flags = copy[2];
 
     runSync(COPYFILE, source, target, flags);
 }
 
 export function copyFileAsync(src, dest, mode) {
-    const [source, target, flags] = copyFileArguments(src, dest, mode);
+    const copy = copyFileArguments(src, dest, mode);
+    const source = copy[0];
+    const target = copy[1];
+    const flags = copy[2];
 
     return runAsync(COPYFILE, source, target, flags);
 }
@@ -658,13 +684,19 @@ function symlinkArguments(target, path, type) {
 }
 
 export function symlinkSync(target, path, type) {
-    const [source, link, kind] = symlinkArguments(target, path, type);
+    const symlink = symlinkArguments(target, path, type);
+    const source = symlink[0];
+    const link = symlink[1];
+    const kind = symlink[2];
 
     runSync(SYMLINK, source, link, kind);
 }
 
 export function symlinkAsync(target, path, type) {
-    const [source, link, kind] = symlinkArguments(target, path, type);
+    const symlink = symlinkArguments(target, path, type);
+    const source = symlink[0];
+    const link = symlink[1];
+    const kind = symlink[2];
 
     return runAsync(SYMLINK, source, link, kind);
 }
@@ -698,13 +730,19 @@ function mkdirArguments(path, options) {
 }
 
 export function mkdirSync(path, options) {
-    const [validated, flags, mode] = mkdirArguments(path, options);
+    const mkdir = mkdirArguments(path, options);
+    const validated = mkdir[0];
+    const flags = mkdir[1];
+    const mode = mkdir[2];
 
     return runSync(MKDIR, validated, '', flags, mode);
 }
 
 export function mkdirAsync(path, options) {
-    const [validated, flags, mode] = mkdirArguments(path, options);
+    const mkdir = mkdirArguments(path, options);
+    const validated = mkdir[0];
+    const flags = mkdir[1];
+    const mode = mkdir[2];
 
     return runAsync(MKDIR, validated, '', flags, mode);
 }
@@ -770,13 +808,17 @@ function rmArguments(path, options) {
 }
 
 export function rmSync(path, options) {
-    const [validated, flags] = rmArguments(path, options);
+    const removal = rmArguments(path, options);
+    const validated = removal[0];
+    const flags = removal[1];
 
     runSync(RM, validated, '', flags);
 }
 
 export function rmAsync(path, options) {
-    const [validated, flags] = rmArguments(path, options);
+    const removal = rmArguments(path, options);
+    const validated = removal[0];
+    const flags = removal[1];
 
     return runAsync(RM, validated, '', flags);
 }
@@ -988,7 +1030,9 @@ export async function readdirPromise(path, options) {
     const queue = [[path, entries]];
 
     while (queue.length > 0) {
-        const [current, currentEntries] = ArrayPrototypePop(queue);
+        const entry = ArrayPrototypePop(queue);
+        const current = entry[0];
+        const currentEntries = entry[1];
 
         for (let index = 0; index < currentEntries.length; index += 2) {
             const name = currentEntries[index];
@@ -1034,7 +1078,10 @@ function readFileArguments(path, options) {
 }
 
 export function readFileSync(path, options) {
-    const [validated, flags, encoding] = readFileArguments(path, options);
+    const read = readFileArguments(path, options);
+    const validated = read[0];
+    const flags = read[1];
+    const encoding = read[2];
     let bytes;
 
     try {
@@ -1050,7 +1097,10 @@ export function readFileSync(path, options) {
 }
 
 export function readFileAsync(path, options) {
-    const [validated, flags, encoding] = readFileArguments(path, options);
+    const read = readFileArguments(path, options);
+    const validated = read[0];
+    const flags = read[1];
+    const encoding = read[2];
 
     return PromisePrototypeThen(
         typeof validated === 'number'
@@ -1080,7 +1130,11 @@ function writeFileArguments(path, data, options, defaults) {
 }
 
 function writeSync(path, data, options, defaults) {
-    const [validated, bytes, flags, mode] = writeFileArguments(path, data, options, defaults);
+    const write = writeFileArguments(path, data, options, defaults);
+    const validated = write[0];
+    const bytes = write[1];
+    const flags = write[2];
+    const mode = write[3];
 
     try {
         if (typeof validated === 'number') fdSync(validated, 'writeFile', -1, 0, 0, bytes);
@@ -1091,7 +1145,11 @@ function writeSync(path, data, options, defaults) {
 }
 
 function writeAsync(path, data, options, defaults) {
-    const [validated, bytes, flags, mode] = writeFileArguments(path, data, options, defaults);
+    const write = writeFileArguments(path, data, options, defaults);
+    const validated = write[0];
+    const bytes = write[1];
+    const flags = write[2];
+    const mode = write[3];
 
     return PromisePrototypeThen(
         typeof validated === 'number'

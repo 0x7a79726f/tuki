@@ -294,7 +294,9 @@ export class DynamicLibrary {
                 );
             return this.#functions[name];
         }
-        const [prepared, address] = ffiPrepare(this.#handle, name, sig.args, sig.result);
+        const preparation = ffiPrepare(this.#handle, name, sig.args, sig.result);
+        const prepared = preparation[0];
+        const address = preparation[1];
         const pointer = BigInt(address);
         const invoke = ((...values: unknown[]) => {
             this.#check();

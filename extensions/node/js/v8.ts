@@ -32,7 +32,10 @@ export function cachedDataVersionTag(): number {
 }
 
 export function getHeapStatistics() {
-    const [, heapTotal, heapUsed, external] = processMemoryUsage();
+    const usage = processMemoryUsage();
+    const heapTotal = usage[1];
+    const heapUsed = usage[2];
+    const external = usage[3];
 
     return heapStatistics(heapTotal, heapUsed, external);
 }

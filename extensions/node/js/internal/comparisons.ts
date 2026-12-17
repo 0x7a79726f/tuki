@@ -32,6 +32,7 @@ const {
     WeakSetPrototypeHas,
     ArrayPrototypePush,
     ArrayPrototypePop,
+    TypedArrayLength,
 } = primordials;
 
 const boxed = [
@@ -121,6 +122,14 @@ export function deepEqual(
         }
     }
 
+    // Arrays own their length. A typed array's length is an intrinsic getter, and a DataView
+    // has no indexed elements.
+    function indexedLength(value): number {
+        if (!ArrayBufferIsView(value)) return value.length;
+
+        return TypedArrayTag(value) === undefined ? 0 : TypedArrayLength(value);
+    }
+
     function compareObject(a, b, type): boolean {
         if (type === 'array') {
             if (!partial && a.length !== b.length) return false;
@@ -165,23 +174,26 @@ export function deepEqual(
         if (type === 'ArrayBuffer' || type === 'SharedArrayBuffer' || ArrayBufferIsView(a)) {
             const first = byteView(a, true);
             const second = byteView(b, true);
-            if (partial ? first.length < second.length : first.length !== second.length)
-                return false;
-            if (partial && first.length !== second.length) {
+            const firstLength = TypedArrayLength(first);
+            const secondLength = TypedArrayLength(second);
+            if (partial ? firstLength < secondLength : firstLength !== secondLength) return false;
+            if (partial && firstLength !== secondLength) {
                 let offset = 0;
-                for (let i = 0; i < second.length; i++) {
-                    while (offset < first.length && first[offset] !== second[i]) offset++;
-                    if (offset === first.length) return false;
+                for (let i = 0; i < secondLength; i++) {
+                    while (offset < firstLength && first[offset] !== second[i]) offset++;
+                    if (offset === firstLength) return false;
                     offset++;
                 }
             } else if (
                 !strict &&
                 (type === 'Float16Array' || type === 'Float32Array' || type === 'Float64Array')
             ) {
-                for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
+                const length = TypedArrayLength(b);
+                for (let i = 0; i < length; i++) if (a[i] !== b[i]) return false;
             } else {
-                for (let i = 0; i < second.length; i++) if (first[i] !== second[i]) return false;
+                for (let i = 0; i < secondLength; i++) if (first[i] !== second[i]) return false;
             }
+        }
         }
         if (type === 'Map' || type === 'Set') {
             const map = type === 'Map';
@@ -232,7 +244,7 @@ export function deepEqual(
                 (type === 'array' || ArrayBufferIsView(a)) &&
                 typeof key === 'string' &&
                 RegExpPrototypeExec(/^(?:0|[1-9][0-9]*)$/, key) !== null &&
-                +key < b.length
+                +key < indexedLength(b)
             )
                 continue;
             if (

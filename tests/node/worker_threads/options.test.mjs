@@ -6,11 +6,14 @@ import { Worker, resourceLimits } from 'node:worker_threads';
 
 import { test } from '../../harness/mod.mjs';
 
+// Both promises are created up front, because a worker can deliver its last message and
+// exit in the same turn, before a later once() call would see the exit.
 function runWorker(source, options = {}) {
     const worker = new Worker(source, { eval: true, ...options });
     const message = once(worker, 'message');
+    const exited = once(worker, 'exit');
 
-    return { worker, message };
+    return { worker, message, exited };
 }
 
 async function readAll(stream) {
@@ -26,33 +29,33 @@ async function readAll(stream) {
 test('env defaults to a snapshot of the parent process.env', async () => {
     process.env.TUKI_WORKER_OPTIONS_TEST = 'snapshot';
 
-    const { worker, message } = runWorker(
+    const { message, exited } = runWorker(
         "require('worker_threads').parentPort.postMessage(process.env.TUKI_WORKER_OPTIONS_TEST)",
     );
     delete process.env.TUKI_WORKER_OPTIONS_TEST;
 
     assert.deepEqual(await message, ['snapshot']);
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('env replaces the worker environment and stringifies values', async () => {
-    const { worker, message } = runWorker(
+    const { message, exited } = runWorker(
         "require('worker_threads').parentPort.postMessage({ ...process.env })",
         { env: { ONLY: 1 } },
     );
 
     assert.deepEqual(await message, [{ ONLY: '1' }]);
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('execArgv sets process.execArgv inside the worker', async () => {
-    const { worker, message } = runWorker(
+    const { message, exited } = runWorker(
         "require('worker_threads').parentPort.postMessage(process.execArgv)",
         { execArgv: ['--no-warnings'] },
     );
 
     assert.deepEqual(await message, [['--no-warnings']]);
-    await once(worker, 'exit');
+    await exited;
 });
 
 test('invalid env and execArgv options throw ERR_INVALID_ARG_TYPE', () => {
@@ -67,21 +70,27 @@ test('invalid env and execArgv options throw ERR_INVALID_ARG_TYPE', () => {
 test('resourceLimits are reported to both threads and cleared on exit', async () => {
     assert.deepEqual(resourceLimits, {});
 
-    const { worker, message } = runWorker(
+    const { worker, message, exited } = runWorker(
         "const { parentPort, resourceLimits } = require('worker_threads');" +
             'parentPort.postMessage(resourceLimits.maxOldGenerationSizeMb)',
         { resourceLimits: { maxOldGenerationSizeMb: 64, codeRangeSizeMb: 'ignored' } },
     );
 
-    assert.deepEqual(worker.resourceLimits, {
-        maxYoungGenerationSizeMb: -1,
-        maxOldGenerationSizeMb: 64,
-        codeRangeSizeMb: -1,
-        stackSizeMb: 4,
-    });
+    // Node reports unset limits as -1 until the worker starts and its engine's values after,
+    // so only the limits given here are stable.
+    const limits = worker.resourceLimits;
+
+    assert.deepEqual(Object.keys(limits).sort(), [
+        'codeRangeSizeMb',
+        'maxOldGenerationSizeMb',
+        'maxYoungGenerationSizeMb',
+        'stackSizeMb',
+    ]);
+    assert.equal(limits.maxOldGenerationSizeMb, 64);
+    assert.equal(limits.stackSizeMb, 4);
     assert.deepEqual(await message, [64]);
 
-    await once(worker, 'exit');
+    await exited;
     assert.deepEqual(worker.resourceLimits, {});
 });
 

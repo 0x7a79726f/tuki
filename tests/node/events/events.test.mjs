@@ -247,6 +247,27 @@ test('once and on consume events without leaking listeners', async () => {
     assert((await iterator.next()).done);
 });
 
+test('once accepts wrappers that forward only on and once', async () => {
+    // tinypool wraps worker threads like this.
+    const inner = new EventEmitter();
+    const wrapper = {
+        on: (name, listener) => inner.on(name, listener),
+        once: (name, listener) => inner.once(name, listener),
+    };
+    const exited = once(wrapper, 'exit');
+    inner.emit('exit', 0);
+    equal((await exited)[0], 0);
+    equal(inner.listenerCount('exit'), 0);
+
+    let rejected;
+    try {
+        await once({}, 'exit');
+    } catch (reason) {
+        rejected = reason;
+    }
+    equal(rejected.code, 'ERR_INVALID_ARG_TYPE');
+});
+
 test('listenerCount and getEventListeners accept EventTargets', () => {
     const target = new EventTarget();
     const first = () => {};

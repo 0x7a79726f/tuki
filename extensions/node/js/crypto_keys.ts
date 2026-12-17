@@ -40,6 +40,7 @@ const {
     ReflectApply,
     SymbolToStringTag,
     TypedArraySet,
+    TypedArrayLength,
 } = primordials;
 
 const SECRET_KEY_INPUT = 'an instance of ArrayBuffer, Buffer, TypedArray, or DataView';
@@ -112,13 +113,15 @@ export class KeyObject {
         const left = secretKeyBytes(this as unknown as SecretKeyObject);
         const right = secretKeyBytes(other as SecretKeyObject);
 
-        if (left.length !== right.length) {
+        const length = TypedArrayLength(left);
+
+        if (length !== TypedArrayLength(right)) {
             return false;
         }
 
         let difference = 0;
 
-        for (let index = 0; index < left.length; index++) {
+        for (let index = 0; index < length; index++) {
             difference |= left[index] ^ right[index];
         }
 
@@ -148,7 +151,7 @@ class SecretKeyObject extends KeyObject {
     }
 
     get symmetricKeySize(): number {
-        return this.#bytes.length;
+        return TypedArrayLength(this.#bytes);
     }
 
     export(options?: unknown): Uint8Array | { kty: string; k: string } {
@@ -193,7 +196,9 @@ function exportJwk(native: NativeAsymmetricKey): JwkObject {
 function bigIntFromBytes(bytes: Uint8Array): bigint {
     let value = BigInt(0);
 
-    for (let index = 0; index < bytes.length; index++) {
+    const length = TypedArrayLength(bytes);
+
+    for (let index = 0; index < length; index++) {
         value = value * BigInt(256) + BigInt(bytes[index]);
     }
 
@@ -345,7 +350,7 @@ export function asymmetricKeyMaterial(value: unknown): NativeAsymmetricKey | und
 }
 
 function copyBytes(source: Uint8Array): Uint8Array {
-    const copy = new Uint8Array(source.length);
+    const copy = new Uint8Array(TypedArrayLength(source));
 
     TypedArraySet(copy, source);
 

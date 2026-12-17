@@ -39,9 +39,13 @@ const {
     ObjectDefineProperty,
     SymbolFor,
     ReflectApply,
+    TypedArrayBuffer,
 } = primordials;
 
-export const [ADDRCONFIG, V4MAPPED, ALL] = dnsConstants();
+const lookupFlags = dnsConstants();
+export const ADDRCONFIG = lookupFlags[0];
+export const V4MAPPED = lookupFlags[1];
+export const ALL = lookupFlags[2];
 export const NODATA = 'ENODATA';
 export const FORMERR = 'EFORMERR';
 export const SERVFAIL = 'ESERVFAIL';
@@ -146,7 +150,9 @@ function makeError(code: string, syscall: string, host: string): Error {
     return error;
 }
 function result(raw: string, syscall: string, host: string): any {
-    const [error, value] = JSONParse(raw);
+    const parsed = JSONParse(raw);
+    const error = parsed[0];
+    const value = parsed[1];
     if (error !== null) throw makeError(error, syscall, host);
     return value;
 }
@@ -211,25 +217,28 @@ export function serviceArgs(address: unknown, port: unknown): [string, number] {
     return [address as string, p];
 }
 export async function servicePrepared(address: string, port: number) {
-    const [hostname, service] = result(
+    const nameInfo = result(
         await dnsLookupService(address, port),
         'getnameinfo',
         address,
     );
+    const hostname = nameInfo[0];
+    const service = nameInfo[1];
     return { hostname, service };
 }
-export function validateQuery(host: unknown, type: unknown): [string, string] {
+// Returns the validated hostname. The record type is checked but never changed.
+export function validateQuery(host: unknown, type: unknown): string {
     const h = hostname(host);
     if (typeof type !== 'string') throw invalidArgType('rrtype', 'of type string', type);
     if (queries[type] === undefined)
         throw invalidArgValue('rrtype', type, 'is not a supported record type');
-    return [h, type];
+    return h;
 }
 function formatRecord(record: any, type: string, ttl: boolean): any {
     if (record.type === 'TLSA') {
         record.certUsage = record.usage;
         delete record.usage;
-        record.data = new Uint8Array(record.data).buffer;
+        record.data = TypedArrayBuffer(new Uint8Array(record.data));
     }
     if (type === 'ANY') return record;
     if (type === 'A' || type === 'AAAA')
@@ -306,7 +315,7 @@ export class ResolverCore {
         }
     }
     async query(host: string, type: string, ttl = false, syscall = queries[type]): Promise<any> {
-        const [handle, promise] = dnsQuery(
+        const started = dnsQuery(
             host,
             type,
             this.#servers,
@@ -316,6 +325,8 @@ export class ResolverCore {
             this.#tries,
             this.#maxTimeout,
         );
+        const handle = started[0];
+        const promise = started[1];
         SetPrototypeAdd(this.#pending, handle);
         try {
             const records = result(await promise, syscall, host);

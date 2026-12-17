@@ -23,13 +23,22 @@
 import { primordials } from 'tuki:core/primordials';
 import { bufferOutOfBounds, invalidArgType, outOfRange, validateNumber } from 'tuki:node/errors';
 
-const { BigInt, Float32Array, Float64Array, MathFloor, Number, Uint8Array } = primordials;
+const {
+    BigInt,
+    Float32Array,
+    Float64Array,
+    MathFloor,
+    Number,
+    TypedArrayBuffer,
+    TypedArrayLength,
+    Uint8Array,
+} = primordials;
 
 // Temporary buffers to convert numbers.
 const float32Array = new Float32Array(1);
-const uInt8Float32Array = new Uint8Array(float32Array.buffer);
+const uInt8Float32Array = new Uint8Array(TypedArrayBuffer(float32Array));
 const float64Array = new Float64Array(1);
-const uInt8Float64Array = new Uint8Array(float64Array.buffer);
+const uInt8Float64Array = new Uint8Array(TypedArrayBuffer(float64Array));
 
 // Check endianness.
 float32Array[0] = -1; // 0xBF800000
@@ -40,7 +49,7 @@ const bigEndian = uInt8Float32Array[3] === 0;
 function checkBounds(buf, offset, byteLength) {
     validateNumber(offset, 'offset');
     if (buf[offset] === undefined || buf[offset + byteLength] === undefined)
-        boundsError(offset, buf.length - (byteLength + 1));
+        boundsError(offset, TypedArrayLength(buf) - (byteLength + 1));
 }
 
 function checkInt(value, min, max, buf, offset, byteLength) {
@@ -79,7 +88,7 @@ function readBigUInt64LE(offset = 0) {
     validateNumber(offset, 'offset');
     const first = this[offset];
     const last = this[offset + 7];
-    if (first === undefined || last === undefined) boundsError(offset, this.length - 8);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(this) - 8);
 
     const lo =
         first + this[++offset] * 2 ** 8 + this[++offset] * 2 ** 16 + this[++offset] * 2 ** 24;
@@ -93,7 +102,7 @@ function readBigUInt64BE(offset = 0) {
     validateNumber(offset, 'offset');
     const first = this[offset];
     const last = this[offset + 7];
-    if (first === undefined || last === undefined) boundsError(offset, this.length - 8);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(this) - 8);
 
     const hi =
         first * 2 ** 24 + this[++offset] * 2 ** 16 + this[++offset] * 2 ** 8 + this[++offset];
@@ -107,7 +116,7 @@ function readBigInt64LE(offset = 0) {
     validateNumber(offset, 'offset');
     const first = this[offset];
     const last = this[offset + 7];
-    if (first === undefined || last === undefined) boundsError(offset, this.length - 8);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(this) - 8);
 
     const val =
         this[offset + 4] + this[offset + 5] * 2 ** 8 + this[offset + 6] * 2 ** 16 + (last << 24); // Overflow
@@ -123,7 +132,7 @@ function readBigInt64BE(offset = 0) {
     validateNumber(offset, 'offset');
     const first = this[offset];
     const last = this[offset + 7];
-    if (first === undefined || last === undefined) boundsError(offset, this.length - 8);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(this) - 8);
 
     const val =
         (first << 24) + // Overflow
@@ -152,7 +161,7 @@ function readUInt48LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 5];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 6);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 6);
 
     return (
         first +
@@ -167,7 +176,7 @@ function readUInt40LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 4];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 5);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 5);
 
     return (
         first +
@@ -182,7 +191,7 @@ function readUInt32LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 3];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 4);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 4);
 
     return first + buf[++offset] * 2 ** 8 + buf[++offset] * 2 ** 16 + last * 2 ** 24;
 }
@@ -191,7 +200,7 @@ function readUInt24LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 2];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 3);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 3);
 
     return first + buf[++offset] * 2 ** 8 + last * 2 ** 16;
 }
@@ -200,7 +209,7 @@ function readUInt16LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 1];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 2);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 2);
 
     return first + last * 2 ** 8;
 }
@@ -208,7 +217,7 @@ function readUInt16LE(buf, offset = 0) {
 function readUInt8(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const val = buf[offset];
-    if (val === undefined) boundsError(offset, buf.length - 1);
+    if (val === undefined) boundsError(offset, TypedArrayLength(buf) - 1);
 
     return val;
 }
@@ -229,7 +238,7 @@ function readUInt48BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 5];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 6);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 6);
 
     return (
         (first * 2 ** 8 + buf[++offset]) * 2 ** 32 +
@@ -244,7 +253,7 @@ function readUInt40BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 4];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 5);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 5);
 
     return (
         first * 2 ** 32 +
@@ -259,7 +268,7 @@ function readUInt32BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 3];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 4);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 4);
 
     return first * 2 ** 24 + buf[++offset] * 2 ** 16 + buf[++offset] * 2 ** 8 + last;
 }
@@ -268,7 +277,7 @@ function readUInt24BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 2];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 3);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 3);
 
     return first * 2 ** 16 + buf[++offset] * 2 ** 8 + last;
 }
@@ -277,7 +286,7 @@ function readUInt16BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 1];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 2);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 2);
 
     return first * 2 ** 8 + last;
 }
@@ -298,7 +307,7 @@ function readInt48LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 5];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 6);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 6);
 
     const val = buf[offset + 4] + last * 2 ** 8;
     return (
@@ -314,7 +323,7 @@ function readInt40LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 4];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 5);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 5);
 
     return (
         (last | ((last & (2 ** 7)) * 0x1fffffe)) * 2 ** 32 +
@@ -329,7 +338,7 @@ function readInt32LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 3];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 4);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 4);
 
     return first + buf[++offset] * 2 ** 8 + buf[++offset] * 2 ** 16 + (last << 24); // Overflow
 }
@@ -338,7 +347,7 @@ function readInt24LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 2];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 3);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 3);
 
     const val = first + buf[++offset] * 2 ** 8 + last * 2 ** 16;
     return val | ((val & (2 ** 23)) * 0x1fe);
@@ -348,7 +357,7 @@ function readInt16LE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 1];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 2);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 2);
 
     const val = first + last * 2 ** 8;
     return val | ((val & (2 ** 15)) * 0x1fffe);
@@ -357,7 +366,7 @@ function readInt16LE(buf, offset = 0) {
 function readInt8(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const val = buf[offset];
-    if (val === undefined) boundsError(offset, buf.length - 1);
+    if (val === undefined) boundsError(offset, TypedArrayLength(buf) - 1);
 
     return val | ((val & (2 ** 7)) * 0x1fffffe);
 }
@@ -378,7 +387,7 @@ function readInt48BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 5];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 6);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 6);
 
     const val = buf[++offset] + first * 2 ** 8;
     return (
@@ -394,7 +403,7 @@ function readInt40BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 4];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 5);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 5);
 
     return (
         (first | ((first & (2 ** 7)) * 0x1fffffe)) * 2 ** 32 +
@@ -409,7 +418,7 @@ function readInt32BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 3];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 4);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 4);
 
     return (
         (first << 24) + // Overflow
@@ -423,7 +432,7 @@ function readInt24BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 2];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 3);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 3);
 
     const val = first * 2 ** 16 + buf[++offset] * 2 ** 8 + last;
     return val | ((val & (2 ** 23)) * 0x1fe);
@@ -433,7 +442,7 @@ function readInt16BE(buf, offset = 0) {
     validateNumber(offset, 'offset');
     const first = buf[offset];
     const last = buf[offset + 1];
-    if (first === undefined || last === undefined) boundsError(offset, buf.length - 2);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(buf) - 2);
 
     const val = first * 2 ** 8 + last;
     return val | ((val & (2 ** 15)) * 0x1fffe);
@@ -444,7 +453,7 @@ function readFloatBackwards(offset = 0) {
     validateNumber(offset, 'offset');
     const first = this[offset];
     const last = this[offset + 3];
-    if (first === undefined || last === undefined) boundsError(offset, this.length - 4);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(this) - 4);
 
     uInt8Float32Array[3] = first;
     uInt8Float32Array[2] = this[++offset];
@@ -457,7 +466,7 @@ function readFloatForwards(offset = 0) {
     validateNumber(offset, 'offset');
     const first = this[offset];
     const last = this[offset + 3];
-    if (first === undefined || last === undefined) boundsError(offset, this.length - 4);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(this) - 4);
 
     uInt8Float32Array[0] = first;
     uInt8Float32Array[1] = this[++offset];
@@ -470,7 +479,7 @@ function readDoubleBackwards(offset = 0) {
     validateNumber(offset, 'offset');
     const first = this[offset];
     const last = this[offset + 7];
-    if (first === undefined || last === undefined) boundsError(offset, this.length - 8);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(this) - 8);
 
     uInt8Float64Array[7] = first;
     uInt8Float64Array[6] = this[++offset];
@@ -487,7 +496,7 @@ function readDoubleForwards(offset = 0) {
     validateNumber(offset, 'offset');
     const first = this[offset];
     const last = this[offset + 7];
-    if (first === undefined || last === undefined) boundsError(offset, this.length - 8);
+    if (first === undefined || last === undefined) boundsError(offset, TypedArrayLength(this) - 8);
 
     uInt8Float64Array[0] = first;
     uInt8Float64Array[1] = this[++offset];
@@ -655,7 +664,7 @@ function writeU_Int8(buf, value, offset, min, max) {
     if (value > max || value < min) {
         throw outOfRange('value', `>= ${min} and <= ${max}`, value);
     }
-    if (buf[offset] === undefined) boundsError(offset, buf.length - 1);
+    if (buf[offset] === undefined) boundsError(offset, TypedArrayLength(buf) - 1);
 
     buf[offset] = value;
     return offset + 1;

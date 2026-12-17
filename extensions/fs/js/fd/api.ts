@@ -148,11 +148,19 @@ function copyResult(target, offset, bytes) {
     return TypedArrayByteLength(bytes);
 }
 export function readSync(fd, buffer, offset?, length?, pos?) {
-    const [target, start, count, at] = range(buffer, offset, length, pos);
+    const span = range(buffer, offset, length, pos);
+    const target = span[0];
+    const start = span[1];
+    const count = span[2];
+    const at = span[3];
     return copyResult(target, start, sync(fd, 'read', at, count));
 }
 export function readAsync(fd, buffer, offset?, length?, pos?) {
-    const [target, start, count, at] = range(buffer, offset, length, pos);
+    const span = range(buffer, offset, length, pos);
+    const target = span[0];
+    const start = span[1];
+    const count = span[2];
+    const at = span[3];
     return PromisePrototypeThen(asyncOp(fd, 'read', at, count), (bytes) =>
         copyResult(target, start, bytes),
     );
@@ -186,15 +194,23 @@ function writeArguments(data, offset, length, pos) {
             writeData(data, typeof length === 'string' ? length : 'utf8'),
             position(offset),
         ] as const;
-    const [bytes, start, count, at] = range(data, offset, length, pos);
+    const span = range(data, offset, length, pos);
+    const bytes = span[0];
+    const start = span[1];
+    const count = span[2];
+    const at = span[3];
     return [TypedArraySubarray(bytes, start, start + count), at] as const;
 }
 export function writeSync(fd, data, offset?, length?, pos?) {
-    const [bytes, at] = writeArguments(data, offset, length, pos);
+    const writeRequest = writeArguments(data, offset, length, pos);
+    const bytes = writeRequest[0];
+    const at = writeRequest[1];
     return sync(fd, 'write', at, 0, 0, bytes);
 }
 export function writeAsync(fd, data, offset?, length?, pos?) {
-    const [bytes, at] = writeArguments(data, offset, length, pos);
+    const writeRequest = writeArguments(data, offset, length, pos);
+    const bytes = writeRequest[0];
+    const at = writeRequest[1];
     return asyncOp(fd, 'write', at, 0, 0, bytes);
 }
 export function write(fd, data, offset?, length?, pos?, cb?) {

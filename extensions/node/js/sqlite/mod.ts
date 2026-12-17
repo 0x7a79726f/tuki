@@ -202,7 +202,9 @@ export class DatabaseSync {
         if (this.isOpen) this.close();
     }
     exec(source: string | SQLQuery): void {
-        const [text, query] = sourceOf(source);
+        const compiled = sourceOf(source);
+        const text = compiled[0];
+        const query = compiled[1];
         if (query === undefined) {
             sqliteExec(this.#handle, text);
             return;
@@ -215,7 +217,9 @@ export class DatabaseSync {
         }
     }
     prepare(source: string | SQLQuery): StatementSync {
-        const [text, query] = sourceOf(source);
+        const statement = sourceOf(source);
+        const text = statement[0];
+        const query = statement[1];
         return new StatementSync(
             statementToken,
             sqlitePrepare(this.#handle, text, query !== undefined),
@@ -331,7 +335,10 @@ export class StatementSync {
         return parameters(args);
     }
     #execute(args: Parameters, mode: number): unknown {
-        const [names, named, positional] = this.#bindings(args);
+        const bound = this.#bindings(args);
+        const names = bound[0];
+        const named = bound[1];
+        const positional = bound[2];
         return sqliteExecute(
             this.#handle,
             names,
@@ -355,7 +362,10 @@ export class StatementSync {
         return this.#execute(args, 2) as StatementResultingChanges;
     }
     iterate(...args: Parameters): IterableIterator<Row> {
-        const [names, named, positional] = this.#bindings(args);
+        const bound = this.#bindings(args);
+        const names = bound[0];
+        const named = bound[1];
+        const positional = bound[2];
         const cursor = sqliteIterate(
             this.#handle,
             names,

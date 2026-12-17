@@ -27,6 +27,7 @@ const {
     ArrayPrototypeShift,
     TypedArrayBuffer,
     TypedArrayByteOffset,
+    TypedArrayByteLength,
 } = primordials;
 const Emitter = EventEmitter as any;
 const noop = () => {};
@@ -167,7 +168,7 @@ export class Socket extends Emitter {
     async #bind(p: number, host: string): Promise<void> {
         const ip = await this.#resolve(host);
         if (this.#closed || this.#closing) throw badSocket();
-        const [handle] = await udp.bind({
+        const binding = await udp.bind({
             hostname: ip,
             port: p,
             family: this.#family,
@@ -177,6 +178,7 @@ export class Socket extends Emitter {
             recvBufferSize: this.#opts.recvBufferSize,
             sendBufferSize: this.#opts.sendBufferSize,
         });
+        const handle = binding[0];
         if (this.#closing || this.#closed) {
             udp.close(handle);
             throw badSocket();
@@ -204,7 +206,11 @@ export class Socket extends Emitter {
             const info = { ...address(packet[1]), size: udp.length(bytes) };
             inContext(this.#context, this.emit, this, [
                 'message',
-                bufferFrom(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+                bufferFrom(
+                    TypedArrayBuffer(bytes),
+                    TypedArrayByteOffset(bytes),
+                    TypedArrayByteLength(bytes),
+                ),
                 info,
             ]);
         }

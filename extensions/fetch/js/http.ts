@@ -135,7 +135,12 @@ export async function fetchRequest(input: unknown, init: unknown = undefined): P
             tlsTimeout: tls?.timeout ?? 10000,
         });
         if (isAborted(signal)) throw abortReason(signal);
-        const [status, statusText, urls, names, values, source] = result;
+        const status = result[0];
+        const statusText = result[1];
+        const urls = result[2];
+        const names = result[3];
+        const values = result[4];
+        const source = result[5];
         const stream = source === null ? null : createNativeReadableStream(source, cleanup);
         if (stream !== null) {
             response = new WeakRef(stream);

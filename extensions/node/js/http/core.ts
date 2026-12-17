@@ -76,6 +76,7 @@ const {
     MapPrototypeEntries,
     MapPrototypeForEach,
     MapIteratorPrototypeNext,
+    TypedArrayLength,
 } = primordials;
 
 export const STATUS_CODES: Record<string, string> = {};
@@ -475,12 +476,13 @@ export class OutgoingMessage extends Writable {
     protected frame(chunk: any): any {
         if (!this.bodyAllowed) return noBytes;
         const bytes = bufferIsBuffer(chunk) ? chunk : bufferFrom(chunk);
-        this.written += bytes.length;
+        const length = TypedArrayLength(bytes);
+        this.written += length;
         if (this.expected !== undefined && this.written > this.expected)
             throw httpError('ERR_HTTP_CONTENT_LENGTH_MISMATCH', 'Content-Length exceeded');
-        return this.chunked && bytes.length
+        return this.chunked && length
             ? bufferConcat([
-                  bufferFrom(NumberPrototypeToString(bytes.length, 16) + '\r\n'),
+                  bufferFrom(NumberPrototypeToString(length, 16) + '\r\n'),
                   bytes,
                   bufferFrom('\r\n'),
               ])
@@ -618,7 +620,7 @@ export class ServerResponse extends OutgoingMessage {
             const first = this.takeHead(true);
             const bytes = this.frame(chunk);
             if (first !== undefined) this.socket.write(headBytes(first, bytes), callback);
-            else if (bytes.length === 0) callback();
+            else if (TypedArrayLength(bytes) === 0) callback();
             else this.socket.write(bytes, callback);
         } catch (error) {
             callback(error);
@@ -643,7 +645,7 @@ export class ServerResponse extends OutgoingMessage {
             // _final runs after earlier writes have completed. Fixed-length
             // responses need no terminal frame or empty socket write.
             if (first !== undefined) this.socket.write(headBytes(first, last), complete);
-            else if (last.length === 0) complete();
+            else if (TypedArrayLength(last) === 0) complete();
             else this.socket.write(last, complete);
         } catch (error) {
             callback(error);
@@ -1205,7 +1207,7 @@ export class ClientRequest extends OutgoingMessage {
 
                 // Earlier writes have completed, so an empty final frame needs no write.
                 if (first !== undefined) socket.write(headBytes(first, last), callback);
-                else if (last.length === 0) callback();
+                else if (TypedArrayLength(last) === 0) callback();
                 else socket.write(last, callback);
             }),
             undefined,

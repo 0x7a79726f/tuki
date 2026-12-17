@@ -215,7 +215,9 @@ export class Socket extends Duplex {
     connect(...args: any[]): this {
         if (this.connecting) return this;
         if (this.#handle !== null || this.destroyed) unsupported('Reconnecting an existing Socket');
-        const [opts, callback] = options(args);
+        const parsed = options(args);
+        const opts = parsed[0];
+        const callback = parsed[1];
         validateBlockList(opts.blockList);
         if (opts.blockList !== undefined) this.#blockList = opts.blockList;
         if (opts.path !== undefined) {

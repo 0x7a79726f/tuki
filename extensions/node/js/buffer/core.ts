@@ -24,7 +24,7 @@
 import { nodeEncode, nodeDecode, utf8ByteLength, validateBytes } from 'tuki:encoding/ops';
 import { primordials } from 'tuki:core/primordials';
 import { captureStackFrames, commonjsBuiltin } from 'tuki:core/ops';
-import { nativeBytes, isArrayBuffer, isUint8Array } from 'tuki:encoding/bytes';
+import { byteLengthOf, nativeBytes, isArrayBuffer, isUint8Array } from 'tuki:encoding/bytes';
 import { atob, btoa, TextEncoder } from 'tuki:encoding/mod';
 import { Blob, File } from 'tuki:blob/interfaces';
 import {
@@ -916,6 +916,12 @@ Buffer.from = function from(value, encodingOrOffset?, length?) {
             return fromArrayBuffer(value, encodingOrOffset, length);
         }
 
+        // A typed array's valueOf() is the mutable Object.prototype.valueOf, which returns
+        // the array itself.
+        if (TypedArrayTag(value) !== undefined) {
+            return fromArrayLike(value);
+        }
+
         const valueOf = value.valueOf && value.valueOf();
 
         if (
@@ -1105,7 +1111,7 @@ function fromArrayBuffer(obj, byteOffset, length) {
         }
     }
 
-    const maxLength = obj.byteLength - byteOffset;
+    const maxLength = byteLengthOf(obj) - byteOffset;
 
     if (maxLength < 0) {
         throw bufferOutOfBounds('offset');
@@ -1128,7 +1134,7 @@ function fromArrayBuffer(obj, byteOffset, length) {
 }
 
 function fromArrayLike(obj) {
-    const { length } = obj;
+    const length = TypedArrayTag(obj) !== undefined ? TypedArrayLength(obj) : obj.length;
 
     if (length <= 0) {
         return new FastBuffer();
@@ -1142,7 +1148,15 @@ function fromArrayLike(obj) {
 }
 
 function fromObject(obj) {
-    if (obj.length !== undefined || isArrayBuffer(obj.buffer)) {
+    if (TypedArrayTag(obj) !== undefined) {
+        return fromArrayLike(obj);
+    }
+
+    // Other objects are array-like by their own properties, but a DataView's buffer is an
+    // intrinsic getter.
+    const buffer = ArrayBufferIsView(obj) ? DataViewBuffer(obj) : obj.buffer;
+
+    if (obj.length !== undefined || isArrayBuffer(buffer)) {
         if (typeof obj.length !== 'number') {
             return new FastBuffer();
         }
@@ -1299,7 +1313,7 @@ function encodedByteLength(string, encoding) {
 function byteLength(string, encoding) {
     if (typeof string !== 'string') {
         if (ArrayBufferIsView(string) || isArrayBuffer(string)) {
-            return string.byteLength;
+            return byteLengthOf(string);
         }
 
         throw invalidArgType('string', ['string', 'Buffer', 'ArrayBuffer'], string);
@@ -1341,7 +1355,7 @@ ObjectDefineProperty(Buffer.prototype, 'parent', {
             return undefined;
         }
 
-        return this.buffer;
+        return TypedArrayBuffer(this);
     },
 } as PropertyDescriptor);
 ObjectDefineProperty(Buffer.prototype, 'offset', {
@@ -1352,7 +1366,7 @@ ObjectDefineProperty(Buffer.prototype, 'offset', {
             return undefined;
         }
 
-        return this.byteOffset;
+        return TypedArrayByteOffset(this);
     },
 } as PropertyDescriptor);
 
@@ -1458,8 +1472,8 @@ let INSPECT_MAX_BYTES = 50;
 // Override how buffers are presented by util.inspect().
 Buffer.prototype[customInspectSymbol] = function inspect(_recurseTimes, ctx) {
     const max = INSPECT_MAX_BYTES;
-    const actualMax = MathMin(max, this.length);
-    const remaining = this.length - max;
+    const actualMax = MathMin(max, TypedArrayLength(this));
+    const remaining = TypedArrayLength(this) - max;
     let str = StringPrototypeTrim(
         RegExpPrototypeSymbolReplace(/(.{2})/g, hexSlice(this, 0, actualMax), '$1 '),
     );
@@ -1479,7 +1493,7 @@ Buffer.prototype[customInspectSymbol] = function inspect(_recurseTimes, ctx) {
         });
 
         if (extras) {
-            if (this.length !== 0) {
+            if (TypedArrayLength(this) !== 0) {
                 str += ', ';
             }
 
@@ -1538,9 +1552,9 @@ Buffer.prototype.compare = function compare(
     }
 
     if (targetEnd === undefined) {
-        targetEnd = target.length;
+        targetEnd = TypedArrayLength(target);
     } else {
-        validateOffset(targetEnd, 'targetEnd', 0, target.length);
+        validateOffset(targetEnd, 'targetEnd', 0, TypedArrayLength(target));
     }
 
     if (sourceStart === undefined) {
@@ -1550,9 +1564,9 @@ Buffer.prototype.compare = function compare(
     }
 
     if (sourceEnd === undefined) {
-        sourceEnd = this.length;
+        sourceEnd = TypedArrayLength(this);
     } else {
-        validateOffset(sourceEnd, 'sourceEnd', 0, this.length);
+        validateOffset(sourceEnd, 'sourceEnd', 0, TypedArrayLength(this));
     }
 
     if (sourceStart >= sourceEnd) {
@@ -1599,7 +1613,11 @@ function bidirectionalIndexOf(buffer, val, byteOffset, end, encoding, dir) {
 
     // If the offset is undefined, "foo", {}, coerces to NaN, search whole buffer.
     if (NumberIsNaN(byteOffset)) {
-        byteOffset = dir ? 0 : buffer.length || buffer.byteLength;
+        byteOffset = dir
+            ? 0
+            : TypedArrayTag(buffer) !== undefined
+              ? TypedArrayLength(buffer)
+              : DataViewByteLength(buffer);
     }
 
     dir = !!dir; // Cast to bool.
@@ -1673,10 +1691,10 @@ function fillImpl(buf, value, offset, end, encoding) {
         if (offset === undefined || typeof offset === 'string') {
             encoding = offset;
             offset = 0;
-            end = buf.length;
+            end = TypedArrayLength(buf);
         } else if (typeof end === 'string') {
             encoding = end;
-            end = buf.length;
+            end = TypedArrayLength(buf);
         }
 
         const normalizedEncoding = normalizeEncoding(encoding);
@@ -1709,15 +1727,15 @@ function fillImpl(buf, value, offset, end, encoding) {
 
     if (offset === undefined) {
         offset = 0;
-        end = buf.length;
+        end = TypedArrayLength(buf);
     } else {
         validateOffset(offset, 'offset');
 
         // Invalid ranges are not set to a default, so can range check early.
         if (end === undefined) {
-            end = buf.length;
+            end = TypedArrayLength(buf);
         } else {
-            validateOffset(end, 'end', 0, buf.length);
+            validateOffset(end, 'end', 0, TypedArrayLength(buf));
         }
 
         if (offset >= end) {

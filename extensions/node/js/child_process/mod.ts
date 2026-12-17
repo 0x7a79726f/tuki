@@ -308,7 +308,10 @@ export class ChildProcess extends Emitter {
         let ipcHandle;
         try {
             if (config.ipc) {
-                const [handle, port, token] = ipcListen();
+                const listener = ipcListen();
+                const handle = listener[0];
+                const port = listener[1];
+                const token = listener[2];
                 ipcHandle = handle;
                 ArrayPrototypePush(
                     config.env,

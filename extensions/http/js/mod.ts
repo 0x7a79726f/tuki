@@ -194,7 +194,7 @@ export class Server {
     listen(port = this.#port, hostname = this.#hostname): this {
         if (this.#handle !== null) throw new TypeError('Server is already running or stopping');
         if (this.#fetch === undefined) throw new TypeError('A fetch handler is required');
-        const [handle, boundHost, boundPort] = serverBind(
+        const binding = serverBind(
             hostnameValue(hostname),
             portNumber(port),
             this.#maxConnections,
@@ -202,6 +202,9 @@ export class Server {
             this.#tls?.timeout ?? 10000,
             this.#version === 'auto' ? 0 : this.#version,
         );
+        const handle = binding[0];
+        const boundHost = binding[1];
+        const boundPort = binding[2];
         this.#port = boundPort;
         this.#hostname = boundHost;
         this.#handle = handle;
@@ -267,7 +270,10 @@ export class Server {
     requestIP(request: Request): SocketAddress | null {
         const ticket = WeakMapPrototypeGet(this.#peers, request);
         if (ticket === undefined) return null;
-        const [address, port, family] = requestPeer(ticket);
+        const peer = requestPeer(ticket);
+        const address = peer[0];
+        const port = peer[1];
+        const family = peer[2];
         return { address, port, family };
     }
 
@@ -334,7 +340,10 @@ export class Server {
     }
 
     #respond(incoming: FetchExchange): void | Promise<void> {
-        const [ticket, method, url, source] = incoming;
+        const ticket = incoming[0];
+        const method = incoming[1];
+        const url = incoming[2];
+        const source = incoming[3];
         try {
             const stream = source === null ? null : createNativeReadableStream(source);
             let signal: ReturnType<typeof createAbortSignal> | undefined;

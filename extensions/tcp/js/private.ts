@@ -140,7 +140,7 @@ export function startConnect(
     attemptTimeout = 0,
 ) {
     endpoint(hostname, port);
-    const [handle, result] = tcpConnectStart(
+    const connection = tcpConnectStart(
         hostname,
         port,
         local,
@@ -149,6 +149,8 @@ export function startConnect(
         referenced,
         attemptTimeout,
     );
+    const handle = connection[0];
+    const result = connection[1];
     return { handle, result: unwrapConnect(result) };
 }
 async function unwrapConnect<T>(result: Promise<Outcome<T>>) {
@@ -163,7 +165,9 @@ export async function bindPath(
     return unwrap(await tcpBindPath(path, backlog, readableAll, writableAll), 'listen');
 }
 export function startConnectPath(path: string, referenced: boolean) {
-    const [handle, result] = tcpConnectPathStart(path, referenced);
+    const connection = tcpConnectPathStart(path, referenced);
+    const handle = connection[0];
+    const result = connection[1];
     return { handle, result: unwrapConnect(result) };
 }
 export const cancelConnect = tcpConnectCancel;

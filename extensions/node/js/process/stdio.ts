@@ -39,7 +39,9 @@ export class Stdin extends Readable {
 
     _read(size: number): void {
         if (this.#pending !== undefined) return;
-        const [handle, promise] = stdioRead(this.#fd, size, this.#referenced && !this.#paused);
+        const read = stdioRead(this.#fd, size, this.#referenced && !this.#paused);
+        const handle = read[0];
+        const promise = read[1];
         this.#pending = handle;
         PromisePrototypeThen(
             promise,
@@ -139,7 +141,8 @@ export class StdioOutput extends Writable {
             callback();
             return;
         }
-        const [handle, promise] = pending;
+        const handle = pending[0];
+        const promise = pending[1];
         this.#pending = handle;
         PromisePrototypeThen(
             promise,

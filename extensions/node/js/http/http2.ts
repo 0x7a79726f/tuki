@@ -629,7 +629,7 @@ export class Http2Server extends Emitter {
         }
         if (callback) this.once('listening', callback);
         try {
-            const [handle, address, bound] = serverBind(
+            const binding = serverBind(
                 host ?? '0.0.0.0',
                 Number(port),
                 this.opts.maxConnections ?? 1024,
@@ -637,6 +637,9 @@ export class Http2Server extends Emitter {
                 this.prepared?.timeout ?? 10000,
                 this.secure && this.opts.allowHTTP1 ? 0 : 2,
             );
+            const handle = binding[0];
+            const address = binding[1];
+            const bound = binding[2];
             this.handle = handle;
             this.closing = false;
             this.addressValue = {
@@ -677,8 +680,16 @@ export class Http2Server extends Emitter {
         while (this.handle === handle) {
             const incoming = await serverNext(handle);
             if (incoming === undefined) return;
-            const [ticket, method, url, names, values, source, address, port, family, version] =
-                incoming;
+            const ticket = incoming[0];
+            const method = incoming[1];
+            const url = incoming[2];
+            const names = incoming[3];
+            const values = incoming[4];
+            const source = incoming[5];
+            const address = incoming[6];
+            const port = incoming[7];
+            const family = incoming[8];
+            const version = incoming[9];
             const parsed = new URL(url);
             const raw: string[] = [];
             for (let i = 0; i < names.length; i++) ArrayPrototypePush(raw, names[i], values[i]);
