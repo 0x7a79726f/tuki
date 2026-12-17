@@ -155,7 +155,7 @@ jobs:
           node tests/runner/main.mjs --mode npm --runtime ./target/release/tuki \
             --jobs 2 --report npm-diagnostics/npm-raw.json || status=$?
           if [[ "$status" != 0 && "$status" != 1 ]]; then exit "$status"; fi
-          tuki tests/compatibility/import-npm.mjs npm-diagnostics/npm-raw.json --runtime compatibility-results/npm.json
+          ./target/release/tuki tests/compatibility/import-npm.mjs npm-diagnostics/npm-raw.json --runtime compatibility-results/npm.json
       - uses: oven-sh/setup-bun@v2
         if: matrix.suite == 'benchmark'
       - uses: denoland/setup-deno@v2
