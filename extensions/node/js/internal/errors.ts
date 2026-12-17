@@ -313,7 +313,12 @@ function inspectValue(value: unknown): string {
     return utilInspect(value);
 }
 
-export function invalidArgValue(name: string, value: unknown, reason: string) {
+export function invalidArgValue(
+    name: string,
+    value: unknown,
+    reason: string,
+    Constructor: ErrorConstructor = TypeError,
+) {
     const kind = StringPrototypeIncludes(name, '.') ? 'property' : 'argument';
     let inspected = inspectValue(value);
 
@@ -322,7 +327,7 @@ export function invalidArgValue(name: string, value: unknown, reason: string) {
     }
 
     return codedError(
-        TypeError,
+        Constructor,
         'ERR_INVALID_ARG_VALUE',
         `The ${kind} '${name}' ${reason}. Received ${inspected}`,
     );

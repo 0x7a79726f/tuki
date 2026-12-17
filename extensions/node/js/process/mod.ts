@@ -33,6 +33,7 @@ export {
     emitWarning,
     hrtime,
     memoryUsage,
+    cpuUsage,
     resourceUsage,
     nextTick,
     exit,

@@ -36,7 +36,13 @@ import {
     setSourceMapSupport,
     sourceMapSupport,
 } from 'tuki:core/ops';
-import { rethrowUvException, validateBoolean } from 'tuki:node/errors';
+import {
+    invalidArgValue,
+    rethrowUvException,
+    validateBoolean,
+    validateNumber,
+    validateObject,
+} from 'tuki:node/errors';
 import { primordials } from 'tuki:core/primordials';
 
 const {
@@ -568,6 +574,43 @@ memoryUsage.rss = function rss(): number {
     return processRss();
 };
 
+function validCpuTime(value: unknown): boolean {
+    return typeof value === 'number' && value <= Number.MAX_SAFE_INTEGER && value >= 0;
+}
+
+function validateCpuTime(value: unknown, name: string): void {
+    if (validCpuTime(value)) return;
+
+    validateNumber(value, name);
+    throw invalidArgValue(name, value, 'is invalid', RangeError);
+}
+
+// Like Node, any truthy argument is a previous result, and the object check runs only
+// after its user time is found to be invalid.
+export function cpuUsage(prevValue?: unknown): { user: number; system: number } {
+    if (!prevValue) {
+        const current = processResourceUsage();
+
+        return { user: current[0], system: current[1] };
+    }
+
+    const previous = prevValue as { user: unknown; system: unknown };
+
+    if (!validCpuTime(previous.user)) {
+        validateObject(prevValue, 'prevValue');
+        validateCpuTime(previous.user, 'prevValue.user');
+    }
+
+    validateCpuTime(previous.system, 'prevValue.system');
+
+    const current = processResourceUsage();
+
+    return {
+        user: current[0] - (previous.user as number),
+        system: current[1] - (previous.system as number),
+    };
+}
+
 export function resourceUsage() {
     const usage = processResourceUsage();
 
@@ -706,6 +749,7 @@ const processProperties = {
     uptime,
     hrtime,
     memoryUsage,
+    cpuUsage,
     resourceUsage,
     nextTick,
     exit,
