@@ -29,7 +29,12 @@ declare module 'tuki:http/ops' {
     ): [unknown, Promise<[number, string[], unknown]>];
     export function h2Close(session: unknown, force: boolean): void;
     export function h2Ref(session: unknown, referenced: boolean): void;
-    export function serverRun(handle: unknown): Promise<void>;
+    /** Exchanges for the fetch server: ticket, method, URL and body handle. */
+    export type FetchExchange = [unknown, string, string, unknown];
+    export function serverRun(
+        handle: unknown,
+        onExchange?: (exchange: FetchExchange) => void,
+    ): Promise<void>;
     export function serverNext(
         handle: unknown,
     ): Promise<
@@ -47,11 +52,6 @@ declare module 'tuki:http/ops' {
               number,
           ]
     >;
-    type FetchExchange = [unknown, string, string, unknown];
-    export function serverNextBatch(
-        handle: unknown,
-        yieldToHost: boolean,
-    ): FetchExchange[] | Promise<FetchExchange[]>;
     export function requestHeaders(ticket: unknown): [string[], string[]];
     export function requestPeer(ticket: unknown): [string, number, 'IPv4' | 'IPv6'];
     export function serverStop(handle: unknown, force: boolean): void;

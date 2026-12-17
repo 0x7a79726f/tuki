@@ -1,4 +1,4 @@
-//! Bounded dispatch queue and connection supervision. No engine values cross threads.
+//! Exchange delivery and connection supervision. No engine values cross threads.
 use std::{
     convert::Infallible,
     net::{SocketAddr, TcpListener as StdListener},
@@ -24,7 +24,7 @@ use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::{TcpListener, TcpStream},
     runtime::{Handle, RuntimeFlavor},
-    sync::{Mutex, mpsc, oneshot, watch},
+    sync::{Mutex, Notify, mpsc, oneshot, watch},
     task::JoinSet,
 };
 use tokio_util::task::AbortOnDropHandle;
@@ -32,7 +32,9 @@ use tuki_core::{
     op, ops,
     scheduling::TaskId,
     state,
-    values::{Array, Ctx, Error, FromJs, IntoJs, NativeObject, Promise, Result, Value, Values},
+    values::{
+        Array, Ctx, Error, FromJs, Function, IntoJs, NativeObject, Promise, Result, Value, Values,
+    },
 };
 use tuki_streams::native::{readable_handle, writable_handle};
 
@@ -74,6 +76,126 @@ struct Exchange {
     peer: SocketAddr,
     url: String,
     ticket: Ticket,
+}
+
+/// The most exchanges that can wait in `server_next`'s queue before connections stop
+/// reading requests.
+const QUEUE_LIMIT: usize = 64;
+
+/// How connection tasks hand exchanges to JavaScript.
+#[derive(Clone)]
+enum Delivery {
+    /// The queue that `server_next` reads. The Node HTTP/2 adapter uses it.
+    Queue(mpsc::Sender<Exchange>),
+    /// The fetch server's event source, which runs its callback for each exchange.
+    Events(Arc<EventDelivery>),
+}
+
+struct EventDelivery {
+    events: ops::EventSender<FetchExchange>,
+    credit: Arc<Credit>,
+    // The source's future waits for this channel to close, so the source ends once
+    // the supervisor and every connection have dropped their delivery.
+    _open: mpsc::Sender<()>,
+}
+
+impl Delivery {
+    /// Hand an exchange to JavaScript. Returns false if it can no longer be delivered.
+    async fn send(&self, exchange: Exchange) -> bool {
+        match self {
+            Self::Queue(tx) => tx.send(exchange).await.is_ok(),
+            Self::Events(delivery) => {
+                // Events go straight into the event loop's unbounded completion queue. Credit
+                // bounds how many wait there, as the queue's capacity does.
+                delivery.credit.acquire().await;
+                delivery.events.send(FetchExchange {
+                    exchange,
+                    _credit: CreditGuard(delivery.credit.clone()),
+                })
+            }
+        }
+    }
+}
+
+/// Counts exchanges that JavaScript has not received yet. Unlike a Tokio semaphore,
+/// returning credit takes no lock unless a connection waits for it, so the runtime's
+/// thread and the I/O thread do not contend on every exchange.
+struct Credit {
+    limit: usize,
+    in_flight: AtomicUsize,
+    waiting: AtomicUsize,
+    available: Notify,
+}
+
+impl Credit {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            in_flight: AtomicUsize::new(0),
+            waiting: AtomicUsize::new(0),
+            available: Notify::new(),
+        }
+    }
+
+    fn try_acquire(&self) -> bool {
+        self.in_flight
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
+                (count < self.limit).then_some(count + 1)
+            })
+            .is_ok()
+    }
+
+    async fn acquire(&self) {
+        // New exchanges queue behind waiting ones, so a connection cannot be passed over
+        // indefinitely while the queue stays full.
+        if self.waiting.load(Ordering::SeqCst) == 0 && self.try_acquire() {
+            return;
+        }
+
+        self.waiting.fetch_add(1, Ordering::SeqCst);
+        let _waiting = WaitingGuard(&self.waiting);
+
+        loop {
+            let available = self.available.notified();
+            tokio::pin!(available);
+            // Register before checking, so a release between the check and the wait still
+            // wakes this connection. A dropped notification passes to the next waiter.
+            available.as_mut().enable();
+
+            if self.try_acquire() {
+                return;
+            }
+
+            available.await;
+        }
+    }
+
+    fn release(&self) {
+        // Sequential consistency orders this decrement and the load of `waiting` against
+        // the waiter's increment and check. Weaker orderings let both sides miss each
+        // other's update, and the waiter would sleep while credit is available.
+        self.in_flight.fetch_sub(1, Ordering::SeqCst);
+
+        if self.waiting.load(Ordering::SeqCst) > 0 {
+            self.available.notify_one();
+        }
+    }
+}
+
+struct WaitingGuard<'a>(&'a AtomicUsize);
+
+impl Drop for WaitingGuard<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+struct CreditGuard(Arc<Credit>);
+
+impl Drop for CreditGuard {
+    fn drop(&mut self) {
+        self.0.release();
+    }
 }
 
 fn response(status: StatusCode) -> Response<OutgoingBody> {
@@ -190,7 +312,7 @@ async fn dispatch(
     request: Request<Incoming>,
     url: Option<String>,
     peer: SocketAddr,
-    tx: mpsc::Sender<Exchange>,
+    delivery: Delivery,
     pending: Arc<AtomicUsize>,
 ) -> std::result::Result<Response<OutgoingBody>, Infallible> {
     if request.method() == hyper::Method::CONNECT {
@@ -202,21 +324,18 @@ async fn dispatch(
     let head = request.method() == hyper::Method::HEAD;
     let (lifetime, done) = RequestLifetime::new(pending);
     let (reply, receive) = oneshot::channel();
-    if tx
-        .send(Exchange {
-            request,
-            peer,
-            url,
-            ticket: Ticket {
-                reply: Some(reply),
-                done,
-                head,
-                metadata: None,
-            },
-        })
-        .await
-        .is_err()
-    {
+    let exchange = Exchange {
+        request,
+        peer,
+        url,
+        ticket: Ticket {
+            reply: Some(reply),
+            done,
+            head,
+            metadata: None,
+        },
+    };
+    if !delivery.send(exchange).await {
         return Ok(response(StatusCode::SERVICE_UNAVAILABLE));
     }
     let mut result = receive
@@ -233,7 +352,7 @@ async fn connection(
     socket: TcpStream,
     peer: SocketAddr,
     local: SocketAddr,
-    tx: mpsc::Sender<Exchange>,
+    delivery: Delivery,
     shared: Arc<Shared>,
     mut shutdown: watch::Receiver<u8>,
 ) {
@@ -265,7 +384,7 @@ async fn connection(
     let service = service_fn(move |request| {
         // The URL is built before the future, so the cache is never borrowed across an await.
         let url = request_url(&request, local, secure, &origins);
-        dispatch(request, url, peer, tx.clone(), pending.clone())
+        dispatch(request, url, peer, delivery.clone(), pending.clone())
     });
     let mut builder = auto::Builder::new(TokioExecutor::new());
     builder
@@ -299,7 +418,7 @@ async fn connection(
 
 async fn supervise(
     listener: StdListener,
-    tx: mpsc::Sender<Exchange>,
+    delivery: Delivery,
     shared: Arc<Shared>,
     max_connections: usize,
 ) -> std::result::Result<(), String> {
@@ -315,12 +434,12 @@ async fn supervise(
             incoming = listener.accept(), if connections.len() < max_connections => {
                 let (socket, peer) = incoming.map_err(|error| error.to_string())?;
                 let _ = socket.set_nodelay(true);
-                connections.spawn(connection(socket, peer, local, tx.clone(), shared.clone(), shared.shutdown.subscribe()));
+                connections.spawn(connection(socket, peer, local, delivery.clone(), shared.clone(), shared.shutdown.subscribe()));
             }
         }
     }
     drop(listener);
-    drop(tx);
+    drop(delivery);
     // JoinSet aborts every child if the owning runtime cancels this future.
     while !connections.is_empty() {
         if *shutdown.borrow_and_update() == 2 {
@@ -367,7 +486,7 @@ pub fn server_bind<'js>(
         .local_addr()
         .map_err(|error| Error::message(error.to_string()))?;
     let (shutdown, _) = watch::channel(0);
-    let (tx, rx) = mpsc::channel(64);
+    let (tx, rx) = mpsc::channel(QUEUE_LIMIT);
     let handle = NativeObject::new(
         ctx,
         ServerHandle {
@@ -398,7 +517,7 @@ pub fn server_bind<'js>(
 // Socket I/O and HTTP parsing are a large share of every exchange. On a single-threaded
 // host runtime they would compete with JavaScript for the VM thread, so servers run their
 // connections on a separate runtime instead. Exchanges still reach JavaScript only through
-// the bounded queue. JavaScript dispatch stays the bottleneck with one I/O thread.
+// the bounded delivery. JavaScript dispatch stays the bottleneck with one I/O thread.
 const IO_WORKER_THREADS: usize = 1;
 
 struct IoRuntime(Option<tokio::runtime::Runtime>);
@@ -443,10 +562,13 @@ fn io_handle(ctx: Ctx<'_>) -> Result<Handle> {
     })
 }
 
+/// Start accepting connections. With a callback, each exchange runs it as an event and
+/// `server_next` receives nothing. Without one, exchanges wait for `server_next`.
 #[op]
 pub fn server_run<'js>(
     ctx: Ctx<'js>,
     handle: NativeObject<'js, ServerHandle>,
+    on_exchange: Option<Function<'js>>,
 ) -> Result<Promise<'js>> {
     let io = io_handle(ctx)?;
     let (listener, tx, shared, max, referenced) = {
@@ -467,9 +589,16 @@ pub fn server_run<'js>(
             handle.referenced,
         )
     };
+    let delivery = match on_exchange {
+        Some(callback) => {
+            drop(tx);
+            Delivery::Events(open_events(ctx, &handle, callback, referenced, max)?)
+        }
+        None => Delivery::Queue(tx),
+    };
     // The listener registers with the runtime that first polls it, so the whole accept
     // loop runs there. Cancelling the host operation aborts the loop and its connections.
-    let supervisor = AbortOnDropHandle::new(io.spawn(supervise(listener, tx, shared, max)));
+    let supervisor = AbortOnDropHandle::new(io.spawn(supervise(listener, delivery, shared, max)));
     let run = async move {
         match supervisor.await {
             Ok(result) => result,
@@ -479,6 +608,34 @@ pub fn server_run<'js>(
     let (promise, id) = ops::spawn_tracked(ctx, run, referenced)?;
     handle.borrow_mut()?.run_id = Some(id);
     Ok(promise)
+}
+
+/// Open the event source that delivers exchanges to `callback`. Connection tasks send
+/// events from the I/O runtime directly, so no host task has to wait for them.
+fn open_events<'js>(
+    ctx: Ctx<'js>,
+    handle: &NativeObject<'js, ServerHandle>,
+    callback: Function<'js>,
+    referenced: bool,
+    max_connections: usize,
+) -> Result<Arc<EventDelivery>> {
+    let (open, mut closed) = mpsc::channel::<()>(1);
+    let mut delivery = None;
+    let id = ops::spawn_source(ctx, callback, referenced, |events| {
+        delivery = Some(Arc::new(EventDelivery {
+            events,
+            // An HTTP/1 connection dispatches one request at a time, so this allows one
+            // waiting exchange per connection. A smaller limit makes connections queue
+            // for credit while the runtime has capacity, which raises tail latency.
+            credit: Arc::new(Credit::new(max_connections)),
+            _open: open,
+        }));
+        async move {
+            let _ = closed.recv().await;
+        }
+    })?;
+    handle.borrow_mut()?.next_id = Some(id);
+    delivery.ok_or_else(|| Error::message("Failed to open the exchange source"))
 }
 
 fn request_header_arrays(headers: &HeaderMap) -> (Vec<String>, Vec<String>) {
@@ -537,7 +694,11 @@ impl<'js> IntoJs<'js> for Exchange {
 
 // The native HTTP handler often does not inspect headers or the peer address.
 // Move those into the ticket rather than allocating JS strings and arrays.
-struct FetchExchange(Exchange);
+struct FetchExchange {
+    exchange: Exchange,
+    // Released once JavaScript receives the exchange, or when the event is discarded.
+    _credit: CreditGuard,
+}
 
 impl<'js> IntoJs<'js> for FetchExchange {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
@@ -546,7 +707,7 @@ impl<'js> IntoJs<'js> for FetchExchange {
             peer,
             url,
             mut ticket,
-        } = self.0;
+        } = self.exchange;
         let (parts, incoming) = request.into_parts();
         let body = if parts.method == hyper::Method::GET
             || parts.method == hyper::Method::HEAD
@@ -621,50 +782,6 @@ pub fn server_next<'js>(
     )?;
     handle.borrow_mut()?.next_id = Some(id);
     Ok(promise)
-}
-
-// Use the existing bounded queue directly when it is ready. Only an empty
-// queue needs a Tokio task and host promise to wake the VM.
-#[op]
-pub fn server_next_batch<'js>(
-    ctx: Ctx<'js>,
-    handle: NativeObject<'js, ServerHandle>,
-    yield_to_host: bool,
-) -> Result<Value<'js>> {
-    const LIMIT: usize = 16;
-    let (rx, referenced) = {
-        let handle = handle.borrow()?;
-        (handle.rx.clone(), handle.referenced)
-    };
-    if !yield_to_host && let Ok(mut queue) = rx.try_lock() {
-        let mut exchanges = Vec::new();
-        let mut closed = false;
-        while exchanges.len() < LIMIT {
-            match queue.try_recv() {
-                Ok(exchange) => exchanges.push(FetchExchange(exchange)),
-                Err(mpsc::error::TryRecvError::Empty) => break,
-                Err(mpsc::error::TryRecvError::Disconnected) => {
-                    closed = true;
-                    break;
-                }
-            }
-        }
-        if closed || !exchanges.is_empty() {
-            drop(queue);
-            return exchanges.into_js(ctx);
-        }
-    }
-    let (promise, id) = ops::spawn_tracked(
-        ctx,
-        async move {
-            let mut exchanges = Vec::with_capacity(LIMIT);
-            rx.lock().await.recv_many(&mut exchanges, LIMIT).await;
-            Ok::<_, String>(exchanges.into_iter().map(FetchExchange).collect::<Vec<_>>())
-        },
-        referenced,
-    )?;
-    handle.borrow_mut()?.next_id = Some(id);
-    promise.into_js(ctx)
 }
 
 #[op]

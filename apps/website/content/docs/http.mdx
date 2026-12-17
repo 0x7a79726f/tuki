@@ -44,7 +44,7 @@ await server.stop();
   Forwarded headers are deliberately not trusted.
 - fetch(input, init?): invokes the handler directly for testing, without network IO.
 - `reload({ fetch?, error? })`: updates the handlers without rebinding.
-- ref()/unref(): control the listener and dispatch queue's event-loop references.
+- ref()/unref(): control whether the listener and request delivery keep the runtime alive.
   Existing referenced application work may continue to keep the runtime alive.
 - `stop(force = false)` stops accepting requests and drains existing connections. Pass `true` to close them immediately.
   Returns a promise for shutdown. Do not await graceful stop from the handler of an
@@ -55,8 +55,10 @@ fetch, optional error callback, maxConnections (default 1024). Handler errors
 or invalid responses become a generic 500 if the error callback does not
 return a valid Response.
 
-The server dispatches requests via a bounded channel. Hyper parses HTTP messages
-and schedules connections on Tokio. JavaScript runs on the owning VM. When the host
+Hyper parses HTTP messages and schedules connections on Tokio. Each request reaches
+JavaScript as its own event on the owning VM, followed by a microtask checkpoint. At most
+`maxConnections` requests wait for JavaScript at a time. Beyond that, connections stop
+reading new requests until the runtime catches up. When the host
 Tokio runtime is single-threaded, as in the CLI, the first server of a runtime starts
 one `tuki-http` thread for accepting connections, socket I/O, TLS and HTTP parsing, so
 that this work does not delay JavaScript. Servers on a multi-threaded host runtime use

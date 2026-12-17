@@ -30,7 +30,6 @@ import {
 import {
     serverBind,
     serverRun,
-    serverNextBatch as importedServerNextBatch,
     serverStop,
     serverRef,
     serverPending,
@@ -41,6 +40,7 @@ import {
     serverRespond as importedServerRespond,
     requestFail as importedRequestFail,
 } from 'tuki:http/ops';
+import type { FetchExchange } from 'tuki:http/ops';
 
 // LibJS looks up an imported binding on every read. Module-local copies keep the imports
 // that run for every request cheap. The copied let exports are assigned while their own
@@ -51,7 +51,6 @@ const isResponse = importedIsResponse;
 const responseForHttp = importedResponseForHttp;
 const isBodyUnusable = importedIsBodyUnusable;
 const takeFixedBody = importedTakeFixedBody;
-const serverNextBatch = importedServerNextBatch;
 const serverRespond = importedServerRespond;
 const requestFail = importedRequestFail;
 const requestHeaders = importedRequestHeaders;
@@ -209,7 +208,11 @@ export class Server {
         this.#stopping = false;
         serverRef(handle, this.#referenced);
         try {
-            this.#completion = serverRun(handle);
+            // Each exchange runs the callback as its own host event, with a microtask
+            // checkpoint after it, in the async context that is current here.
+            this.#completion = serverRun(handle, (incoming: FetchExchange) =>
+                this.#accept(handle, incoming),
+            );
         } catch (error) {
             this.#handle = null;
             throw error;
@@ -222,11 +225,6 @@ export class Server {
             }
         };
         PromisePrototypeThen(completion, reset, reset);
-        // Receive bounded batches; each handler gets its own promise job and may
-        // continue asynchronously without blocking dispatch of the next request.
-        PromisePrototypeThen(this.#dispatch(handle), noop, () => {
-            if (this.#handle === handle) serverStop(handle, true);
-        });
         return this;
     }
 
@@ -318,33 +316,14 @@ export class Server {
         }
     }
 
-    async #dispatch(handle: unknown): Promise<void> {
-        let batches = 0;
-        while (this.#handle === handle) {
-            // A continuously full queue must not starve timers and other host
-            // completions by keeping the VM's microtask checkpoint busy forever.
-            const batch = await serverNextBatch(handle, ++batches % 4 === 0);
-            if (batch.length === 0) return;
-            if (this.#handle !== handle) {
-                for (let i = 0; i < batch.length; i++) requestFail(batch[i][0]);
-                return;
-            }
-            // Register every reaction before running any handler. This preserves the
-            // dispatch context even if a handler calls AsyncLocalStorage.enterWith().
-            const ready = PromiseResolve(undefined);
-            for (let i = 0; i < batch.length; i++) {
-                const incoming = batch[i];
-                PromisePrototypeThen(
-                    ready,
-                    () => {
-                        const pending = this.#respond(incoming);
-                        if (pending !== undefined) {
-                            PromisePrototypeThen(pending, noop, () => this.#fail(incoming[0]));
-                        }
-                    },
-                    noop,
-                );
-            }
+    #accept(handle: unknown, incoming: FetchExchange): void {
+        if (this.#handle !== handle) {
+            this.#fail(incoming[0]);
+            return;
+        }
+        const pending = this.#respond(incoming);
+        if (pending !== undefined) {
+            PromisePrototypeThen(pending, noop, () => this.#fail(incoming[0]));
         }
     }
 
@@ -354,7 +333,7 @@ export class Server {
         } catch {}
     }
 
-    #respond(incoming: Awaited<ReturnType<typeof serverNextBatch>>[number]): void | Promise<void> {
+    #respond(incoming: FetchExchange): void | Promise<void> {
         const [ticket, method, url, source] = incoming;
         try {
             const stream = source === null ? null : createNativeReadableStream(source);
