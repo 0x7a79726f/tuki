@@ -1,6 +1,12 @@
 import net from 'node:net';
 import tls from 'node:tls';
-import { bufferAlloc, bufferFrom, bufferConcat, bufferIsBuffer, bufferToString } from 'tuki:node/buffer';
+import {
+    bufferAlloc,
+    bufferFrom,
+    bufferConcat,
+    bufferIsBuffer,
+    bufferToString,
+} from 'tuki:node/buffer';
 import { Readable, Writable } from 'node:stream';
 import { enumerableMethods } from 'tuki:node-stream/core';
 import { EventEmitter } from 'node:events';
@@ -921,7 +927,10 @@ export class ClientRequest extends OutgoingMessage {
             );
         }
         if (opts.auth !== undefined && !this.hasHeader('authorization'))
-            this.setHeader('Authorization', 'Basic ' + ReflectApply(bufferToString, bufferFrom(opts.auth), ['base64']));
+            this.setHeader(
+                'Authorization',
+                'Basic ' + ReflectApply(bufferToString, bufferFrom(opts.auth), ['base64']),
+            );
         if (callback) this.once('response', callback);
         this.timeoutValue = opts.timeout;
         this.ready = new Promise((resolve, reject) =>

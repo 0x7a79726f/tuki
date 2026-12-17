@@ -1045,7 +1045,8 @@ Url.prototype.resolveObject = function resolveObject(relative) {
     }
 
     const isSourceAbs = result.pathname && StringPrototypeCharAt(result.pathname, 0) === '/';
-    const isRelAbs = relative.host || (relative.pathname && StringPrototypeCharAt(relative.pathname, 0) === '/');
+    const isRelAbs =
+        relative.host || (relative.pathname && StringPrototypeCharAt(relative.pathname, 0) === '/');
     let mustEndAbs = isRelAbs || isSourceAbs || (result.host && relative.pathname);
     const removeAllDots = mustEndAbs;
     let srcPath = (result.pathname && StringPrototypeSplit(result.pathname, '/')) || [];
@@ -1174,7 +1175,11 @@ Url.prototype.resolveObject = function resolveObject(relative) {
         }
     }
 
-    if (mustEndAbs && srcPath[0] !== '' && (!srcPath[0] || StringPrototypeCharAt(srcPath[0], 0) !== '/')) {
+    if (
+        mustEndAbs &&
+        srcPath[0] !== '' &&
+        (!srcPath[0] || StringPrototypeCharAt(srcPath[0], 0) !== '/')
+    ) {
         ArrayPrototypeUnshift(srcPath, '');
     }
 
@@ -1182,7 +1187,8 @@ Url.prototype.resolveObject = function resolveObject(relative) {
         ArrayPrototypePush(srcPath, '');
     }
 
-    const isAbsolute = srcPath[0] === '' || (srcPath[0] && StringPrototypeCharAt(srcPath[0], 0) === '/');
+    const isAbsolute =
+        srcPath[0] === '' || (srcPath[0] && StringPrototypeCharAt(srcPath[0], 0) === '/');
 
     // put the host back
     if (noLeadingSlashes) {

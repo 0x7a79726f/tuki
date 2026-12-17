@@ -225,7 +225,8 @@ export class Parser {
     private eof = false;
     private onData = (bytes: any) => {
         if (this.stopped) return;
-        this.buffer = TypedArrayLength(this.buffer) === 0 ? bytes : bufferConcat([this.buffer, bytes]);
+        this.buffer =
+            TypedArrayLength(this.buffer) === 0 ? bytes : bufferConcat([this.buffer, bytes]);
         if (this.blocked) this.pauseSocket();
         else this.pump();
     };
@@ -281,7 +282,10 @@ export class Parser {
     // Drops bytes without creating a view of them. Creating views is expensive in LibJS,
     // and a request usually leaves nothing behind its head.
     private skip(n: number): void {
-        this.buffer = n === TypedArrayLength(this.buffer) ? emptyBuffer : ReflectApply(bufferSubarray, this.buffer, [n]);
+        this.buffer =
+            n === TypedArrayLength(this.buffer)
+                ? emptyBuffer
+                : ReflectApply(bufferSubarray, this.buffer, [n]);
     }
     private push(n: number): void {
         if (n === 0) return;
@@ -357,7 +361,7 @@ export class Parser {
                     }
                     this.push(MathMin(TypedArrayLength(this.buffer), 64 * 1024));
                 } else if (this.mode === 'chunked') {
-                    const end = ReflectApply(bufferIndexOf, this.buffer, ['\r\n']);
+                    const end = ReflectApply(bufferIndexOf, this.buffer, ['\r\n']) as number;
                     if (end < 0) {
                         if (TypedArrayLength(this.buffer) > 1024)
                             throw httpError('HPE_INVALID_CHUNK_SIZE', 'Chunk size too long');
@@ -365,7 +369,11 @@ export class Parser {
                     }
                     if (end > 1024)
                         throw httpError('HPE_INVALID_CHUNK_SIZE', 'Chunk size too long');
-                    const line = ReflectApply(bufferToString, this.consume(end + 2), ['latin1', 0, end]);
+                    const line = ReflectApply(bufferToString, this.consume(end + 2), [
+                        'latin1',
+                        0,
+                        end,
+                    ]);
                     const size = StringPrototypeSplit(line, ';', 1)[0];
                     const n = NumberParseInt(size, 16);
                     if (RegExpPrototypeExec(hexPattern, size) === null || !NumberIsSafeInteger(n))
@@ -378,12 +386,16 @@ export class Parser {
                         throw httpError('HPE_INVALID_CHUNK_SIZE', 'Invalid chunk terminator');
                     this.mode = 'chunked';
                 } else if (this.mode === 'trailers') {
-                    if (TypedArrayLength(this.buffer) >= 2 && this.buffer[0] === 13 && this.buffer[1] === 10) {
+                    if (
+                        TypedArrayLength(this.buffer) >= 2 &&
+                        this.buffer[0] === 13 &&
+                        this.buffer[1] === 10
+                    ) {
                         this.skip(2);
                         this.complete();
                         continue;
                     }
-                    const end = ReflectApply(bufferIndexOf, this.buffer, ['\r\n\r\n']);
+                    const end = ReflectApply(bufferIndexOf, this.buffer, ['\r\n\r\n']) as number;
                     if (end < 0) {
                         if (TypedArrayLength(this.buffer) > this.limit)
                             throw httpError('HPE_HEADER_OVERFLOW', 'Trailers too large');

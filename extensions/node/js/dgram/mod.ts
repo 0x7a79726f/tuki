@@ -283,7 +283,8 @@ export class Socket extends Emitter {
     send(msg: any, ...args: any[]): void {
         this.#check();
         let bytes = message(msg);
-        const cb = typeof args[args.length - 1] === 'function' ? ArrayPrototypePop(args) : undefined;
+        const cb =
+            typeof args[args.length - 1] === 'function' ? ArrayPrototypePop(args) : undefined;
         let destination: number | undefined;
         let host: string | undefined;
         const connected = this.#peer !== undefined;
@@ -306,7 +307,11 @@ export class Socket extends Emitter {
                     'ERR_BUFFER_OUT_OF_BOUNDS',
                     'Invalid offset or length',
                 );
-            bytes = new Uint8Array(TypedArrayBuffer(bytes), TypedArrayByteOffset(bytes) + offset, length);
+            bytes = new Uint8Array(
+                TypedArrayBuffer(bytes),
+                TypedArrayByteOffset(bytes) + offset,
+                length,
+            );
         }
         if (connected) {
             if (args.length !== 0) throw fail('ERR_SOCKET_DGRAM_IS_CONNECTED', 'Already connected');

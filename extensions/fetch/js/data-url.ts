@@ -59,10 +59,7 @@ function decodeDataURL(url: string): [string, Uint8Array] {
         StringPrototypeToLowerCase(StringPrototypeSlice(mimeType, base64Start)) === 'base64';
 
     if (hasBase64) {
-        while (
-            base64Start > 0 &&
-            StringPrototypeCharCodeAt(mimeType, base64Start - 1) === 0x20
-        ) {
+        while (base64Start > 0 && StringPrototypeCharCodeAt(mimeType, base64Start - 1) === 0x20) {
             base64Start--;
         }
     }
