@@ -11,6 +11,7 @@ import {
     processExit,
     processHrtime,
     processMemoryUsage,
+    processResourceUsage,
     processRss,
     processSetExitCode,
     processUptime,
@@ -565,6 +566,29 @@ memoryUsage.rss = function rss(): number {
     return processRss();
 };
 
+export function resourceUsage() {
+    const usage = processResourceUsage();
+
+    return {
+        userCPUTime: usage[0],
+        systemCPUTime: usage[1],
+        maxRSS: usage[2],
+        sharedMemorySize: usage[3],
+        unsharedDataSize: usage[4],
+        unsharedStackSize: usage[5],
+        minorPageFault: usage[6],
+        majorPageFault: usage[7],
+        swappedOut: usage[8],
+        fsRead: usage[9],
+        fsWrite: usage[10],
+        ipcSent: usage[11],
+        ipcReceived: usage[12],
+        signalsCount: usage[13],
+        voluntaryContextSwitches: usage[14],
+        involuntaryContextSwitches: usage[15],
+    };
+}
+
 export function nextTick(callback: Function, ...args: unknown[]): void {
     if (typeof callback !== 'function') {
         throw invalidType('callback', 'of type function', callback);
@@ -657,6 +681,7 @@ const processProperties = {
     uptime,
     hrtime,
     memoryUsage,
+    resourceUsage,
     nextTick,
     exit,
 };

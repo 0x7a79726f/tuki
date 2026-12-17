@@ -330,6 +330,109 @@ pub fn process_memory_usage(ctx: Ctx<'_>) -> Result<Vec<f64>> {
     ])
 }
 
+/// Process-wide resource counters in Node's order and units (CPU microseconds, peak RSS KiB).
+#[tuki_core::op]
+pub fn process_resource_usage() -> Result<Vec<f64>> {
+    resource_usage()
+}
+
+#[cfg(unix)]
+fn resource_usage() -> Result<Vec<f64>> {
+    // SAFETY: getrusage writes to a correctly sized, initialized rusage structure.
+    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+
+    // Darwin reports peak RSS in bytes; Linux reports it in KiB.
+    let max_rss = if cfg!(target_os = "macos") {
+        usage.ru_maxrss / 1024
+    } else {
+        usage.ru_maxrss
+    };
+
+    Ok(vec![
+        usage.ru_utime.tv_sec as f64 * 1_000_000.0 + usage.ru_utime.tv_usec as f64,
+        usage.ru_stime.tv_sec as f64 * 1_000_000.0 + usage.ru_stime.tv_usec as f64,
+        max_rss as f64,
+        usage.ru_ixrss as f64,
+        usage.ru_idrss as f64,
+        usage.ru_isrss as f64,
+        usage.ru_minflt as f64,
+        usage.ru_majflt as f64,
+        usage.ru_nswap as f64,
+        usage.ru_inblock as f64,
+        usage.ru_oublock as f64,
+        usage.ru_msgsnd as f64,
+        usage.ru_msgrcv as f64,
+        usage.ru_nsignals as f64,
+        usage.ru_nvcsw as f64,
+        usage.ru_nivcsw as f64,
+    ])
+}
+
+#[cfg(windows)]
+fn resource_usage() -> Result<Vec<f64>> {
+    use windows_sys::Win32::{
+        Foundation::FILETIME,
+        System::{
+            ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
+            Threading::{GetCurrentProcess, GetProcessIoCounters, GetProcessTimes, IO_COUNTERS},
+        },
+    };
+
+    fn microseconds(time: FILETIME) -> f64 {
+        let ticks = (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        (ticks / 10) as f64
+    }
+
+    // SAFETY: All output pointers refer to initialized structures of the required size.
+    // GetCurrentProcess returns a pseudo-handle that does not need to be closed.
+    unsafe {
+        let process = GetCurrentProcess();
+        let mut creation: FILETIME = std::mem::zeroed();
+        let mut exit: FILETIME = std::mem::zeroed();
+        let mut kernel: FILETIME = std::mem::zeroed();
+        let mut user: FILETIME = std::mem::zeroed();
+        let mut memory: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        let mut io: IO_COUNTERS = std::mem::zeroed();
+        let size = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        memory.cb = size;
+
+        if GetProcessTimes(process, &mut creation, &mut exit, &mut kernel, &mut user) == 0
+            || GetProcessMemoryInfo(process, &mut memory, size) == 0
+            || GetProcessIoCounters(process, &mut io) == 0
+        {
+            return Err(std::io::Error::last_os_error().into());
+        }
+
+        // Match libuv's mapping. Windows does not expose the other rusage counters here.
+        Ok(vec![
+            microseconds(user),
+            microseconds(kernel),
+            (memory.PeakWorkingSetSize / 1024) as f64,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            f64::from(memory.PageFaultCount),
+            0.0,
+            io.ReadOperationCount as f64,
+            io.WriteOperationCount as f64,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ])
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn resource_usage() -> Result<Vec<f64>> {
+    Err(unavailable("Resource usage is not available on this platform"))
+}
+
 #[tuki_core::op]
 pub fn process_rss() -> Result<f64> {
     Ok(resident_set_size()? as f64)

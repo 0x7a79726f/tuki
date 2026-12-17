@@ -4,10 +4,9 @@ import { prepare } from 'tuki:tls/private';
 import { Request, requestForFetch, createNetworkResponse } from 'tuki:fetch/interfaces';
 import type { Response } from 'tuki:fetch/interfaces';
 import { headersRecord } from 'tuki:fetch/headers';
-import { parseMimeType, serializeMimeType } from 'tuki:fetch/mime';
+import { fetchDataURL } from 'tuki:fetch/data-url';
 import { bodyStream, consumeBody, isBodyUnusable } from 'tuki:fetch/body';
 import type { BodyRecord } from 'tuki:fetch/body';
-import { percentDecode } from 'tuki:url/private';
 import { fetchAbortHandle, fetchAbort, fetchSend } from 'tuki:fetch/ops';
 import {
     abortReason,
@@ -18,7 +17,6 @@ import {
 import type { AbortSignal } from 'tuki:events/interfaces';
 import {
     createNativeReadableStream,
-    createBytesReadableStream,
     abortNativeReadableStream,
     acquireDefaultReader,
     readDefaultReader,
@@ -34,147 +32,11 @@ const {
     TypedArraySet,
     PromisePrototypeThen,
     StringPrototypeStartsWith,
-    StringPrototypeIndexOf,
-    StringPrototypeSlice,
-    StringPrototypeCharCodeAt,
-    StringPrototypeToLowerCase,
     WeakRef,
     WeakRefPrototypeDeref,
 } = primordials;
 
 function noop(): void {}
-
-function base64Value(byte: number): number {
-    if (byte >= 0x41 && byte <= 0x5a) return byte - 0x41;
-    if (byte >= 0x61 && byte <= 0x7a) return byte - 0x61 + 26;
-    if (byte >= 0x30 && byte <= 0x39) return byte - 0x30 + 52;
-    if (byte === 0x2b) return 62;
-    if (byte === 0x2f) return 63;
-
-    return -1;
-}
-
-// https://fetch.spec.whatwg.org/#data-url-processor
-function stripFragment(url: string): string {
-    const fragment = StringPrototypeIndexOf(url, '#');
-
-    return fragment === -1 ? url : StringPrototypeSlice(url, 0, fragment);
-}
-
-function decodeDataURL(url: string): [string, Uint8Array] {
-    const input = StringPrototypeSlice(stripFragment(url), 5);
-
-    const comma = StringPrototypeIndexOf(input, ',');
-
-    if (comma === -1) throw new TypeError('Invalid data URL');
-
-    let mimeType = StringPrototypeSlice(input, 0, comma);
-    const encodedBody = percentDecode(StringPrototypeSlice(input, comma + 1));
-    let metadataEnd = mimeType.length;
-
-    while (metadataEnd > 0 && StringPrototypeCharCodeAt(mimeType, metadataEnd - 1) === 0x20) {
-        metadataEnd--;
-    }
-
-    const metadataWithoutSpaces = StringPrototypeSlice(mimeType, 0, metadataEnd);
-    const lowerMetadata = StringPrototypeToLowerCase(metadataWithoutSpaces);
-    const base64Suffix = 'base64';
-    let base64Start = lowerMetadata.length - base64Suffix.length;
-    const hasBase64 = StringPrototypeSlice(lowerMetadata, base64Start) === base64Suffix;
-
-    if (hasBase64) {
-        while (
-            base64Start > 0 &&
-            StringPrototypeCharCodeAt(lowerMetadata, base64Start - 1) === 0x20
-        ) {
-            base64Start--;
-        }
-    }
-
-    const base64Separator =
-        hasBase64 &&
-        base64Start > 0 &&
-        StringPrototypeCharCodeAt(lowerMetadata, base64Start - 1) === 0x3b
-            ? base64Start - 1
-            : -1;
-    let body = encodedBody;
-
-    if (base64Separator !== -1) {
-        mimeType = StringPrototypeSlice(metadataWithoutSpaces, 0, base64Separator);
-
-        const compact = new Uint8Array(encodedBody.length);
-        let compactLength = 0;
-
-        for (let index = 0; index < encodedBody.length; index++) {
-            const byte = encodedBody[index];
-
-            if (byte === 0x09 || byte === 0x0a || byte === 0x0c || byte === 0x0d || byte === 0x20) {
-                continue;
-            }
-
-            compact[compactLength++] = byte;
-        }
-
-        let length = compactLength;
-
-        if (length % 4 === 0) {
-            if (compact[length - 1] === 0x3d) length--;
-
-            if (compact[length - 1] === 0x3d) length--;
-        }
-
-        if (length % 4 === 1) throw new TypeError('Invalid data URL');
-
-        body = new Uint8Array(Math.floor((length * 6) / 8));
-        let output = 0;
-
-        for (let index = 0; index < length; index += 4) {
-            const remaining = length - index;
-            const first = base64Value(compact[index]);
-            const second = base64Value(compact[index + 1]);
-
-            if (first === -1 || second === -1) throw new TypeError('Invalid data URL');
-
-            body[output++] = (first << 2) | (second >> 4);
-
-            if (remaining > 2) {
-                const third = base64Value(compact[index + 2]);
-
-                if (third === -1) throw new TypeError('Invalid data URL');
-                body[output++] = ((second & 0x0f) << 4) | (third >> 2);
-
-                if (remaining > 3) {
-                    const fourth = base64Value(compact[index + 3]);
-
-                    if (fourth === -1) throw new TypeError('Invalid data URL');
-                    body[output++] = ((third & 0x03) << 6) | fourth;
-                }
-            }
-        }
-    }
-
-    if (StringPrototypeStartsWith(mimeType, ';')) mimeType = `text/plain${mimeType}`;
-
-    const parsed = parseMimeType(mimeType);
-
-    const defaultMimeType = parseMimeType('text/plain;charset=US-ASCII');
-
-    return [serializeMimeType(parsed ?? defaultMimeType!), body];
-}
-
-function fetchDataURL(url: string): Response {
-    const [contentType, bytes] = decodeDataURL(url);
-    const stream = createBytesReadableStream(bytes);
-
-    return createNetworkResponse(
-        200,
-        'OK',
-        [stripFragment(url)],
-        ['content-type'],
-        [contentType],
-        stream,
-    );
-}
 
 // Uploads are buffered in this first transport. Reading the body disturbs it; aborting an
 // outstanding read cancels the reader without waiting for user-defined cancellation steps.
@@ -243,7 +105,7 @@ export async function fetchRequest(input: unknown, init: unknown = undefined): P
     if (state.integrity !== '')
         throw new TypeError('Fetch integrity verification is not implemented');
 
-    if (StringPrototypeStartsWith(state.url, 'data:')) return fetchDataURL(state.url);
+    if (StringPrototypeStartsWith(state.url, 'data:')) return fetchDataURL(state.url, state.method);
 
     const headers = headersRecord(state.headers);
     const pairs: string[] = [];
