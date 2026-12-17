@@ -130,6 +130,35 @@ async fn process_metadata_comes_from_the_embedder() {
 }
 
 #[tokio::test]
+async fn embedded_process_titles_stay_in_each_runtime() {
+    let config = ProcessConfig {
+        argv0: "host".into(),
+        ..ProcessConfig::default()
+    };
+    let mut first = configured(config.clone());
+    let mut second = configured(config);
+
+    entry(
+        &mut first,
+        "main.mjs",
+        r#"
+        equal(process.title, 'host');
+        process.title = 'renamed';
+        equal(process.title, 'renamed');
+    "#,
+    )
+    .await
+    .unwrap();
+
+    entry(&mut second, "main.mjs", "equal(process.title, 'host');")
+        .await
+        .unwrap();
+
+    // Without enable_host_process_title, the host title is never changed.
+    assert!(tuki_runtime::set_host_process_title("unused").is_none());
+}
+
+#[tokio::test]
 async fn embedded_process_defaults_are_empty_and_isolated() {
     let mut first = tuki_runtime::builder().build().unwrap();
     let mut second = tuki_runtime::builder().build().unwrap();

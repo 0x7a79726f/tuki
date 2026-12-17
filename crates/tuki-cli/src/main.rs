@@ -72,6 +72,10 @@ struct Cli {
     #[arg(long)]
     zero_fill_buffers: bool,
 
+    /// Set the process title shown by tools such as ps
+    #[arg(long, value_name = "TITLE", allow_hyphen_values = true)]
+    title: Option<String>,
+
     /// Load environment variables from a dotenv file (repeatable)
     #[arg(long, value_name = "FILE")]
     env_file: Vec<String>,
@@ -221,6 +225,9 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
     if let Some(path) = &cli.localstorage_file {
         flags.push(format!("--localstorage-file={path}"));
     }
+    if let Some(title) = &cli.title {
+        flags.push(format!("--title={title}"));
+    }
     for (enabled, flag) in [
         (cli.expose_gc, "--expose-gc"),
         (cli.enable_source_maps, "--enable-source-maps"),
@@ -336,6 +343,11 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
         }
     };
 
+    // `process_config` has read the arguments, so the title may now overwrite them.
+    if let Some(title) = &cli.title {
+        tuki_runtime::set_host_process_title(title);
+    }
+
     if !cli.require.is_empty() || !cli.import.is_empty() {
         let mut source = String::from(
             "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\n",
@@ -428,6 +440,11 @@ fn main() {
     }
 
     let matches = Cli::command().get_matches_from(cli_arguments(as_node));
+
+    // SAFETY: This executable owns the process. It reads the host arguments only while
+    // starting, before `process.title` or `--title` can change them.
+    unsafe { tuki_runtime::enable_host_process_title() };
+
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
     if !cli.args.is_empty() {
         cli.file = Some(cli.args.remove(0));
@@ -441,6 +458,9 @@ fn main() {
         child_args.push("--".into());
         child_args.push(file.clone());
         child_args.extend(cli.args.iter().cloned());
+        if let Some(title) = &cli.title {
+            tuki_runtime::set_host_process_title(title);
+        }
         let result = watch::run(
             file,
             &cli.watch_path,

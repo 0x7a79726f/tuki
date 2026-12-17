@@ -5,7 +5,10 @@ pub use tuki_core::runtime::tuki::{RuntimeBuilder, Tuki};
 pub use tuki_core::{engine, error, http, types, version};
 
 #[cfg(feature = "node")]
-pub use tuki_node::{ProcessChdir, ProcessConfig, ProcessSignalEvents, ProcessUmask, parse_env};
+pub use tuki_node::{
+    ProcessChdir, ProcessConfig, ProcessSignalEvents, ProcessUmask, enable_host_process_title,
+    parse_env, set_host_process_title,
+};
 
 /// Select the extensions enabled at compile time for this standard runtime.
 /// Use the core builder to select a different set for an individual instance.

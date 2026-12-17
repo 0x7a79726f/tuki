@@ -52,6 +52,8 @@ declare module 'tuki:node/ops' {
     export function processGroups(): number[];
     export function processDlopen(module: object, filename: string): void;
     export function processUmask(mask: number | undefined): number;
+    export function processTitle(): string | undefined;
+    export function processSetTitle(title: string): string | undefined;
     export function processHrtime(): [number, number];
     export function processUptime(): number;
     export function processKill(pid: number, signal: number): boolean;

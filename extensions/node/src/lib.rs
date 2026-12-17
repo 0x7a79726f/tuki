@@ -7,6 +7,7 @@ pub mod crypto;
 pub mod descriptor;
 mod dotenv;
 mod glob;
+mod host_title;
 mod os;
 mod process;
 mod vm;
@@ -34,6 +35,8 @@ pub mod zlib;
 
 pub use dotenv::parse_env;
 use glob::{glob_compile, glob_match, glob_parts, glob_sets, glob_test, path_match_glob};
+pub use host_title::{enable_host_process_title, set_host_process_title};
+use host_title::{process_set_title, process_title};
 use os::{
     os_available_parallelism, os_constants, os_cpus, os_endianness, os_free_memory,
     os_get_priority, os_hostname, os_information, os_loadavg, os_network_interfaces,
@@ -302,6 +305,8 @@ extension! {
         process_cwd,
         process_chdir,
         process_umask,
+        process_title,
+        process_set_title,
         process_dlopen,
         process_exit,
         process_hrtime,

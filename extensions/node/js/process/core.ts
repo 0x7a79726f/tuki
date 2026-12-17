@@ -7,6 +7,8 @@ import {
     processCredentials,
     processGroups,
     processUmask,
+    processTitle,
+    processSetTitle,
     processDlopen,
     processExit,
     processHrtime,
@@ -623,6 +625,13 @@ export let disconnect: (() => void) | undefined;
 export let connected: boolean | undefined;
 export let channel: any;
 
+// Used when the host has not enabled process title changes, as in embedded runtimes.
+let localTitle = argv0;
+
+function setTitle(title: string): void {
+    if (processSetTitle(title) === undefined) localTitle = title;
+}
+
 const processProperties = {
     get stdin() {
         return getStdio(0);
@@ -644,6 +653,22 @@ const processProperties = {
     },
     get channel() {
         return channel;
+    },
+    get title(): string {
+        return processTitle() ?? localTitle;
+    },
+    set title(value: unknown) {
+        let title: string;
+
+        // A template literal applies ToString. When that throws, Node still clears the title.
+        try {
+            title = `${value}`;
+        } catch (error) {
+            setTitle('');
+            throw error;
+        }
+
+        setTitle(title);
     },
     get sourceMapsEnabled() {
         return sourceMapSupport()[0];

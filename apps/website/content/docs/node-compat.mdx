@@ -325,7 +325,7 @@ scheduling costs.
 
 The process object inherits EventEmitter methods. Standard streams require the Node Streams
 descriptor. Supported signals, warnings and lifecycle events are described below.
-`title`, `cpuUsage` and `resourceUsage` are not implemented. The credential setters
+`cpuUsage` and `resourceUsage` are not implemented. The credential setters
 (`setuid()` and related functions) are not implemented. The getters are available on
 POSIX platforms, as in Node.
 
@@ -587,7 +587,7 @@ are unsupported. Standard stream forwarding accepts runtime-owned filesystem des
 
 ## Process features, warnings and events
 
-`process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`. The setting is process-wide. Windows does not support changing it. `process.chdir()` follows the same model: the CLI main runtime installs `ProcessChdir`, and other runtimes, including workers, throw `ERR_WORKER_UNSUPPORTED_OPERATION`. The working directory belongs to the whole host process, so embedders with several runtimes should not install it.
+`process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`. The setting is process-wide. Windows does not support changing it. `process.chdir()` follows the same model: the CLI main runtime installs `ProcessChdir`, and other runtimes, including workers, throw `ERR_WORKER_UNSUPPORTED_OPERATION`. The working directory belongs to the whole host process, so embedders with several runtimes should not install it. `process.title` starts as `process.argv0`. The CLI lets it rename the host process, from the main runtime and from workers, and `--title=TITLE` sets it at startup. On Linux and macOS the title replaces the original command line that `ps` reports, so it is truncated to the length of that command line. Linux also renames the calling thread. On Windows it sets the console title. Embedders opt in with `enable_host_process_title()`. Without it, each runtime keeps its own title and the host process is not renamed. Other Unix platforms also keep the title in each runtime.
 
 `process.kill(pid, signal)` sends OS signals (signal 0 probes the PID). `process.exit()` remains VM-local. Build metadata exposes Ada, ICU4X (`icu4x` and `icu`, not ICU4C), OXC, Tokio and other linked dependency versions. `process.features` reports capabilities without claiming V8, libuv or inspector support. `emitWarning()` supports string/Error warnings, type, code, detail, asynchronous `warning` events and default stderr output. CLI flags include `--no-warnings`, `--trace-warnings`, `--no-deprecation`, `--trace-deprecation`, `--throw-deprecation` and `--pending-deprecation`. `cached_builtins` is false because Tuki does not use Node-style compiled builtin code caching.
 
