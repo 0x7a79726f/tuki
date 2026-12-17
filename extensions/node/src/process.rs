@@ -430,7 +430,9 @@ fn resource_usage() -> Result<Vec<f64>> {
 
 #[cfg(not(any(unix, windows)))]
 fn resource_usage() -> Result<Vec<f64>> {
-    Err(unavailable("Resource usage is not available on this platform"))
+    Err(unavailable(
+        "Resource usage is not available on this platform",
+    ))
 }
 
 #[tuki_core::op]

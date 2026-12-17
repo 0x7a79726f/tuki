@@ -43,9 +43,9 @@ pub use process::{ProcessChdir, ProcessConfig, ProcessUmask};
 use process::{
     navigator_identity, process_chdir, process_config, process_credentials, process_cwd,
     process_dlopen, process_exit, process_groups, process_hrtime, process_kill,
-    process_memory_usage, process_print_warning, process_register_lifecycle, process_resource_usage,
-    process_rss,
-    process_set_exit_code, process_umask, process_uptime, queue_next_tick,
+    process_memory_usage, process_print_warning, process_register_lifecycle,
+    process_resource_usage, process_rss, process_set_exit_code, process_umask, process_uptime,
+    queue_next_tick,
 };
 
 #[op]
