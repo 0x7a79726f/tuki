@@ -308,8 +308,10 @@ Each `send(event)` converts the event with `IntoJs` on the runtime thread and ca
 The runtime runs a microtask checkpoint after each event, and an exception from the
 callback is reported like any uncaught exception. The source ends when its future
 returns or when `ops::close_source(ctx, id)` closes it. Closing discards events that the
-callback has not received yet. `ops::set_referenced` decides whether an open source
-keeps the runtime alive.
+callback has not received yet. After the source closes or ends, or the runtime stops,
+`send` returns `false` and drops the event. Producers on other tasks can call
+`is_open()` to stop before doing more work. `ops::set_referenced` decides whether an
+open source keeps the runtime alive.
 
 ```rust
 #[op]
@@ -317,7 +319,7 @@ fn ticks<'js>(ctx: Ctx<'js>, callback: Function<'js>, count: u32) -> Result<Task
     ops::spawn_source(ctx, callback, true, move |events| async move {
         for index in 0..count {
             if !events.send(index) {
-                // The runtime has stopped.
+                // The source was closed or the runtime has stopped.
                 return;
             }
         }

@@ -5,7 +5,10 @@ use std::{
     fmt::Display,
     future::Future,
     rc::Rc,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -69,8 +72,9 @@ struct TimerSlot {
 enum PendingKind {
     Timer(TimerKind),
     Async,
-    /// A persistent event source whose callback runs for each event it sends.
-    Source,
+    /// A persistent event source whose callback runs for each event it sends. The flag
+    /// is shared with its senders and cleared when the source closes or ends.
+    Source(Arc<AtomicBool>),
     /// The timeout of an `Atomics.waitAsync()` wait, by the engine's wait ID.
     AsyncWaitTimeout(u64),
 }
@@ -193,6 +197,10 @@ impl LoopState {
         };
 
         for (_, task) in pending {
+            if let PendingKind::Source(open) = &task.kind {
+                open.store(false, Ordering::Release);
+            }
+
             if let Some(handle) = task.handle {
                 handle.abort();
             }
@@ -224,10 +232,12 @@ where
 }
 
 /// Sends events from a native future to the callback of its event source. Events
-/// arrive in the order they were sent, in order with other native completions.
+/// arrive in the order they were sent, in order with other native completions. Clones
+/// may be moved to other tasks and threads.
 pub struct EventSender<T> {
     id: TaskId,
     tx: mpsc::UnboundedSender<Completion>,
+    open: Arc<AtomicBool>,
     _event: std::marker::PhantomData<fn(T)>,
 }
 
@@ -236,6 +246,7 @@ impl<T> Clone for EventSender<T> {
         Self {
             id: self.id,
             tx: self.tx.clone(),
+            open: self.open.clone(),
             _event: std::marker::PhantomData,
         }
     }
@@ -245,11 +256,20 @@ impl<T> EventSender<T>
 where
     T: Send + 'static + for<'js> IntoJs<'js>,
 {
-    /// Queue an event for the callback. Returns false once the runtime has stopped.
+    /// Queue an event for the callback. Returns false, and drops the event, once the
+    /// source has closed, its future has ended or the runtime has stopped. An event sent
+    /// while the source closes may instead be dropped on the runtime's thread.
     pub fn send(&self, event: T) -> bool {
-        self.tx
-            .send(Completion::Event(self.id, Box::new(event)))
-            .is_ok()
+        self.is_open()
+            && self
+                .tx
+                .send(Completion::Event(self.id, Box::new(event)))
+                .is_ok()
+    }
+
+    /// Whether the source still accepts events.
+    pub fn is_open(&self) -> bool {
+        self.open.load(Ordering::Acquire)
     }
 }
 
@@ -257,10 +277,12 @@ where
 struct SourceGuard {
     id: TaskId,
     tx: mpsc::UnboundedSender<Completion>,
+    open: Arc<AtomicBool>,
 }
 
 impl Drop for SourceGuard {
     fn drop(&mut self) {
+        self.open.store(false, Ordering::Release);
         let _ = self.tx.send(Completion::SourceEnded(self.id));
     }
 }
@@ -793,7 +815,7 @@ impl EventLoop {
                 ctx.vm().timeout_async_wait(wait);
                 return Ok(());
             }
-            PendingKind::Async | PendingKind::Source => return Ok(()),
+            PendingKind::Async | PendingKind::Source(_) => return Ok(()),
         };
         let context = if matches!(kind, TimerKind::Interval(_)) {
             host.task_contexts.borrow().get(&id).copied()
@@ -873,7 +895,7 @@ impl EventLoop {
         let open = matches!(
             self.state.0.borrow().pending.get(&id),
             Some(PendingTask {
-                kind: PendingKind::Source,
+                kind: PendingKind::Source(_),
                 ..
             })
         );
@@ -907,7 +929,7 @@ impl EventLoop {
             let is_source = matches!(
                 inner.pending.get(&id),
                 Some(PendingTask {
-                    kind: PendingKind::Source,
+                    kind: PendingKind::Source(_),
                     ..
                 })
             );
@@ -917,6 +939,10 @@ impl EventLoop {
         let Some(task) = removed else {
             return Ok(());
         };
+
+        if let PendingKind::Source(open) = &task.kind {
+            open.store(false, Ordering::Release);
+        }
 
         if let Some(handle) = task.handle {
             handle.abort();
@@ -1236,7 +1262,7 @@ impl EventLoop {
         let Some(task) = inner.pending.get_mut(&id) else {
             return Ok(());
         };
-        if !matches!(task.kind, PendingKind::Async | PendingKind::Source)
+        if !matches!(task.kind, PendingKind::Async | PendingKind::Source(_))
             || task.referenced == referenced
         {
             return Ok(());
@@ -1326,10 +1352,16 @@ impl EventLoop {
         let host = HostState::get(ctx.vm())?;
         let id = state.next_id()?;
         let tx = state.0.borrow().tx.clone();
-        let guard = SourceGuard { id, tx: tx.clone() };
+        let open = Arc::new(AtomicBool::new(true));
+        let guard = SourceGuard {
+            id,
+            tx: tx.clone(),
+            open: open.clone(),
+        };
         let future = start(EventSender {
             id,
             tx,
+            open: open.clone(),
             _event: std::marker::PhantomData,
         });
         let handle = runtime.spawn(async move {
@@ -1343,7 +1375,7 @@ impl EventLoop {
         state.0.borrow_mut().insert(
             id,
             PendingTask {
-                kind: PendingKind::Source,
+                kind: PendingKind::Source(open),
                 timer: None,
                 handle: Some(handle),
                 referenced,

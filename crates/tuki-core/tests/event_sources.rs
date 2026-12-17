@@ -1,8 +1,10 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use tuki_core::{
     Tuki,
     extension::Extension,
     op, ops,
-    scheduling::TaskId,
+    scheduling::{self, TaskId, TimerKind},
     values::{Ctx, Function, Result},
 };
 
@@ -40,6 +42,46 @@ fn open_endless<'js>(
     })
 }
 
+static DETACHED_SENT: AtomicU32 = AtomicU32::new(0);
+static DETACHED_STOPPED: AtomicU32 = AtomicU32::new(0);
+
+/// Hands a clone of the sender to a separate task, which sends until the source closes.
+#[op]
+fn open_detached<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> Result<TaskId> {
+    ops::spawn_source(ctx, callback, true, |events| {
+        let detached = events.clone();
+
+        tokio::spawn(async move {
+            let mut index = 0u32;
+
+            while detached.send(index) {
+                index += 1;
+                DETACHED_SENT.store(index, Ordering::SeqCst);
+                tokio::task::yield_now().await;
+            }
+
+            DETACHED_STOPPED.store(1, Ordering::SeqCst);
+        });
+
+        async move {
+            drop(events);
+            std::future::pending::<()>().await;
+        }
+    })
+}
+
+#[op]
+fn set_timeout<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> Result<TaskId> {
+    let kind = TimerKind::Timeout(std::time::Duration::from_millis(1));
+
+    scheduling::schedule_timer(ctx, callback, kind)
+}
+
+#[op]
+fn set_immediate<'js>(ctx: Ctx<'js>, callback: Function<'js>) -> Result<TaskId> {
+    scheduling::schedule_timer(ctx, callback, TimerKind::Immediate)
+}
+
 #[op]
 fn close(ctx: Ctx<'_>, id: TaskId) -> Result<()> {
     ops::close_source(ctx, id)
@@ -55,7 +97,10 @@ fn initialize(ctx: Ctx<'_>) -> Result<()> {
 
     global.set("openCounter", open_counter::create(ctx)?)?;
     global.set("openEndless", open_endless::create(ctx)?)?;
+    global.set("openDetached", open_detached::create(ctx)?)?;
     global.set("close", close::create(ctx)?)?;
+    global.set("setTimeout", set_timeout::create(ctx)?)?;
+    global.set("setImmediate", set_immediate::create(ctx)?)?;
     global.set("setReferenced", set_referenced::create(ctx)?)?;
 
     Ok(())
@@ -188,4 +233,69 @@ async fn dropping_the_runtime_cancels_an_open_source() {
     .unwrap();
 
     drop(runtime);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn senders_on_other_tasks_stop_once_the_source_closes() {
+    let mut runtime = runtime();
+
+    run(
+        &mut runtime,
+        r#"
+        globalThis.events = [];
+        const id = openDetached((value) => {
+            events.push(value);
+            if (events.length === 3) close(id);
+        });
+        "#,
+    )
+    .await
+    .unwrap();
+
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(DETACHED_STOPPED.load(Ordering::SeqCst), 1);
+    // The sender may get a few events ahead of the callback before it closes the source.
+    assert!(DETACHED_SENT.load(Ordering::SeqCst) < 20);
+    run(
+        &mut runtime,
+        "if (events.join() !== '0,1,2') throw new Error('Received ' + events.join());",
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_flood_of_events_does_not_starve_timers_or_immediates() {
+    let mut runtime = runtime();
+
+    run(
+        &mut runtime,
+        r#"
+        globalThis.received = 0;
+        globalThis.seen = {};
+        setTimeout(() => (seen.timeout = received));
+        setImmediate(() => (seen.immediate = received));
+        openCounter(() => {
+            received++;
+            queueMicrotask(() => (seen.microtaskLag ??= received));
+        }, 100000, true);
+        "#,
+    )
+    .await
+    .unwrap();
+    run(
+        &mut runtime,
+        r#"
+        if (received !== 100000) throw new Error('Received ' + received);
+        // The check phase runs after each bounded batch of host events.
+        if (!(seen.immediate < 1000)) throw new Error('Immediate ran after ' + seen.immediate);
+        if (!(seen.timeout < received)) throw new Error('Timeout ran after ' + seen.timeout);
+        if (seen.microtaskLag !== 1) throw new Error('Microtask ran after ' + seen.microtaskLag);
+        "#,
+    )
+    .await
+    .unwrap();
 }
