@@ -83,3 +83,46 @@ test('native HTTP handlers run in the context of serve() and cannot change it fo
         await server.stop(true);
     }
 });
+
+test('timers and immediates keep running while native HTTP requests arrive continuously', async () => {
+    const server = serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch() {
+            return new Response('ok');
+        },
+    });
+    let intervals = 0;
+    let immediates = 0;
+    let running = true;
+    const interval = setInterval(() => intervals++, 5);
+    const spin = () => {
+        immediates++;
+        if (running) setImmediate(spin);
+    };
+    setImmediate(spin);
+
+    const deadline = Date.now() + 300;
+    let requests = 0;
+    const client = async () => {
+        while (Date.now() < deadline) {
+            const response = await fetch(server.url);
+            await response.text();
+            requests++;
+        }
+    };
+
+    try {
+        await Promise.all(Array.from({ length: 32 }, client));
+    } finally {
+        running = false;
+        clearInterval(interval);
+        await server.stop(true);
+    }
+
+    // A 5 ms interval fires about 60 times in 300 ms. Allow for a slow machine, but not
+    // for an event loop that only serves requests.
+    equal(requests > 100, true, `requests ${requests}`);
+    equal(intervals >= 15, true, `intervals ${intervals}`);
+    equal(immediates >= 100, true, `immediates ${immediates}`);
+});

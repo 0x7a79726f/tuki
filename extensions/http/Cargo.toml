@@ -15,6 +15,11 @@ hyper-util = { version = "0.1", features = ["tokio", "server-auto"] }
 tokio = { workspace = true, features = ["net", "sync", "rt", "rt-multi-thread", "macros", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 url = "2"
+# Only for model checking the delivery credit: cargo test -p tuki-http --features loom
+loom = { version = "0.7", features = ["futures"], optional = true }
+
+[features]
+loom = ["dep:loom"]
 
 [build-dependencies]
 tuki-transpiler = { path = "../../crates/tuki-transpiler" }

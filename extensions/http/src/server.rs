@@ -10,6 +10,7 @@ use std::{
 };
 
 use crate::body::{IncomingSource, OutgoingBody, RequestCompletion, RequestLifetime};
+use crate::credit::{Credit, CreditGuard};
 use hyper::{
     Request, Response, StatusCode,
     body::{Body, Incoming},
@@ -24,7 +25,7 @@ use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::{TcpListener, TcpStream},
     runtime::{Handle, RuntimeFlavor},
-    sync::{Mutex, Notify, mpsc, oneshot, watch},
+    sync::{Mutex, mpsc, oneshot, watch},
     task::JoinSet,
 };
 use tokio_util::task::AbortOnDropHandle;
@@ -107,94 +108,16 @@ impl Delivery {
             Self::Events(delivery) => {
                 // Events go straight into the event loop's unbounded completion queue. Credit
                 // bounds how many wait there, as the queue's capacity does.
-                delivery.credit.acquire().await;
+                if !delivery.events.is_open() {
+                    return false;
+                }
+                let credit = delivery.credit.acquire().await;
                 delivery.events.send(FetchExchange {
                     exchange,
-                    _credit: CreditGuard(delivery.credit.clone()),
+                    _credit: credit,
                 })
             }
         }
-    }
-}
-
-/// Counts exchanges that JavaScript has not received yet. Unlike a Tokio semaphore,
-/// returning credit takes no lock unless a connection waits for it, so the runtime's
-/// thread and the I/O thread do not contend on every exchange.
-struct Credit {
-    limit: usize,
-    in_flight: AtomicUsize,
-    waiting: AtomicUsize,
-    available: Notify,
-}
-
-impl Credit {
-    fn new(limit: usize) -> Self {
-        Self {
-            limit,
-            in_flight: AtomicUsize::new(0),
-            waiting: AtomicUsize::new(0),
-            available: Notify::new(),
-        }
-    }
-
-    fn try_acquire(&self) -> bool {
-        self.in_flight
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
-                (count < self.limit).then_some(count + 1)
-            })
-            .is_ok()
-    }
-
-    async fn acquire(&self) {
-        // New exchanges queue behind waiting ones, so a connection cannot be passed over
-        // indefinitely while the queue stays full.
-        if self.waiting.load(Ordering::SeqCst) == 0 && self.try_acquire() {
-            return;
-        }
-
-        self.waiting.fetch_add(1, Ordering::SeqCst);
-        let _waiting = WaitingGuard(&self.waiting);
-
-        loop {
-            let available = self.available.notified();
-            tokio::pin!(available);
-            // Register before checking, so a release between the check and the wait still
-            // wakes this connection. A dropped notification passes to the next waiter.
-            available.as_mut().enable();
-
-            if self.try_acquire() {
-                return;
-            }
-
-            available.await;
-        }
-    }
-
-    fn release(&self) {
-        // Sequential consistency orders this decrement and the load of `waiting` against
-        // the waiter's increment and check. Weaker orderings let both sides miss each
-        // other's update, and the waiter would sleep while credit is available.
-        self.in_flight.fetch_sub(1, Ordering::SeqCst);
-
-        if self.waiting.load(Ordering::SeqCst) > 0 {
-            self.available.notify_one();
-        }
-    }
-}
-
-struct WaitingGuard<'a>(&'a AtomicUsize);
-
-impl Drop for WaitingGuard<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-struct CreditGuard(Arc<Credit>);
-
-impl Drop for CreditGuard {
-    fn drop(&mut self) {
-        self.0.release();
     }
 }
 
@@ -627,7 +550,7 @@ fn open_events<'js>(
             // An HTTP/1 connection dispatches one request at a time, so this allows one
             // waiting exchange per connection. A smaller limit makes connections queue
             // for credit while the runtime has capacity, which raises tail latency.
-            credit: Arc::new(Credit::new(max_connections)),
+            credit: Credit::new(max_connections),
             _open: open,
         }));
         async move {

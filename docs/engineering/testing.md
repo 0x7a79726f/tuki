@@ -44,6 +44,16 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 For performance-sensitive changes, also build and test the release binary.
 
+The HTTP server's delivery credit in `extensions/http/src/credit.rs` has Loom models
+that explore thread interleavings. Run them after changing that file:
+
+```bash
+LOOM_MAX_PREEMPTIONS=3 cargo test -p tuki-http --features loom --lib credit
+```
+
+The `loom` feature only replaces the credit's atomics and mutex with Loom's, so it does
+not rebuild LibJS. Without a preemption bound, the models take much longer to run.
+
 ## Tooling and formatting
 
 Use pnpm for JavaScript tooling and dependency management. Keep workspace configuration in
