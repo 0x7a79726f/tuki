@@ -22,7 +22,7 @@ console.log(await request.json());
 console.log(await Response.json({ ok: true }).text());
 ```
 
-Global `fetch()` accepts HTTP(S), `blob:` and `file:` URLs. For HTTP requests it resolves when response headers arrive.
+Global `fetch()` accepts HTTP(S), `data:`, `blob:` and `file:` URLs. For HTTP requests it resolves when response headers arrive.
 Request URLs must be absolute because Tuki has no document base URL. HTTP redirects
 can use relative Location values. HTTP serving is provided separately by [`tuki:http`](../http). The
 request and response header guards do not filter forbidden header names, following
@@ -47,7 +47,7 @@ three redirect modes, method rewriting, cross-origin credential stripping and
 a 20-redirect limit. AbortSignal cancels the exchange and errors the body with
 the original abort reason.
 
-Uploads are buffered before transmission, including ReadableStream bodies. Streaming request bodies require `duplex: 'half'`. There is no browser CORS enforcement, ambient cookie jar, cache, proxy support, data URL support or integrity verification.
+Uploads are buffered before transmission, including ReadableStream bodies. Streaming request bodies require `duplex: 'half'`. There is no browser CORS enforcement, ambient cookie jar, cache, proxy support or integrity verification.
 Nonempty integrity metadata is rejected. Reqwest may remove Content-Encoding
 and Content-Length when decoding. `statusText` uses the canonical reason phrase.
 Transport errors reject `fetch()` with a `TypeError`. HTTP error status codes resolve to a response.
@@ -75,3 +75,7 @@ See [runtime extensions](../../apps/website/content/docs/extensions.mdx).
 ## Local URLs
 
 `fetch(blobURL)` resolves an object URL in its owning runtime, retains its Blob MIME type and streams shared native chunks. Revoked URLs reject new requests. Blob fetch supports GET and single byte ranges. Tuki also supports `file:` URLs for local regular files using GET and HEAD, with single byte ranges for GET. Files stream from disk instead of buffering the entire body. Missing files, unsupported methods and invalid ranges reject with TypeError. HTTP redirects to local schemes remain disallowed. File fetch is a Tuki extension, not Node Fetch parity.
+
+## Data URLs
+
+`data:` URLs support percent-encoded and Base64 payloads. Fetch percent-decodes the body before Base64 decoding, derives the response content type from the URL, and uses `text/plain;charset=US-ASCII` when the media type is missing or invalid. Fragments are excluded from the response body. Malformed URLs and Base64 payloads reject.
