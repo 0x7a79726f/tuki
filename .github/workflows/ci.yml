@@ -47,8 +47,6 @@ jobs:
       - name: Prepare engine manifests for Cargo formatting
         run: python tools/libjs/prepare_sources.py
       - if: ${{ !cancelled() }}
-        run: tuki run format:check
-      - if: ${{ !cancelled() }}
         run: tuki run typecheck
       # The harness self-tests require real Node.js as an independent reference.
       - uses: actions/setup-node@v4
@@ -70,6 +68,14 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
         run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      # Run the formatter with this commit's CLI so worker and event fixes are picked up
+      # before the next Tuki release.
+      - name: Build Tuki for formatting
+        if: ${{ !cancelled() && steps.libjs.outcome == 'success' }}
+        id: format-cli
+        run: cargo build -p tuki-cli
+      - if: ${{ !cancelled() && steps.format-cli.outcome == 'success' }}
+        run: ./target/debug/tuki run format:check
 
   test:
     name: Test (${{ matrix.os }}, ${{ matrix.profile }}, ${{ matrix.features }})

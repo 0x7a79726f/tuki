@@ -194,7 +194,6 @@ export function deepEqual(
                 for (let i = 0; i < secondLength; i++) if (first[i] !== second[i]) return false;
             }
         }
-        }
         if (type === 'Map' || type === 'Set') {
             const map = type === 'Map';
             const size = map ? MapPrototypeGetSize : SetPrototypeGetSize;

@@ -217,11 +217,7 @@ export function serviceArgs(address: unknown, port: unknown): [string, number] {
     return [address as string, p];
 }
 export async function servicePrepared(address: string, port: number) {
-    const nameInfo = result(
-        await dnsLookupService(address, port),
-        'getnameinfo',
-        address,
-    );
+    const nameInfo = result(await dnsLookupService(address, port), 'getnameinfo', address);
     const hostname = nameInfo[0];
     const service = nameInfo[1];
     return { hostname, service };
