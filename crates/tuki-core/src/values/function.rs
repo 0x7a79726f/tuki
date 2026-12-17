@@ -10,7 +10,7 @@ use super::{Ctx, Error, Object, Result, Value, Values};
 pub struct Function<'js> {
     ctx: Ctx<'js>,
     raw: Gc<api::Object>,
-    _root: RootedValue,
+    _root: Option<RootedValue>,
 }
 
 /// The arguments of a native call, read in order.
@@ -39,7 +39,7 @@ impl<'js> Arguments<'js> {
     }
 
     pub fn get(&self, index: usize) -> Value<'js> {
-        Value::from_raw(self.ctx, self.ctx.vm().argument(index))
+        Value::from_call_frame(self.ctx, self.ctx.vm().argument(index))
     }
 
     pub fn len(&self) -> usize {
@@ -55,7 +55,7 @@ impl<'js> Arguments<'js> {
     }
 
     pub fn this(&self) -> Value<'js> {
-        Value::from_raw(self.ctx, self.ctx.vm().this_value())
+        Value::from_call_frame(self.ctx, self.ctx.vm().this_value())
     }
 }
 
@@ -117,12 +117,70 @@ fn invoke_fast_captured<O: super::fast::FastOp>(
     invoke_fast::<O>(vm)
 }
 
+/// The method that an uncurried function calls, kept alive by that function.
+struct Uncurried(Gc<api::Object>);
+
+// SAFETY: The only cell the captures hold is the target, which tracing visits.
+unsafe impl Trace for Uncurried {
+    fn trace<'c>(&'c self, visitor: &mut Visitor<'c>) {
+        self.0.trace(visitor);
+    }
+}
+
+/// Calls the target with the first argument as `this` and the rest as its arguments.
+fn call_uncurried(vm: &Vm, target: &Uncurried) -> ThrowCompletionOr<api::Value> {
+    const INLINE_ARGUMENTS: usize = 8;
+
+    let Some(context) = vm.running_execution_context() else {
+        return vm.throw_completion_with_message(
+            api::ErrorKind::Error,
+            "No running execution context".into(),
+        );
+    };
+    // SAFETY: A native function runs inside its own execution context, which stays alive
+    // until the function returns, longer than this reference is used.
+    let context = unsafe { context.as_ref() };
+    // Only the passed arguments are forwarded. The frame can have more slots than that,
+    // and forwarding them would change arguments.length for the target.
+    let passed = context.passed_argument_count.get() as usize;
+    let arguments = &context.arguments()[..passed];
+    let this = arguments
+        .first()
+        .map_or(api::Value::UNDEFINED, |slot| slot.get());
+    let rest = arguments.get(1..).unwrap_or_default();
+    let function = api::Value::from_object(target.0);
+
+    if rest.len() <= INLINE_ARGUMENTS {
+        let mut values = [api::Value::UNDEFINED; INLINE_ARGUMENTS];
+
+        for (value, slot) in values.iter_mut().zip(rest) {
+            *value = slot.get();
+        }
+
+        return api::call(vm, function, this, &values[..rest.len()]);
+    }
+
+    let values: Vec<_> = rest.iter().map(|slot| slot.get()).collect();
+
+    api::call(vm, function, this, &values)
+}
+
 impl<'js> Function<'js> {
+    /// A function that calls `self` with its first argument as the receiver, like
+    /// `Function.prototype.call.bind(self)`. It does not read `Function.prototype.call`,
+    /// and calls the target directly instead of through a bound function and `call`.
+    pub(crate) fn uncurry_this(&self) -> Result<Function<'js>> {
+        let function =
+            NativeFunction::create_anonymous(self.ctx.vm(), Uncurried(self.raw), call_uncurried, 0);
+
+        Ok(Function::from_raw(self.ctx, function.upcast()))
+    }
+
     pub(crate) fn from_raw(ctx: Ctx<'js>, raw: Gc<api::Object>) -> Self {
         Self {
             ctx,
             raw,
-            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+            _root: Some(RootedValue::new(ctx, api::Value::from_object(raw))),
         }
     }
 

@@ -22,4 +22,6 @@ Preserve microtask checkpoints when batching host tasks.
 
 Recurring timers must not generate an unbounded backlog of completion messages while JavaScript execution is blocked.
 
+Native producers with many results, such as socket reads and server requests, use event sources (`ops::spawn_source`) rather than a promise and a Tokio task per result. The completion queue is unbounded, so a producer must limit how many of its events can wait there, for example with read credit or a counter released when the event is converted.
+
 Changes to scheduling behavior require correctness tests and benchmarks.

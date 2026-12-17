@@ -44,8 +44,15 @@ pub enum TimerKind {
     Immediate,
 }
 
-/// A finished native operation, sent from its Tokio task to the event loop.
-struct Completion(TaskId, Box<dyn AsyncCompletion>);
+/// A message from a Tokio task to the event loop.
+enum Completion {
+    /// A native operation finished and its promise can settle.
+    Settle(TaskId, Box<dyn AsyncCompletion>),
+    /// An event source produced a value for its callback.
+    Event(TaskId, Box<dyn SourceEvent>),
+    /// An event source's future ended. No more events follow from it.
+    SourceEnded(TaskId),
+}
 
 /// A timer's deadline in loop milliseconds, then its arming order, so timers with equal
 /// deadlines run in the order they were armed.
@@ -62,6 +69,8 @@ struct TimerSlot {
 enum PendingKind {
     Timer(TimerKind),
     Async,
+    /// A persistent event source whose callback runs for each event it sends.
+    Source,
     /// The timeout of an `Atomics.waitAsync()` wait, by the engine's wait ID.
     AsyncWaitTimeout(u64),
 }
@@ -198,6 +207,61 @@ impl LoopState {
         let inner = self.0.borrow();
 
         inner.pending.len() > inner.unreferenced
+    }
+}
+
+trait SourceEvent: Send {
+    fn into_value<'js>(self: Box<Self>, ctx: Ctx<'js>) -> values::Result<Value<'js>>;
+}
+
+impl<T> SourceEvent for T
+where
+    T: Send + 'static + for<'js> IntoJs<'js>,
+{
+    fn into_value<'js>(self: Box<Self>, ctx: Ctx<'js>) -> values::Result<Value<'js>> {
+        (*self).into_js(ctx)
+    }
+}
+
+/// Sends events from a native future to the callback of its event source. Events
+/// arrive in the order they were sent, in order with other native completions.
+pub struct EventSender<T> {
+    id: TaskId,
+    tx: mpsc::UnboundedSender<Completion>,
+    _event: std::marker::PhantomData<fn(T)>,
+}
+
+impl<T> Clone for EventSender<T> {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id,
+            tx: self.tx.clone(),
+            _event: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<T> EventSender<T>
+where
+    T: Send + 'static + for<'js> IntoJs<'js>,
+{
+    /// Queue an event for the callback. Returns false once the runtime has stopped.
+    pub fn send(&self, event: T) -> bool {
+        self.tx
+            .send(Completion::Event(self.id, Box::new(event)))
+            .is_ok()
+    }
+}
+
+/// Reports the end of an event source, including when its future is dropped.
+struct SourceGuard {
+    id: TaskId,
+    tx: mpsc::UnboundedSender<Completion>,
+}
+
+impl Drop for SourceGuard {
+    fn drop(&mut self) {
+        let _ = self.tx.send(Completion::SourceEnded(self.id));
     }
 }
 
@@ -729,7 +793,7 @@ impl EventLoop {
                 ctx.vm().timeout_async_wait(wait);
                 return Ok(());
             }
-            PendingKind::Async => return Ok(()),
+            PendingKind::Async | PendingKind::Source => return Ok(()),
         };
         let context = if matches!(kind, TimerKind::Interval(_)) {
             host.task_contexts.borrow().get(&id).copied()
@@ -772,7 +836,15 @@ impl EventLoop {
     }
 
     fn settle(&self, ctx: Ctx<'_>, completion: Completion) -> Result<()> {
-        let Completion(id, result) = completion;
+        let (id, result) = match completion {
+            Completion::Settle(id, result) => (id, result),
+            Completion::Event(id, event) => return self.dispatch_event(ctx, id, event),
+            Completion::SourceEnded(id) => {
+                Self::release_source(ctx, &self.state, id)?;
+
+                return Ok(());
+            }
+        };
         let host = HostState::get(ctx.vm())?;
         let Some(pending) = self.state.0.borrow_mut().remove(id) else {
             // A stale completion from a cancelled task.
@@ -793,6 +865,69 @@ impl EventLoop {
         result
             .settle(ctx, Promise::from_raw(ctx, promise))
             .map_err(|error| exception(ctx, error))
+    }
+
+    /// Run an event source's callback with one event, in the context it was opened in.
+    fn dispatch_event(&self, ctx: Ctx<'_>, id: TaskId, event: Box<dyn SourceEvent>) -> Result<()> {
+        let host = HostState::get(ctx.vm())?;
+        let open = matches!(
+            self.state.0.borrow().pending.get(&id),
+            Some(PendingTask {
+                kind: PendingKind::Source,
+                ..
+            })
+        );
+
+        if !open {
+            // An event that was queued before its source was closed.
+            return Ok(());
+        }
+
+        let Some(callback) = host.sources.borrow().get(&id).copied() else {
+            return Ok(());
+        };
+        let context = host.task_contexts.borrow().get(&id).copied();
+        let _guard = host.enter_context(context);
+        let callback = Function::from_raw(ctx, callback);
+        let result = event
+            .into_value(ctx)
+            .and_then(|value| callback.call(ctx.undefined(), &[value]));
+
+        if let Err(error) = result {
+            handle_exception(ctx, error, "uncaughtException")?;
+        }
+
+        Ok(())
+    }
+
+    /// Forget an event source and release its callback. Unknown IDs are ignored.
+    fn release_source(ctx: Ctx<'_>, state: &LoopState, id: TaskId) -> values::Result<()> {
+        let removed = {
+            let mut inner = state.0.borrow_mut();
+            let is_source = matches!(
+                inner.pending.get(&id),
+                Some(PendingTask {
+                    kind: PendingKind::Source,
+                    ..
+                })
+            );
+
+            if is_source { inner.remove(id) } else { None }
+        };
+        let Some(task) = removed else {
+            return Ok(());
+        };
+
+        if let Some(handle) = task.handle {
+            handle.abort();
+        }
+
+        let host = HostState::get(ctx.vm())?;
+
+        host.sources.borrow_mut(ctx.vm()).remove(&id);
+        host.task_contexts.borrow_mut(ctx.vm()).remove(&id);
+
+        Ok(())
     }
 
     /// Drive the entrypoint's evaluation and all host work it schedules.
@@ -1101,7 +1236,9 @@ impl EventLoop {
         let Some(task) = inner.pending.get_mut(&id) else {
             return Ok(());
         };
-        if !matches!(task.kind, PendingKind::Async) || task.referenced == referenced {
+        if !matches!(task.kind, PendingKind::Async | PendingKind::Source)
+            || task.referenced == referenced
+        {
             return Ok(());
         }
         task.referenced = referenced;
@@ -1162,6 +1299,66 @@ impl EventLoop {
         );
 
         Ok((promise, id))
+    }
+}
+
+impl EventLoop {
+    /// Open an event source. `start` receives the sender and returns the future that
+    /// produces events. `callback` runs on the runtime's thread for each event, in the
+    /// async context that was current here. The source stays open until its future
+    /// ends or it is closed.
+    pub(crate) fn spawn_source_op<'js, T, F, Fut>(
+        ctx: Ctx<'js>,
+        callback: Function<'js>,
+        referenced: bool,
+        start: F,
+    ) -> values::Result<TaskId>
+    where
+        T: Send + 'static + for<'a> IntoJs<'a>,
+        F: FnOnce(EventSender<T>) -> Fut,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        ctx.ensure_same_vm(callback.ctx())?;
+
+        let runtime = tokio::runtime::Handle::try_current()
+            .map_err(|_| Error::message("No active Tokio runtime"))?;
+        let state = host::event_loop(ctx)?;
+        let host = HostState::get(ctx.vm())?;
+        let id = state.next_id()?;
+        let tx = state.0.borrow().tx.clone();
+        let guard = SourceGuard { id, tx: tx.clone() };
+        let future = start(EventSender {
+            id,
+            tx,
+            _event: std::marker::PhantomData,
+        });
+        let handle = runtime.spawn(async move {
+            let _guard = guard;
+
+            future.await;
+        });
+
+        host.sources.borrow_mut(ctx.vm()).insert(id, callback.raw());
+        host.capture_task_context(ctx.vm(), id);
+        state.0.borrow_mut().insert(
+            id,
+            PendingTask {
+                kind: PendingKind::Source,
+                timer: None,
+                handle: Some(handle),
+                referenced,
+            },
+        );
+
+        Ok(id)
+    }
+
+    /// Close an event source. Its future is cancelled and events it already sent are
+    /// discarded. Unknown and ended sources are ignored.
+    pub(crate) fn close_source(ctx: Ctx<'_>, id: TaskId) -> values::Result<()> {
+        let state = host::event_loop(ctx)?;
+
+        Self::release_source(ctx, &state, id)
     }
 }
 
@@ -1343,7 +1540,7 @@ impl CompletionGuard {
     fn complete(mut self, result: Box<dyn AsyncCompletion>) {
         self.completed = true;
 
-        let _ = self.tx.send(Completion(self.id, result));
+        let _ = self.tx.send(Completion::Settle(self.id, result));
     }
 }
 
@@ -1353,7 +1550,7 @@ impl Drop for CompletionGuard {
             let result: std::result::Result<(), String> =
                 Err("Asynchronous operation terminated".into());
 
-            let _ = self.tx.send(Completion(self.id, Box::new(result)));
+            let _ = self.tx.send(Completion::Settle(self.id, Box::new(result)));
         }
     }
 }

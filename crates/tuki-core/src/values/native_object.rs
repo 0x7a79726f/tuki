@@ -19,7 +19,7 @@ use super::{Ctx, Error, FromJs, Result, Value};
 pub struct NativeObject<'js, T: 'static> {
     ctx: Ctx<'js>,
     raw: Gc<api::Object>,
-    _root: RootedValue,
+    _root: Option<RootedValue>,
     _data: PhantomData<&'js T>,
 }
 
@@ -63,7 +63,7 @@ impl<'js, T: 'static> NativeObject<'js, T> {
         Ok(Self {
             ctx,
             raw: function.upcast(),
-            _root: RootedValue::new(ctx, api::Value::from_object(function)),
+            _root: Some(RootedValue::new(ctx, api::Value::from_object(function))),
             _data: PhantomData,
         })
     }

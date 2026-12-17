@@ -1,5 +1,8 @@
 declare module 'tuki:core/ops' {
     export function getAsyncContext(): object | undefined;
+    export function uncurryThis<T extends Function>(
+        target: T,
+    ): (receiver: unknown, ...args: any[]) => any;
     export function setAsyncContext(context: object | undefined): void;
     export function enqueueMicrotask(callback: () => void): void;
 

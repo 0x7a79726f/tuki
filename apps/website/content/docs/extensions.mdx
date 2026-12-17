@@ -299,6 +299,32 @@ can clone an `Arc` from state and call `engine::ops::spawn(ctx, future)`. The or
 future producing `Result`. Context-bound values never enter Tokio tasks. Results
 and failures settle promises on the owning runtime thread.
 
+Native work that produces many results, such as reads from a socket, can use an event
+source instead of one promise per result. `ops::spawn_source(ctx, callback, referenced,
+start)` passes an `EventSender<T>` to `start`, which returns the future that produces
+events. The future runs on Tokio and may hand the sender to other tasks or threads.
+Each `send(event)` converts the event with `IntoJs` on the runtime thread and calls
+`callback` with it, in the async context that was current when the source opened.
+The runtime runs a microtask checkpoint after each event, and an exception from the
+callback is reported like any uncaught exception. The source ends when its future
+returns or when `ops::close_source(ctx, id)` closes it. Closing discards events that the
+callback has not received yet. `ops::set_referenced` decides whether an open source
+keeps the runtime alive.
+
+```rust
+#[op]
+fn ticks<'js>(ctx: Ctx<'js>, callback: Function<'js>, count: u32) -> Result<TaskId> {
+    ops::spawn_source(ctx, callback, true, move |events| async move {
+        for index in 0..count {
+            if !events.send(index) {
+                // The runtime has stopped.
+                return;
+            }
+        }
+    })
+}
+```
+
 Generated macros resolve the core package through Cargo metadata, including renamed
 dependencies. They reference core's public `values` module and scheduling entry
 point. Extension authors do not need access to event-loop internals. Timer bindings

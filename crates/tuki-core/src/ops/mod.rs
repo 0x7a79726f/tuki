@@ -2,12 +2,13 @@ use std::{fmt::Display, future::Future};
 
 use tuki_macros::generate_ops_module;
 
-use crate::values::{Ctx, IntoJs, Promise, Result};
+use crate::values::{Ctx, Function, IntoJs, Promise, Result};
 
 mod async_context;
 mod dom_exception;
 mod microtasks;
 mod modules;
+mod primordials;
 mod stack;
 use async_context::{get_async_context, set_async_context};
 use dom_exception::register_dom_exception;
@@ -19,6 +20,7 @@ use modules::{
     module_format, module_hooked_identity, register_module_hooks, register_webassembly_loader,
     strip_typescript_types,
 };
+use primordials::uncurry_this;
 use stack::{
     capture_stack_frames, map_stack_frames, set_source_map_support, source_map_id,
     source_map_payload, source_map_support, stack_frames,
@@ -55,6 +57,7 @@ generate_ops_module!(
         source_map_id,
         source_map_payload,
         register_dom_exception,
+        uncurry_this,
     ],
     name = CoreOps
 );
@@ -82,6 +85,34 @@ where
     E: Display + Send + 'static,
 {
     crate::runtime::event_loop::EventLoop::spawn_tracked_op(ctx, future, referenced)
+}
+
+pub use crate::runtime::event_loop::EventSender;
+
+/// Open a persistent event source for native work that produces many results, such as
+/// reads from a socket. `start` receives the sender and returns an owned future that
+/// runs on Tokio. `callback` runs on the runtime's thread with each event, in the async
+/// context that is current when the source opens. Unlike [`spawn`], an event creates no
+/// promise or task. The source ends when its future returns or [`close_source`] closes
+/// it. [`set_referenced`] changes whether it keeps the event loop alive.
+pub fn spawn_source<'js, T, F, Fut>(
+    ctx: Ctx<'js>,
+    callback: Function<'js>,
+    referenced: bool,
+    start: F,
+) -> Result<crate::scheduling::TaskId>
+where
+    T: Send + 'static + for<'a> IntoJs<'a>,
+    F: FnOnce(EventSender<T>) -> Fut,
+    Fut: Future<Output = ()> + Send + 'static,
+{
+    crate::runtime::event_loop::EventLoop::spawn_source_op(ctx, callback, referenced, start)
+}
+
+/// Close an event source and cancel its future. Events it sent but the callback has
+/// not received yet are discarded. Unknown and ended sources are ignored.
+pub fn close_source(ctx: Ctx<'_>, id: crate::scheduling::TaskId) -> Result<()> {
+    crate::runtime::event_loop::EventLoop::close_source(ctx, id)
 }
 
 /// Change only the reference status of a pending asynchronous operation.

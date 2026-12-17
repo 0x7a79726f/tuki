@@ -293,3 +293,48 @@ fn native_state_destructors_run_on_the_owner_thread() {
 
     assert_eq!(dropped.get(), 20_000);
 }
+
+fn call_for_array<'js>(function: &Function<'js>, arguments: &[Value<'js>]) -> Object<'js> {
+    function
+        .call(function.ctx().undefined(), arguments)
+        .unwrap()
+        .as_object()
+        .unwrap()
+}
+
+#[test]
+fn uncurried_functions_forward_the_receiver_and_only_passed_arguments() {
+    let engine = Engine::new().unwrap();
+
+    engine.with(|ctx| {
+        let source: Vec<u16> =
+            "'use strict'; (function (a, b, c) { return [this, arguments.length, a, b, c]; })"
+                .encode_utf16()
+                .collect();
+        let target = Function::from_js(ctx, ctx.evaluate_script(&source).unwrap()).unwrap();
+        let uncurried = target.uncurry_this().unwrap();
+        let receiver = Object::new(ctx).unwrap().as_value();
+
+        // Fewer arguments than the target declares: the missing ones stay absent.
+        let result = call_for_array(&uncurried, &[receiver.clone(), ctx.number(1.0)]);
+
+        assert!(result.get::<Value>("0").unwrap().strict_equals(&receiver));
+        assert_eq!(result.get::<f64>("1").unwrap(), 1.0);
+        assert_eq!(result.get::<f64>("2").unwrap(), 1.0);
+        assert!(result.get::<Value>("3").unwrap().is_undefined());
+
+        // No receiver at all.
+        let result = call_for_array(&uncurried, &[]);
+
+        assert!(result.get::<Value>("0").unwrap().is_undefined());
+        assert_eq!(result.get::<f64>("1").unwrap(), 0.0);
+
+        // More arguments than fit in the inline buffer.
+        let mut arguments = vec![receiver.clone()];
+        arguments.extend((0..12).map(|index| ctx.number(f64::from(index))));
+        let result = call_for_array(&uncurried, &arguments);
+
+        assert_eq!(result.get::<f64>("1").unwrap(), 12.0);
+        assert_eq!(result.get::<f64>("4").unwrap(), 2.0);
+    });
+}

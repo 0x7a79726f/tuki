@@ -166,11 +166,24 @@ impl<'js> Value<'js> {
         }
     }
 
-    fn with_root(ctx: Ctx<'js>, raw: api::Value, root: RootedValue) -> Self {
+    /// A value that the running native call's execution context keeps alive, such as
+    /// one of its arguments. LibJS traces every context on the execution context stack,
+    /// including in precise collections, and a `Value<'js>` cannot outlive the call. The
+    /// value is rooted only when something needs a root that can outlive the call, such
+    /// as a `Persistent`.
+    pub(crate) fn from_call_frame(ctx: Ctx<'js>, raw: api::Value) -> Self {
         Self {
             ctx,
             raw,
-            _root: Some(root),
+            _root: None,
+        }
+    }
+
+    fn with_root(ctx: Ctx<'js>, raw: api::Value, root: Option<RootedValue>) -> Self {
+        Self {
+            ctx,
+            raw,
+            _root: root,
         }
     }
 
@@ -297,7 +310,7 @@ impl<'js> Value<'js> {
         self.raw.is_object().then(|| Object {
             ctx: self.ctx,
             raw: self.raw.as_object(),
-            _root: self.root(),
+            _root: self._root.clone(),
         })
     }
 
@@ -416,7 +429,7 @@ impl<'js> Value<'js> {
 pub struct Object<'js> {
     ctx: Ctx<'js>,
     raw: Gc<api::Object>,
-    _root: RootedValue,
+    _root: Option<RootedValue>,
 }
 
 impl<'js> Object<'js> {
@@ -424,7 +437,7 @@ impl<'js> Object<'js> {
         Self {
             ctx,
             raw,
-            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+            _root: Some(RootedValue::new(ctx, api::Value::from_object(raw))),
         }
     }
 
@@ -858,7 +871,7 @@ pub enum PromiseStatus {
 pub struct Promise<'js> {
     ctx: Ctx<'js>,
     raw: Gc<RawPromise>,
-    _root: RootedValue,
+    _root: Option<RootedValue>,
 }
 
 impl<'js> Promise<'js> {
@@ -866,7 +879,7 @@ impl<'js> Promise<'js> {
         Self {
             ctx,
             raw,
-            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+            _root: Some(RootedValue::new(ctx, api::Value::from_object(raw))),
         }
     }
 
@@ -953,7 +966,7 @@ impl<'js> Promise<'js> {
 pub struct Uint8Array<'js> {
     ctx: Ctx<'js>,
     raw: Gc<TypedArrayBase>,
-    _root: RootedValue,
+    _root: Option<RootedValue>,
 }
 
 impl<'js> Uint8Array<'js> {
@@ -971,7 +984,7 @@ impl<'js> Uint8Array<'js> {
         Self {
             ctx,
             raw,
-            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+            _root: Some(RootedValue::new(ctx, api::Value::from_object(raw))),
         }
     }
 
@@ -1019,7 +1032,7 @@ impl<'js> Uint8Array<'js> {
 pub struct ArrayBuffer<'js> {
     ctx: Ctx<'js>,
     raw: Gc<RawArrayBuffer>,
-    _root: RootedValue,
+    _root: Option<RootedValue>,
 }
 
 impl<'js> ArrayBuffer<'js> {
@@ -1034,7 +1047,7 @@ impl<'js> ArrayBuffer<'js> {
         Self {
             ctx,
             raw,
-            _root: RootedValue::new(ctx, api::Value::from_object(raw)),
+            _root: Some(RootedValue::new(ctx, api::Value::from_object(raw))),
         }
     }
 
@@ -1140,7 +1153,7 @@ impl<'js> ArrayBuffer<'js> {
         Ok(Self {
             ctx,
             raw: buffer,
-            _root: RootedValue::new(ctx, api::Value::from_object(buffer)),
+            _root: Some(RootedValue::new(ctx, api::Value::from_object(buffer))),
         })
     }
 

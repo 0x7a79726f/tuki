@@ -151,6 +151,8 @@ pub(crate) struct HostState {
     /// Optional host lifecycle dispatcher, registered by the embedding extension.
     pub lifecycle: Cell<Option<Gc<Object>>>,
     pub timers: GcRefCell<HashMap<TaskId, Gc<Object>>>,
+    /// Callbacks of open event sources.
+    pub sources: GcRefCell<HashMap<TaskId, Gc<Object>>>,
     pub promises: GcRefCell<HashMap<TaskId, Gc<Promise>>>,
     /// Module records by canonical identity. LibJS requires the same record for every
     /// load of an identity, and records cannot be unloaded.
@@ -187,6 +189,7 @@ unsafe impl Trace for HostState {
         self.handled_rejections.trace(visitor);
         self.lifecycle.trace(visitor);
         self.timers.trace(visitor);
+        self.sources.trace(visitor);
         self.promises.trace(visitor);
         self.modules.trace(visitor);
         self.facades.trace(visitor);
@@ -217,6 +220,7 @@ impl HostState {
             handled_rejections: GcRefCell::default(),
             lifecycle: Cell::new(None),
             timers: GcRefCell::default(),
+            sources: GcRefCell::default(),
             promises: GcRefCell::default(),
             modules: GcRefCell::default(),
             facades: GcRefCell::default(),
@@ -301,6 +305,7 @@ impl HostState {
         self.rejections.borrow_mut(vm).clear();
         self.handled_rejections.borrow_mut(vm).clear();
         self.timers.borrow_mut(vm).clear();
+        self.sources.borrow_mut(vm).clear();
         self.promises.borrow_mut(vm).clear();
         self.task_contexts.borrow_mut(vm).clear();
     }

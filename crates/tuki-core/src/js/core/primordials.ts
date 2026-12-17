@@ -1,6 +1,10 @@
 import { DOMException, QuotaExceededError } from 'tuki:core/dom-exception';
+import { uncurryThis as nativeUncurryThis } from 'tuki:core/ops';
 
-const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+// Calls the method with the first argument as `this`, like
+// `Function.prototype.call.bind(method)`. A native function calls the method directly,
+// which in LibJS costs much less than a bound function calling `call`.
+const uncurryThis: (method: any) => any = nativeUncurryThis;
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 const promiseWithResolvers: typeof Promise.withResolvers = Promise.withResolvers.bind(Promise);

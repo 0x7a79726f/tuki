@@ -149,7 +149,11 @@ impl Persistent {
     pub fn value<'js>(&self, ctx: Ctx<'js>) -> Result<Value<'js>> {
         // The persistent handle already owns a revocable root. Sharing it keeps
         // the restored value alive without registering another root per access.
-        Ok(Value::with_root(ctx, self.0.value(ctx)?, self.0.clone()))
+        Ok(Value::with_root(
+            ctx,
+            self.0.value(ctx)?,
+            Some(self.0.clone()),
+        ))
     }
 }
 
