@@ -660,12 +660,19 @@ Tuki has no inspector backend, so no debugger can listen or attach. `node:inspec
 ## HTTP server connections
 
 `node:http` servers reuse HTTP/1.1 connections unless the request or response asks to
-close them. The server finishes the response and drains the request body before starting
-the next exchange. `keepAliveTimeout` controls idle connections. `closeIdleConnections()`
-closes idle sockets, and `server.close()` closes idle connections while waiting for active
-responses. These behaviors do not imply full Node HTTP compatibility.
+close them. The next exchange starts after the response finishes and the request body has
+been received. Like Node, the server discards a request body that the handler never reads,
+but a body the handler started reading must be read to the end. `keepAliveTimeout`
+controls idle connections. `closeIdleConnections()` closes idle sockets, and
+`server.close()` closes idle connections while waiting for active responses. These
+behaviors do not imply full Node HTTP compatibility.
 
-Calling `response.destroy()` closes its socket, including when no error is supplied.
+After a response finishes, the request emits 'end' and 'close' and the response emits
+'close', in Node's order. If the connection is lost first, the request emits 'aborted' and
+both messages emit 'close'.
+
+Calling `response.destroy()` before the response finishes closes its socket, including
+when no error is supplied.
 For an unsent response completed with `end(data)`, Tuki infers `Content-Length` from
 the encoded bytes unless framing was specified explicitly. Streaming writes keep
 their existing chunked framing and backpressure.

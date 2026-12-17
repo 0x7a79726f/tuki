@@ -149,6 +149,14 @@ function renderPrimitiveHeader(frame: Framing, key: string, name: string, value:
 
     return name + ': ' + value + '\r\n';
 }
+// Node emits 'close' on a server response that finished or lost its connection without
+// calling _destroy(), which would close a connection that is kept alive.
+function emitResponseClose(response: any): void {
+    if (response.destroyed) return;
+    response.destroyed = true;
+    response.closed = true;
+    response.emit('close');
+}
 const asError = (error: any) => (error instanceof Error ? error : new Error(String(error)));
 
 // Message classes assign their properties in the constructor, like Node, because LibJS
@@ -170,8 +178,12 @@ export class IncomingMessage extends Readable {
     declare statusCode: number | undefined;
     declare statusMessage: string | undefined;
     declare _resume: () => void;
+    declare _consuming: boolean;
+    declare _dumped: boolean;
     constructor(socket: any) {
-        super({ autoDestroy: false });
+        super();
+        // Like Node, the parser fills the buffer, so construction must not call _read().
+        this._readableState.readingMore = true;
         this.socket = socket;
         this.connection = socket;
         this.httpVersion = '1.1';
@@ -188,9 +200,24 @@ export class IncomingMessage extends Readable {
         this.statusCode = undefined;
         this.statusMessage = undefined;
         this._resume = noop;
+        this._consuming = false;
+        this._dumped = false;
     }
     _read() {
+        if (!this._consuming) {
+            this._readableState.readingMore = false;
+            this._consuming = true;
+        }
         this._resume();
+    }
+    // Discards a message nobody reads, so that it still emits 'end' and 'close' and its
+    // connection can carry the next one.
+    _dump() {
+        if (this._dumped) return;
+        this._dumped = true;
+        this.removeAllListeners('data');
+        if (this.complete && !this.destroyed && this.readableLength === 0) this.read(0);
+        else this.resume();
     }
     setTimeout(ms: number, callback?: Function): this {
         if (callback) this.on('timeout', callback);
@@ -198,12 +225,13 @@ export class IncomingMessage extends Readable {
         return this;
     }
     _destroy(error: any, callback: Function) {
-        if (!this.complete) {
+        if (!this.readableEnded || !this.complete) {
             this.aborted = true;
             this.emit('aborted');
-            this.socket?.destroy?.();
         }
-        callback(error);
+        if (this.aborted && this.socket && !this.socket.destroyed) this.socket.destroy?.(error);
+        // Like Node, a message reports its error only to an 'error' listener.
+        callback(this.listenerCount('error') === 0 ? undefined : error);
     }
 }
 function incoming(
@@ -255,9 +283,13 @@ export class OutgoingMessage extends Writable {
         this.expected = undefined;
         this.written = 0;
         this.outgoingTrailers = [];
-        this.on('finish', () => {
-            this.finished = true;
-        });
+    }
+    end(chunk?: any, encoding?: any, callback?: any): this {
+        super.end(chunk, encoding, callback);
+        // Like Node, `finished` reports that end() was called, before 'finish' is emitted.
+        this.finished = true;
+
+        return this;
     }
     // Node's rendered header block, or null before the headers are committed.
     // Middleware such as `compression` checks it to decide whether to send headers.
@@ -660,6 +692,8 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
         });
         if (server.timeout) socket.setTimeout(server.timeout);
         let current: IncomingMessage | undefined;
+        // The request whose response has not finished. Losing the connection aborts it.
+        let unanswered: IncomingMessage | undefined;
         let activeResponse: ServerResponse | undefined;
         let responseComplete = false;
         let responded = false;
@@ -710,6 +744,7 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                 SetPrototypeDelete(idleSockets, socket);
                 socket.setTimeout(server.timeout);
                 current = req;
+                unanswered = req;
                 req._resume = () => {
                     if (current === req && !req.complete) p.resume();
                 };
@@ -729,9 +764,17 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
                 res._onDone(() => {
                     responded = true;
                     responseComplete = true;
-                    // Drain an unread request body before reusing its connection.
-                    if (!req.complete) req.resume();
                     finishExchange();
+                });
+                // Registered before user listeners, like Node's resOnFinish().
+                res.on('finish', () => {
+                    if (unanswered === req) unanswered = undefined;
+                    // Pull an unread request off the wire, so that it ends and closes and
+                    // its connection can carry the next one.
+                    if (!req._consuming && !req._readableState.resumeScheduled) req._dump();
+                    res.socket = null;
+                    res.connection = null;
+                    nextTick(emitResponseClose, res);
                 });
                 res.on('error', () => socket.destroy());
                 if (
@@ -774,7 +817,12 @@ export function setupServer(server: any, opts: any, listener?: Function, secure 
         });
         socket.once('close', () => {
             parser.detach();
-            if (current && !current.complete) current.destroy();
+            if (unanswered !== undefined) {
+                unanswered.destroy(httpError('ECONNRESET', 'aborted'));
+                unanswered = undefined;
+            }
+            if (activeResponse !== undefined && activeResponse.socket === socket)
+                emitResponseClose(activeResponse);
         });
     });
 }
