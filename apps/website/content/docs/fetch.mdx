@@ -3,7 +3,7 @@ title: Fetch
 description: Send HTTP requests and consume response bodies.
 ---
 
-Use `fetch()` with HTTP, HTTPS, runtime-local `blob:` or `file:` URLs. It resolves after the response headers arrive.
+Use `fetch()` with HTTP, HTTPS, `data:` URLs, or runtime-local `blob:` and `file:` URLs. It resolves after the response headers arrive.
 Read or cancel the body to release its connection resources.
 
 ```js
@@ -60,7 +60,7 @@ that cannot be parsed as trust anchors are skipped.
 ## Limits
 
 There is no browser CORS enforcement, ambient cookie jar, browser cache or proxy support.
-Other URL schemes are not supported. Nonempty integrity metadata is rejected.
+Other URL schemes are not supported. `data:` URLs support percent-encoded and Base64 payloads. Nonempty integrity metadata is rejected.
 FormData does not accept DOM forms. Fetch objects cannot be structured-cloned.
 
 The standard runtime includes the `fetch` Cargo feature. Minimal embedders register
@@ -70,3 +70,7 @@ See [runtime extensions](/docs/extensions) and the [HTTP server](/docs/http).
 ### Local URL fetching
 
 Fetch accepts runtime-local `blob:` object URLs and `file:` URLs for regular local files. Object URL responses retain the Blob content type and length. An untyped Blob gives an empty `Content-Type` header, as the Fetch standard specifies. File responses stream from disk with an inferred content type. Blob URLs support GET, and file URLs support GET and HEAD. Single byte ranges are supported for GET. Revoked URLs, missing files, unsupported methods and invalid ranges reject. HTTP(S) redirects cannot redirect into either local scheme. File fetching is a Tuki extension.
+
+### Data URLs
+
+`fetch()` accepts `data:` URLs with percent-encoded or Base64 payloads. It percent-decodes the body before Base64 decoding, infers the response `Content-Type` from the URL, and uses `text/plain;charset=US-ASCII` when the media type is missing or invalid. Fragments are excluded from the response body. Malformed URLs and Base64 payloads reject with a `TypeError`.
