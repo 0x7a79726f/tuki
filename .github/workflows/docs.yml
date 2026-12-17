@@ -61,7 +61,7 @@ jobs:
         if: steps.check.outputs.enabled == 'true'
         uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # v0.1.1
         with:
-          tuki-version: '0.1.4'
+          tuki-version: '0.1.6'
       - name: Set up standalone pnpm
         if: steps.check.outputs.enabled == 'true'
         uses: pnpm/action-setup@v4

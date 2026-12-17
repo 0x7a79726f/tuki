@@ -38,7 +38,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # v0.1.1
         with:
-          tuki-version: '0.1.4'
+          tuki-version: '0.1.6'
       - name: Select suites and shards
         id: matrix
         env:
@@ -82,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # v0.1.1
         with:
-          tuki-version: '0.1.4'
+          tuki-version: '0.1.6'
       # npm comparisons and benchmarks need an independent Node.js reference.
       - uses: actions/setup-node@v4
         if: matrix.suite == 'npm' || matrix.suite == 'benchmark'
@@ -225,7 +225,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: tukijs/setup-tuki@f88770811893db2776ea2ab6adcfeb77206fd0d6 # v0.1.1
         with:
-          tuki-version: '0.1.4'
+          tuki-version: '0.1.6'
       - uses: actions/download-artifact@v4
         with:
           pattern: compatibility-results-*
