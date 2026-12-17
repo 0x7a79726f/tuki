@@ -67,6 +67,8 @@ const {
     Uint8Array,
     MathMin,
     NumberIsInteger,
+    NumberIsNaN,
+    NumberParseInt,
     RangeError,
     Error,
     TypeError,
@@ -170,7 +172,8 @@ function initStream(stream, options) {
                     destroy?.();
                 } else if (error) stream.destroy(error);
                 else {
-                    stream._readableState && scheduleRead(stream);
+                    const readable = stream._readableState;
+                    if (readable?.needReadable) maybeReadMore(stream, readable);
                     stream._writableState && writeNext(stream);
                 }
             };
@@ -239,9 +242,10 @@ class StreamImpl extends Emitter {
             if (done) return;
             done = true;
             if (failure != null) this.errored = failure;
+            // Like Node, only an error that _destroy() passes on is emitted.
             schedule(() => {
                 this.closed = true;
-                if (this.errored != null) this.emit('error', this.errored);
+                if (failure != null) this.emit('error', failure);
                 if (this._emitClose) this.emit('close');
             });
         };
@@ -365,9 +369,16 @@ class ReadableState {
     // queued rather than emitted synchronously, as in Node.
     declare sync: boolean;
     declare flowing: boolean | null;
-    declare scheduled: boolean;
+    // These follow the fields of the same names in Node's ReadableState.
+    declare needReadable: boolean;
+    declare emittedReadable: boolean;
+    declare readableListening: boolean;
+    declare resumeScheduled: boolean;
+    declare paused: boolean | null;
+    declare readingMore: boolean;
     declare endScheduled: boolean;
-    declare readableScheduled: boolean;
+    // 'readable' for the end of the stream, skipped because nobody was listening.
+    declare eofReadablePending: boolean;
     declare didRead: boolean;
     declare decoder: any;
     declare encoding: string | null;
@@ -387,9 +398,14 @@ class ReadableState {
         this.reading = false;
         this.sync = true;
         this.flowing = null;
-        this.scheduled = false;
+        this.needReadable = false;
+        this.emittedReadable = false;
+        this.readableListening = false;
+        this.resumeScheduled = false;
+        this.paused = null;
+        this.readingMore = false;
         this.endScheduled = false;
-        this.readableScheduled = false;
+        this.eofReadablePending = false;
         this.didRead = false;
         this.decoder = null;
         this.encoding = null;
@@ -422,47 +438,85 @@ function initReadable(stream, options) {
     if (typeof options.read === 'function') stream._read = options.read;
     if (options.encoding) stream.setEncoding(options.encoding);
 }
-function notifyReadable(stream) {
+// The functions below follow Node's lib/internal/streams/readable.js, so _read() calls,
+// 'data' and 'readable' events happen in the same order as in Node.
+function canPushMore(s): boolean {
+    return !s.ended && (s.length < s.highWaterMark || s.length === 0);
+}
+function emitReadable(stream) {
     const s = stream._readableState;
-    // Only listeners observe 'readable', and on('readable') notifies a new listener about
-    // data that is already queued, so there is no need to schedule the event without one.
-    if (s.readableScheduled || stream.destroyed || stream.listenerCount('readable') === 0) return;
-    s.readableScheduled = true;
+    s.needReadable = false;
+    if (s.emittedReadable) return;
+    s.emittedReadable = true;
+    schedule(() => emitReadableNow(stream));
+}
+function emitReadableNow(stream) {
+    const s = stream._readableState;
+    if (!stream.destroyed && !stream.errored && (s.length || s.ended)) {
+        stream.emit('readable');
+        s.emittedReadable = false;
+    }
+    // A paused stream below its high-water mark needs another 'readable' event later.
+    // A flowing stream is driven by flow() instead.
+    if (!s.flowing && !s.ended && s.length <= s.highWaterMark) s.needReadable = true;
+    flow(stream);
+}
+function flow(stream) {
+    const s = stream._readableState;
+    while (s.flowing && stream.read() !== null);
+}
+// Reads ahead until the buffer reaches the high-water mark, after the current tick.
+function maybeReadMore(stream, s) {
+    if (s.readingMore || s.reading || !stream._constructed) return;
+    s.readingMore = true;
     schedule(() => {
-        s.readableScheduled = false;
-        if (!stream.destroyed && (s.length || s.ended)) stream.emit('readable');
+        while (
+            !s.reading &&
+            !s.ended &&
+            (s.length < s.highWaterMark || (s.flowing && s.length === 0))
+        ) {
+            const length = s.length;
+            stream.read(0);
+            if (length === s.length) break;
+        }
+        s.readingMore = false;
     });
 }
 function endReadable(stream) {
     const s = stream._readableState;
-    if (s.endScheduled || s.endEmitted || !s.ended || s.length !== 0) return;
+    if (s.endEmitted || s.endScheduled) return;
+    s.ended = true;
     s.endScheduled = true;
     schedule(() => {
         s.endScheduled = false;
-        if (stream.destroyed || s.endEmitted || s.length !== 0) return;
+        if (stream.destroyed || stream.errored || s.endEmitted || s.length !== 0) return;
         s.endEmitted = true;
         stream.emit('end');
         autoDestroy(stream);
     });
 }
-function requestRead(stream) {
-    const s = stream._readableState;
-    if (
-        !stream._constructed ||
-        stream.destroyed ||
-        s.ended ||
-        s.reading ||
-        (s.length > 0 && s.length >= s.highWaterMark)
-    )
-        return;
-    s.reading = true;
-    s.sync = true;
-    try {
-        stream._read(s.highWaterMark);
-    } catch (error) {
-        stream.destroy(error);
+function onEofChunk(stream, s) {
+    if (s.ended) return;
+    if (s.decoder) {
+        const tail = s.decoder.end();
+        if (tail.length) {
+            ArrayPrototypePush(s.queue, tail);
+            s.length += s.objectMode ? 1 : tail.length;
+        }
     }
-    s.sync = false;
+    s.ended = true;
+    if (s.sync) {
+        // Inside _read(), wait for the next tick so that flow() does not run within read().
+        if (s.flowing || s.needReadable || stream.listenerCount('readable') > 0) {
+            emitReadable(stream);
+        } else {
+            s.eofReadablePending = true;
+        }
+    } else {
+        s.needReadable = false;
+        s.emittedReadable = true;
+        emitReadableNow(stream);
+    }
 }
 function take(stream, size?: number) {
     const s = stream._readableState;
@@ -500,40 +554,52 @@ function take(stream, size?: number) {
     if (s.decoder) return text;
     return parts.length === 1 ? parts[0] : bufferConcat(parts, count);
 }
-function scheduleRead(stream) {
-    const s = stream._readableState;
-    if (s.scheduled || stream.destroyed) return;
-    s.scheduled = true;
-    schedule(() => {
-        s.scheduled = false;
-        if (stream.destroyed) return;
-        if (s.flowing) {
-            while (s.flowing && s.queue.length && !stream.destroyed) {
-                const chunk = take(stream, s.objectMode ? 1 : chunkSize(s.queue[0], false));
-                s.didRead = true;
-                stream.emit('data', chunk);
-            }
-        }
-        if (s.flowing || stream.listenerCount('readable')) requestRead(stream);
-        if (s.flowing || s.didRead || stream.listenerCount('readable')) endReadable(stream);
-    });
+// Node only raises the high-water mark in powers of two, up to 1 GiB.
+function raisedHighWaterMark(size: number): number {
+    if (size > 0x40000000) {
+        throw codedError(
+            RangeError,
+            'ERR_OUT_OF_RANGE',
+            `The value of "size" is out of range. It must be <= 1GiB. Received ${size}`,
+        );
+    }
+    let value = size - 1;
+    value |= value >>> 1;
+    value |= value >>> 2;
+    value |= value >>> 4;
+    value |= value >>> 8;
+    value |= value >>> 16;
+    return value + 1;
+}
+function howMuchToRead(size: number, s): number {
+    if (size <= 0 || (s.length === 0 && s.ended)) return 0;
+    if (s.objectMode) return 1;
+    if (NumberIsNaN(size)) {
+        // A flowing stream emits one buffered chunk at a time.
+        if (s.flowing && s.length) return chunkSize(s.queue[0], false);
+        return s.length;
+    }
+    if (size <= s.length) return size;
+    return s.ended ? s.length : 0;
+}
+function addChunk(stream, s, chunk, front) {
+    if (s.flowing && !s.sync && s.length === 0 && stream.listenerCount('data') > 0) {
+        s.didRead = true;
+        stream.emit('data', chunk);
+    } else {
+        s.length += chunkSize(chunk, s.objectMode);
+        if (front) ArrayPrototypeUnshift(s.queue, chunk);
+        else ArrayPrototypePush(s.queue, chunk);
+        if (s.needReadable) emitReadable(stream);
+    }
+    maybeReadMore(stream, s);
 }
 function enqueue(stream, chunk, encoding, front) {
     const s = stream._readableState;
     if (stream.destroyed) return false;
-    s.reading = false;
     if (chunk === null) {
-        if (front) return false;
-        if (!s.ended && s.decoder) {
-            const tail = s.decoder.end();
-            if (tail.length) {
-                ArrayPrototypePush(s.queue, tail);
-                s.length += tail.length;
-            }
-        }
-        s.ended = true;
-        notifyReadable(stream);
-        scheduleRead(stream);
+        s.reading = false;
+        onEofChunk(stream, s);
         return false;
     }
     if ((!front && s.ended) || (front && s.endEmitted)) {
@@ -555,29 +621,34 @@ function enqueue(stream, chunk, encoding, front) {
             return false;
         }
     }
-    const length = chunkSize(chunk, s.objectMode);
-    if (length) {
-        // Like Node's addChunk(), a flowing stream with nothing buffered hands the chunk
-        // straight to its 'data' listeners, unless _read() is pushing synchronously.
-        if (
-            !front &&
-            s.flowing &&
-            s.length === 0 &&
-            !s.sync &&
-            s.queue.length === 0 &&
-            stream.listenerCount('data') > 0
-        ) {
-            s.didRead = true;
-            stream.emit('data', chunk);
-        } else {
-            if (front) ArrayPrototypeUnshift(s.queue, chunk);
-            else ArrayPrototypePush(s.queue, chunk);
-            s.length += length;
-            notifyReadable(stream);
-        }
+    // push() completes a pending _read(). unshift() returns data that was already read.
+    if (!front) s.reading = false;
+    if (chunkSize(chunk, s.objectMode) === 0) {
+        if (!front) maybeReadMore(stream, s);
+        return canPushMore(s);
     }
-    scheduleRead(stream);
-    return !s.ended && (s.length < s.highWaterMark || s.length === 0);
+    addChunk(stream, s, chunk, front);
+    return canPushMore(s);
+}
+
+function resumeFlowing(stream, s) {
+    if (!s.reading) stream.read(0);
+    s.resumeScheduled = false;
+    stream.emit('resume');
+    flow(stream);
+    if (s.flowing && !s.reading) stream.read(0);
+}
+function updateReadableListening(stream) {
+    const s = stream._readableState;
+    s.readableListening = stream.listenerCount('readable') > 0;
+    if (s.resumeScheduled && s.paused === false) {
+        // The scheduled resume must flow now that 'readable' no longer holds it back.
+        s.flowing = true;
+    } else if (stream.listenerCount('data') > 0) {
+        stream.resume();
+    } else if (!s.readableListening) {
+        s.flowing = null;
+    }
 }
 
 class ReadableImpl extends StreamImpl {
@@ -622,41 +693,108 @@ class ReadableImpl extends StreamImpl {
     unshift(chunk, encoding?) {
         return enqueue(this, chunk, encoding, true);
     }
-    read(size?: number): any {
+    read(size?: any): any {
         const s = this._readableState;
         if (this.destroyed) return null;
-        if (size === 0) {
-            requestRead(this);
-            endReadable(this);
+        let n: number;
+        if (size === undefined) n = NaN;
+        else if (NumberIsInteger(size)) n = size;
+        else n = NumberParseInt(size, 10);
+        const requested = n;
+        if (n > s.highWaterMark) s.highWaterMark = raisedHighWaterMark(n);
+        if (n !== 0) {
+            s.emittedReadable = false;
+            s.eofReadablePending = false;
+        }
+        // read(0) with enough buffered data only asks for a 'readable' event.
+        const buffered = s.length;
+        if (
+            n === 0 &&
+            s.needReadable &&
+            ((s.highWaterMark !== 0 ? buffered >= s.highWaterMark : buffered > 0) || s.ended)
+        ) {
+            if (buffered === 0 && s.ended) endReadable(this);
+            else emitReadable(this);
             return null;
         }
-        if (!s.objectMode && size !== undefined && size > s.length && !s.ended) {
-            if (size > s.highWaterMark) s.highWaterMark = size;
-            requestRead(this);
-            if (size > s.length && !s.ended) return null;
+        n = howMuchToRead(n, s);
+        if (n === 0 && s.ended) {
+            if (s.length === 0) endReadable(this);
+            return null;
         }
-        if (!s.queue.length) requestRead(this);
-        const chunk = take(this, size);
-        if (chunk !== null) {
+        // Call _read() before taking data when the buffer would fall below the high-water
+        // mark. A synchronous push() inside it can provide the data this call returns.
+        let shouldRead = s.needReadable || s.length === 0 || s.length - n < s.highWaterMark;
+        if (s.reading || s.ended || this.errored || !this._constructed) shouldRead = false;
+        if (shouldRead) {
+            s.reading = true;
+            s.sync = true;
+            if (s.length === 0) s.needReadable = true;
+            try {
+                this._read(s.highWaterMark);
+            } catch (error) {
+                this.destroy(error);
+            }
+            s.sync = false;
+            if (!s.reading) n = howMuchToRead(requested, s);
+        }
+        const chunk = n > 0 ? take(this, n) : null;
+        if (chunk === null) {
+            if (s.length <= s.highWaterMark) s.needReadable = true;
+            n = 0;
+        }
+        if (s.length === 0) {
+            if (!s.ended) s.needReadable = true;
+            if (requested !== n && s.ended) endReadable(this);
+        }
+        if (chunk !== null && !this.destroyed) {
             s.didRead = true;
             this.emit('data', chunk);
         }
-        if (s.length === 0) endReadable(this);
-        if (!s.ended && s.length < s.highWaterMark) scheduleRead(this);
         return chunk;
     }
     on(name, listener): this {
         super.on(name, listener);
-        if (name === 'data' && this._readableState.flowing !== false) this.resume();
-        else if (name === 'readable') {
-            this._readableState.flowing = false;
-            scheduleRead(this);
-            if (this.readableLength || this._readableState.ended) notifyReadable(this);
+        const s = this._readableState;
+        if (name === 'data') {
+            // Lets resume() below do nothing for a stream that has a 'readable' listener.
+            if (this.listenerCount('readable') > 0) s.readableListening = true;
+            if (s.flowing !== false) this.resume();
+        } else if (name === 'readable' && !s.endEmitted && !s.readableListening) {
+            s.readableListening = true;
+            s.needReadable = true;
+            s.flowing = false;
+            s.emittedReadable = false;
+            if (s.length) {
+                emitReadable(this);
+            } else {
+                if (s.eofReadablePending) {
+                    s.eofReadablePending = false;
+                    emitReadable(this);
+                }
+                if (!s.reading) schedule(() => this.read(0));
+            }
         }
         return this;
     }
     addListener(name, listener): this {
         return this.on(name, listener);
+    }
+    removeListener(name, listener): this {
+        super.removeListener(name, listener);
+        // After the current 'readable' event, so once('readable') cycles keep the mode.
+        if (name === 'readable') schedule(() => updateReadableListening(this));
+        return this;
+    }
+    off(name, listener): this {
+        return this.removeListener(name, listener);
+    }
+    removeAllListeners(...names): this {
+        ReflectApply(Emitter.prototype.removeAllListeners, this, names);
+        if (names.length === 0 || names[0] === 'readable' || names[0] === undefined) {
+            schedule(() => updateReadableListening(this));
+        }
+        return this;
     }
     pause(): this {
         const s = this._readableState;
@@ -664,21 +802,25 @@ class ReadableImpl extends StreamImpl {
             s.flowing = false;
             this.emit('pause');
         }
+        s.paused = true;
         return this;
     }
     resume(): this {
         const s = this._readableState;
-        if (s.flowing !== true) {
-            s.flowing = true;
-            schedule(() => {
-                if (!this.destroyed && s.flowing) this.emit('resume');
-            });
+        if (!s.flowing) {
+            // A stream with a 'readable' listener resumes without flowing.
+            s.flowing = !s.readableListening;
+            if (!s.resumeScheduled) {
+                s.resumeScheduled = true;
+                schedule(() => resumeFlowing(this, s));
+            }
         }
-        scheduleRead(this);
+        s.paused = false;
         return this;
     }
     isPaused() {
-        return this._readableState.flowing === false;
+        const s = this._readableState;
+        return s.paused === true || s.flowing === false;
     }
     setEncoding(encoding): this {
         const s = this._readableState;

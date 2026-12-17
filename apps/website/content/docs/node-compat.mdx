@@ -433,8 +433,10 @@ The stream constructors and `fs.ReadStream`/`fs.WriteStream` are callable like N
 older subclasses that use `util.inherits()` and `Readable.call(this, options)` work. File
 streams also honor a replaced `open()` method, as graceful-fs uses.
 
-Writev batching, compose, experimental operators, exact lifecycle ordering and full
-cancellation parity remain incomplete.
+A Readable calls `_read()`, reads ahead to its high-water mark and emits `'data'`,
+`'readable'` and `'end'` in the same order as Node. Writev batching, compose, experimental
+operators, exact Writable and destruction event ordering and full cancellation parity remain
+incomplete.
 
 ## Process standard streams
 

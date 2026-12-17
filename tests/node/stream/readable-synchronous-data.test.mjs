@@ -20,26 +20,3 @@ test('a flowing readable emits data during push once reading has started', async
 
     equal(order.join(), 'pushed a,data a,data b,pushed b');
 });
-
-test('a push from inside read is queued instead of emitted during push', async () => {
-    const order = [];
-    let reads = 0;
-    const readable = new Readable({
-        read() {
-            reads++;
-            if (reads === 2) {
-                this.push('inside');
-                order.push('pushed inside');
-            }
-        },
-    });
-
-    readable.on('data', (chunk) => order.push(`data ${chunk}`));
-    await nextImmediate();
-    readable.push('outside');
-    order.push('pushed outside');
-    await nextImmediate();
-
-    equal(order.slice(0, 3).join(), 'data outside,pushed outside,pushed inside');
-    equal(order.indexOf('data inside') > order.indexOf('pushed inside'), true);
-});

@@ -171,3 +171,21 @@ test('uncorking many synchronous writes preserves callback order without recursi
     await new Promise((resolve) => stream.end(resolve));
     equal(callbacks, 10000);
 });
+
+test('destroy emits only the error that _destroy passes on', async () => {
+    for (const Stream of [Readable, Writable]) {
+        const stream = new Stream({
+            destroy(error, callback) {
+                callback();
+            },
+        });
+        const events = [];
+        stream.on('error', (error) => events.push('error:' + error.message));
+
+        stream.destroy(new Error('boom'));
+        await new Promise((resolve) => stream.on('close', resolve));
+
+        equal(events.length, 0);
+        equal(stream.errored.message, 'boom');
+    }
+});
