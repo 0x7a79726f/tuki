@@ -17,6 +17,7 @@ const {
     ObjectAssign,
     ReflectOwnKeys,
     ReflectApply,
+    FunctionPrototypeCall,
     SymbolFor,
     Symbol,
     SymbolAsyncIterator,
@@ -191,8 +192,21 @@ function onceWrapper(emitter: any, name: string | symbol, listener: Function): L
     return wrapped;
 }
 
+// Calls a listener with exactly the emitted arguments. With one or two arguments, a direct
+// call is cheaper in LibJS than building an argument list from an array.
+function callListener(emitter: any, handler: Listener, args: unknown[]): unknown {
+    switch (args.length) {
+        case 1:
+            return FunctionPrototypeCall(handler, emitter, args[0]);
+        case 2:
+            return FunctionPrototypeCall(handler, emitter, args[0], args[1]);
+        default:
+            return ReflectApply(handler, emitter, args);
+    }
+}
+
 function emitTo(emitter: any, name: string | symbol, handler: Listener, args: unknown[]) {
-    const result = ReflectApply(handler, emitter, args);
+    const result = callListener(emitter, handler, args);
     // Most listeners return undefined, so check the result before the capture option,
     // like Node does.
     if (
