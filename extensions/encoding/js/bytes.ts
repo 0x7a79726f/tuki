@@ -16,7 +16,21 @@ const {
     TypeError,
 } = primordials;
 
+// The brand checks below throw for other values, and creating the exception is much
+// slower than these checks. Views and primitives are the common non-buffer inputs.
+function cannotBeArrayBuffer(value) {
+    return (
+        value === null ||
+        (typeof value !== 'object' && typeof value !== 'function') ||
+        ArrayBufferIsView(value)
+    );
+}
+
 export function isArrayBuffer(value) {
+    if (cannotBeArrayBuffer(value)) {
+        return false;
+    }
+
     try {
         ArrayBufferByteLength(value);
 

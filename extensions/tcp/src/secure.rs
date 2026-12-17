@@ -210,6 +210,7 @@ impl<'js> IntoJs<'js> for SecureConnected {
                 handshake: None,
                 closed,
                 hold: None,
+                reader: None,
                 referenced: self.referenced,
             },
         )?;

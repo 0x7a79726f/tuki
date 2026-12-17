@@ -64,7 +64,14 @@ declare module 'tuki:tcp/ops' {
         handle: unknown,
         size: number,
     ): Promise<Outcome<Uint8Array | undefined>>;
-    export function tcpWrite(handle: unknown, data: Uint8Array): Outcome<number>;
+    export type ReadEvent = Uint8Array | undefined | [string, number | undefined, string];
+    export function tcpReadOpen(handle: unknown, callback: (event: ReadEvent) => void): void;
+    export function tcpReadStart(handle: unknown): void;
+    export function tcpReadStop(handle: unknown): Promise<void>;
+    export function tcpWrite(
+        handle: unknown,
+        data: Uint8Array,
+    ): number | [string, number | undefined, string];
     export function tcpWritable(handle: unknown): Promise<Outcome<boolean>>;
     export function tcpShutdown(handle: unknown): Promise<Outcome<boolean>>;
     export function tcpClose(handle: unknown): void;

@@ -9,19 +9,21 @@ import { codedError, invalidArgType } from 'tuki:node/errors';
 import {
     bytes as tcpBytes,
     cancelConnect as tcpCancelConnect,
-    cancelRead as tcpCancelRead,
     closeSocket as tcpCloseSocket,
     hold as tcpHold,
     keepAlive as tcpKeepAlive,
     length as tcpLength,
     noDelay as tcpNoDelay,
-    read as tcpRead,
+    openReader as tcpOpenReader,
+    readError as tcpReadError,
     refConnect as tcpRefConnect,
     refSocket as tcpRefSocket,
     shutdown as tcpShutdown,
     slice as tcpSlice,
     startConnect as tcpStartConnect,
     startConnectPath as tcpStartConnectPath,
+    startReading as tcpStartReading,
+    stopReading as tcpStopReading,
     upgrade as tcpUpgrade,
     writable as tcpWritable,
     write as tcpWrite,
@@ -46,6 +48,7 @@ import {
 } from 'tuki:node-net/common';
 
 const {
+    ArrayIsArray,
     Error,
     NumberIsFinite,
     PromiseWithResolvers,
@@ -91,7 +94,8 @@ export class Socket extends Duplex {
     #handshake: unknown = null;
     #connectHost: string | undefined;
     #blockList: BlockList | undefined;
-    #readTask: Promise<void> | undefined;
+    #readerOpen = false;
+    #readerStopped: Promise<void> | undefined;
     #upgradeTarget: Socket | undefined;
     #upgradeSource: Socket | undefined;
     #upgradePrefix: Uint8Array[] = [];
@@ -463,7 +467,9 @@ export class Socket extends Duplex {
             source.#upgradeWrites = PromiseWithResolvers<void>();
             PromisePrototypeThen(source.#upgradeWrites.promise, noop, noop);
         }
-        tcpCancelRead(handle);
+        // Chunks the reader already read reach #onRead before this settles, and are kept
+        // in the upgrade prefix.
+        source.#readerStopped = tcpStopReading(handle);
         PromisePrototypeThen(
             this.#upgrade(source, context, name, emitSecureConnect),
             noop,
@@ -476,7 +482,7 @@ export class Socket extends Duplex {
         // Wait for the read task to relinquish its native Arc and capture any
         // bytes that raced the cancellation. Complete existing plaintext writes
         // before emitting or consuming any TLS records.
-        if (source.#readTask !== undefined) await source.#readTask;
+        await source.#readerStopped;
         if (source.#upgradeWrites !== undefined) await source.#upgradeWrites.promise;
         if (this.destroyed || source.destroyed) return;
         const handle = source.#handle;
@@ -553,9 +559,9 @@ export class Socket extends Duplex {
     }
     #idleTimeoutActive(): boolean {
         return (
+            this.#timeout > 0 &&
             this.#upgradeTarget === undefined &&
             !this.destroyed &&
-            this.#timeout > 0 &&
             (this.connecting || this.#handle !== null)
         );
     }
@@ -605,7 +611,7 @@ export class Socket extends Duplex {
         ]);
         if (!this.#referenced) this.#timer?.unref();
     }
-    _read(size: number) {
+    _read(_size: number) {
         if (
             this.#upgradeTarget !== undefined ||
             this.destroyed ||
@@ -614,41 +620,67 @@ export class Socket extends Duplex {
             this._readableState.reading = false;
             return;
         }
-        const task = inContext<Promise<void>>(this.#context, this.#readSocket, this, [size]);
-        this.#readTask = task;
-        PromisePrototypeThen(
-            task,
-            () => {
-                if (this.#readTask === task) this.#readTask = undefined;
-            },
-            (error) => {
-                if (this.#readTask === task) this.#readTask = undefined;
-                if (!this.destroyed && this.#upgradeTarget === undefined)
-                    this.destroy(systemError(error));
-            },
-        );
-    }
-    async #readSocket(size: number) {
-        const handle = this.#handle ?? (await this.#getHandle());
-        if (this.destroyed || this.#upgradeTarget !== undefined) return;
-        const data = await tcpRead(handle, MathMin(size || 65536, 65536));
-        if (this.destroyed) return;
-        if (this.#upgradeTarget !== undefined) {
-            this._readableState.reading = false;
-            if (data !== undefined) this.#upgradePrefix[this.#upgradePrefix.length] = data;
+
+        const handle = this.#handle;
+
+        if (handle !== null) {
+            this.#startReading(handle);
             return;
         }
-        if (data === undefined) {
+
+        PromisePrototypeThen(
+            this.#ready.promise,
+            (ready) => {
+                if (ready !== null && !this.destroyed && this.#upgradeTarget === undefined) {
+                    this.#startReading(ready);
+                }
+            },
+            noop,
+        );
+    }
+    // The native reader reads one chunk per request and passes it to #onRead in the
+    // socket's async context. It reads at most 64 KiB at a time, like libuv.
+    #startReading(handle: unknown) {
+        if (!this.#readerOpen) {
+            this.#readerOpen = true;
+            inContext(this.#context, tcpOpenReader, undefined, [
+                handle,
+                (event: tcp.ReadEvent) => this.#onRead(event),
+            ]);
+        }
+
+        tcpStartReading(handle);
+    }
+    #onRead(event: tcp.ReadEvent) {
+        if (this.destroyed) return;
+
+        if (this.#upgradeTarget !== undefined) {
+            this._readableState.reading = false;
+
+            if (event !== undefined && !ArrayIsArray(event)) {
+                this.#upgradePrefix[this.#upgradePrefix.length] = event;
+            }
+
+            return;
+        }
+
+        if (event === undefined) {
             this.push(null);
             // Like Node's onStreamRead, read once more so 'end' is emitted (and the socket
             // can auto-destroy) even when nobody consumes the readable side.
             this.read(0);
             return;
         }
-        this.#readBytes += tcpLength(data);
+
+        if (ArrayIsArray(event)) {
+            this.destroy(systemError(tcpReadError(event)));
+            return;
+        }
+
+        this.#readBytes += tcpLength(event);
         this.#touch();
-        // The native read returns a new Uint8Array, so it can become a Buffer in place.
-        this.push(fromBytes(data));
+        // Each chunk is a new Uint8Array, so it can become a Buffer in place.
+        this.push(fromBytes(event));
     }
     _write(chunk: any, encoding: any, callback: Function) {
         const complete = () => {

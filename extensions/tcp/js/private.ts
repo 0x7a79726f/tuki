@@ -20,6 +20,9 @@ import {
     tcpHold,
     tcpSocketRef,
     tcpRead,
+    tcpReadOpen,
+    tcpReadStart,
+    tcpReadStop,
     tcpWrite,
     tcpWritable,
     tcpShutdown,
@@ -176,10 +179,25 @@ export const closeSocket = tcpClose;
 export async function read(handle: unknown, size = 64 * 1024): Promise<Uint8Array | undefined> {
     return unwrap(await tcpRead(handle, size), 'read');
 }
+// A persistent reader delivers chunks to `callback` without a promise per read. Each
+// startReading() call grants one read. The callback receives a Uint8Array, undefined at
+// the end of the stream, or an error detail for `TransportError`. stopReading() settles
+// after every chunk read so far has been delivered.
+export type { ReadEvent } from 'tuki:tcp/ops';
+export const openReader = tcpReadOpen;
+export const startReading = tcpReadStart;
+export const stopReading = tcpReadStop;
+export function readError(detail: [string, number | undefined, string]): TransportError {
+    return new TransportError(detail, 'read');
+}
 export function write(handle: unknown, data: Uint8Array): number {
     // Bound each native snapshot, even if the caller passes a very large buffer.
     const count = length(data);
-    return unwrap(tcpWrite(handle, count > 64 * 1024 ? slice(data, 0, 64 * 1024) : data), 'write');
+    const result = tcpWrite(handle, count > 64 * 1024 ? slice(data, 0, 64 * 1024) : data);
+
+    if (typeof result !== 'number') throw new TransportError(result, 'write');
+
+    return result;
 }
 export async function writable(handle: unknown): Promise<boolean> {
     return unwrap(await tcpWritable(handle), 'write');

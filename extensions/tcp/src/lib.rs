@@ -9,14 +9,16 @@ use std::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, ReadHalf},
     net::{TcpListener, TcpSocket, TcpStream},
-    sync::{Mutex, mpsc, oneshot, watch},
+    sync::{Mutex, Notify, mpsc, oneshot, watch},
 };
 use tuki_core::{
     bytes::{Bytes, with_bytes},
     extension, op, ops,
     scheduling::TaskId,
     state,
-    values::{Ctx, Error, FromJs, IntoJs, NativeObject, Promise, Result, Uint8Array, Value},
+    values::{
+        Ctx, Error, FromJs, Function, IntoJs, NativeObject, Promise, Result, Uint8Array, Value,
+    },
 };
 
 // Preserve OS error metadata for the public API and future Node adapter.
@@ -26,17 +28,19 @@ impl<'js, T: IntoJs<'js>> IntoJs<'js> for Io<T> {
     fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
         match self.0 {
             Ok(value) => vec![value.into_js(ctx)?, ctx.null()].into_js(ctx),
-            Err(error) => {
-                let detail = vec![
-                    error.to_string().into_js(ctx)?,
-                    error.raw_os_error().into_js(ctx)?,
-                    format!("{:?}", error.kind()).into_js(ctx)?,
-                ]
-                .into_js(ctx)?;
-                vec![ctx.undefined(), detail].into_js(ctx)
-            }
+            Err(error) => vec![ctx.undefined(), error_detail(ctx, &error)?].into_js(ctx),
         }
     }
+}
+
+/// The message, OS error number and kind that `TransportError` takes.
+fn error_detail<'js>(ctx: Ctx<'js>, error: &io::Error) -> Result<Value<'js>> {
+    vec![
+        error.to_string().into_js(ctx)?,
+        error.raw_os_error().into_js(ctx)?,
+        format!("{:?}", error.kind()).into_js(ctx)?,
+    ]
+    .into_js(ctx)
 }
 
 mod secure;
@@ -51,7 +55,17 @@ struct SocketHandle {
     handshake: Option<TaskId>,
     closed: watch::Sender<bool>,
     hold: Option<TaskId>,
+    reader: Option<Reader>,
     referenced: bool,
+}
+
+/// The persistent reader of a socket, an event source that delivers each chunk to a
+/// JavaScript callback. Every start grants one read, so the reader never reads ahead of
+/// the stream's demand.
+struct Reader {
+    start: Arc<Notify>,
+    /// Closes when the reader's future has ended and released the socket.
+    done: watch::Receiver<()>,
 }
 
 impl SocketHandle {
@@ -116,6 +130,7 @@ impl<'js> IntoJs<'js> for Connected {
                 handshake: None,
                 closed: watch::channel(false).0,
                 hold: None,
+                reader: None,
                 referenced: true,
             },
         )?;
@@ -664,6 +679,170 @@ fn tcp_read<'js>(
     Ok(promise)
 }
 
+/// What a socket reader delivers: a chunk, the end of the stream, or a read error.
+enum ReadEvent {
+    Data(Vec<u8>),
+    End,
+    Failed(io::Error),
+}
+
+impl<'js> IntoJs<'js> for ReadEvent {
+    fn into_js(self, ctx: Ctx<'js>) -> Result<Value<'js>> {
+        match self {
+            ReadEvent::Data(bytes) => Bytes(bytes).into_js(ctx),
+            ReadEvent::End => Ok(ctx.undefined()),
+            ReadEvent::Failed(error) => error_detail(ctx, &error),
+        }
+    }
+}
+
+async fn read_chunk(
+    stream: Option<&Stream>,
+    secure: Option<&SecureIo>,
+    buffer: &ReadBuffer,
+) -> io::Result<Vec<u8>> {
+    let limit = MAX_READ as usize;
+
+    if let Some(secure) = secure {
+        let mut bytes = vec![0; limit];
+        let n = secure.read(&mut bytes).await?;
+
+        bytes.truncate(n);
+
+        return Ok(bytes);
+    }
+
+    let stream = stream.ok_or_else(|| io::Error::from(io::ErrorKind::NotConnected))?;
+
+    loop {
+        stream.readable().await?;
+
+        match read_ready(stream, buffer, limit) {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
+            result => return result,
+        }
+    }
+}
+
+/// Open the socket's reader. `callback` receives a Uint8Array for each chunk, undefined
+/// at the end of the stream, or an error detail array. The reader ends after the end of
+/// the stream, an error, closing the socket or `tcp_read_stop`. It does not keep the
+/// runtime alive. The socket's hold does that.
+#[op]
+fn tcp_read_open<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, SocketHandle>,
+    callback: Function<'js>,
+) -> Result<()> {
+    let (stream, secure, mut closed, mut cancel) = {
+        let h = handle.borrow()?;
+
+        if h.reader.is_some() {
+            return Err(Error::message("Socket reader is already open"));
+        }
+
+        if h.stream.is_none() && h.secure.is_none() {
+            return Err(Error::message("Socket is closed"));
+        }
+
+        (
+            h.stream.clone(),
+            h.secure.clone(),
+            h.closed.subscribe(),
+            h.read_cancel.subscribe(),
+        )
+    };
+    let buffer = read_buffer(ctx)?;
+    let start = Arc::new(Notify::new());
+    let (done_tx, done) = watch::channel(());
+    let requests = start.clone();
+
+    ops::spawn_source(ctx, callback, false, move |events| async move {
+        loop {
+            if *closed.borrow() {
+                break;
+            }
+
+            tokio::select! {
+                biased;
+                _ = closed.changed() => break,
+                _ = cancel.changed() => break,
+                _ = requests.notified() => {}
+            }
+
+            let result = tokio::select! {
+                biased;
+                _ = closed.changed() => break,
+                _ = cancel.changed() => break,
+                result = read_chunk(stream.as_deref(), secure.as_deref(), &buffer) => result,
+            };
+            let event = match result {
+                Ok(bytes) if bytes.is_empty() => ReadEvent::End,
+                Ok(bytes) => ReadEvent::Data(bytes),
+                Err(error) => ReadEvent::Failed(error),
+            };
+            let more = matches!(event, ReadEvent::Data(_));
+
+            if !events.send(event) || !more {
+                break;
+            }
+        }
+
+        // Release the socket before reporting that the reader is done, so a TLS upgrade
+        // waiting on it can take the stream.
+        drop(stream);
+        drop(secure);
+        drop(done_tx);
+    })?;
+
+    handle.borrow_mut()?.reader = Some(Reader { start, done });
+
+    Ok(())
+}
+
+/// Let the reader read one more chunk. Requests made before it delivers a chunk
+/// count once.
+#[op]
+fn tcp_read_start(handle: NativeObject<'_, SocketHandle>) -> Result<()> {
+    if let Some(reader) = &handle.borrow()?.reader {
+        reader.start.notify_one();
+    }
+
+    Ok(())
+}
+
+/// Stop the reader. The promise settles after the reader has released the socket and
+/// every chunk it read has been delivered to its callback.
+#[op]
+fn tcp_read_stop<'js>(
+    ctx: Ctx<'js>,
+    handle: NativeObject<'js, SocketHandle>,
+) -> Result<Promise<'js>> {
+    let mut done = {
+        let mut h = handle.borrow_mut()?;
+
+        h.read_cancel.send_replace(());
+        h.reader.take().map(|reader| reader.done)
+    };
+    let (promise, _) = ops::spawn_tracked(
+        ctx,
+        async move {
+            if let Some(done) = &mut done {
+                // The sender closes when the reader ends. Its chunks were queued before
+                // this completion, so they reach JavaScript first.
+                while done.changed().await.is_ok() {}
+            }
+
+            Ok::<(), String>(())
+        },
+        false,
+    )?;
+
+    Ok(promise)
+}
+
+/// Writes what the socket accepts now. Returns the number of bytes written, or an error
+/// detail array. Writes happen once per chunk, so they skip the `Io` pair.
 #[op]
 fn tcp_write<'js>(
     ctx: Ctx<'js>,
@@ -671,19 +850,26 @@ fn tcp_write<'js>(
     bytes: Uint8Array<'js>,
 ) -> Result<Value<'js>> {
     let h = handle.borrow()?;
-    if let Some(secure) = &h.secure {
+    let result = if let Some(secure) = &h.secure {
         let snapshot = Bytes::from_js(ctx, bytes.as_value())?;
-        return Io(secure.write(snapshot.0)).into_js(ctx);
-    }
-    let stream = h.stream()?;
-    // SAFETY: private transport callers snapshot shared inputs with nativeBytes.
-    // try_write neither enters JS nor retains the rooted view after the syscall.
-    let result = match unsafe { with_bytes(&bytes, |bytes| stream.try_write(bytes)) }? {
-        Ok(n) => Ok(n as u32),
-        Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(0),
-        Err(e) => Err(e),
+
+        secure.write(snapshot.0)
+    } else {
+        let stream = h.stream()?;
+
+        // SAFETY: private transport callers snapshot shared inputs with nativeBytes.
+        // try_write neither enters JS nor retains the rooted view after the syscall.
+        match unsafe { with_bytes(&bytes, |bytes| stream.try_write(bytes)) }? {
+            Ok(n) => u32::try_from(n).map_err(|_| io::ErrorKind::InvalidData.into()),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(0),
+            Err(e) => Err(e),
+        }
     };
-    Io(result).into_js(ctx)
+
+    match result {
+        Ok(count) => count.into_js(ctx),
+        Err(error) => error_detail(ctx, &error),
+    }
 }
 
 #[op]
@@ -850,7 +1036,7 @@ extension! {
     dependencies = ["encoding", "timers", "tls"],
     grants = ["node-net", "node-tls"],
     ops = [tcp_tls_upgrade, tcp_cancel_read, tcp_bind, tcp_bind_options, tcp_connect, tcp_connect_start, tcp_connect_cancel, tcp_connect_ref, tcp_bind_path, tcp_connect_path_start, tcp_accept, tcp_listener_close, tcp_listener_ref,
-        tcp_hold, tcp_socket_ref, tcp_read, tcp_write, tcp_writable, tcp_shutdown,
+        tcp_hold, tcp_socket_ref, tcp_read, tcp_read_open, tcp_read_start, tcp_read_stop, tcp_write, tcp_writable, tcp_shutdown,
         tcp_close, tcp_no_delay, tcp_keep_alive],
     modules = {
         tuki {

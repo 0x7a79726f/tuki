@@ -361,6 +361,9 @@ class ReadableState {
     declare ended: boolean;
     declare endEmitted: boolean;
     declare reading: boolean;
+    // True while _read() runs and until it first runs. Chunks pushed meanwhile are
+    // queued rather than emitted synchronously, as in Node.
+    declare sync: boolean;
     declare flowing: boolean | null;
     declare scheduled: boolean;
     declare endScheduled: boolean;
@@ -382,6 +385,7 @@ class ReadableState {
         this.ended = options.readable === false;
         this.endEmitted = options.readable === false;
         this.reading = false;
+        this.sync = true;
         this.flowing = null;
         this.scheduled = false;
         this.endScheduled = false;
@@ -452,11 +456,13 @@ function requestRead(stream) {
     )
         return;
     s.reading = true;
+    s.sync = true;
     try {
         stream._read(s.highWaterMark);
     } catch (error) {
         stream.destroy(error);
     }
+    s.sync = false;
 }
 function take(stream, size?: number) {
     const s = stream._readableState;
@@ -551,10 +557,24 @@ function enqueue(stream, chunk, encoding, front) {
     }
     const length = chunkSize(chunk, s.objectMode);
     if (length) {
-        if (front) ArrayPrototypeUnshift(s.queue, chunk);
-        else ArrayPrototypePush(s.queue, chunk);
-        s.length += length;
-        notifyReadable(stream);
+        // Like Node's addChunk(), a flowing stream with nothing buffered hands the chunk
+        // straight to its 'data' listeners, unless _read() is pushing synchronously.
+        if (
+            !front &&
+            s.flowing &&
+            s.length === 0 &&
+            !s.sync &&
+            s.queue.length === 0 &&
+            stream.listenerCount('data') > 0
+        ) {
+            s.didRead = true;
+            stream.emit('data', chunk);
+        } else {
+            if (front) ArrayPrototypeUnshift(s.queue, chunk);
+            else ArrayPrototypePush(s.queue, chunk);
+            s.length += length;
+            notifyReadable(stream);
+        }
     }
     scheduleRead(stream);
     return !s.ended && (s.length < s.highWaterMark || s.length === 0);
@@ -972,10 +992,10 @@ function initWritable(stream, options) {
 function finishWritable(stream) {
     const s = stream._writableState;
     if (
+        !s.ending ||
         !stream._constructed ||
         stream.destroyed ||
         stream.errored ||
-        !s.ending ||
         s.finished ||
         s.finalizing ||
         s.active ||
@@ -1013,7 +1033,9 @@ function finishWritable(stream) {
         callback(error);
     }
 }
-function writeNext(stream, deferFinal = false) {
+// Starts queued writes. `first` is a write that has not been queued because the queue
+// was empty, which saves queueing it only to take it out again.
+function writeNext(stream, deferFinal = false, first?) {
     const s = stream._writableState;
     if (
         !stream._constructed ||
@@ -1022,13 +1044,23 @@ function writeNext(stream, deferFinal = false) {
         s.active ||
         s.corked ||
         s.processing
-    )
+    ) {
+        if (first !== undefined) ArrayPrototypePush(s.queue, first);
         return;
+    }
     s.processing = true;
 
     try {
-        while (!stream.destroyed && !s.active && !s.corked && s.queue.length) {
-            const item = ArrayPrototypeShift(s.queue);
+        let next = first;
+
+        while (!stream.destroyed && !s.active && !s.corked) {
+            if (next === undefined) {
+                if (s.queue.length === 0) break;
+                next = ArrayPrototypeShift(s.queue);
+            }
+
+            const item = next;
+            next = undefined;
             s.active = item;
             s.pendingCallbacks++;
             let synchronous = true;
@@ -1074,6 +1106,10 @@ function writeNext(stream, deferFinal = false) {
             synchronous = false;
             if (stream.errored) break;
         }
+
+        // A loop that stopped early, for example on a corked or destroyed stream, keeps
+        // the unstarted write in order.
+        if (next !== undefined) ArrayPrototypeUnshift(s.queue, next);
     } finally {
         s.processing = false;
     }
@@ -1150,9 +1186,16 @@ class WritableImpl extends StreamImpl {
             } else encodingName(encoding);
         }
         const length = chunkSize(chunk, s.objectMode);
+        const item = { chunk, encoding, length, callback, done: false };
+
         s.length += length;
-        ArrayPrototypePush(s.queue, { chunk, encoding, length, callback, done: false });
-        writeNext(this);
+
+        if (s.queue.length === 0) {
+            writeNext(this, false, item);
+        } else {
+            ArrayPrototypePush(s.queue, item);
+            writeNext(this);
+        }
         const ok = s.length < s.highWaterMark || s.length === 0;
         if (!ok) s.needDrain = true;
         return ok && !this.destroyed && this.errored === null;

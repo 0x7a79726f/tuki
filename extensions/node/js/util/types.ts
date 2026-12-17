@@ -39,12 +39,21 @@ function typedArray(name: string) {
     return (value: unknown) => TypedArrayTag(value) === name;
 }
 
+// A failed brand check throws, which is slow. Views and primitives are never buffers.
+function cannotBeArrayBuffer(value: unknown): boolean {
+    return (
+        value === null ||
+        (typeof value !== 'object' && typeof value !== 'function') ||
+        ArrayBufferIsView(value)
+    );
+}
+
 function arrayBufferBrand(value: unknown): boolean {
-    return brand(ArrayBufferByteLength, value);
+    return !cannotBeArrayBuffer(value) && brand(ArrayBufferByteLength, value);
 }
 
 function sharedArrayBufferBrand(value: unknown): boolean {
-    return brand(SharedArrayBufferByteLength, value);
+    return !cannotBeArrayBuffer(value) && brand(SharedArrayBufferByteLength, value);
 }
 
 function typedArrayBrand(value: unknown): boolean {

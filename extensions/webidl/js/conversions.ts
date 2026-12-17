@@ -513,7 +513,21 @@ export function createDictionaryConverter<T>(
 export const ALLOW_SHARED = 1;
 export const ALLOW_RESIZABLE = 2;
 
+// The brand checks below throw for other values, and creating the exception is much
+// slower than these checks. Views and primitives are the common non-buffer inputs.
+function cannotBeArrayBuffer(value: unknown): boolean {
+    return (
+        value === null ||
+        (typeof value !== 'object' && typeof value !== 'function') ||
+        ArrayBufferIsView(value)
+    );
+}
+
 function isArrayBuffer(value: unknown): boolean {
+    if (cannotBeArrayBuffer(value)) {
+        return false;
+    }
+
     try {
         ArrayBufferByteLength(value);
 
@@ -524,7 +538,7 @@ function isArrayBuffer(value: unknown): boolean {
 }
 
 function isSharedArrayBuffer(value: unknown): boolean {
-    if (SharedArrayBufferByteLength === undefined) {
+    if (SharedArrayBufferByteLength === undefined || cannotBeArrayBuffer(value)) {
         return false;
     }
 
