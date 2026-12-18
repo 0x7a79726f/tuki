@@ -65,8 +65,9 @@ every call. `DOMException` and `QuotaExceededError` stay in core. See `apps/webs
 
 ## Events
 
-The `events` extension owns `Event`, `CustomEvent`, `EventTarget`, `AbortController`, and
-`AbortSignal` in `tuki:events/interfaces`. Follow the DOM Standard algorithms. There is no
+The `events` extension owns `Event`, `CustomEvent`, `MessageEvent`, `EventTarget`,
+`AbortController`, and `AbortSignal` in `tuki:events/interfaces`. Follow the DOM and HTML
+Standard algorithms. There is no
 node tree, and the global object is not an `EventTarget`. Do not add Node's `EventEmitter`
 here. Listener exceptions are reported by throwing them again from a microtask after the
 dispatch. `AbortSignal.timeout()` uses unreferenced core timers through

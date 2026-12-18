@@ -4,7 +4,7 @@ DOM event and abort interfaces without a document tree.
 
 ## API
 
-`Event`, `CustomEvent`, `EventTarget`, `AbortController` and `AbortSignal`.
+`Event`, `CustomEvent`, `MessageEvent`, `EventTarget`, `AbortController` and `AbortSignal`.
 
 ## Integration
 

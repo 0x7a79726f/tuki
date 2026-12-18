@@ -42,3 +42,19 @@ pub fn schedule_unreferenced_timeout<'js>(
 
     Ok(id)
 }
+
+/// Call `callback` after `delay` milliseconds while keeping the runtime alive.
+#[op]
+pub fn schedule_timeout<'js>(ctx: Ctx<'js>, callback: Function<'js>, delay: u64) -> Result<TaskId> {
+    scheduling::schedule_timer(
+        ctx,
+        callback,
+        TimerKind::Timeout(Duration::from_millis(delay.max(1))),
+    )
+}
+
+/// Cancel a timeout created by `schedule_timeout`.
+#[op]
+pub fn cancel_timeout(ctx: Ctx<'_>, id: TaskId) -> Result<()> {
+    scheduling::cancel_timer(ctx, id, false)
+}

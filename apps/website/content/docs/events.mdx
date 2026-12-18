@@ -3,10 +3,11 @@ title: 'Events and abort signals'
 description: 'Events and abort signals in Tuki.'
 ---
 
-Tuki provides the event and abort interfaces of the
-[DOM Standard](https://dom.spec.whatwg.org/): `Event`, `CustomEvent`, `EventTarget`,
-`AbortController`, and `AbortSignal`. Other Web APIs build on them. A fetch can be cancelled
-with an `AbortSignal`, and any object can notify listeners by extending `EventTarget`.
+Tuki provides `Event`, `CustomEvent`, `MessageEvent`, `EventTarget`, `AbortController`, and
+`AbortSignal` from the [DOM Standard](https://dom.spec.whatwg.org/) and
+[HTML Standard](https://html.spec.whatwg.org/). Other Web APIs build on these interfaces. A
+fetch can be cancelled with an `AbortSignal`, and any object can notify listeners by
+extending `EventTarget`.
 
 ```js
 class Job extends EventTarget {

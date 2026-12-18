@@ -430,7 +430,7 @@ extension depends on `node-url` and reuses its file URL conversions. The `node`
 extension itself remains independent of Web URLs and registers `node:querystring`.
 See [URLs](/docs/url) for private helpers, lifecycle and backend choices.
 
-The `fetch` Cargo feature installs `Headers`, `Request`, `Response`, and `FormData`.
+The `fetch` Cargo feature installs `Headers`, `Request`, `Response`, `FormData`, and `EventSource`.
 It enables the blob, URL, and event features and their transitive dependencies. The
 interfaces support local body construction and consumption, including Web Streams and
 multipart form data. The global `fetch()` function uses a pooled Rust HTTP client and native response

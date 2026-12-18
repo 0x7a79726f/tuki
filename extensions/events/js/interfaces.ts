@@ -85,8 +85,13 @@ export interface SignalState {
     isRetained: boolean;
 }
 
-const { DOMException, ObjectDefineProperty, ObjectFreeze, ObjectGetOwnPropertyDescriptor } =
-    primordials;
+const {
+    ArrayPrototypeSlice,
+    DOMException,
+    ObjectDefineProperty,
+    ObjectFreeze,
+    ObjectGetOwnPropertyDescriptor,
+} = primordials;
 
 export const NONE = 0;
 export const CAPTURING_PHASE = 1;
@@ -285,7 +290,41 @@ const isTrustedDescriptor = ObjectFreeze({
     configurable: false,
 } as PropertyDescriptor);
 
-// https://dom.spec.whatwg.org/#interface-customevent
+// https://html.spec.whatwg.org/multipage/comms.html#messageevent
+export class MessageEvent extends Event {
+    #data: unknown;
+    #origin: string;
+    #lastEventId: string;
+    #source: unknown;
+    #ports: readonly unknown[];
+
+    constructor(type: unknown, init: any = undefined) {
+        const state = algorithms().constructMessageEvent(arguments.length, type, init);
+        super(INTERNAL, state);
+        this.#data = state.data;
+        this.#origin = state.origin;
+        this.#lastEventId = state.lastEventId;
+        this.#source = state.source;
+        this.#ports = ObjectFreeze(ArrayPrototypeSlice(state.ports));
+    }
+
+    get data() {
+        return this.#data;
+    }
+    get origin() {
+        return this.#origin;
+    }
+    get lastEventId() {
+        return this.#lastEventId;
+    }
+    get source() {
+        return this.#source;
+    }
+    get ports() {
+        return this.#ports;
+    }
+}
+
 export class CustomEvent extends Event {
     #state: CustomEventState;
 
@@ -507,6 +546,13 @@ defineInterface(Event.prototype, 'Event', [
     'initEvent',
 ]);
 defineInterface(CustomEvent.prototype, 'CustomEvent', ['detail', 'initCustomEvent']);
+defineInterface(MessageEvent.prototype, 'MessageEvent', [
+    'data',
+    'origin',
+    'lastEventId',
+    'source',
+    'ports',
+]);
 defineInterface(EventTarget.prototype, 'EventTarget', [
     'addEventListener',
     'removeEventListener',
