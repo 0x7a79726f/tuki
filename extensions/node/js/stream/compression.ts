@@ -9,6 +9,7 @@ import type { ReadableStream, WritableStream } from 'tuki:streams/interfaces';
 
 const {
     ArrayBufferIsView,
+    ArrayBufferByteLength,
     ObjectDefineProperties,
     SharedArrayBufferByteLength,
     String,
@@ -37,6 +38,18 @@ function isSharedArrayBuffer(value: unknown): boolean {
     }
 }
 
+function isArrayBuffer(value: unknown): boolean {
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return false;
+
+    try {
+        ArrayBufferByteLength(value);
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 function viewBuffer(chunk: any): unknown {
     if (TypedArrayTag(chunk) !== undefined) return TypedArrayBuffer(chunk);
 
@@ -44,8 +57,15 @@ function viewBuffer(chunk: any): unknown {
 }
 
 // The Compression Streams spec takes BufferSource chunks, which excludes shared memory.
-// Other values, such as strings, go to zlib, which accepts them like Node does.
 function validateBufferSourceChunk(chunk: any): void {
+    if (!ArrayBufferIsView(chunk) && !isArrayBuffer(chunk)) {
+        throw invalidArgType(
+            'chunk',
+            'an instance of ArrayBuffer, Buffer, TypedArray, or DataView',
+            chunk,
+        );
+    }
+
     const buffer = viewBuffer(chunk);
 
     if (isSharedArrayBuffer(buffer)) {
