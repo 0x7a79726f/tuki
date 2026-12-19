@@ -10,8 +10,16 @@ import {
     responseForHttp as importedResponseForHttp,
 } from 'tuki:fetch/interfaces';
 import { Headers } from 'tuki:fetch/headers';
-import { closeReason, messageData } from 'tuki:fetch/websocket';
-import { websocketAbort, websocketBuffered, websocketClose, websocketSend } from 'tuki:fetch/ops';
+import { binaryMessage, closeReason, messageData } from 'tuki:fetch/websocket';
+import type { BinaryMessage, BinaryType } from 'tuki:fetch/websocket';
+import {
+    websocketAbort,
+    websocketBuffered,
+    websocketClose,
+    websocketControl,
+    websocketSend,
+    websocketPause,
+} from 'tuki:fetch/ops';
 import type { WebSocketEvent } from 'tuki:fetch/ops';
 import { headersRecord as importedHeadersRecord } from 'tuki:fetch/headers';
 import {
@@ -87,8 +95,98 @@ export type FetchHandler = (
 
 export interface WebSocketHandlers {
     open?(socket: ServerWebSocket): void;
-    message?(socket: ServerWebSocket, message: string | Uint8Array): void;
+    message?(socket: ServerWebSocket, message: string | BinaryMessage): void;
     close?(socket: ServerWebSocket, code: number, reason: string): void;
+    ping?(socket: ServerWebSocket, data: BinaryMessage): void;
+    pong?(socket: ServerWebSocket, data: BinaryMessage): void;
+    drain?(socket: ServerWebSocket): void;
+    error?(error: unknown, socket: ServerWebSocket): void;
+    maxPayloadLength?: number;
+    backpressureLimit?: number;
+    closeOnBackpressureLimit?: boolean;
+    idleTimeout?: number;
+    sendPings?: boolean;
+}
+
+type ResolvedWebSocketHandlers = WebSocketHandlers & {
+    maxPayloadLength: number;
+    backpressureLimit: number;
+    idleTimeout: number;
+    flags: number;
+};
+
+const DEFAULT_WS_LIMIT = 16 * 1024 * 1024;
+
+function wsLimit(value: unknown, fallback: number, name: string, max = 0xffffffff): number {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'number' || !NumberIsInteger(value) || value < 0 || value > max)
+        throw new RangeError('Invalid WebSocket ' + name);
+    return value;
+}
+
+function wsBoolean(value: unknown, fallback: boolean, name: string): boolean {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'boolean') throw new TypeError('Invalid WebSocket ' + name);
+    return value;
+}
+
+function resolveWebSocketHandlers(options: WebSocketHandlers): ResolvedWebSocketHandlers {
+    if (options === null || typeof options !== 'object') throw new TypeError('Invalid ws handlers');
+    const open = options.open;
+    const message = options.message;
+    const close = options.close;
+    const ping = options.ping;
+    const pong = options.pong;
+    const drain = options.drain;
+    const error = options.error;
+    if (
+        (open !== undefined && typeof open !== 'function') ||
+        (message !== undefined && typeof message !== 'function') ||
+        (close !== undefined && typeof close !== 'function') ||
+        (ping !== undefined && typeof ping !== 'function') ||
+        (pong !== undefined && typeof pong !== 'function') ||
+        (drain !== undefined && typeof drain !== 'function') ||
+        (error !== undefined && typeof error !== 'function')
+    ) {
+        throw new TypeError('WebSocket handlers must be functions');
+    }
+    const maxPayloadLength = wsLimit(
+        options.maxPayloadLength,
+        DEFAULT_WS_LIMIT,
+        'maxPayloadLength',
+    );
+    const backpressureLimit = wsLimit(
+        options.backpressureLimit,
+        DEFAULT_WS_LIMIT,
+        'backpressureLimit',
+    );
+    const idleTimeout = wsLimit(options.idleTimeout, 120, 'idleTimeout', 960);
+    const sendPings = wsBoolean(options.sendPings, true, 'sendPings');
+    const closeOnBackpressureLimit = wsBoolean(
+        options.closeOnBackpressureLimit,
+        false,
+        'closeOnBackpressureLimit',
+    );
+    return {
+        open,
+        message,
+        close,
+        ping,
+        pong,
+        drain,
+        error,
+        maxPayloadLength,
+        backpressureLimit,
+        idleTimeout,
+        sendPings,
+        closeOnBackpressureLimit,
+        flags:
+            (sendPings ? 1 : 0) |
+            (closeOnBackpressureLimit ? 2 : 0) |
+            (ping !== undefined ? 4 : 0) |
+            (pong !== undefined ? 8 : 0) |
+            (drain !== undefined ? 16 : 0),
+    };
 }
 
 export interface UpgradeOptions {
@@ -149,12 +247,15 @@ export class ServerWebSocket {
     #state = 0;
     #protocol = '';
     #handlers: WebSocketHandlers;
+    #binaryType: BinaryType = 'uint8array';
+    #remoteAddress: string;
     data: unknown;
 
-    constructor(token: object, handlers: WebSocketHandlers, data: unknown) {
+    constructor(token: object, handlers: WebSocketHandlers, data: unknown, address: string) {
         if (token !== socketToken) throw new TypeError('Illegal constructor');
         this.#handlers = handlers;
         this.data = data;
+        this.#remoteAddress = address;
     }
 
     static {
@@ -174,11 +275,67 @@ export class ServerWebSocket {
         return websocketBuffered(this.#handle);
     }
 
-    send(value: unknown): number {
+    get remoteAddress(): string {
+        return this.#remoteAddress;
+    }
+    get binaryType(): BinaryType {
+        return this.#binaryType;
+    }
+    set binaryType(value: BinaryType) {
+        if (value !== 'uint8array' && value !== 'arraybuffer' && value !== 'blob')
+            throw new TypeError('Invalid WebSocket binaryType');
+        this.#binaryType = value;
+    }
+
+    getBufferedAmount(): number {
+        return websocketBuffered(this.#handle);
+    }
+
+    #send(data: string | Uint8Array): number {
         if (this.#state !== 1) return 0;
-        const data = messageData(value);
         const size = websocketSend(this.#handle, data);
         return size < 0 ? 0 : size;
+    }
+
+    send(value: unknown): number {
+        if (this.#state !== 1) return 0;
+        return this.#send(messageData(value));
+    }
+
+    sendText(value: string): number {
+        if (typeof value !== 'string') throw new TypeError('WebSocket text must be a string');
+        return this.#send(messageData(value));
+    }
+
+    sendBinary(value: unknown): number {
+        const data = messageData(value);
+        if (typeof data === 'string')
+            throw new TypeError('WebSocket binary data must be a Blob or BufferSource');
+        return this.#send(data);
+    }
+
+    #control(value: unknown, ping: boolean): number {
+        if (this.#state !== 1) return 0;
+        const data = messageData(value);
+        if (this.#state !== 1) return 0;
+        const size = websocketControl(this.#handle, data, ping);
+        return size < 0 ? 0 : size;
+    }
+
+    ping(value: unknown = ''): number {
+        return this.#control(value, true);
+    }
+
+    pong(value: unknown = ''): number {
+        return this.#control(value, false);
+    }
+
+    pause(): void {
+        if (this.#state === 1) websocketPause(this.#handle, true);
+    }
+
+    resume(): void {
+        if (this.#state === 1) websocketPause(this.#handle, false);
     }
 
     close(code = 1000, reason = ''): void {
@@ -208,19 +365,37 @@ export class ServerWebSocket {
 
     #dispatch(event: WebSocketEvent): void {
         const handlers = this.#handlers;
-        if (event[0] === 'open') {
-            if (this.#state !== 0) return;
-            this.#state = 1;
-            this.#protocol = event[1];
-            if (handlers.open !== undefined) ReflectApply(handlers.open, handlers, [this]);
-        } else if (event[0] === 'message') {
-            if (this.#state === 1 && handlers.message !== undefined) {
-                ReflectApply(handlers.message, handlers, [this, event[1]]);
+        try {
+            if (event[0] === 'open') {
+                if (this.#state !== 0) return;
+                this.#state = 1;
+                this.#protocol = event[1];
+                if (handlers.open !== undefined) ReflectApply(handlers.open, handlers, [this]);
+            } else if (event[0] === 'message') {
+                if (this.#state !== 1 || handlers.message === undefined) return;
+                const value = event[1];
+                const data =
+                    typeof value === 'string' ? value : binaryMessage(value, this.#binaryType);
+                ReflectApply(handlers.message, handlers, [this, data]);
+            } else if (event[0] === 'ping' || event[0] === 'pong') {
+                if (this.#state !== 1) return;
+                const handler = event[0] === 'ping' ? handlers.ping : handlers.pong;
+                if (handler !== undefined)
+                    ReflectApply(handler, handlers, [
+                        this,
+                        binaryMessage(event[1], this.#binaryType),
+                    ]);
+            } else if (event[0] === 'drain') {
+                if (this.#state === 1 && handlers.drain !== undefined)
+                    ReflectApply(handlers.drain, handlers, [this]);
+            } else if (event[0] === 'close') {
+                this.#state = 3;
+                if (handlers.close !== undefined)
+                    ReflectApply(handlers.close, handlers, [this, event[1], event[2]]);
             }
-        } else {
-            this.#state = 3;
-            if (handlers.close !== undefined)
-                ReflectApply(handlers.close, handlers, [this, event[1], event[2]]);
+        } catch (error) {
+            if (handlers.error === undefined) throw error;
+            ReflectApply(handlers.error, handlers, [error, this]);
         }
     }
 }
@@ -228,7 +403,7 @@ export class ServerWebSocket {
 export class Server {
     #fetch: FetchHandler | undefined;
     #error: ErrorHandler | undefined;
-    #ws: WebSocketHandlers | undefined;
+    #ws: ResolvedWebSocketHandlers | undefined;
     #upgraded = new WeakMap<Request, boolean>();
     #port: number;
     #hostname: string;
@@ -370,23 +545,7 @@ export class Server {
             throw new TypeError('fetch must be a function');
         if (error !== undefined && typeof error !== 'function')
             throw new TypeError('error must be a function');
-        if (options.ws !== undefined) {
-            if (options.ws === null || typeof options.ws !== 'object')
-                throw new TypeError('Invalid ws handlers');
-            const ws = {
-                open: options.ws.open,
-                message: options.ws.message,
-                close: options.ws.close,
-            };
-            if (
-                (ws.open !== undefined && typeof ws.open !== 'function') ||
-                (ws.message !== undefined && typeof ws.message !== 'function') ||
-                (ws.close !== undefined && typeof ws.close !== 'function')
-            ) {
-                throw new TypeError('WebSocket handlers must be functions');
-            }
-            this.#ws = ws;
-        }
+        if (options.ws !== undefined) this.#ws = resolveWebSocketHandlers(options.ws);
         if (handler !== undefined) this.#fetch = handler;
         if (error !== undefined) this.#error = error;
         return this;
@@ -403,13 +562,19 @@ export class Server {
     }
 
     upgrade(request: Request, options: UpgradeOptions = {}): boolean {
-        if (this.#ws === undefined || this.#stopping) return false;
+        const handlers = this.#ws;
+        if (handlers === undefined || this.#stopping) return false;
         const ticket = WeakMapPrototypeGet(this.#peers, request);
         if (ticket === undefined || WeakMapPrototypeGet(this.#upgraded, request)) return false;
         if (options === null || typeof options !== 'object')
             throw new TypeError('Invalid upgrade options');
         const headers = headersRecord(new Headers(options.headers));
-        const socket = new ServerWebSocket(socketToken, this.#ws, options.data);
+        const socket = new ServerWebSocket(
+            socketToken,
+            handlers,
+            options.data,
+            requestPeer(ticket)[0],
+        );
         let accepted = false;
         const handle = serverUpgrade(
             ticket,
@@ -418,6 +583,12 @@ export class Server {
             },
             headers.names,
             headers.values,
+            [
+                handlers.maxPayloadLength,
+                handlers.backpressureLimit,
+                handlers.idleTimeout,
+                handlers.flags,
+            ],
         );
         if (handle === undefined) return false;
         attachSocket(socket, handle);

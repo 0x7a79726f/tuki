@@ -5,6 +5,7 @@ import { Event, EventTarget, MessageEvent } from 'tuki:events/interfaces';
 import { defineInterface, requiredArguments } from 'tuki:webidl/interfaces';
 import { urlGet, urlParse, urlSet } from 'tuki:url/ops';
 import { utf8ByteLength } from 'tuki:encoding/ops';
+import type { Blob } from 'tuki:blob/private';
 import { createBlobFromBytes, isBlob, readBlobBytes } from 'tuki:blob/private';
 import {
     fetchMarkUncloneable,
@@ -97,6 +98,15 @@ export function messageData(value: unknown): string | Uint8Array {
         return convert.bufferSourceView(convert.toBufferSource(value, 'WebSocket message'));
     }
     return convert.toUSVString(value, 'WebSocket message');
+}
+
+export type BinaryType = 'uint8array' | 'arraybuffer' | 'blob';
+export type BinaryMessage = Uint8Array | ArrayBuffer | Blob;
+
+export function binaryMessage(data: Uint8Array, type: BinaryType): BinaryMessage {
+    if (type === 'arraybuffer') return TypedArrayBuffer(data);
+    if (type === 'blob') return createBlobFromBytes(data, '');
+    return data;
 }
 
 export function messageSize(data: string | Uint8Array): number {
@@ -294,7 +304,7 @@ export class WebSocket extends EventTarget {
                     origin: this.#origin,
                 }),
             );
-        } else {
+        } else if (event[0] === 'close') {
             this.#readyState = CLOSED;
             if (!event[3]) events.fireEvent(this, 'error');
             events.fireTrustedEvent(

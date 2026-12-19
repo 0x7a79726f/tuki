@@ -85,3 +85,4 @@ See [runtime extensions](../../apps/website/content/docs/extensions.mdx).
 
 The WebSocket client uses Tokio and Tungstenite for WS/WSS. It shares its native
 transport with the HTTP server and exposes global `WebSocket` and `CloseEvent` interfaces.
+See the [WebSocket guide](https://tuki.js.org/docs/websocket) for client and server examples.

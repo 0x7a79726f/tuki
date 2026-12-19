@@ -70,48 +70,27 @@ shutdown. Cancelling a response body cancels its server-side source.
 
 ## WebSocket server
 
-Use `server.upgrade(request)` in a Fetch handler to accept a WebSocket handshake.
-Return without a Response when it succeeds. Ordinary HTTP requests and invalid
-handshakes can still receive a normal Response.
+Accept a WebSocket connection from the Fetch handler with `server.upgrade(req)`:
 
 ```ts
 import { serve } from 'tuki:http';
 
 serve({
     port: 3000,
-    fetch(request, server) {
-        if (server.upgrade(request, { data: { path: new URL(request.url).pathname } })) {
-            return;
-        }
-        return new Response('Expected a WebSocket upgrade', { status: 400 });
+    fetch(req, server) {
+        if (server.upgrade(req)) return;
+        return new Response('Hello');
     },
     ws: {
-        open(socket) {
-            console.log('Connected:', socket.data);
-        },
         message(socket, message) {
             socket.send(message);
-        },
-        close(socket, code, reason) {
-            console.log(code, reason);
         },
     },
 });
 ```
 
-The `ws` callbacks receive a `ServerWebSocket`. Text messages are strings and
-binary messages are Uint8Arrays. `send()` accepts strings, Blobs and BufferSources
-and returns the byte count accepted for sending, or zero when the socket is not
-open or the outgoing queue is full. The socket also has `data`, `protocol`,
-`readyState`, `bufferedAmount`, `close(code?, reason?)` and `terminate()`.
-
-To select a subprotocol, pass a `Sec-WebSocket-Protocol` header in the optional
-upgrade `headers` dictionary. It must select a protocol offered by the client.
-Only HTTP/1.1 handshakes are supported, including over TLS. Upgraded connections
-count toward `maxConnections`. Graceful shutdown waits for them to close, while
-forced shutdown disconnects them. WebSocket compression and publish/subscribe
-are not supported. Incoming messages and queued outgoing payloads are bounded
-at 16 MiB per socket.
+See [WebSocket](/docs/websocket) for server options, socket methods, client examples and
+subprotocol negotiation.
 
 ## Scope
 
