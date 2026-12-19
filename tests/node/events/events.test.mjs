@@ -41,6 +41,23 @@ test('addAbortListener is exported and resists stopImmediatePropagation in order
     disposable[Symbol.dispose]();
 });
 
+test('addAbortListener survives a capture listener stopping immediate propagation', () => {
+    const controller = new AbortController();
+    const calls = [];
+    controller.signal.addEventListener(
+        'abort',
+        (event) => {
+            calls.push('capture');
+            event.stopImmediatePropagation();
+        },
+        { capture: true },
+    );
+    addAbortListener(controller.signal, () => calls.push('internal'));
+    controller.signal.addEventListener('abort', () => calls.push('ordinary'));
+    controller.abort();
+    equal(calls.join(','), 'capture,internal');
+});
+
 test('addAbortListener disposal removes the registered listener', () => {
     const controller = new AbortController();
     let calls = 0;
