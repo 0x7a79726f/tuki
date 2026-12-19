@@ -36,6 +36,30 @@ Uploads are buffered before transmission, including ReadableStream request bodie
 Streaming request bodies require `duplex: 'half'`. Aborting a pending upload cancels
 its source. Redirects that require replaying a stream body are rejected.
 
+## WebSocket client
+
+The global `WebSocket` connects to `ws:` or `wss:` URLs (HTTP and HTTPS URLs
+are converted to their WebSocket equivalents). Use the standard EventTarget
+interface to listen for messages and connection events.
+
+```js
+const socket = new WebSocket('ws://127.0.0.1:3000');
+socket.addEventListener('open', () => socket.send('hello'));
+socket.addEventListener('message', (event) => {
+    console.log(event.data);
+    socket.close(1000, 'done');
+});
+socket.addEventListener('close', (event) => console.log(event.code, event.reason));
+```
+
+Text, ArrayBuffers, ArrayBuffer views and Blobs can be sent. Received binary
+messages are Blobs by default, or ArrayBuffers when `binaryType = 'arraybuffer'`.
+The client supports subprotocol negotiation and the standard connection states.
+WSS verifies certificates against the same trusted roots as Fetch. WebSocket
+extensions (including per-message compression), redirects, and ambient cookies
+are not supported. Incoming messages and queued outgoing payloads are bounded
+at 16 MiB per connection.
+
 ## Redirects and failures
 
 The transport supports `follow`, `manual` and `error` redirect modes, relative locations,

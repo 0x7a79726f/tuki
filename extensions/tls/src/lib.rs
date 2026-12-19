@@ -115,6 +115,16 @@ fn roots(ca: Option<String>) -> Result<RootCertStore> {
     }
     Ok(roots)
 }
+/// Verified client TLS configuration for protocols that do not negotiate ALPN.
+pub fn default_client_config() -> Result<Arc<ClientConfig>> {
+    let config = ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map_err(invalid)?
+        .with_root_certificates(roots(None)?)
+        .with_no_client_auth();
+    Ok(Arc::new(config))
+}
+
 fn identity(
     key: String,
     cert: String,

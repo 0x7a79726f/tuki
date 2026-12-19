@@ -11,6 +11,7 @@ use std::{
 
 use crate::body::{IncomingSource, OutgoingBody, RequestCompletion, RequestLifetime};
 use crate::credit::{Credit, CreditGuard};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use hyper::{
     Request, Response, StatusCode,
     body::{Body, Incoming},
@@ -28,6 +29,10 @@ use tokio::{
     sync::{Mutex, mpsc, oneshot, watch},
     task::JoinSet,
 };
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{handshake::server::create_response_with_body, protocol::Role},
+};
 use tokio_util::task::AbortOnDropHandle;
 use tuki_core::{
     op, ops,
@@ -37,6 +42,7 @@ use tuki_core::{
         Array, Ctx, Error, FromJs, Function, IntoJs, NativeObject, Promise, Result, Value, Values,
     },
 };
+use tuki_fetch::websocket;
 use tuki_streams::native::{readable_handle, writable_handle};
 
 struct Shared {
@@ -65,6 +71,15 @@ pub struct Ticket {
     // Only the Fetch-based server needs lazy metadata. The Node HTTP/2
     // adapter continues to receive its existing eager exchange tuple.
     metadata: Option<RequestMetadata>,
+    upgrade: Option<Upgrade>,
+}
+
+struct Upgrade {
+    on_upgrade: hyper::upgrade::OnUpgrade,
+    response: Response<OutgoingBody>,
+    protocols: Vec<String>,
+    finished: mpsc::UnboundedSender<oneshot::Receiver<()>>,
+    shutdown: watch::Receiver<u8>,
 }
 
 struct RequestMetadata {
@@ -232,11 +247,15 @@ fn request_url(
 }
 
 async fn dispatch(
-    request: Request<Incoming>,
+    mut request: Request<Incoming>,
     url: Option<String>,
     peer: SocketAddr,
     delivery: Delivery,
     pending: Arc<AtomicUsize>,
+    upgrade_connection: Option<(
+        mpsc::UnboundedSender<oneshot::Receiver<()>>,
+        watch::Receiver<u8>,
+    )>,
 ) -> std::result::Result<Response<OutgoingBody>, Infallible> {
     if request.method() == hyper::Method::CONNECT {
         return Ok(response(StatusCode::NOT_IMPLEMENTED));
@@ -244,6 +263,8 @@ async fn dispatch(
     let Some(url) = url else {
         return Ok(response(StatusCode::BAD_REQUEST));
     };
+    let upgrade = upgrade_connection
+        .and_then(|(finished, shutdown)| prepare_upgrade(&mut request, finished, shutdown));
     let head = request.method() == hyper::Method::HEAD;
     let (lifetime, done) = RequestLifetime::new(pending);
     let (reply, receive) = oneshot::channel();
@@ -256,6 +277,7 @@ async fn dispatch(
             done,
             head,
             metadata: None,
+            upgrade,
         },
     };
     if !delivery.send(exchange).await {
@@ -266,6 +288,45 @@ async fn dispatch(
         .unwrap_or_else(|_| response(StatusCode::INTERNAL_SERVER_ERROR));
     result.body_mut().attach(lifetime);
     Ok(result)
+}
+
+// Validate the original wire headers, not the mutable JS Request headers.
+fn prepare_upgrade(
+    request: &mut Request<Incoming>,
+    finished: mpsc::UnboundedSender<oneshot::Receiver<()>>,
+    shutdown: watch::Receiver<u8>,
+) -> Option<Upgrade> {
+    if request.version() != http::Version::HTTP_11 || !request.body().is_end_stream() {
+        return None;
+    }
+    let headers = request.headers();
+    if headers.get_all("sec-websocket-key").iter().count() != 1
+        || headers.get_all("sec-websocket-version").iter().count() != 1
+        || STANDARD
+            .decode(headers.get("sec-websocket-key")?.as_bytes())
+            .ok()?
+            .len()
+            != 16
+    {
+        return None;
+    }
+    let response = create_response_with_body(request, OutgoingBody::empty).ok()?;
+    let mut protocols = Vec::new();
+    for value in headers.get_all("sec-websocket-protocol") {
+        for protocol in value.to_str().ok()?.split(',').map(str::trim) {
+            if protocol.is_empty() || protocols.iter().any(|value| value == protocol) {
+                return None;
+            }
+            protocols.push(protocol.to_owned());
+        }
+    }
+    Some(Upgrade {
+        on_upgrade: hyper::upgrade::on(request),
+        response,
+        protocols,
+        finished,
+        shutdown,
+    })
 }
 
 trait HttpIo: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -304,10 +365,26 @@ async fn connection(
     };
     let pending = shared.pending.clone();
     let origins = OriginCache::default();
+    let (finished, mut upgraded) = mpsc::unbounded_channel();
+    let upgrade_shutdown = shutdown.clone();
     let service = service_fn(move |request| {
         // The URL is built before the future, so the cache is never borrowed across an await.
         let url = request_url(&request, local, secure, &origins);
-        dispatch(request, url, peer, delivery.clone(), pending.clone())
+        let upgrade = if request.headers().contains_key("sec-websocket-key")
+            && matches!(&delivery, Delivery::Events(_))
+        {
+            Some((finished.clone(), upgrade_shutdown.clone()))
+        } else {
+            None
+        };
+        dispatch(
+            request,
+            url,
+            peer,
+            delivery.clone(),
+            pending.clone(),
+            upgrade,
+        )
     });
     let mut builder = auto::Builder::new(TokioExecutor::new());
     builder
@@ -320,7 +397,7 @@ async fn connection(
         2 => builder.http2_only(),
         _ => builder,
     };
-    let connection = builder.serve_connection(TokioIo::new(socket), service);
+    let connection = builder.serve_connection_with_upgrades(TokioIo::new(socket), service);
     tokio::pin!(connection);
     let mut draining = false;
     loop {
@@ -333,7 +410,17 @@ async fn connection(
             connection.as_mut().graceful_shutdown();
         }
         tokio::select! {
-            _ = &mut connection => return,
+            _ = &mut connection => {
+                // Count an upgraded connection against the original connection limit until
+                // its WebSocket closes. A forced shutdown also cancels its event source.
+                if let Ok(finished) = upgraded.try_recv() {
+                    tokio::select! {
+                        _ = finished => {},
+                        _ = shutdown.wait_for(|mode| *mode == 2) => {},
+                    }
+                }
+                return;
+            },
             changed = shutdown.changed() => if changed.is_err() { return; },
         }
     }
@@ -794,6 +881,86 @@ fn header_value(value: String) -> Result<HeaderValue> {
     };
     HeaderValue::from_maybe_shared(hyper::body::Bytes::from(bytes))
         .map_err(|e| Error::type_error(e.to_string()))
+}
+
+#[op]
+pub fn server_upgrade<'js>(
+    ctx: Ctx<'js>,
+    ticket: NativeObject<'js, Ticket>,
+    callback: Function<'js>,
+    names: Vec<String>,
+    values: Vec<String>,
+) -> Result<Option<NativeObject<'js, websocket::Socket>>> {
+    // The ticket is single-use. Failed handshakes leave the HTTP response available.
+    let mut ticket = ticket.borrow_mut()?;
+    if ticket.reply.is_none() || ticket.reply.as_ref().is_some_and(|reply| reply.is_closed()) {
+        return Ok(None);
+    }
+    let Some(upgrade) = ticket.upgrade.as_ref() else {
+        return Ok(None);
+    };
+    let mut headers = response_headers(names, values)?;
+    for forbidden in [
+        "sec-websocket-accept",
+        "sec-websocket-extensions",
+        "sec-websocket-version",
+        "content-length",
+    ] {
+        if headers.contains_key(forbidden) {
+            return Err(Error::type_error("Invalid WebSocket response header"));
+        }
+    }
+    let protocol = headers
+        .get("sec-websocket-protocol")
+        .map(|value| value.to_str().map(str::to_owned))
+        .transpose()
+        .map_err(|e| Error::type_error(e.to_string()))?
+        .unwrap_or_default();
+    if headers.get_all("sec-websocket-protocol").iter().count() > 1
+        || headers.contains_key("sec-websocket-protocol") && !upgrade.protocols.contains(&protocol)
+    {
+        return Err(Error::type_error("WebSocket protocol was not offered"));
+    }
+    let Some(mut upgrade) = ticket.upgrade.take() else {
+        return Ok(None);
+    };
+    let (done, finished) = oneshot::channel();
+    if upgrade.finished.send(finished).is_err() {
+        return Ok(None);
+    }
+    upgrade.response.headers_mut().extend(headers.drain());
+    let mut shutdown = upgrade.shutdown;
+    let socket = websocket::start(
+        ctx,
+        callback,
+        false,
+        async move {
+            let io = upgrade
+                .on_upgrade
+                .await
+                .map_err(|error| error.to_string())?;
+            let stream = WebSocketStream::from_raw_socket(
+                TokioIo::new(io),
+                Role::Server,
+                Some(websocket::config()),
+            )
+            .await;
+            Ok((stream, protocol))
+        },
+        async move {
+            // Hold the completion sender through the entire socket lifetime.
+            let _done = done;
+            let _ = shutdown.wait_for(|mode| *mode == 2).await;
+        },
+    )?;
+    let reply = ticket
+        .reply
+        .take()
+        .ok_or_else(|| Error::message("Response already sent"))?;
+    if reply.send(upgrade.response).is_err() {
+        return Ok(None);
+    }
+    Ok(Some(socket))
 }
 
 #[op]

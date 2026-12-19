@@ -82,3 +82,6 @@ See [runtime extensions](../../apps/website/content/docs/extensions.mdx).
 ## Data URLs
 
 `data:` URLs support percent-encoded and Base64 payloads. Fetch percent-decodes the body before Base64 decoding, derives the response content type from the URL, and uses `text/plain;charset=US-ASCII` when the media type is missing or invalid. Fragments are excluded from the response body. Malformed URLs and Base64 payloads reject.
+
+The WebSocket client uses Tokio and Tungstenite for WS/WSS. It shares its native
+transport with the HTTP server and exposes global `WebSocket` and `CloseEvent` interfaces.
