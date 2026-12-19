@@ -1,25 +1,63 @@
 ---
-title: Tuki
-description: Build, run, and embed the Tuki runtime.
+title: Introduction
+description: Learn how to install, run and embed Tuki.
 ---
 
-Tuki runs JavaScript and TypeScript from the command line or inside a Rust application.
-It uses Ladybird's LibJS engine and Tokio for asynchronous native work.
+Tuki is a JavaScript and TypeScript runtime written in Rust. It uses Ladybird's LibJS
+engine to execute JavaScript and Tokio for asynchronous I/O. You can use the standalone
+executable or embed the runtime in a Rust application.
 
-[Install Tuki](/docs/installation), then [run your first script](/docs/getting-started). For existing Node.js
-programs, read [module resolution](/docs/modules) and the [supported Node.js APIs](/docs/node-compat).
+## Start here
 
-[Compatibility reports](/compatibility) distinguish passing tests, missing functionality,
-and tests that cannot run in the test environment. Tuki is experimental and does not provide a complete Node.js or browser environment. Do not execute untrusted code in Tuki.
+- [Installation](/docs/installation) covers prebuilt binaries, platform requirements,
+  Docker and upgrades.
+- [Getting started](/docs/getting-started) runs your first TypeScript file and explains
+  the CLI and package scripts.
+- [Module loading](/docs/modules) explains ES modules, CommonJS, TypeScript and package
+  resolution.
 
-Rust applications can [select runtime extensions](/docs/extensions), define native operations,
-and maintain state independently in each runtime. The [architecture guide](/docs/architecture)
-explains how LibJS, Tokio, and the host event loop work together.
+## Coming from Node.js?
 
-## API guides
+Tuki resolves installed packages from `node_modules`. It implements a subset of
+Node.js built-in modules, so existing projects may run without changes. Use your
+usual package manager to install dependencies, then try `tuki run <script>`.
 
-- [Networking](/docs/networking), [Fetch](/docs/fetch) and [HTTP server](/docs/http)
-- [Workers](/docs/workers) and [async context](/docs/async-context)
-- [SQLite and Web Storage](/docs/storage)
-- [Node-API](/docs/native-addons) and [WebAssembly](/docs/wasm)
-- [Embedded Fetch dispatch](/docs/embedded-fetch)
+Check the [Node.js compatibility guide](/docs/node-compat),
+[native addon support](/docs/native-addons) and [published test results](/compatibility)
+before relying on a particular API or package.
+
+## Runtime APIs
+
+| I want to... | Read |
+| --- | --- |
+| Start an HTTP server | [HTTP server](/docs/http) |
+| Accept or connect to WebSockets | [WebSocket](/docs/websocket) |
+| Make HTTP requests | [Fetch](/docs/fetch) |
+| Open TCP, UDP or TLS connections | [Networking](/docs/networking) |
+| Run JavaScript on another thread | [Workers](/docs/workers) |
+| Keep request-local state | [Async context](/docs/async-context) |
+| Cancel asynchronous operations | [Events and abort signals](/docs/events) |
+| Copy or transfer values between runtimes | [Structured cloning](/docs/structured-clone) |
+| Store data | [SQLite and Web Storage](/docs/storage) |
+| Hash, encrypt or sign data | [Cryptography](/docs/crypto) |
+| Use binary data | [Encoding and binary data](/docs/encoding) |
+| Parse a URL or match a route | [URLs](/docs/url) |
+| Find files by pattern | [Glob APIs](/docs/glob) |
+| Load WebAssembly | [WebAssembly](/docs/wasm) |
+
+## Embed JavaScript in Rust
+
+The standard runtime includes built-in API extensions. A Rust host can instead start
+with the minimal core and install only the extensions it needs.
+
+- [Extensions and runtime construction](/docs/extensions)
+- [Dispatch Fetch requests from Rust](/docs/embedded-fetch)
+- [Runtime architecture](/docs/architecture)
+
+## Project status
+
+Tuki is experimental. It does not implement every Node.js or browser API and is not a
+security sandbox. Do not run untrusted code in Tuki.
+
+The [compatibility reports](/compatibility) include passing, failing and unexecuted tests.
+[Benchmarks](/benchmarks) show published performance measurements and their conditions.

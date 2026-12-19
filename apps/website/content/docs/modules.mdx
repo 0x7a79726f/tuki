@@ -1,6 +1,6 @@
 ---
-title: 'Module loading and TypeScript'
-description: 'Module loading and TypeScript in Tuki.'
+title: Modules and TypeScript
+description: 'File formats, package resolution, ES modules, CommonJS and TypeScript.'
 ---
 
 Tuki executes ECMAScript modules and CommonJS modules. JavaScript and TypeScript
@@ -9,43 +9,25 @@ pipeline. LibJS owns ESM linking, evaluation, evaluation status, and promise job
 keeps one module record per canonical identity and its custom event loop drives host
 operations and top-level await.
 
-## Loading pipeline
+## Supported file formats
 
-The implementation under `crates/tuki-core/src/module_loader` separates these steps:
+Tuki runs JavaScript and TypeScript directly from the CLI. For example, place a
+function in `math.ts`:
 
-1. `resolver.rs` resolves specifiers and checks built-in access **before** returning
-   a canonical identity. Built-in aliases resolve to the registered namespace name.
-   `oxc_resolver` handles packages. Files resolve to canonical file URLs, including
-   symlinks. URL query strings and fragments remain part of module identity.
-2. `source.rs` loads UTF-8 source and records its origin (`File`, `Memory`, or
-   `Embedded`). `SourceMetadata` carries canonical identity and optional MIME
-   Content-Type metadata. There is no remote loader.
-3. `analysis.rs` determines `MediaType`, `ModuleFormat`, and `Transformation`.
-   A language such as TypeScript is independent of an execution format such as
-   ESM or CommonJS. Package metadata or syntax detection determines `.js` and `.ts`
-   formats. `should_transpile()` is derived from the transformation enum.
-4. `source.rs` validates execution support, invokes the optional transpiler when
-   required, registers its map, and parses the resulting module with LibJS.
-   CommonJS sources are declared as synthetic ES modules whose evaluation runs the
-   CommonJS loader. `syntax.rs` holds the Oxc parser analysis, `commonjs.rs` the
-   CommonJS integration, and `evaluation.rs` the synchronous evaluation guard.
-5. `loader.rs` implements LibJS's module loading host hook. Static imports, dynamic
-   imports, entrypoints, and synchronous loads all go through it, so every request is
-   resolved with access control and returns the same record for the same identity.
-   `runtime/tuki.rs` evaluates entrypoints, and the evaluation promises run through the
-   existing event loop. LibJS links and evaluates the graph.
+```ts
+export const double = (n: number) => n * 2;
+```
 
-Unsupported binary and non-JSON data media types are rejected before reading them as UTF-8.
-Plain JavaScript is never transformed by Oxc. The Oxc parser reads some JavaScript for
-analysis only: untyped `.js` files that contain a CommonJS hint, CommonJS modules imported
-from ESM, and ES modules loaded by `require()`. LibJS compiles the original text.
+Import it from `main.mts`:
 
-The embedding API's `execute_main(code, Some(path))` uses the same analysis and
-transformation pipeline. Existing paths are filesystem-canonicalized and converted to file URLs. Nonexistent
-source paths are absolute and lexically normalized, allowing relative and package imports
-from in-memory source. With no path, source is treated as JavaScript under the
-reserved internal entrypoint identity `tuki:main`. Callers cannot supply a trusted
-`node:` or `tuki:` entrypoint name.
+```ts
+import { double } from './math.ts';
+
+console.log(double(21));
+```
+
+Run `tuki main.mts` to print `42`. Use explicit file extensions for relative ES
+module imports.
 
 | Extensions                  | Media type              | Format and support                                                 |
 | --------------------------- | ----------------------- | ------------------------------------------------------------------ |
@@ -415,6 +397,10 @@ the `typescript` feature like other TypeScript.
   Node internals are not implemented.
 - Remote imports and ESM native addon loading are not supported. CommonJS can load supported Node-API addons, but V8/NAN and the Node C++ ABI are not supported.
 
+### CommonJS extension handlers
+
+`require.extensions` and `Module._extensions` share the runtime-local extension handler registry. The default handlers delegate to Tuki's existing CommonJS loader. Custom handlers can load a file and call `module._compile(source, filename)` or assign `module.exports`. Registered extensions also participate in extensionless require resolution. These hooks apply to CommonJS loading, not arbitrary ESM sources.
+
 ## Compatibility boundaries
 
 Resolution success does not guarantee a package can execute. Native addons may require unsupported ABI functions. Runtime APIs beyond the installed extensions are unavailable. There is no package manager or
@@ -528,6 +514,44 @@ Cargo's target directory and must not be committed.
 Building Tuki needs Rust/Cargo and the LibJS native dependencies described in
 [the JavaScript engine](/docs/libjs). It does not need Node.js, npm, pnpm, or tsc. pnpm/Oxfmt remain development formatting tools.
 
+## Loading pipeline
+
+The implementation under `crates/tuki-core/src/module_loader` separates these steps:
+
+1. `resolver.rs` resolves specifiers and checks built-in access **before** returning
+   a canonical identity. Built-in aliases resolve to the registered namespace name.
+   `oxc_resolver` handles packages. Files resolve to canonical file URLs, including
+   symlinks. URL query strings and fragments remain part of module identity.
+2. `source.rs` loads UTF-8 source and records its origin (`File`, `Memory`, or
+   `Embedded`). `SourceMetadata` carries canonical identity and optional MIME
+   Content-Type metadata. There is no remote loader.
+3. `analysis.rs` determines `MediaType`, `ModuleFormat`, and `Transformation`.
+   A language such as TypeScript is independent of an execution format such as
+   ESM or CommonJS. Package metadata or syntax detection determines `.js` and `.ts`
+   formats. `should_transpile()` is derived from the transformation enum.
+4. `source.rs` validates execution support, invokes the optional transpiler when
+   required, registers its map, and parses the resulting module with LibJS.
+   CommonJS sources are declared as synthetic ES modules whose evaluation runs the
+   CommonJS loader. `syntax.rs` holds the Oxc parser analysis, `commonjs.rs` the
+   CommonJS integration, and `evaluation.rs` the synchronous evaluation guard.
+5. `loader.rs` implements LibJS's module loading host hook. Static imports, dynamic
+   imports, entrypoints, and synchronous loads all go through it, so every request is
+   resolved with access control and returns the same record for the same identity.
+   `runtime/tuki.rs` evaluates entrypoints, and the evaluation promises run through the
+   existing event loop. LibJS links and evaluates the graph.
+
+Unsupported binary and non-JSON data media types are rejected before reading them as UTF-8.
+Plain JavaScript is never transformed by Oxc. The Oxc parser reads some JavaScript for
+analysis only: untyped `.js` files that contain a CommonJS hint, CommonJS modules imported
+from ESM, and ES modules loaded by `require()`. LibJS compiles the original text.
+
+The embedding API's `execute_main(code, Some(path))` uses the same analysis and
+transformation pipeline. Existing paths are filesystem-canonicalized and converted to file URLs. Nonexistent
+source paths are absolute and lexically normalized, allowing relative and package imports
+from in-memory source. With no path, source is treated as JavaScript under the
+reserved internal entrypoint identity `tuki:main`. Callers cannot supply a trusted
+`node:` or `tuki:` entrypoint name.
+
 ## Native source mapping
 
 LibJS saves structured frames when an error is created: a function name, a file, and a
@@ -571,8 +595,8 @@ Limitations:
   `at async caller` frame. Tuki cannot tell the duplicate apart through the API.
 - Source locations retain LibJS's precision and Oxc's mapping precision. A call may point
   at an argument rather than the start of an expression.
-- There is no external/inline source-map discovery or chained-map composition yet.
-  The registry and prepared-map layer can accommodate these later.
+- Linked source maps are supported, but chained-map composition is not. See
+  [source maps](#source-maps) for discovery and CLI options.
 - There is no TypeScript type checking, persistent transpilation cache, JSX runtime
   configuration, HTTP loading, or YAML execution.
 - CommonJS wrappers share their first line with the wrapper header. The built-in
@@ -620,7 +644,3 @@ CommonJS interop through `tests/differential/fixtures/commonjs-differential`.
 See [package benchmarks](/docs/benchmarks/package) and [CommonJS benchmarks](/docs/benchmarks/commonjs).
 See [module benchmarks](/docs/benchmarks/module) for measured size, startup, memory,
 and immediate scheduling results and methodology.
-
-### CommonJS extension handlers
-
-`require.extensions` and `Module._extensions` share the runtime-local extension handler registry. The default handlers delegate to Tuki's existing CommonJS loader. Custom handlers can load a file and call `module._compile(source, filename)` or assign `module.exports`. Registered extensions also participate in extensionless require resolution. These hooks apply to CommonJS loading, not arbitrary ESM sources.

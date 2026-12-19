@@ -3,8 +3,8 @@ title: HTTP server
 description: Start and control an HTTP server with tuki:http.
 ---
 
-A standalone HTTP/1.1 and HTTP/2 server backed by Hyper and Tokio. Use the Fetch Request
-and Response types rather than a separate Node HTTP message model.
+Use `tuki:http` to serve HTTP/1.1 or HTTP/2 requests. The handler receives a Web
+`Request` and returns a `Response`, using the same interfaces as [Fetch](/docs/fetch).
 
 ## Quick start
 
@@ -22,7 +22,18 @@ const server = serve({
 console.log(server.url.href);
 ```
 
-For manual control, construct a Server without starting it:
+Save this as `server.ts`. Start the server and send a request from a second terminal:
+
+```sh
+tuki server.ts
+curl http://127.0.0.1:3000/
+```
+
+The response contains the request URL and socket peer information.
+
+## Server lifecycle
+
+To control when the listener starts, construct a `Server` instead of calling `serve()`:
 
 ```ts
 import { Server } from 'tuki:http';
@@ -35,25 +46,50 @@ await server.stop();
 
 ## API
 
-- `serve(options)` starts a server synchronously and throws if binding fails.
-- new Server(options?): creates an unbound instance.
-- `listen(port?, hostname?)` binds the listener, starts accepting requests and returns the server.
-- port, hostname, protocol, url, listening: actual bound address and lifecycle.
-- pendingRequests: exchanges still being processed or streamed.
-- requestIP(request): socket peer address, port, and IPv4/IPv6 family, or null.
-  Forwarded headers are deliberately not trusted.
-- fetch(input, init?): invokes the handler directly for testing, without network IO.
-- `reload({ fetch?, error?, ws? })`: updates the handlers without rebinding.
-- ref()/unref(): control whether the listener and request delivery keep the runtime alive.
-  Existing referenced application work may continue to keep the runtime alive.
-- `stop(force = false)` stops accepting requests and drains existing connections. Pass `true` to close them immediately.
-  Returns a promise for shutdown. Do not await graceful stop from the handler of an
-  unfinished request because shutdown waits for that response. A stopped instance can listen again.
+### Server options
 
-Options: port (default 3000, 0 for ephemeral), hostname (default 0.0.0.0),
-fetch, optional error and ws callbacks, maxConnections (default 1024). Handler errors
-or invalid responses become a generic 500 if the error callback does not
-return a valid Response.
+Pass these options to `serve(options)` or `new Server(options)`.
+
+| Option | Default | Behavior |
+| --- | --- | --- |
+| `port` | `3000` | Port to bind. Use `0` to let the OS choose. |
+| `hostname` | `'0.0.0.0'` | Address to bind. Use `'127.0.0.1'` for local development. |
+| `fetch` | | Request handler. Return a `Response` or a promise that resolves to one. |
+| `error` | | Optional handler for request errors. Return a valid `Response` to override the generic 500 response. |
+| `ws` | | Optional [WebSocket handlers and settings](/docs/websocket). |
+| `maxConnections` | `1024` | Limits concurrent connections and pending request delivery. |
+| `version` | `1` | HTTP protocol version. See [supported protocols](#scope). |
+| `tls` | | Set `key` and `cert` to enable HTTPS. |
+
+### Server methods
+
+| Method | Behavior |
+| --- | --- |
+| `serve(options)` | Starts a server synchronously. Throws if binding fails. |
+| `new Server(options?)` | Creates an unbound server. |
+| `server.listen(port?, hostname?)` | Starts accepting requests and returns the server. |
+| `server.fetch(input, init?)` | Calls the request handler directly, without network I/O. Useful for tests. |
+| `server.requestIP(request)` | Returns the socket peer address, port and IP family, or `null`. Does not trust forwarded headers. |
+| `server.reload({ fetch?, error?, ws? })` | Replaces handlers without rebinding. |
+| `server.ref()`, `server.unref()` | Controls whether the listener and request delivery keep the runtime alive. |
+| `server.stop(force = false)` | Stops accepting requests and drains existing connections. Pass `true` to close immediately. Returns a promise. |
+
+Do not await a graceful stop inside the handler of an unfinished request. Shutdown
+waits for that response. A stopped server can listen again.
+
+### Server properties
+
+Read `port`, `hostname`, `protocol` and `url` to find the bound address. The
+`listening` property indicates whether the server is listening. `pendingRequests`
+counts requests that are still being processed or streamed.
+
+### Request and response bodies
+
+Both sides support streaming with backpressure. The request signal is aborted when
+an exchange ends prematurely, including forced shutdown. Cancelling a response body
+cancels its server-side stream.
+
+## Request dispatch
 
 Hyper parses HTTP messages and schedules connections on Tokio. Each request reaches
 JavaScript as its own event on the owning VM, followed by a microtask checkpoint. At most
@@ -65,8 +101,7 @@ that this work does not delay JavaScript. Servers on a multi-threaded host runti
 its worker threads instead. Request
 bodies use the existing native ReadableStream source and responses use a bounded
 native writable sink, with backpressure. Dropping the host supervisor cancels its
-connection tasks. The request signal is aborted on an incomplete exchange, including forced
-shutdown. Cancelling a response body cancels its server-side source.
+connection tasks.
 
 ## WebSocket server
 
@@ -94,7 +129,7 @@ subprotocol negotiation.
 
 ## Scope
 
-The Fetch-style server accepts a version option:
+The `version` option selects the supported HTTP protocol:
 
 | Version       | Plaintext                          | TLS              |
 | ------------- | ---------------------------------- | ---------------- |
@@ -108,8 +143,8 @@ and trailers remain outside this API's documented scope. Node HTTP modules are
 separate compatibility adapters.
 Hyper controls hop-by-hop headers and response framing. Valid explicit Content-Length
 headers are preserved, and Hyper closes responses whose streams end before the declared
-length. Without a declared length, Hyper chooses the framing. The request head timeout is 10 seconds.
-GET/HEAD bodies are not exposed. No implicit global server, worker pool or CLI mode.
+length. Without a declared length, Hyper chooses the framing. The request header timeout is 10 seconds. GET and HEAD request bodies are not exposed.
+Tuki does not create an implicit global server or worker pool.
 The server API is inspired by Bun. It is not a drop-in Bun server implementation.
 Passing `unix` or `websocket` options throws before binding a listener.
 

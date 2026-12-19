@@ -7,6 +7,8 @@ The standard runtime installs the Node-API extension. CommonJS `require()` and
 `process.dlopen()` can load supported precompiled Node-API addons. Tuki does not support
 V8, NAN or the Node C++ ABI, and does not claim full Node-API conformance.
 
+## Supported Node-API functionality
+
 The implementation covers portions of registration, handles, primitive and object
 values, functions, classes, references, exceptions, typed arrays, promises, native
 work and thread-safe callbacks.
@@ -16,8 +18,20 @@ when the addon queues the work from another context. Context roots stay on the V
 thread. This does not establish parity with Node's async hook instrumentation or
 its `AsyncContextFrame` implementation.
 
+## Loading an addon
+
 Addons must match the host platform and architecture. An addon can resolve successfully
 but fail because a required function or behavior is missing. See the [compatibility reports](/compatibility) for tested packages.
+
+Load a compiled addon using CommonJS:
+
+```js
+const addon = require('./addon.node');
+```
+
+Native addons run machine code in-process. Load only trusted addons.
+
+## libuv compatibility
 
 Tuki emulates a subset of the libuv ABI for Node-API addons. `napi_get_uv_event_loop()`
 returns a handle shared by addons in the same runtime. Async notifications
@@ -30,10 +44,11 @@ This is not a native libuv loop. Addons must not access private libuv fields or
 pass the handle to a separately linked libuv. Socket, poll, prepare/check/idle,
 work request and independent loop APIs are not implemented.
 
+## Limitations
+
 ESM native addon loading, arbitrary addon-owned external buffer storage, full async-hooks
 behavior and version negotiation remain incomplete. Windows addons use delay-load-compatible executable exports.
 
-Native addons execute arbitrary machine code in-process. Load only trusted addons.
 
 See the [extension README](https://github.com/tukijs/tuki/blob/main/extensions/napi/README.md)
 for implementation details and smoke tests.

@@ -3,7 +3,9 @@ title: 'SQLite and Web Storage'
 description: 'Synchronous SQLite databases and persistent storage.'
 ---
 
-Tuki bundles SQLite and provides node:sqlite without requiring a system SQLite installation
+## SQLite
+
+Tuki bundles SQLite and provides `node:sqlite` without requiring a system SQLite installation
 or a native addon.
 
 ```js
@@ -20,6 +22,8 @@ Use a filesystem path for persistence. The optional `{ wal: true }` enables writ
 logging for a file-backed database. The default leaves the journal mode unchanged.
 WAL cannot be enabled for an in-memory or read-only database.
 
+### Parameterized statements
+
 Tuki also exports a `sql` template tag. It binds interpolated values as SQL parameters. It cannot interpolate identifiers or SQL syntax.
 
 ```js
@@ -31,15 +35,17 @@ console.log(db.prepare(sql`SELECT ${name} AS name`).get());
 db.close();
 ```
 
+### Limitations
+
 Operations are synchronous and can block the runtime thread. User-defined functions,
 session changesets, backup, authorizer callbacks and SQLTagStore remain unsupported.
 
 ## Web Storage
 
-sessionStorage is in memory. localStorage persists in a Tuki-specific SQLite database.
+`sessionStorage` is in memory. `localStorage` persists in a Tuki-specific SQLite database.
 
 ```sh
-./target/release/tuki --localstorage-file=./storage.db app.mjs
+tuki --localstorage-file=./storage.db app.mjs
 ```
 
 ```js

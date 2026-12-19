@@ -1,24 +1,17 @@
 ---
 title: Getting started
-description: Build Tuki and run JavaScript or TypeScript.
+description: Run your first script, use CLI options and execute package scripts.
 ---
 
-For prebuilt binaries, installers, Docker and self-upgrade, see [installation](/docs/installation).
-To build from source, install the pinned Rust toolchain and your platform's compiler and linker. Linux CI uses
-Clang 22 and LLD. macOS uses the Xcode command line tools. Windows needs clang-cl, the
-Windows SDK, and the MSVC toolchain. See [engine setup](/docs/libjs) for platform limits.
+## Run your first script
+
+[Install Tuki](/docs/installation) and check that the executable is available:
 
 ```sh
-git clone https://github.com/tukijs/tuki.git
-cd tuki
-python tools/libjs/prepare_sources.py
-cargo build --release --locked -p tuki-cli
+tuki --version
 ```
 
-Cargo downloads checksum-verified native archives through `libjs-sys`. Building Tuki does
-not require Node.js, pnpm, or a native dependency source build.
-
-Create `example.ts`:
+Save this as `example.ts`:
 
 ```ts
 const greet = (name: string) => `Hello, ${name}!`;
@@ -26,47 +19,41 @@ const greet = (name: string) => `Hello, ${name}!`;
 console.log(greet('Tuki'));
 ```
 
-Run it on macOS or Linux:
+Run it:
 
 ```sh
-./target/release/tuki example.ts
+tuki example.ts
 ```
 
-On Windows:
+The output is `Hello, Tuki!`. JavaScript files work the same way. Tuki transforms TypeScript
+syntax but does not type-check it or read `tsconfig.json`. See [module loading](/docs/modules)
+for supported formats and package lookup.
 
-```powershell
-.\target\release\tuki.exe example.ts
-```
-
-JavaScript files work the same way. Tuki transforms TypeScript syntax but does not typecheck
-it or read `tsconfig.json`. JSX and decorator semantics are not selected implicitly.
-See [module loading](/docs/modules) for file formats, package lookup, and CommonJS interop.
-
-Build a JavaScript-only executable when runtime TypeScript support is unnecessary:
-
-```sh
-cargo build --release -p tuki-cli --no-default-features
-```
+To try a single expression without creating a file, run `tuki -p '6 * 7'`. To open the
+interactive REPL, run `tuki` with no arguments.
 
 ## Command-line arguments
 
+Options that configure the runtime go before the script path. Arguments after the
+path are passed to the script.
+
 ```sh
-./target/release/tuki
-./target/release/tuki application.mjs first --second
-./target/release/tuki --jitless application.mjs
-./target/release/tuki --enable-source-maps application.mjs
-./target/release/tuki --no-enable-source-maps application.mjs
-./target/release/tuki --random-seed=42 application.mjs
-./target/release/tuki --expose-gc application.mjs
-./target/release/tuki --localstorage-file=./storage.db application.mjs
-./target/release/tuki --eval 'console.log(42)'
-./target/release/tuki --print '6 * 7'
-./target/release/tuki --env-file=.env application.mjs
-./target/release/tuki --require ./setup.cjs --import ./setup.mjs application.mjs
-./target/release/tuki --watch application.mjs
-./target/release/tuki run build
-./target/release/tuki --help
-./target/release/tuki --version # or -v
+tuki
+tuki application.mjs first --second
+tuki --jitless application.mjs
+tuki --enable-source-maps application.mjs
+tuki --no-enable-source-maps application.mjs
+tuki --random-seed=42 application.mjs
+tuki --expose-gc application.mjs
+tuki --localstorage-file=./storage.db application.mjs
+tuki --eval 'console.log(42)'
+tuki --print '6 * 7'
+tuki --env-file=.env application.mjs
+tuki --require ./setup.cjs --import ./setup.mjs application.mjs
+tuki --watch application.mjs
+tuki run build
+tuki --help
+tuki --version # or -v
 ```
 
 Running without a file, `--eval`, or `--print` starts the interactive
@@ -83,13 +70,17 @@ input with `ERR_EVAL_ESM_CANNOT_PRINT`. Unlike Node, inline code is not type-str
 TypeScript.
 
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the
-file to disable both the LibJS and LibWasm JITs. The CLI also supports inline evaluation, preloading, dotenv files, polling-based watch mode,
-and [package scripts](#package-scripts). It does not generally accept all Node.js runtime flags. `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies
-the engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.
+file to disable both the LibJS and LibWasm JITs. Tuki does not accept every Node.js
+runtime flag.
+
+`process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies the
+engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.
 
 ## Package scripts
 
-`tuki run` replaces `npm run` for scripts in `package.json`:
+Install your project's dependencies with its existing package manager. Tuki does not
+install packages. Use `tuki run` to execute scripts in `package.json` or installed
+command-line tools:
 
 ```sh
 tuki run build
@@ -130,6 +121,31 @@ Lifecycle scripts such as `prebuild` and `postbuild` do not run, and `tuki run` 
 install packages.
 
 Linked JavaScript source maps are enabled by default outside `node_modules`. Pass `--enable-source-maps` to include dependency maps or `--no-enable-source-maps` to ignore linked maps. Tuki's own TypeScript maps remain active. See [source maps](/docs/modules#source-maps).
+
+## Build from source
+
+To build from source, install the pinned Rust toolchain and your platform's compiler and linker. Linux CI uses
+Clang 22 and LLD. macOS uses the Xcode command line tools. Windows needs clang-cl, the
+Windows SDK, and the MSVC toolchain. See [engine setup](/docs/libjs) for platform limits.
+
+```sh
+git clone https://github.com/tukijs/tuki.git
+cd tuki
+python tools/libjs/prepare_sources.py
+cargo build --release --locked -p tuki-cli
+```
+
+Cargo downloads checksum-verified native archives through `libjs-sys`. Building Tuki does
+not require Node.js, pnpm, or a native dependency source build.
+
+After building, the executable is at `target/release/tuki` (`target/release/tuki.exe`
+on Windows). Use that path in place of `tuki` in the examples above.
+
+Build a JavaScript-only executable when runtime TypeScript support is unnecessary:
+
+```sh
+cargo build --release -p tuki-cli --no-default-features
+```
 
 ## Embedding
 

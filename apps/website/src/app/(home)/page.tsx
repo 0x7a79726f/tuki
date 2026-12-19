@@ -1,6 +1,4 @@
 import Link from 'next/link';
-import Image from 'next/image';
-import type { CSSProperties } from 'react';
 import {
     InstallCommand,
     CodeDemo,
@@ -11,386 +9,190 @@ import { NextJsIcon, DiscordJsIcon, OxcIcon, TailwindIcon } from '@/components/h
 import './home.css';
 
 const repository = 'https://github.com/tukijs/tuki';
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
-function HeroArtwork() {
-    return (
-        <div
-            className="tuki-hero-artwork"
-            aria-hidden="true"
-            style={
-                {
-                    '--tk-artwork-light': `url(${basePath}/artwork-light.webp)`,
-                    '--tk-artwork-dark': `url(${basePath}/artwork.webp)`,
-                } as CSSProperties
-            }
-        />
-    );
-}
-
-function Architecture() {
-    return (
-        <div className="tuki-architecture">
-            <div className="tuki-architecture-intro">
-                <h2>Built with LibJS and Rust</h2>
-                <p>
-                    Tuki uses Ladybird's LibJS instead of V8 or JavaScriptCore. The runtime, module
-                    loader and host APIs are written in Rust, with Tokio handling asynchronous I/O.
-                </p>
-                <Link className="tuki-text-link" href="/docs/extensions">
-                    Explore the architecture <span aria-hidden="true">↗</span>
-                </Link>
-            </div>
-            <div
-                className="tuki-diagram"
-                role="img"
-                aria-label="JavaScript, TypeScript and npm modules enter Tuki, which integrates the LibJS engine and Tokio asynchronous I/O."
-            >
-                <div className="tuki-diagram-top">
-                    <span>JavaScript</span>
-                    <span>TypeScript</span>
-                    <span>npm</span>
-                </div>
-                <svg viewBox="0 0 360 48" preserveAspectRatio="none" aria-hidden="true">
-                    <path d="M60 0V24H300V0M180 0V48" />
-                    <circle cx="180" cy="24" r="3" />
-                </svg>
-                <div className="tuki-diagram-core">
-                    <strong>Tuki</strong>
-                    <small>Modules · Host APIs · Event loop</small>
-                </div>
-                <svg viewBox="0 0 360 48" preserveAspectRatio="none" aria-hidden="true">
-                    <path d="M180 0V24H90V48M180 24H270V48" />
-                    <circle cx="180" cy="24" r="3" />
-                </svg>
-                <div className="tuki-diagram-bottom">
-                    <div>
-                        <strong>LibJS</strong>
-                        <small>JavaScript engine</small>
-                    </div>
-                    <div>
-                        <strong>Tokio</strong>
-                        <small>Asynchronous I/O</small>
-                    </div>
-                </div>
-                <div className="tuki-diagram-base">RUST</div>
-            </div>
-        </div>
-    );
-}
-
-function FeatureArt({ kind }: { kind: 'typescript' | 'modules' | 'web' | 'embed' }) {
-    return (
-        <svg className="tuki-feature-art" viewBox="0 0 280 134" fill="none" aria-hidden="true">
-            {kind === 'typescript' && (
-                <>
-                    <rect x="42" y="23" width="110" height="80" rx="4" className="art-surface" />
-                    <path d="M42 41H152M54 34H58M63 34H67" className="art-line" />
-                    <text x="56" y="60" className="art-code">
-                        main.ts
-                    </text>
-                    <path d="M56 72H120M56 82H101M56 92H111" className="art-line" />
-                    <rect x="128" y="44" width="110" height="70" rx="4" className="art-front" />
-                    <text x="142" y="65" className="art-code">
-                        $ tuki main.ts
-                    </text>
-                    <text x="142" y="83" className="art-sub">
-                        Hello, Tuki!
-                    </text>
-                    <path d="M142 95H149" className="art-line" />
-                </>
-            )}
-            {kind === 'modules' && (
-                <>
-                    <path
-                        d="M72 30H140V104M208 30H140M72 104H208"
-                        className="art-line"
-                        strokeDasharray="3 4"
-                    />
-                    <rect x="22" y="12" width="100" height="36" rx="4" className="art-surface" />
-                    <rect x="158" y="12" width="100" height="36" rx="4" className="art-surface" />
-                    <rect x="22" y="86" width="100" height="36" rx="4" className="art-surface" />
-                    <rect x="158" y="86" width="100" height="36" rx="4" className="art-surface" />
-                    <rect x="95" y="49" width="90" height="36" rx="4" className="art-front" />
-                    <g textAnchor="middle" className="art-code">
-                        <text x="72" y="34">
-                            node:fs
-                        </text>
-                        <text x="208" y="34">
-                            node:http
-                        </text>
-                        <text x="72" y="108">
-                            ESM
-                        </text>
-                        <text x="208" y="108">
-                            CommonJS
-                        </text>
-                        <text x="140" y="71">
-                            npm
-                        </text>
-                    </g>
-                </>
-            )}
-            {kind === 'web' && (
-                <>
-                    <rect x="22" y="45" width="92" height="44" rx="4" className="art-surface" />
-                    <rect x="166" y="45" width="92" height="44" rx="4" className="art-surface" />
-                    <path
-                        d="M114 56H166M161 51L166 56L161 61M166 78H114M119 73L114 78L119 83"
-                        className="art-line"
-                    />
-                    <g textAnchor="middle" className="art-code">
-                        <text x="68" y="70">
-                            Request
-                        </text>
-                        <text x="212" y="70">
-                            Response
-                        </text>
-                    </g>
-                    <text x="140" y="32" textAnchor="middle" className="art-sub">
-                        fetch()
-                    </text>
-                    <text x="140" y="108" textAnchor="middle" className="art-sub">
-                        ReadableStream
-                    </text>
-                </>
-            )}
-            {kind === 'embed' && (
-                <>
-                    <rect x="42" y="12" width="196" height="110" rx="4" className="art-surface" />
-                    <text x="54" y="30" className="art-sub">
-                        Your Rust application
-                    </text>
-                    <rect x="58" y="40" width="164" height="66" rx="4" className="art-front" />
-                    <text x="70" y="57" className="art-code">
-                        tuki-core
-                    </text>
-                    <g className="art-surface">
-                        <rect x="70" y="68" width="44" height="25" rx="3" />
-                        <rect x="118" y="68" width="44" height="25" rx="3" />
-                        <rect x="166" y="68" width="44" height="25" rx="3" />
-                    </g>
-                    <g className="art-sub" textAnchor="middle">
-                        <text x="92" y="84">
-                            HTTP
-                        </text>
-                        <text x="140" y="84">
-                            FS
-                        </text>
-                        <text x="188" y="84">
-                            Timers
-                        </text>
-                    </g>
-                </>
-            )}
-        </svg>
-    );
-}
-
-const features = [
+const guides = [
     {
-        kind: 'typescript',
-        title: 'Run TypeScript directly',
-        description:
-            'Execute .ts files without a separate transpilation step. Type checking stays in your existing tooling.',
-        href: '/docs/modules',
+        title: 'Run an existing project',
+        description: 'Use your existing package manager and run scripts with Tuki.',
+        links: [
+            ['Package scripts', '/docs/getting-started#package-scripts'],
+            ['Module loading', '/docs/modules'],
+            ['Node.js compatibility', '/docs/node-compat'],
+        ],
     },
     {
-        kind: 'modules',
-        title: 'Node.js modules',
+        title: 'Build a server',
         description:
-            'Resolve packages from node_modules, load ES modules and CommonJS, and use supported Node.js built-ins.',
-        href: '/docs/node-compat',
+            'Serve HTTP using Request and Response, connect to other services, or handle WebSocket connections.',
+        links: [
+            ['HTTP server', '/docs/http'],
+            ['WebSocket', '/docs/websocket'],
+            ['Fetch', '/docs/fetch'],
+        ],
     },
     {
-        kind: 'web',
-        title: 'Standard Web APIs',
+        title: 'Embed the runtime',
         description:
-            'Fetch, Web Streams, Web Crypto, URL, Blob and workers. Use familiar interfaces in standalone scripts.',
-        href: '/docs/networking',
-    },
-    {
-        kind: 'embed',
-        title: 'Embed JavaScript in Rust',
-        description:
-            'Embed tuki-core in Rust, select the extensions you need, or dispatch requests directly to a JavaScript handler.',
-        href: '/docs/extensions',
+            'Use the Rust API to run JavaScript in your application and choose which extensions to install.',
+        links: [
+            ['Rust embedding', '/docs/getting-started#embedding'],
+            ['Extensions', '/docs/extensions'],
+            ['Embedded Fetch', '/docs/embedded-fetch'],
+        ],
     },
 ] as const;
 
-const packageExamples = [
-    {
-        name: 'Next.js',
-        Icon: NextJsIcon,
-        detail: 'Development, build and production server',
-        href: 'https://nextjs.org/',
-    },
-    {
-        name: 'discord.js',
-        Icon: DiscordJsIcon,
-        detail: 'Gateway connection and bot APIs',
-        href: 'https://github.com/tukijs/tuki/blob/main/tests/npm-smoke/discord.mjs',
-    },
-    {
-        name: 'Oxc',
-        Icon: OxcIcon,
-        detail: 'Parser through its WASI binding',
-        href: 'https://github.com/tukijs/tuki/blob/main/tests/npm-smoke/wasi.mjs',
-    },
-    {
-        name: 'Tailwind CSS',
-        Icon: TailwindIcon,
-        detail: 'Oxide scanner WASI smoke test',
-        href: 'https://github.com/tukijs/tuki/blob/main/tests/npm-smoke/wasi.mjs',
-    },
+const packages = [
+    { name: 'Next.js', Icon: NextJsIcon, detail: 'Dev, build and start' },
+    { name: 'discord.js', Icon: DiscordJsIcon, detail: 'Bot and gateway APIs' },
+    { name: 'Oxc', Icon: OxcIcon, detail: 'WASI parser binding' },
+    { name: 'Tailwind CSS', Icon: TailwindIcon, detail: 'Oxide WASI binding' },
 ] as const;
-
-function PackageExamples() {
-    return (
-        <section className="tuki-packages" aria-labelledby="packages-title">
-            <div className="tuki-section-heading">
-                <h2 id="packages-title">Run existing JavaScript packages</h2>
-                <p>
-                    Selected manual and automated smoke-test workloads. Package support is still in
-                    development.
-                </p>
-            </div>
-            <div className="tuki-package-grid">
-                {packageExamples.map(({ name, Icon, detail, href }) => (
-                    <a className="tuki-package" href={href} key={name}>
-                        <Icon />
-                        <strong>{name}</strong>
-                        <span>{detail}</span>
-                    </a>
-                ))}
-            </div>
-            <Link className="tuki-text-link" href="/compatibility/npm">
-                Published npm test results <span aria-hidden="true">↗</span>
-            </Link>
-        </section>
-    );
-}
 
 export default function HomePage() {
     return (
         <main className="tuki-home">
             <div className="tuki-frame">
                 <section className="tuki-hero" aria-labelledby="tuki-title">
-                    <HeroArtwork />
-                    <h1 id="tuki-title">
-                        A different engine.
-                        <br />
-                        Familiar JavaScript.
-                    </h1>
-                    <p>
-                        An open-source JavaScript and TypeScript runtime powered by LibJS and Rust.
-                        Run scripts and servers, or embed JavaScript in your Rust application.
-                    </p>
-                    <div className="tuki-actions">
-                        <Link className="tuki-button tuki-primary" href="/docs/getting-started">
-                            Get started <span aria-hidden="true">→</span>
-                        </Link>
-                        <a className="tuki-button tuki-secondary" href={repository}>
-                            GitHub <span aria-hidden="true">↗</span>
-                        </a>
+                    <div className="tuki-intro">
+                        <h1 id="tuki-title">JavaScript and TypeScript, powered by LibJS.</h1>
+                        <p>
+                            Tuki is an open-source runtime written in Rust. Run scripts, build
+                            servers, use Node.js packages, or embed the runtime in your Rust
+                            application.
+                        </p>
+                        <div className="tuki-actions">
+                            <Link className="tuki-button tuki-primary" href="/docs/getting-started">
+                                Get started <span aria-hidden="true">→</span>
+                            </Link>
+                            <a className="tuki-button tuki-secondary" href={repository}>
+                                GitHub <span aria-hidden="true">↗</span>
+                            </a>
+                        </div>
+                        <InstallCommand />
                     </div>
-                    <InstallCommand />
-                </section>
-                <section className="tuki-demo-section" aria-label="Runtime examples">
                     <CodeDemo />
                 </section>
-                <PackageExamples />
-                <Architecture />
-                <section className="tuki-features" aria-labelledby="feature-title">
-                    <div className="tuki-section-heading">
-                        <h2 id="feature-title">Run or embed JavaScript</h2>
+
+                <section className="tuki-packages" aria-labelledby="packages-title">
+                    <div>
+                        <h2 id="packages-title">Existing packages</h2>
+                        <p>
+                            Selected manual and automated smoke tests. Compatibility is still in
+                            development.
+                        </p>
+                        <Link className="tuki-text-link" href="/compatibility/npm">
+                            npm test results <span aria-hidden="true">→</span>
+                        </Link>
                     </div>
-                    <div className="tuki-feature-grid">
-                        {features.map((feature) => (
-                            <article
-                                key={feature.kind}
-                                className={`tuki-feature tuki-feature-${feature.kind}`}
-                            >
-                                <FeatureArt kind={feature.kind} />
+                    <ul className="tuki-package-list">
+                        {packages.map(({ name, Icon, detail }) => (
+                            <li key={name}>
+                                <Icon />
                                 <div>
-                                    <h3>{feature.title}</h3>
-                                    <p>{feature.description}</p>
-                                    <Link className="tuki-text-link" href={feature.href}>
-                                        Read the docs <span aria-hidden="true">↗</span>
-                                    </Link>
+                                    <strong>{name}</strong>
+                                    <span>{detail}</span>
                                 </div>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+
+                <section className="tuki-guides" aria-labelledby="guides-title">
+                    <div className="tuki-section-heading">
+                        <h2 id="guides-title">Documentation</h2>
+                        <Link className="tuki-text-link" href="/docs">
+                            All docs <span aria-hidden="true">→</span>
+                        </Link>
+                    </div>
+                    <div className="tuki-guide-list">
+                        {guides.map((guide) => (
+                            <article key={guide.title}>
+                                <h3>{guide.title}</h3>
+                                <p>{guide.description}</p>
+                                <ul>
+                                    {guide.links.map(([label, href]) => (
+                                        <li key={href}>
+                                            <Link href={href}>
+                                                {label} <span aria-hidden="true">→</span>
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
                             </article>
                         ))}
                     </div>
                 </section>
-                <section className="tuki-compat-section" aria-labelledby="compat-title">
+
+                <section className="tuki-section" aria-labelledby="benchmarks-title">
                     <div className="tuki-section-heading">
-                        <h2 id="compat-title">Compatibility</h2>
-                        <p>
-                            Track published Node.js, Web Platform and npm test results, including
-                            failures and tests that have not run.
-                        </p>
-                    </div>
-                    <CompatibilityPreview />
-                    <div className="tuki-report-links">
-                        <Link className="tuki-text-link" href="/compatibility">
-                            All compatibility reports <span aria-hidden="true">↗</span>
+                        <div>
+                            <h2 id="benchmarks-title">HTTP performance</h2>
+                            <p>
+                                Published release measurements, using each runtime's native HTTP
+                                API.
+                            </p>
+                        </div>
+                        <Link className="tuki-text-link" href="/benchmarks">
+                            All benchmarks <span aria-hidden="true">→</span>
                         </Link>
-                    </div>
-                </section>
-                <section className="tuki-benchmarks" aria-labelledby="benchmarks-title">
-                    <div className="tuki-section-heading">
-                        <h2 id="benchmarks-title">Benchmarks</h2>
-                        <p>Compare HTTP server throughput using published release measurements.</p>
                     </div>
                     <BenchmarkPreview />
-                    <div className="tuki-report-links">
-                        <Link className="tuki-text-link" href="/benchmarks">
-                            All benchmarks <span aria-hidden="true">↗</span>
-                        </Link>
-                        <Link className="tuki-text-link" href="/docs/benchmarks">
-                            Methodology <span aria-hidden="true">↗</span>
-                        </Link>
-                    </div>
+                    <Link className="tuki-text-link" href="/docs/benchmarks">
+                        Benchmark methodology →
+                    </Link>
                 </section>
-                <section className="tuki-project">
-                    <div>
-                        <h2>Open source</h2>
-                        <p>
-                            Tuki is an independent, MIT-licensed project. It is experimental and is
-                            not a security sandbox. Try it locally, report issues, or contribute on
-                            GitHub.
-                        </p>
+
+                <section className="tuki-section" aria-labelledby="compat-title">
+                    <div className="tuki-section-heading">
+                        <div>
+                            <h2 id="compat-title">Compatibility</h2>
+                            <p>
+                                Results from upstream Node.js and Web Platform Tests, plus selected
+                                npm packages.
+                            </p>
+                        </div>
+                        <Link className="tuki-text-link" href="/compatibility">
+                            All reports <span aria-hidden="true">→</span>
+                        </Link>
                     </div>
-                    <div className="tuki-actions">
+                    <CompatibilityPreview />
+                </section>
+
+                <section className="tuki-project" aria-labelledby="project-title">
+                    <div>
+                        <h2 id="project-title">Built with LibJS and Tokio</h2>
+                        <p>
+                            Tuki uses Ladybird's JavaScript engine. Rust handles the module loader,
+                            native APIs and event loop, while Tokio handles asynchronous I/O.
+                        </p>
+                        <Link className="tuki-text-link" href="/docs/architecture">
+                            Runtime architecture →
+                        </Link>
+                    </div>
+                    <div>
+                        <h2>Open source, MIT licensed</h2>
+                        <p>
+                            Tuki is an independent, experimental project. It is not a security
+                            sandbox. Contributions and bug reports are welcome.
+                        </p>
                         <a
-                            className="tuki-button tuki-primary"
+                            className="tuki-text-link"
                             href={repository + '/blob/main/CONTRIBUTING.md'}
                         >
-                            Contribute <span aria-hidden="true">↗</span>
-                        </a>
-                        <a className="tuki-button tuki-secondary" href={repository + '/releases'}>
-                            Releases <span aria-hidden="true">↗</span>
+                            Contribute ↗
                         </a>
                     </div>
                 </section>
                 <footer className="tuki-footer">
-                    <Link href="/" className="tuki-footer-brand">
-                        <Image
-                            src={basePath + '/icon.webp'}
-                            alt=""
-                            width={24}
-                            height={24}
-                            unoptimized
-                        />{' '}
-                        Tuki
-                    </Link>
-                    <div>
+                    <Link href="/">Tuki</Link>
+                    <nav aria-label="Footer">
                         <Link href="/docs">Docs</Link>
                         <Link href="/compatibility">Compatibility</Link>
                         <Link href="/benchmarks">Benchmarks</Link>
+                        <a href={repository + '/releases'}>Releases</a>
                         <a href={repository}>GitHub</a>
-                    </div>
+                    </nav>
                     <span>MIT License</span>
                 </footer>
             </div>

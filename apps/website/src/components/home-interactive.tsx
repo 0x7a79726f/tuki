@@ -52,6 +52,7 @@ export function InstallCommand() {
     return (
         <div className="tuki-install">
             <div className="tuki-install-top">
+                <span>Install</span>
                 <div className="tuki-choice" role="group" aria-label="Installation platform">
                     <button
                         type="button"
@@ -87,10 +88,11 @@ const examples = [
     {
         name: 'HTTP server',
         file: 'server.ts',
-        code: "import { serve } from 'tuki:http';\n\nconst server = serve({\n  port: 3000,\n  fetch: () => new Response('Hello from Tuki'),\n});\n\nconsole.log(server.url.href);",
+        code: "import { serve } from 'tuki:http';\n\nconst server = serve({\n  port: 3000,\n  hostname: '127.0.0.1',\n  fetch: () => new Response('Hello from Tuki'),\n});\n\nconsole.log(server.url.href);",
         command: 'tuki server.ts',
-        output: 'http://localhost:3000/\n\n$ curl localhost:3000\nHello from Tuki',
-        note: 'An HTTP server using the standard Fetch Request and Response interfaces.',
+        output: 'http://127.0.0.1:3000/\n\n$ curl http://127.0.0.1:3000\nHello from Tuki',
+        note: 'Fetch-style HTTP server',
+        href: '/docs/http',
     },
     {
         name: 'TypeScript',
@@ -98,7 +100,8 @@ const examples = [
         code: "interface User {\n  name: string;\n}\n\nconst user: User = { name: 'Tuki' };\nconsole.log('Hello, ' + user.name + '!');",
         command: 'tuki main.ts',
         output: 'Hello, Tuki!',
-        note: 'Run TypeScript files directly, with type checking handled by your existing tools.',
+        note: 'Run TypeScript without a separate transpilation step',
+        href: '/docs/modules',
     },
     {
         name: 'Node.js APIs',
@@ -106,7 +109,8 @@ const examples = [
         code: "import { createHash } from 'node:crypto';\n\nconst hash = createHash('sha256')\n  .update('hello')\n  .digest('hex');\n\nconsole.log(hash);",
         command: 'tuki hash.mjs',
         output: '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
-        note: 'Use supported Node.js built-ins with the same import syntax.',
+        note: 'Use supported Node.js built-ins',
+        href: '/docs/node-compat',
     },
     {
         name: 'Rust embedding',
@@ -114,7 +118,8 @@ const examples = [
         code: '// Use the standard runtime.\nlet runtime = tuki_runtime::builder().build()?;\n\n// Or select only the extensions you need.\nlet minimal = tuki_core::Tuki::builder()\n    .extension(tuki_timers::init())\n    .build()?;',
         command: 'cargo build',
         output: 'Configure the runtime with Cargo features\nand extension descriptors.',
-        note: 'A construction snippet for embedding Tuki inside a Rust application.',
+        note: 'Construct a runtime inside Rust',
+        href: '/docs/extensions',
     },
 ] as const;
 
@@ -170,19 +175,13 @@ export function CodeDemo() {
             <div className="tuki-demo-body">
                 <div className="tuki-editor">
                     <div className="tuki-pane-heading">
-                        <span>
-                            <i className="tuki-file-dot" />
-                            {example.file}
-                        </span>
+                        <span>{example.file}</span>
                         <CopyButton value={example.code} />
                     </div>
                     <pre tabIndex={0} aria-label={example.file}>
                         <code>
                             {example.code.split('\n').map((line, index) => (
                                 <span className="tuki-code-line" key={index}>
-                                    <span className="tuki-line-number" aria-hidden="true">
-                                        {index + 1}
-                                    </span>
                                     <Highlight line={line} />
                                     {'\n'}
                                 </span>
@@ -192,10 +191,7 @@ export function CodeDemo() {
                 </div>
                 <div className="tuki-terminal">
                     <div className="tuki-pane-heading">
-                        <span>
-                            <i className="tuki-terminal-dot" />
-                            Terminal
-                        </span>
+                        <span>Terminal</span>
                         <span className="tuki-example-label">
                             {active === 3 ? 'Usage' : 'Example output'}
                         </span>
@@ -211,7 +207,7 @@ export function CodeDemo() {
             </div>
             <div className="tuki-demo-note">
                 {example.note}
-                <Link href="/docs/getting-started">Get started ↗</Link>
+                <Link href={example.href}>Read the guide →</Link>
             </div>
         </div>
     );

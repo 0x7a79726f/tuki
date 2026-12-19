@@ -3,8 +3,11 @@ title: 'Node.js compatibility'
 description: 'Implemented Node.js API families and their compatibility limits.'
 ---
 
-Module availability does not establish full Node.js API or behavioral compatibility.
-For measured results, consult the [compatibility reports](/compatibility).
+Tuki supports many Node.js APIs, but a module being importable does not mean every
+method or behavior is implemented. For measured results, consult the [compatibility reports](/compatibility).
+
+To try an existing project, install its dependencies with your usual package manager
+and use [`tuki run`](/docs/getting-started#package-scripts) to execute its scripts.
 
 | API family                     | Guide                                |
 | ------------------------------ | ------------------------------------ |
@@ -20,7 +23,52 @@ The `node` extension provides a subset of Node's process model, including `Buffe
 and exit requests. Minimal runtimes built with `tuki_core::Tuki::builder()` do not define
 these globals.
 
-## Globals
+## Running Node.js projects
+
+### npm packages
+
+The opt-in smoke suite in `tests/npm-smoke` runs pinned versions of lodash, lodash-es, zod,
+nanoid, hono, semver, normalize-url, and ufo under Node and Tuki and compares the output line by line. It covers
+ESM and CommonJS entrypoints, `require()` of ESM, deep cloning, templates, debouncing
+with timers, zod transforms and async refinements, hono routing, and semver ranges.
+
+lodash now detects the global `Buffer`. nanoid's secure generator uses
+`crypto.getRandomValues()` and matches Node. The suite also covers uuid, crypto-js, and jose
+HS256 signatures and JWT helpers. See [cryptography](/docs/crypto).
+
+The WASI check loads napi-rs packages built for WebAssembly directly, so they cannot fall
+back to a native addon: the oxc parser, Tailwind's Oxide scanner and the Rolldown bundler.
+Their asynchronous functions run on WASI threads in workers that share the WebAssembly
+memory.
+
+The smoke suite covers the `tsx` CLI, `--import tsx`, and combined CommonJS and ESM preloads. These cases exercise synchronous module hooks, esbuild worker threads and source maps. The error cases check that stack traces point to the original TypeScript line.
+
+The Next.js 16 check builds a small App Router app with Turbopack and serves it with
+`next start`. It covers server and client components, the RSC payload, static and generated
+pages, a proxy, route handlers and a custom Turbopack loader. A `node` shim on `PATH` points
+at the runtime under test, and each page records which runtime rendered it, so the check
+fails if Next.js falls back to Node.js for build workers, loaders or the server. The
+build takes a few minutes, so the scenario has a ten minute timeout.
+
+```sh
+pnpm test:npm:install
+pnpm test:npm
+```
+
+### Limitations
+
+See [the milestone measurements](/docs/benchmarks/node-compat) for size, startup, and
+scheduling costs.
+
+The process object inherits EventEmitter methods. Standard streams require the Node Streams
+descriptor. Supported signals, warnings and lifecycle events are described below.
+The credential setters
+(`setuid()` and related functions) are not implemented. The getters are available on
+POSIX platforms, as in Node.
+
+## Process and globals
+
+### Globals
 
 `globalThis.Buffer` and `globalThis.process` are accessor properties, as in Node. They are
 non-enumerable and configurable, and their getter and setter functions are named `get` and
@@ -56,7 +104,7 @@ Node throws when transferring its pool.
 Calling `Buffer()` outside `node_modules` emits the `DEP0005` deprecation warning once.
 `--pending-deprecation` or `NODE_PENDING_DEPRECATION=1` also enables it inside `node_modules`.
 
-### Global object and navigator
+#### Global object and navigator
 
 `global` is the legacy Node alias for the current runtime's global object.
 `global === globalThis` is true. It is an ordinary writable, enumerable,
@@ -75,7 +123,7 @@ runtime. Its supported read-only properties are:
 
 Calling `new Navigator()` throws `ERR_ILLEGAL_CONSTRUCTOR`. `navigator.locks` and `node:worker_threads.locks` share a native lock manager with descendant worker runtimes. Exclusive and shared modes, FIFO queues, abort, ifAvailable, steal and query are supported. Independent embedded runtime families and separate processes do not share locks. Other browser-only navigator members are not implemented.
 
-## `node:process`
+### `node:process`
 
 The module is available as `node:process` and `process`. Its default export is the process
 object. Named exports cover the same properties. As in Node, the named `exitCode` export is
@@ -108,7 +156,7 @@ Node module or `undefined`. Private modules remain inaccessible.
 non-writable property descriptors with Node's errors. On Windows, names are matched without
 regard to case. Changes never reach the host environment or another runtime.
 
-### Embedder configuration
+#### Embedder configuration
 
 Embedders pass process metadata through builder state. Nothing in core or the extension reads
 the host arguments or environment, so an embedded runtime does not inherit secrets from the
@@ -132,7 +180,7 @@ Later `env` entries replace earlier ones with the same name. The standalone CLI 
 configuration from the host. `argv` is the executable path, the absolute script path, and the
 arguments after the script. `argv0` is the original first argument, and `execArgv` contains the normalized runtime flags.
 
-### Versions
+#### Versions
 
 `process.version` reports the fixed Node compatibility version, prefixed with `v`. `process.versions` includes Tuki, LibJS and resolved dependency versions. `process.release.name` is `tuki`. `libjs` is the
 40-character Ladybird commit that Tuki's LibJS was built from. `tukiCommitHash` is
@@ -143,7 +191,7 @@ These fixed compatibility values do not identify an installed Node.js or V8 engi
 full compatibility. Use `process.versions.tuki` and `process.versions.libjs` for actual runtime
 and engine identification.
 
-### Memory usage
+#### Memory usage
 
 `rss` is the host resident set size for the whole process, including other runtimes.
 `heapTotal` counts reserved LibGC heap blocks and `heapUsed` counts occupied GC cells.
@@ -156,7 +204,7 @@ The census walks the heap and completes pending sweeping. `memoryUsage.rss()` av
 RSS comes from `/proc/self/status` on Linux, `proc_pidinfo` on macOS, and
 `GetProcessMemoryInfo` on Windows. Other platforms throw an error.
 
-## `process.nextTick`
+### `process.nextTick`
 
 Each runtime keeps a FIFO tick queue in its event loop, separate from LibJS promise jobs
 and from `setImmediate`. Core exposes it through `tuki_core::scheduling::queue_tick`. The
@@ -197,7 +245,7 @@ Differences from Node:
   Programs that attach a handler within the same checkpoint behave the same way.
 - `AsyncLocalStorage` propagates through JavaScript and host tasks. Full `async_hooks` lifecycle instrumentation remains unsupported.
 
-## Exit
+### Exit
 
 `process.exit(code)` asks the runtime to stop. It never calls `std::process::exit`. The
 request records the code and interrupts the LibJS VM. `catch` and `finally`
@@ -214,30 +262,101 @@ A LibJS interrupt cannot be cleared, so a runtime that exited runs no more JavaS
 calls to `execute_main_module` and related methods return `TukiError::Terminated`. Drop the
 runtime and build a new one instead.
 
-## Terminal colors
+### Process features, warnings and events
 
-Until a script reads `process.stdout` or `process.stderr`, the global `console` colors its
-output when Node would, using the runtime's environment:
+`process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`. The setting is process-wide. Windows does not support changing it. `process.chdir()` follows the same model: the CLI main runtime installs `ProcessChdir`, and other runtimes, including workers, throw `ERR_WORKER_UNSUPPORTED_OPERATION`. The working directory belongs to the whole host process, so embedders with several runtimes should not install it. `process.title` starts as `process.argv0`. The CLI lets it rename the host process, from the main runtime and from workers, and `--title=TITLE` sets it at startup. On Linux and macOS the title replaces the original command line that `ps` reports, so it is truncated to the length of that command line. Linux also renames the calling thread. On Windows it sets the console title. Embedders opt in with `enable_host_process_title()`. Without it, each runtime keeps its own title and the host process is not renamed. Other Unix platforms also keep the title in each runtime.
 
-1. `FORCE_COLOR` set to an empty string, `1`, `2`, `3`, or `true` enables colors, even for
-   pipes. Any other value, including `0`, disables them.
-2. Otherwise output that is not a terminal is plain. A non-empty `NO_COLOR` or
-   `NODE_DISABLE_COLORS`, or `TERM=dumb`, also disables colors.
-3. Otherwise Tuki follows Node's `getColorDepth()`: Windows, `TMUX`, supported CI services,
-   TeamCity 9.1 or later, known `TERM_PROGRAM` values, `COLORTERM`, and Node's list of `TERM`
-   names enable colors.
+`process.kill(pid, signal)` sends OS signals (signal 0 probes the PID). `process.exit()` remains VM-local. Build metadata exposes Ada, ICU4X (`icu4x` and `icu`, not ICU4C), OXC, Tokio and other linked dependency versions. `process.features` reports capabilities without claiming V8, libuv or inspector support. `emitWarning()` supports string/Error warnings, type, code, detail, asynchronous `warning` events and default stderr output. CLI flags include `--no-warnings`, `--trace-warnings`, `--no-deprecation`, `--trace-deprecation`, `--throw-deprecation` and `--pending-deprecation`. `cached_builtins` is false because Tuki does not use Node-style compiled builtin code caching.
 
-Once the process streams exist, the console asks the stream it writes to, as Node does. A
-set `FORCE_COLOR` still decides first, and otherwise the stream's `isTTY` and
-`getColorDepth()` decide. `tty.WriteStream#getColorDepth()` and `hasColors()` follow Node's
-detection rules.
+The runtime dispatches `beforeExit`, `exit`, `unhandledRejection`, `rejectionHandled`, `uncaughtException` and `uncaughtExceptionMonitor`, in addition to IPC message/disconnect and warnings. `beforeExit` can enqueue more work. `exit` runs synchronously. The standalone CLI also handles common Unix signals and Windows console Ctrl-C/Ctrl-Break through unreferenced native subscriptions. Embedders must explicitly opt in. Worker events and full Node fatal-error policy remain incomplete.
 
-An embedded runtime with an empty environment colors terminal output only through these
-rules, so it usually prints plain text. Tests cover pipes on every platform and a
-pseudo-terminal on Unix. Windows terminal detection is not tested because there is no POSIX
-pseudo-terminal API there.
+### Timer handles
 
-## `node:util`
+Global and `node:timers` callbacks return lightweight Timeout or Immediate handles. `ref()` and `unref()` return the same handle and control whether pending work keeps the runtime alive. `hasRef()` reports the reference flag. Unreferenced callbacks may still execute while referenced work is pending. Existing numeric and string IDs remain accepted by clear functions. The `node:timers/promises` timeout, interval and immediate APIs also accept `{ ref: false }`. Callback `this` remains the global object. `refresh()` restarts a timeout or interval, and disposal is not implemented.
+
+The event loop runs Node's phases in order on each iteration. First it runs every timeout and interval that is due, then native completions such as I/O, then the immediates that were queued before that step began. An immediate queued by an immediate runs on the next iteration, and an immediate queued from an I/O callback runs before a zero delay timeout queued there. Timeouts and intervals are kept in a deadline-ordered queue inside the loop rather than as separate Tokio sleeps, and timers that are due at the same millisecond run in the order they were created.
+
+Each Timeout has Node's `_idleStart`, the loop time in milliseconds when it was armed. A timer runs once the loop time reaches `_idleStart` plus its delay, so assigning `_idleStart` moves the deadline. Next.js copies it between timers so they run in the same timers phase. Tuki defines `_idleStart` as an accessor on the prototype, so it is not an own property as in Node, and the other `_idle*` fields are not available.
+
+Dotenv parsing follows Node 24's native parser, not a shell interpreter. Values remain strings. The parser accepts some keys outside Node's documented recommended name grammar to match Node's actual behavior.
+
+`timers.promises` and `fs.promises` share identity with the corresponding `/promises` module exports.
+
+### Performance timing
+
+The independent `performance` extension installs the global `performance` object and the
+same object in `node:perf_hooks`. It uses a native monotonic clock, supports marks and
+measures, and reports those entries to PerformanceObserver through microtasks.
+
+Mark and measure options use Web IDL dictionary conversion, including getter order and
+timestamp conversion. These rules can differ from Node's type restrictions. Empty and
+null measure dictionaries accept a separate end mark. Engine-specific metrics, resource
+timing and Node-exact observer scheduling remain unsupported. See the
+[performance extension README](https://github.com/tukijs/tuki/tree/main/extensions/performance).
+
+### Web Storage and deterministic execution
+
+The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `localStorage` (a file configured using `--localstorage-file=FILE`). Accessing localStorage without a configured file throws SecurityError. The globals are installed without feature flags. Storage is synchronous and limited to 10 MiB of UTF-16 key/value data. Local storage is unencrypted. Its database schema is Tuki-specific. Storage events are not implemented.
+
+`--random-seed=SEED` selects a deterministic SplitMix64 sequence for the primary realm's `Math.random()` (not V8's sequence). Cryptographic randomness is unchanged. `--expose-gc` exposes synchronous `gc()`. `-v` is an alias for `--version`.
+
+`node:punycode` exposes the legacy Node-compatible Punycode.js 2.1.0 API.
+
+Node's legacy module names resolve as well. `sys` is `node:util` and warns with DEP0025. `_stream_duplex`, `_stream_passthrough`, `_stream_readable`, `_stream_transform` and `_stream_writable` export the matching `node:stream` class. The `_http_*` and `_tls_*` modules re-export the public HTTP and TLS classes that Tuki implements. They do not include Node's llhttp parser internals. `_http_common` provides the header checks, method list and expressions. `_stream_wrap` warns with DEP0125, and constructing its `JSStreamSocket` throws ERR_NOT_IMPLEMENTED.
+
+Some modules exist only so that imports resolve. `node:sea` always reports `isSea()` as false, and its asset functions throw ERR_NOT_IN_SINGLE_EXECUTABLE_APPLICATION. The `node:test/reporters` functions throw ERR_NOT_IMPLEMENTED, because Tuki's `node:test` prints spec output directly and has no reporter event stream.
+
+`node:domain` implements the legacy Domain/EventEmitter APIs with AsyncLocalStorage context, emitter association and error routing at timer, microtask and promise-rejection checkpoints. This is a compatibility implementation, not a safe recovery mechanism for arbitrary fatal errors. Native callback and VM-context behavior does not yet have full Node parity.
+
+## Events and asynchronous work
+
+### `node:events`
+
+`EventEmitter` supports ordinary, prepended and once listeners, listener removal and introspection, error events, error monitoring, and captureRejections. `once()` returns a promise and `on()` returns an async iterator. Both support cancellation by AbortSignal. `addAbortListener()` returns a disposable listener that can still run after another abort listener calls `stopImmediatePropagation()`. When the signal is already aborted, the callback runs in a microtask without an event argument. The emitter is independent of Web EventTarget. `listenerCount()` and `getEventListeners()` also accept an EventTarget. Listener limits are stored but warnings are not emitted. `EventEmitterAsyncResource` runs listeners in the async context captured when the emitter was created. See [async context](/docs/async-context#asyncresource-and-async-hooks). Iterator backpressure remains unsupported.
+
+### `node:async_hooks`
+
+`AsyncLocalStorage` captures stores at promise reaction registration and host task scheduling.
+`run()`, `exit()`, `getStore()`, `enterWith()`, `disable()`, static `bind()` and `snapshot()`
+are available, including Tuki's existing instance `snapshot()` alias. `createHook()`,
+`executionAsyncId()`, `triggerAsyncId()`, `executionAsyncResource()` and `asyncWrapProviders`
+are available, but only `AsyncResource` instances get their own IDs and emit hook events.
+Promises, timers and I/O do not. See [async context](/docs/async-context)
+for scope behavior and validation boundaries.
+
+### `node:stream`
+
+The `node-stream` descriptor provides Readable, Writable, Duplex, Transform and PassThrough,
+object mode, high-water marks, backpressure, readable async iteration, and callback and
+promise forms of `pipeline` and `finished`.
+
+Web Stream adapters propagate read errors and cancellation. `finished()` observes Web
+Stream completion without taking a reader or writer lock. Destruction waits for an
+asynchronous stream constructor before releasing resources.
+
+`node:stream/consumers` provides `blob`, `arrayBuffer`, `buffer`, `text` and `json`.
+`stream.promises` shares identity with `node:stream/promises`.
+
+`node:stream/web` (also `stream/web`, through `import` and `require()`) exports the same
+Web Streams classes as the globals, including `TextEncoderStream`, `TextDecoderStream`,
+`CompressionStream` and `DecompressionStream`, plus Node's `ReadableStreamTee(stream,
+cloneForBranch2)` helper. `CompressionStream` and `DecompressionStream` support the
+`deflate`, `deflate-raw`, `gzip` and `brotli` formats on top of `node:zlib`, and report
+codec failures as a `TypeError` with Node's error codes. `util.inspect()` does not yet show
+the state of Web Streams objects the way Node does.
+
+The stream constructors and `fs.ReadStream`/`fs.WriteStream` are callable like Node's, so
+older subclasses that use `util.inherits()` and `Readable.call(this, options)` work. File
+streams also honor a replaced `open()` method, as graceful-fs uses.
+
+A Readable calls `_read()`, reads ahead to its high-water mark and emits `'data'`,
+`'readable'` and `'end'` in the same order as Node. Writev batching, compose, experimental
+operators, exact Writable and destruction event ordering and full cancellation parity remain
+incomplete.
+
+## Utilities and testing
+
+### `node:util`
 
 The portable subset includes `format()`, `formatWithOptions()`, `inspect()`,
 `promisify()`, `callbackify()`, `inherits()`, `toUSVString()`,
@@ -270,7 +389,7 @@ and supports `validateStream: false`, not custom stream color detection.
 `getCallSites()` maps positions through source maps only with `{ sourceMap: true }`, like
 Node without `--enable-source-maps`. LibJS has no script ids, so `scriptId` is always `'0'`.
 
-## `node:url` and `node:querystring`
+### `node:url` and `node:querystring`
 
 `node:url` provides `URL`, `URLSearchParams`, `URLPattern`, `domainToASCII()`,
 `domainToUnicode()`, `fileURLToPath()`, `fileURLToPathBuffer()`, `pathToFileURL()`,
@@ -288,56 +407,15 @@ error wording and Node's platform-dependent URLPattern group enumeration can dif
 See [URLs](/docs/url), [the test manifests](https://github.com/tukijs/tuki/blob/main/tests/node/url/manifest.json), and
 [URL measurements](/docs/benchmarks/url) for exact coverage and limitations.
 
-## npm packages
+### `node:string_decoder`
 
-The opt-in smoke suite in `tests/npm-smoke` runs pinned versions of lodash, lodash-es, zod,
-nanoid, hono, semver, normalize-url, and ufo under Node and Tuki and compares the output line by line. It covers
-ESM and CommonJS entrypoints, `require()` of ESM, deep cloning, templates, debouncing
-with timers, zod transforms and async refinements, hono routing, and semver ranges.
+`StringDecoder` preserves incomplete multibyte sequences across `write()` calls and flushes them on `end()`. Supported encodings are the same as Buffer, including UTF-8, UTF-16LE, Latin-1, ASCII, hex, Base64 and Base64url. A string passed to `write()` is returned unchanged. The implementation keeps a four-byte pending buffer and reuses Buffer's codecs. The undocumented native decoder state and exact error-message parity are not implemented.
 
-lodash now detects the global `Buffer`. nanoid's secure generator uses
-`crypto.getRandomValues()` and matches Node. The suite also covers uuid, crypto-js, and jose
-HS256 signatures and JWT helpers. See [cryptography](/docs/crypto).
-
-The WASI check loads napi-rs packages built for WebAssembly directly, so they cannot fall
-back to a native addon: the oxc parser, Tailwind's Oxide scanner and the Rolldown bundler.
-Their asynchronous functions run on WASI threads in workers that share the WebAssembly
-memory.
-
-The smoke suite covers the `tsx` CLI, `--import tsx`, and combined CommonJS and ESM preloads. These cases exercise synchronous module hooks, esbuild worker threads and source maps. The error cases check that stack traces point to the original TypeScript line.
-
-The Next.js 16 check builds a small App Router app with Turbopack and serves it with
-`next start`. It covers server and client components, the RSC payload, static and generated
-pages, a proxy, route handlers and a custom Turbopack loader. A `node` shim on `PATH` points
-at the runtime under test, and each page records which runtime rendered it, so the check
-fails if Next.js falls back to Node.js for build workers, loaders or the server. The
-build takes a few minutes, so the scenario has a ten minute timeout.
-
-```sh
-pnpm test:npm:install
-pnpm test:npm
-```
-
-## Limitations
-
-See [the milestone measurements](/docs/benchmarks/node-compat) for size, startup, and
-scheduling costs.
-
-The process object inherits EventEmitter methods. Standard streams require the Node Streams
-descriptor. Supported signals, warnings and lifecycle events are described below.
-The credential setters
-(`setuid()` and related functions) are not implemented. The getters are available on
-POSIX platforms, as in Node.
-
-## `node:events`
-
-`EventEmitter` supports ordinary, prepended and once listeners, listener removal and introspection, error events, error monitoring, and captureRejections. `once()` returns a promise and `on()` returns an async iterator. Both support cancellation by AbortSignal. `addAbortListener()` returns a disposable listener that can still run after another abort listener calls `stopImmediatePropagation()`. When the signal is already aborted, the callback runs in a microtask without an event argument. The emitter is independent of Web EventTarget. `listenerCount()` and `getEventListeners()` also accept an EventTarget. Listener limits are stored but warnings are not emitted. `EventEmitterAsyncResource` runs listeners in the async context captured when the emitter was created. See [async context](/docs/async-context#asyncresource-and-async-hooks). Iterator backpressure remains unsupported.
-
-## `node:assert` and `node:assert/strict`
+### `node:assert` and `node:assert/strict`
 
 Callable assertions support equality, deep equality, exception and rejection matching, `match()`, `doesNotMatch()` and `ifError()`. The strict module aliases loose equality methods to strict versions. `util.isDeepStrictEqual()` shares the comparison algorithm. Deep comparison handles cycles, arrays, ordinary objects, enumerable symbol keys, maps, sets, dates, regular expressions, boxed primitives and binary views. Exact Node diagnostics and engine-opaque object checks remain incomplete.
 
-## `node:test`
+### `node:test`
 
 `node:test` is available only with the `node:` prefix. Running a file that calls `test()`,
 `it()`, `describe()` or `suite()` runs those tests in the same process and prints a report in
@@ -370,75 +448,23 @@ The `--test` command-line runner, `run()`, `node:test/reporters`, other reporter
 assertions, module mocking, coverage, tags and test name filtering are not supported. `only`
 leaves a warning and runs every test, as Node does without `--test-only`.
 
-## Performance timing
+### Compression
 
-The independent `performance` extension installs the global `performance` object and the
-same object in `node:perf_hooks`. It uses a native monotonic clock, supports marks and
-measures, and reports those entries to PerformanceObserver through microtasks.
+`node:zlib` implements zlib, gzip, raw DEFLATE and Brotli through synchronous functions,
+callbacks and streams. `gunzip` and `unzip` read concatenated gzip members, including
+member boundaries split across writes. Output limits apply across members in a
+single operation. Truncated members and invalid nonzero trailing data fail.
+Decompressors accept `rejectGarbageAfterEnd` to fail on bytes after the compressed
+stream, and `zlib.crc32()` computes CRC-32 checksums.
 
-Mark and measure options use Web IDL dictionary conversion, including getter order and
-timestamp conversion. These rules can differ from Node's type restrictions. Empty and
-null measure dictionaries accept a separate end mark. Engine-specific metrics, resource
-timing and Node-exact observer scheduling remain unsupported. See the
-[performance extension README](https://github.com/tukijs/tuki/tree/main/extensions/performance).
+Brotli accepts the encoder and decoder `params` that Node does, and decode errors use
+Node's codes, such as `ERR__ERROR_FORMAT_PADDING_2`. Preset dictionaries, nondefault
+strategies and memory levels, `params()` on an open stream, Zstandard and the `info`
+option remain unsupported. This is a subset of Node's compression API.
 
-## `node:string_decoder`
+## Terminal and standard streams
 
-`StringDecoder` preserves incomplete multibyte sequences across `write()` calls and flushes them on `end()`. Supported encodings are the same as Buffer, including UTF-8, UTF-16LE, Latin-1, ASCII, hex, Base64 and Base64url. A string passed to `write()` is returned unchanged. The implementation keeps a four-byte pending buffer and reuses Buffer's codecs. The undocumented native decoder state and exact error-message parity are not implemented.
-
-## `node:async_hooks`
-
-`AsyncLocalStorage` captures stores at promise reaction registration and host task scheduling.
-`run()`, `exit()`, `getStore()`, `enterWith()`, `disable()`, static `bind()` and `snapshot()`
-are available, including Tuki's existing instance `snapshot()` alias. `createHook()`,
-`executionAsyncId()`, `triggerAsyncId()`, `executionAsyncResource()` and `asyncWrapProviders`
-are available, but only `AsyncResource` instances get their own IDs and emit hook events.
-Promises, timers and I/O do not. See [async context](/docs/async-context)
-for scope behavior and validation boundaries.
-
-## Timer handles
-
-Global and `node:timers` callbacks return lightweight Timeout or Immediate handles. `ref()` and `unref()` return the same handle and control whether pending work keeps the runtime alive. `hasRef()` reports the reference flag. Unreferenced callbacks may still execute while referenced work is pending. Existing numeric and string IDs remain accepted by clear functions. The `node:timers/promises` timeout, interval and immediate APIs also accept `{ ref: false }`. Callback `this` remains the global object. `refresh()` restarts a timeout or interval, and disposal is not implemented.
-
-The event loop runs Node's phases in order on each iteration. First it runs every timeout and interval that is due, then native completions such as I/O, then the immediates that were queued before that step began. An immediate queued by an immediate runs on the next iteration, and an immediate queued from an I/O callback runs before a zero delay timeout queued there. Timeouts and intervals are kept in a deadline-ordered queue inside the loop rather than as separate Tokio sleeps, and timers that are due at the same millisecond run in the order they were created.
-
-Each Timeout has Node's `_idleStart`, the loop time in milliseconds when it was armed. A timer runs once the loop time reaches `_idleStart` plus its delay, so assigning `_idleStart` moves the deadline. Next.js copies it between timers so they run in the same timers phase. Tuki defines `_idleStart` as an accessor on the prototype, so it is not an own property as in Node, and the other `_idle*` fields are not available.
-
-Dotenv parsing follows Node 24's native parser, not a shell interpreter. Values remain strings. The parser accepts some keys outside Node's documented recommended name grammar to match Node's actual behavior.
-
-`timers.promises` and `fs.promises` share identity with the corresponding `/promises` module exports.
-
-## `node:stream`
-
-The `node-stream` descriptor provides Readable, Writable, Duplex, Transform and PassThrough,
-object mode, high-water marks, backpressure, readable async iteration, and callback and
-promise forms of `pipeline` and `finished`.
-
-Web Stream adapters propagate read errors and cancellation. `finished()` observes Web
-Stream completion without taking a reader or writer lock. Destruction waits for an
-asynchronous stream constructor before releasing resources.
-
-`node:stream/consumers` provides `blob`, `arrayBuffer`, `buffer`, `text` and `json`.
-`stream.promises` shares identity with `node:stream/promises`.
-
-`node:stream/web` (also `stream/web`, through `import` and `require()`) exports the same
-Web Streams classes as the globals, including `TextEncoderStream`, `TextDecoderStream`,
-`CompressionStream` and `DecompressionStream`, plus Node's `ReadableStreamTee(stream,
-cloneForBranch2)` helper. `CompressionStream` and `DecompressionStream` support the
-`deflate`, `deflate-raw`, `gzip` and `brotli` formats on top of `node:zlib`, and report
-codec failures as a `TypeError` with Node's error codes. `util.inspect()` does not yet show
-the state of Web Streams objects the way Node does.
-
-The stream constructors and `fs.ReadStream`/`fs.WriteStream` are callable like Node's, so
-older subclasses that use `util.inherits()` and `Readable.call(this, options)` work. File
-streams also honor a replaced `open()` method, as graceful-fs uses.
-
-A Readable calls `_read()`, reads ahead to its high-water mark and emits `'data'`,
-`'readable'` and `'end'` in the same order as Node. Writev batching, compose, experimental
-operators, exact Writable and destruction event ordering and full cancellation parity remain
-incomplete.
-
-## Process standard streams
+### Process standard streams
 
 When the Node Streams descriptor is enabled, `process.stdin` is a Readable and
 `process.stdout` / `process.stderr` are Writables backed by the host standard descriptors.
@@ -473,7 +499,30 @@ flags unchanged. Embedders must coordinate access to shared stdin and pipe outpu
 runtimes or other host writers. Windows console encoding and cancellation behavior are
 implementations. `node:tty` handles terminal mode.
 
-## `node:readline`
+### Terminal colors
+
+Until a script reads `process.stdout` or `process.stderr`, the global `console` colors its
+output when Node would, using the runtime's environment:
+
+1. `FORCE_COLOR` set to an empty string, `1`, `2`, `3`, or `true` enables colors, even for
+   pipes. Any other value, including `0`, disables them.
+2. Otherwise output that is not a terminal is plain. A non-empty `NO_COLOR` or
+   `NODE_DISABLE_COLORS`, or `TERM=dumb`, also disables colors.
+3. Otherwise Tuki follows Node's `getColorDepth()`: Windows, `TMUX`, supported CI services,
+   TeamCity 9.1 or later, known `TERM_PROGRAM` values, `COLORTERM`, and Node's list of `TERM`
+   names enable colors.
+
+Once the process streams exist, the console asks the stream it writes to, as Node does. A
+set `FORCE_COLOR` still decides first, and otherwise the stream's `isTTY` and
+`getColorDepth()` decide. `tty.WriteStream#getColorDepth()` and `hasColors()` follow Node's
+detection rules.
+
+An embedded runtime with an empty environment colors terminal output only through these
+rules, so it usually prints plain text. Tests cover pipes on every platform and a
+pseudo-terminal on Unix. Windows terminal detection is not tested because there is no POSIX
+pseudo-terminal API there.
+
+### `node:readline`
 
 The Node Streams descriptor provides `readline` and `readline/promises`, including
 UTF-8 and CRLF line splitting, callback and promise questions, AbortSignal cancellation,
@@ -487,7 +536,7 @@ An early return from async iteration removes the iterator's listeners. Call `clo
 the interface is no longer needed. Writing after close throws `ERR_USE_AFTER_CLOSE`.
 The callback form of `question()` does nothing when no function callback is supplied.
 
-## `node:repl`
+### `node:repl`
 
 The Node Streams descriptor provides `node:repl` and its bare alias, `repl`. It reads
 JavaScript from an input stream, evaluates each command and writes the result to an
@@ -546,7 +595,7 @@ LibJS interrupts permanently terminate the VM. Ctrl+C can discard a pending asyn
 evaluation's result, but its underlying host operations may still complete. Rewrites for
 TypeScript and top-level await can change diagnostic locations.
 
-## `node:tty`
+### `node:tty`
 
 `isatty(fd)`, `ReadStream` and `WriteStream` share process stdio's native backend.
 Terminal stdin/stdout/stderr are instances of the corresponding TTY classes. ReadStream
@@ -585,19 +634,49 @@ and Error values (without preserving the original stack). Buffer currently arriv
 Uint8Array. SharedArrayBuffer, runtime-local platform objects and native handle transfer
 are unsupported. Standard stream forwarding accepts runtime-owned filesystem descriptors.
 
-## Process features, warnings and events
+## Servers and processes
 
-`process.config` is a frozen subset of Tuki's own build metadata, not Node's build configuration. `process.umask()` reads the host creation mask. Changing it on Unix is available to the standalone CLI main runtime, and to embedders that explicitly install `ProcessUmask`. The setting is process-wide. Windows does not support changing it. `process.chdir()` follows the same model: the CLI main runtime installs `ProcessChdir`, and other runtimes, including workers, throw `ERR_WORKER_UNSUPPORTED_OPERATION`. The working directory belongs to the whole host process, so embedders with several runtimes should not install it. `process.title` starts as `process.argv0`. The CLI lets it rename the host process, from the main runtime and from workers, and `--title=TITLE` sets it at startup. On Linux and macOS the title replaces the original command line that `ps` reports, so it is truncated to the length of that command line. Linux also renames the calling thread. On Windows it sets the console title. Embedders opt in with `enable_host_process_title()`. Without it, each runtime keeps its own title and the host process is not renamed. Other Unix platforms also keep the title in each runtime.
+### HTTP server connections
 
-`process.kill(pid, signal)` sends OS signals (signal 0 probes the PID). `process.exit()` remains VM-local. Build metadata exposes Ada, ICU4X (`icu4x` and `icu`, not ICU4C), OXC, Tokio and other linked dependency versions. `process.features` reports capabilities without claiming V8, libuv or inspector support. `emitWarning()` supports string/Error warnings, type, code, detail, asynchronous `warning` events and default stderr output. CLI flags include `--no-warnings`, `--trace-warnings`, `--no-deprecation`, `--trace-deprecation`, `--throw-deprecation` and `--pending-deprecation`. `cached_builtins` is false because Tuki does not use Node-style compiled builtin code caching.
+`node:http` servers reuse HTTP/1.1 connections unless the request or response asks to
+close them. The next exchange starts after the response finishes and the request body has
+been received. Like Node, the server discards a request body that the handler never reads,
+but a body the handler started reading must be read to the end. `keepAliveTimeout`
+controls idle connections. `closeIdleConnections()` closes idle sockets, and
+`server.close()` closes idle connections while waiting for active responses. These
+behaviors do not imply full Node HTTP compatibility.
 
-The runtime dispatches `beforeExit`, `exit`, `unhandledRejection`, `rejectionHandled`, `uncaughtException` and `uncaughtExceptionMonitor`, in addition to IPC message/disconnect and warnings. `beforeExit` can enqueue more work. `exit` runs synchronously. The standalone CLI also handles common Unix signals and Windows console Ctrl-C/Ctrl-Break through unreferenced native subscriptions. Embedders must explicitly opt in. Worker events and full Node fatal-error policy remain incomplete.
+After a response finishes, the request emits 'end' and 'close' and the response emits
+'close', in Node's order. If the connection is lost first, the request emits 'aborted' and
+both messages emit 'close'.
 
-## `node:vm`
+Calling `response.destroy()` before the response finishes closes its socket, including
+when no error is supplied.
+For an unsent response completed with `end(data)`, Tuki infers `Content-Length` from
+the encoded bytes unless framing was specified explicitly. Streaming writes keep
+their existing chunked framing and backpressure.
+
+### `node:cluster`
+
+The Node Streams descriptor includes process clustering built on child_process
+fork and JSON IPC. Primary and worker identity, worker creation, setup, messages,
+online/fork/disconnect/exit events and graceful disconnection are supported.
+Workers initialize before their entrypoint executes, even without importing cluster.
+
+On Linux and macOS, nonexclusive TCP, HTTP and HTTPS listeners use SO_REUSEPORT.
+The primary coordinates ephemeral port assignment so matching listen(0) calls share an
+endpoint, and reports worker listening events. Workers accept connections directly. The kernel distributes connections instead of Node's primary-owned round-robin scheduler.
+Exclusive listeners bind independently. Graceful disconnect drains active connections.
+Shared listener handles on Windows, native socket transfer, UDP clustering, inspector
+port allocation are not implemented.
+
+## Engine integration and diagnostics
+
+### `node:vm`
 
 Tuki exposes real LibJS realms with independent global environments and intrinsics. `createContext`, `isContext`, `Script`, the three `runIn*Context` functions and `compileFunction` are available. `constants.DONT_CONTEXTIFY` returns the actual realm global. Ordinary sandbox objects synchronize their own properties before and after synchronous script runs. Mutations outside those boundaries are not mirrored immediately, but survive the next script execution. Prefer direct contexts when live global identity is required. Scripts are reparsed for every run. Contexts share the runtime's heap and promise jobs, do not receive host globals automatically, and are not a security sandbox. Dynamic imports, timeouts, breakOnSigint, separate microtask queues, code generation restrictions, cached data, module classes and memory measurement are not implemented. Unsupported execution controls throw before running code.
 
-## `node:wasi`
+### `node:wasi`
 
 `node:wasi` runs WebAssembly modules built for WASI preview 1, the system interface that
 toolchains such as `wasm32-wasip1` target for files, clocks, randomness and arguments.
@@ -633,7 +712,7 @@ close the runtime's descriptor. Without `returnOnExit`, `proc_exit()` in a worke
 worker. In Node, it ends the whole process. Directory reading, `fd_fdstat_set_flags()` and
 polling of files are not available on Windows, as with uvwasi there.
 
-## `node:v8`
+### `node:v8`
 
 Tuki runs on LibJS, not V8, so `node:v8` covers the parts that make sense on another
 engine. `getHeapStatistics()`, `getHeapSpaceStatistics()` and `getHeapCodeStatistics()`
@@ -647,7 +726,7 @@ V8's serialization format (`serialize`, `deserialize` and the serializer classes
 snapshots, coverage, promise hooks, startup snapshots, `queryObjects` and `GCProfiler`
 throw `ERR_NOT_IMPLEMENTED`.
 
-## `node:inspector`
+### `node:inspector`
 
 Tuki has no inspector backend, so no debugger can listen or attach. `node:inspector` and
 `node:inspector/promises` behave like Node with no active inspector: `url()` returns
@@ -657,41 +736,7 @@ Tuki has no inspector backend, so no debugger can listen or attach. `node:inspec
 `ERR_INSPECTOR_NOT_CONNECTED`. `inspector.console`, `Network`, `NetworkResources` and
 `DOMStorage` only report to an attached frontend, so they have no effect.
 
-## HTTP server connections
-
-`node:http` servers reuse HTTP/1.1 connections unless the request or response asks to
-close them. The next exchange starts after the response finishes and the request body has
-been received. Like Node, the server discards a request body that the handler never reads,
-but a body the handler started reading must be read to the end. `keepAliveTimeout`
-controls idle connections. `closeIdleConnections()` closes idle sockets, and
-`server.close()` closes idle connections while waiting for active responses. These
-behaviors do not imply full Node HTTP compatibility.
-
-After a response finishes, the request emits 'end' and 'close' and the response emits
-'close', in Node's order. If the connection is lost first, the request emits 'aborted' and
-both messages emit 'close'.
-
-Calling `response.destroy()` before the response finishes closes its socket, including
-when no error is supplied.
-For an unsent response completed with `end(data)`, Tuki infers `Content-Length` from
-the encoded bytes unless framing was specified explicitly. Streaming writes keep
-their existing chunked framing and backpressure.
-
-## Compression
-
-`node:zlib` implements zlib, gzip, raw DEFLATE and Brotli through synchronous functions,
-callbacks and streams. `gunzip` and `unzip` read concatenated gzip members, including
-member boundaries split across writes. Output limits apply across members in a
-single operation. Truncated members and invalid nonzero trailing data fail.
-Decompressors accept `rejectGarbageAfterEnd` to fail on bytes after the compressed
-stream, and `zlib.crc32()` computes CRC-32 checksums.
-
-Brotli accepts the encoder and decoder `params` that Node does, and decode errors use
-Node's codes, such as `ERR__ERROR_FORMAT_PADDING_2`. Preset dictionaries, nondefault
-strategies and memory levels, `params()` on an open stream, Zstandard and the `info`
-option remain unsupported. This is a subset of Node's compression API.
-
-## `node:diagnostics_channel` and `node:trace_events`
+### `node:diagnostics_channel` and `node:trace_events`
 
 Diagnostics channels provide runtime-local named channels, synchronous subscriber delivery,
 store binding with AsyncLocalStorage, and synchronous, promise and callback tracing channels.
@@ -701,31 +746,3 @@ Node's named diagnostics events yet.
 Trace events supports enabling and disabling tracing objects and reporting the union of
 enabled categories. Native event collection, CLI tracing flags and trace JSON files are not
 implemented.
-
-## `node:cluster`
-
-The Node Streams descriptor includes process clustering built on child_process
-fork and JSON IPC. Primary and worker identity, worker creation, setup, messages,
-online/fork/disconnect/exit events and graceful disconnection are supported.
-Workers initialize before their entrypoint executes, even without importing cluster.
-
-On Linux and macOS, nonexclusive TCP, HTTP and HTTPS listeners use SO_REUSEPORT.
-The primary coordinates ephemeral port assignment so matching listen(0) calls share an
-endpoint, and reports worker listening events. Workers accept connections directly. The kernel distributes connections instead of Node's primary-owned round-robin scheduler.
-Exclusive listeners bind independently. Graceful disconnect drains active connections.
-Shared listener handles on Windows, native socket transfer, UDP clustering, inspector
-port allocation are not implemented.
-
-### Web Storage and deterministic execution
-
-The SQLite extension installs `Storage`, `sessionStorage` (in memory) and `localStorage` (a file configured using `--localstorage-file=FILE`). Accessing localStorage without a configured file throws SecurityError. The globals are installed without feature flags. Storage is synchronous and limited to 10 MiB of UTF-16 key/value data. Local storage is unencrypted. Its database schema is Tuki-specific. Storage events are not implemented.
-
-`--random-seed=SEED` selects a deterministic SplitMix64 sequence for the primary realm's `Math.random()` (not V8's sequence). Cryptographic randomness is unchanged. `--expose-gc` exposes synchronous `gc()`. `-v` is an alias for `--version`.
-
-`node:punycode` exposes the legacy Node-compatible Punycode.js 2.1.0 API.
-
-Node's legacy module names resolve as well. `sys` is `node:util` and warns with DEP0025. `_stream_duplex`, `_stream_passthrough`, `_stream_readable`, `_stream_transform` and `_stream_writable` export the matching `node:stream` class. The `_http_*` and `_tls_*` modules re-export the public HTTP and TLS classes that Tuki implements. They do not include Node's llhttp parser internals. `_http_common` provides the header checks, method list and expressions. `_stream_wrap` warns with DEP0125, and constructing its `JSStreamSocket` throws ERR_NOT_IMPLEMENTED.
-
-Some modules exist only so that imports resolve. `node:sea` always reports `isSea()` as false, and its asset functions throw ERR_NOT_IN_SINGLE_EXECUTABLE_APPLICATION. The `node:test/reporters` functions throw ERR_NOT_IMPLEMENTED, because Tuki's `node:test` prints spec output directly and has no reporter event stream.
-
-`node:domain` implements the legacy Domain/EventEmitter APIs with AsyncLocalStorage context, emitter association and error routing at timer, microtask and promise-rejection checkpoints. This is a compatibility implementation, not a safe recovery mechanism for arbitrary fatal errors. Native callback and VM-context behavior does not yet have full Node parity.
