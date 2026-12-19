@@ -51,7 +51,7 @@ without overwriting existing keys or mutating the host. It currently accepts str
 paths only. `process.getBuiltinModule(id)` returns only installed public Node modules,
 with the same identity as CommonJS exports. The dotenv parser is shared with the CLI.
 
-`node:events` provides `EventEmitter`, `EventEmitterAsyncResource`, listener management, error monitoring, `captureRejections`, and promise and async-iterator event consumption. `listenerCount()` and `getEventListeners()` also accept an `EventTarget`. Listener limits are configurable, but limit warnings and iterator backpressure are unsupported.
+`node:events` provides `EventEmitter`, `EventEmitterAsyncResource`, listener management, error monitoring, `captureRejections`, `addAbortListener()`, and promise and async-iterator event consumption. `listenerCount()` and `getEventListeners()` also accept an `EventTarget`. Listener limits are configurable, but limit warnings and iterator backpressure are unsupported.
 
 `node:assert` and `node:assert/strict` provide callable assertions, equality checks, exception/rejection matching and regex assertions. Deep comparison is shared with `util.isDeepStrictEqual()`. Engine-opaque objects, exact Node diagnostic diffs, partialDeepStrictEqual and Assert configuration are not yet supported.
 

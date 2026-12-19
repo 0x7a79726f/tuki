@@ -1,7 +1,15 @@
 import { primordials } from 'tuki:core/primordials';
-import { codedError, invalidArgType, outOfRange, validateString } from 'tuki:node/errors';
+import {
+    codedError,
+    invalidArgType,
+    outOfRange,
+    validateFunction,
+    validateString,
+} from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
-import { isEventTarget, targetState } from 'tuki:events/interfaces';
+import { queueMicrotask } from 'tuki:core/microtasks';
+import { isAbortSignal, isEventTarget, targetState } from 'tuki:events/interfaces';
+import { addAbortListenerToSignal } from 'tuki:events/algorithms';
 import { activeDomain, domainsEnabled } from 'tuki:node/domain-context';
 import { AsyncResource } from 'node:async_hooks';
 
@@ -15,6 +23,7 @@ const {
     ObjectCreate,
     ObjectDefineProperty,
     ObjectAssign,
+    SymbolDispose,
     ReflectOwnKeys,
     ReflectApply,
     FunctionPrototypeCall,
@@ -432,6 +441,35 @@ export function setMaxListeners(n = 10, ...emitters: any[]): void {
     else for (let i = 0; i < emitters.length; i++) emitters[i].setMaxListeners(n);
 }
 
+export function addAbortListener(signal: unknown, listener: unknown) {
+    if (!isAbortSignal(signal)) {
+        throw invalidArgType('signal', 'an instance of AbortSignal', signal);
+    }
+    validateFunction(listener, 'listener');
+
+    let removeEventListener: (() => void) | undefined;
+    if (signal.aborted) {
+        // Node 24 queues a no-argument callback for an already-aborted signal.
+        queueMicrotask(() => ReflectApply(listener, undefined, []));
+    } else {
+        addAbortListenerToSignal(signal, listener);
+        removeEventListener = () => signal.removeEventListener('abort', listener);
+    }
+
+    const disposable = ObjectCreate(null) as { [Symbol.dispose]?: () => void };
+    if (SymbolDispose !== undefined) {
+        ObjectDefineProperty(disposable, SymbolDispose, {
+            value() {
+                removeEventListener?.();
+            },
+            enumerable: true,
+            configurable: true,
+            writable: true,
+        });
+    }
+    return disposable;
+}
+
 function abortError(signal: AbortSignal) {
     const error = codedError(Error, 'ABORT_ERR', 'The operation was aborted') as Error & {
         cause: unknown;
@@ -577,6 +615,7 @@ export function on(
 ObjectAssign(EventEmitter, {
     EventEmitter,
     EventEmitterAsyncResource,
+    addAbortListener,
     once,
     on,
     listenerCount,
