@@ -5,10 +5,12 @@ import {
     CustomEvent,
     Event,
     EventTarget,
+    MessageEvent,
 } from 'tuki:events/interfaces';
 
 defineGlobal('Event', Event);
 defineGlobal('CustomEvent', CustomEvent);
 defineGlobal('EventTarget', EventTarget);
+defineGlobal('MessageEvent', MessageEvent);
 defineGlobal('AbortController', AbortController);
 defineGlobal('AbortSignal', AbortSignal);

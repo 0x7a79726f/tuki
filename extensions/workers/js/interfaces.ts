@@ -5,6 +5,7 @@ import {
     CustomEvent,
     Event,
     EventTarget,
+    MessageEvent,
     registerGlobalEventTarget,
     targetState,
 } from 'tuki:events/interfaces';
@@ -70,39 +71,7 @@ function nodeListenerValue(event: Event): unknown {
     return WeakMapPrototypeHas(nodeValues, event) ? WeakMapPrototypeGet(nodeValues, event) : event;
 }
 
-export class MessageEvent extends Event {
-    #data: unknown;
-    #origin: string;
-    #lastEventId: string;
-    #source: unknown;
-    #ports: readonly MessagePort[];
-    constructor(type: unknown, init: any = undefined) {
-        requiredArguments(arguments.length, 1, "Failed to construct 'MessageEvent'");
-        super(type, init);
-        this.#data = init?.data === undefined ? null : init.data;
-        this.#origin = String(init?.origin ?? '');
-        this.#lastEventId = String(init?.lastEventId ?? '');
-        this.#source = init?.source ?? null;
-        this.#ports = ObjectFreeze(
-            init?.ports === undefined ? [] : ArrayPrototypeSlice(init.ports),
-        );
-    }
-    get data() {
-        return this.#data;
-    }
-    get origin() {
-        return this.#origin;
-    }
-    get lastEventId() {
-        return this.#lastEventId;
-    }
-    get source() {
-        return this.#source;
-    }
-    get ports() {
-        return this.#ports;
-    }
-}
+export { MessageEvent } from 'tuki:events/interfaces';
 export class ErrorEvent extends Event {
     #message: string;
     #filename: string;
@@ -677,13 +646,6 @@ export class Worker extends EventTarget {
         setEventHandler(this, 'error', value);
     }
 }
-defineInterface(MessageEvent.prototype, 'MessageEvent', [
-    'data',
-    'origin',
-    'lastEventId',
-    'source',
-    'ports',
-]);
 defineInterface(ErrorEvent.prototype, 'ErrorEvent', [
     'message',
     'filename',

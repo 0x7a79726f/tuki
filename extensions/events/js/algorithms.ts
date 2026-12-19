@@ -18,6 +18,7 @@ import {
     toBoolean,
     toDOMString,
     toSequence,
+    toUSVString,
     toUnsignedLongLong,
 } from 'tuki:webidl/conversions';
 import {
@@ -53,6 +54,22 @@ interface EventInit {
 
 interface CustomEventInit extends EventInit {
     readonly detail: unknown;
+}
+
+interface MessageEventInit extends EventInit {
+    readonly data: unknown;
+    readonly origin: string;
+    readonly lastEventId: string;
+    readonly source: unknown;
+    readonly ports: unknown[];
+}
+
+export interface MessageEventState extends EventState {
+    data: unknown;
+    origin: string;
+    lastEventId: string;
+    source: unknown;
+    ports: unknown[];
 }
 
 interface EventListenerOptions {
@@ -104,6 +121,22 @@ const toEventInit = createDictionaryConverter<EventInit>('EventInit', [
 const toCustomEventInit = createDictionaryConverter<CustomEventInit>(
     'CustomEventInit',
     [{ key: 'detail', converter: (value: unknown) => value, defaultValue: null }],
+    toEventInit,
+);
+
+const toMessageEventInit = createDictionaryConverter<MessageEventInit>(
+    'MessageEventInit',
+    [
+        { key: 'data', converter: (value: unknown) => value, defaultValue: null },
+        { key: 'origin', converter: toUSVString, defaultValue: '' },
+        { key: 'lastEventId', converter: toDOMString, defaultValue: '' },
+        { key: 'source', converter: (value: unknown) => value, defaultValue: null },
+        {
+            key: 'ports',
+            converter: (value, context) => toSequence(value, (port) => port, context),
+            defaultValue: [],
+        },
+    ],
     toEventInit,
 );
 
@@ -170,6 +203,27 @@ function constructCustomEvent(
     const state = createEventState(name, init) as CustomEventState;
 
     state.detail = init.detail;
+
+    return state;
+}
+
+// https://html.spec.whatwg.org/multipage/comms.html#dom-messageevent
+function constructMessageEvent(
+    argumentCount: number,
+    type: unknown,
+    eventInitDict: unknown,
+): MessageEventState {
+    const context = "Failed to construct 'MessageEvent'";
+    requiredArguments(argumentCount, 1, context);
+
+    const name = toDOMString(type, `${context}: parameter 1`);
+    const init = toMessageEventInit(eventInitDict, `${context}: parameter 2`);
+    const state = createEventState(name, init) as MessageEventState;
+    state.data = init.data;
+    state.origin = init.origin;
+    state.lastEventId = init.lastEventId;
+    state.source = init.source;
+    state.ports = init.ports;
 
     return state;
 }
@@ -918,6 +972,7 @@ function anySignal(argumentCount: number, signals: unknown): AbortSignal {
 export const algorithms = ObjectFreeze({
     constructEvent,
     constructCustomEvent,
+    constructMessageEvent,
     initEvent,
     initCustomEvent,
     addEventListener,

@@ -106,6 +106,7 @@ extension! {
             Private "fetch/interfaces" => ts("interfaces.ts"),
             Private "fetch/bootstrap" => ts("bootstrap.ts"),
             Private "fetch/http" => ts("http.ts"),
+            Private "fetch/event_source" => ts("event_source.ts"),
             Private "fetch/data-url" => ts("data-url.ts"),
         }
     },

@@ -1,11 +1,12 @@
 # tuki-fetch
 
-The object and body interfaces from the [Fetch Standard](https://fetch.spec.whatwg.org/)
-and `FormData` from the XMLHttpRequest Standard. Includes the standalone HTTP(S) client.
+The object and body interfaces from the [Fetch Standard](https://fetch.spec.whatwg.org/),
+`EventSource` from the HTML Standard, and `FormData` from the XMLHttpRequest Standard.
+Includes the standalone HTTP(S) client.
 
 ## API
 
-`Headers`, `Request`, `Response`, and `FormData` are installed as globals.
+`Headers`, `Request`, `Response`, `FormData`, and `EventSource` are installed as globals.
 Request and Response support cloning, body streams, `bodyUsed`, and the
 `arrayBuffer()`, `blob()`, `bytes()`, `formData()`, `json()`, `text()`, and
 `textStream()` body methods. Bodies accept strings, buffer sources, blobs,
@@ -28,6 +29,8 @@ can use relative Location values. HTTP serving is provided separately by [`tuki:
 request and response header guards do not filter forbidden header names, following
 other standalone JavaScript runtimes. The immutable and no-CORS guards still apply.
 FormData does not accept DOM forms.
+
+`EventSource` accepts absolute HTTP(S) URLs, dispatches UTF-8 server-sent events as `MessageEvent` instances, and reconnects after a stream ends. It sends `Last-Event-ID` when reconnecting and stops when the server responds with `204`. Call `close()` to abort the request and stop reconnecting. The runtime has no ambient cookie jar or browser CORS enforcement.
 
 ## HTTP transport
 
