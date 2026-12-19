@@ -217,7 +217,8 @@ export class EventSource extends EventTarget {
         while (this.#readyState !== CLOSED) {
             const controller = new AbortController();
             this.#controller = controller;
-            const headers = new Headers([['Accept', 'text/event-stream']]);
+            const headers = new Headers();
+            ReflectApply(headersSet, headers, ['Accept', 'text/event-stream']);
             if (this.#lastEventId !== '') {
                 ReflectApply(headersSet, headers, ['Last-Event-ID', this.#lastEventId]);
             }

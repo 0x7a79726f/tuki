@@ -9,7 +9,6 @@ for (const name of [
     'MessageChannel',
     'MessagePort',
     'BroadcastChannel',
-    'MessageEvent',
     'ErrorEvent',
 ] as const) {
     let initialized = false;

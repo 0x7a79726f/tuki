@@ -8,8 +8,8 @@ import {
 } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
 import { queueMicrotask } from 'tuki:core/microtasks';
-import { isAbortSignal, isEventTarget, targetState } from 'tuki:events/interfaces';
-import { addAbortListenerToSignal } from 'tuki:events/algorithms';
+import { isAbortSignal, isEventTarget, signalState, targetState } from 'tuki:events/interfaces';
+import { addAbortListenerToSignal, removeAbortListenerFromSignal } from 'tuki:events/algorithms';
 import { activeDomain, domainsEnabled } from 'tuki:node/domain-context';
 import { AsyncResource } from 'node:async_hooks';
 
@@ -448,12 +448,12 @@ export function addAbortListener(signal: unknown, listener: unknown) {
     validateFunction(listener, 'listener');
 
     let removeEventListener: (() => void) | undefined;
-    if (signal.aborted) {
+    if (signalState(signal).aborted) {
         // Node 24 queues a no-argument callback for an already-aborted signal.
         queueMicrotask(() => ReflectApply(listener, undefined, []));
     } else {
         addAbortListenerToSignal(signal, listener);
-        removeEventListener = () => signal.removeEventListener('abort', listener);
+        removeEventListener = () => removeAbortListenerFromSignal(signal, listener);
     }
 
     const disposable = ObjectCreate(null) as { [Symbol.dispose]?: () => void };

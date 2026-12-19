@@ -319,9 +319,7 @@ function invoke(
 ): void {
     record.target = target;
 
-    if (record.stopPropagation && !record.stopImmediatePropagation) {
-        return;
-    }
+    const stoppedAtStart = record.stopPropagation;
 
     record.currentTarget = target;
 
@@ -340,7 +338,10 @@ function invoke(
             continue;
         }
 
-        if (record.stopImmediatePropagation && !listener.resistStopImmediatePropagation) {
+        if (
+            (stoppedAtStart || record.stopImmediatePropagation) &&
+            !listener.resistStopImmediatePropagation
+        ) {
             continue;
         }
 
@@ -1004,6 +1005,12 @@ export function addAbortListenerToSignal(target: EventTarget, callback: object):
         abortAlgorithm: null,
         resistStopImmediatePropagation: true,
     });
+}
+
+export function removeAbortListenerFromSignal(target: EventTarget, callback: object): void {
+    const state = targetState(target);
+    const listener = findListener(state, 'abort', callback, false);
+    if (listener !== undefined) removeListener(target, state, listener);
 }
 
 export { isEvent, isEventTarget, isAbortSignal, createAbortSignal };
