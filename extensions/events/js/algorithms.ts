@@ -265,7 +265,7 @@ function invoke(
 ): void {
     record.target = target;
 
-    if (record.stopPropagation) {
+    if (record.stopPropagation && !record.stopImmediatePropagation) {
         return;
     }
 
@@ -286,6 +286,10 @@ function invoke(
             continue;
         }
 
+        if (record.stopImmediatePropagation && !listener.resistStopImmediatePropagation) {
+            continue;
+        }
+
         if (listener.once) {
             removeListener(target, state, listener);
         }
@@ -301,10 +305,6 @@ function invoke(
         }
 
         record.inPassiveListener = false;
-
-        if (record.stopImmediatePropagation) {
-            break;
-        }
     }
 }
 
@@ -488,6 +488,7 @@ function addEventListener(
         signal,
         removed: false,
         abortAlgorithm: null,
+        resistStopImmediatePropagation: false,
     });
 }
 
@@ -656,6 +657,7 @@ export function setEventHandler(target: EventTarget, type: string, value: unknow
         signal: null,
         removed: false,
         abortAlgorithm: null,
+        resistStopImmediatePropagation: false,
     };
     addListener(target, state, handler.listener);
 }
@@ -929,5 +931,24 @@ export const algorithms = ObjectFreeze({
     timeoutSignal,
     anySignal,
 });
+
+// Node's addAbortListener uses a private listener flag to survive
+// stopImmediatePropagation() on the AbortSignal. Keep the flag out of public
+// EventTarget options.
+export function addAbortListenerToSignal(target: EventTarget, callback: object): void {
+    const state = targetState(target);
+
+    addListener(target, state, {
+        type: 'abort',
+        callback,
+        capture: false,
+        passive: false,
+        once: true,
+        signal: null,
+        removed: false,
+        abortAlgorithm: null,
+        resistStopImmediatePropagation: true,
+    });
+}
 
 export { isEvent, isEventTarget, isAbortSignal, createAbortSignal };

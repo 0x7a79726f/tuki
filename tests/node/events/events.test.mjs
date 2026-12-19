@@ -1,4 +1,6 @@
+// META: {"mode": "differential"}
 import events, {
+    addAbortListener,
     EventEmitter,
     EventEmitterAsyncResource,
     once,
@@ -19,6 +21,60 @@ import {
 import { test, assert, assertStrictEquals as equal, assertThrows } from '../../harness/mod.mjs';
 
 const require = createRequire(import.meta.url);
+
+test('addAbortListener is exported and resists stopImmediatePropagation in order', () => {
+    equal(events.addAbortListener, addAbortListener);
+
+    const controller = new AbortController();
+    const calls = [];
+    controller.signal.addEventListener('abort', (event) => {
+        calls.push('first');
+        event.stopImmediatePropagation();
+    });
+    const disposable = addAbortListener(controller.signal, () => calls.push('internal'));
+    controller.signal.addEventListener('abort', () => calls.push('last'));
+
+    equal(Object.getPrototypeOf(disposable), null);
+    equal(Object.getOwnPropertyDescriptor(disposable, Symbol.dispose).enumerable, true);
+    controller.abort();
+    equal(calls.join(','), 'first,internal');
+    disposable[Symbol.dispose]();
+});
+
+test('addAbortListener disposal removes the registered listener', () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const disposable = addAbortListener(controller.signal, () => calls++);
+
+    disposable[Symbol.dispose]();
+    disposable[Symbol.dispose]();
+    controller.abort();
+    equal(calls, 0);
+});
+
+test('addAbortListener queues an already-aborted signal callback without an event', async () => {
+    const signal = AbortSignal.abort();
+    let calls = 0;
+    let argumentCount = -1;
+    const disposable = addAbortListener(signal, function (...args) {
+        calls++;
+        argumentCount = args.length;
+    });
+
+    equal(Object.getPrototypeOf(disposable), null);
+    equal(calls, 0);
+    disposable[Symbol.dispose]();
+    await new Promise((resolve) => queueMicrotask(resolve));
+    equal(calls, 1);
+    equal(argumentCount, 0);
+});
+
+test('addAbortListener validates the signal and listener', () => {
+    assertThrows(() => addAbortListener({}, () => {}), { code: 'ERR_INVALID_ARG_TYPE' });
+    assertThrows(() => addAbortListener(new AbortController().signal, null), {
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+});
 
 test('identity, inheritance, listener ordering and mutation during dispatch', () => {
     equal(events, bare);

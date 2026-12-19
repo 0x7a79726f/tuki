@@ -29,6 +29,8 @@ export interface Listener {
     removed: boolean;
     // The abort algorithm that removes the listener when its signal aborts.
     abortAlgorithm: (() => void) | null;
+    // Internal listeners may run after stopImmediatePropagation() was called.
+    readonly resistStopImmediatePropagation: boolean;
 }
 
 // An event handler of an `onevent` attribute:
