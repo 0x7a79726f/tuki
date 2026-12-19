@@ -230,3 +230,276 @@ test('separate clients have independent data and message callbacks checkpoint mi
         await server.stop(true);
     }
 });
+
+test('server sockets select binary representations and expose control frames and addresses', async () => {
+    let sawPong;
+    const receivedPong = new Promise((resolve) => {
+        sawPong = resolve;
+    });
+    const server = localServer(
+        (request, server) => {
+            if (server.upgrade(request)) return;
+            return new Response('no upgrade');
+        },
+        {
+            open(socket) {
+                equal(socket.remoteAddress, '127.0.0.1');
+                equal(socket.binaryType, 'uint8array');
+                socket.binaryType = 'arraybuffer';
+                equal(socket.sendText('ready'), 5);
+                equal(socket.ping('probe'), 5);
+                assertThrows(() => socket.pong(new Uint8Array(126)), { name: 'RangeError' });
+            },
+            pong(socket, data) {
+                assert(data instanceof ArrayBuffer);
+                sawPong(new TextDecoder().decode(data));
+            },
+            message(socket, data) {
+                if (socket.binaryType === 'arraybuffer') {
+                    assert(data instanceof ArrayBuffer);
+                    equal(socket.sendBinary(data), 3);
+                    socket.binaryType = 'blob';
+                } else {
+                    assert(data instanceof Blob);
+                    equal(socket.sendBinary(data), 3);
+                }
+            },
+        },
+    );
+    const client = new WebSocket(server.url);
+    try {
+        equal((await once(client, 'message')).data, 'ready');
+        equal(await receivedPong, 'probe');
+        client.binaryType = 'arraybuffer';
+        for (let i = 0; i < 2; i++) {
+            const response = once(client, 'message');
+            client.send(new Uint8Array([1, 2, 3]));
+            equal(new Uint8Array((await response).data).join(','), '1,2,3');
+        }
+    } finally {
+        client.close();
+        await server.stop(true);
+    }
+});
+
+test('server dispatches a peer ping after automatically replying with a pong', async () => {
+    // The browser-compatible WebSocket client has no ping method. Send a masked
+    // RFC 6455 control frame from a raw TCP peer instead.
+    const { createConnection } = await import('node:net');
+    let received;
+    const ping = new Promise((resolve) => {
+        received = resolve;
+    });
+    const server = localServer(
+        (request, server) => {
+            if (server.upgrade(request)) return;
+            return new Response('no upgrade');
+        },
+        {
+            ping(socket, data) {
+                received(new TextDecoder().decode(data));
+            },
+        },
+    );
+    const tcp = createConnection({ host: '127.0.0.1', port: server.port });
+    try {
+        let buffer = Buffer.alloc(0);
+        let gotPong;
+        const pong = new Promise((resolve) => {
+            gotPong = resolve;
+        });
+        const handshake = new Promise((resolve, reject) => {
+            tcp.on('error', reject);
+            tcp.on('data', (chunk) => {
+                buffer = Buffer.concat([buffer, chunk]);
+                if (buffer.includes('\r\n\r\n')) resolve();
+                if (buffer.includes(Buffer.from([0x8a, 4, 112, 105, 110, 103]))) gotPong();
+            });
+        });
+        tcp.write(
+            'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+                'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+        );
+        await handshake;
+        assert(buffer.toString().startsWith('HTTP/1.1 101'));
+        const mask = [1, 2, 3, 4];
+        const payload = [112, 105, 110, 103];
+        tcp.write(Buffer.from([0x89, 0x84, ...mask, ...payload.map((byte, i) => byte ^ mask[i])]));
+        equal(await ping, 'ping');
+        await pong;
+    } finally {
+        tcp.destroy();
+        await server.stop(true);
+    }
+});
+
+test('payload limits reject oversized messages with close code 1009', async () => {
+    const server = localServer(
+        (request, server) => {
+            if (server.upgrade(request)) return;
+            return new Response('no upgrade');
+        },
+        { maxPayloadLength: 4 },
+    );
+    const client = new WebSocket(server.url);
+    try {
+        await once(client, 'open');
+        const closed = once(client, 'close');
+        client.send('12345');
+        equal((await closed).code, 1009);
+    } finally {
+        client.close();
+        await server.stop(true);
+    }
+});
+
+test('failed sends respect backpressure limits and invoke drain after writes make progress', async () => {
+    const server = localServer(
+        (request, server) => {
+            if (server.upgrade(request)) return;
+            return new Response('no upgrade');
+        },
+        {
+            backpressureLimit: 1024 * 1024,
+            open(socket) {
+                const payload = new Uint8Array(256 * 1024);
+                let rejected = 0;
+                for (let i = 0; i < 128; i++) {
+                    if (socket.sendBinary(payload) === 0) rejected++;
+                }
+                assert(rejected > 0);
+                assert(socket.getBufferedAmount() <= 1024 * 1024);
+                equal(socket.sendBinary(new Uint8Array(1024 * 1024 + 1)), 0);
+            },
+            drain(socket) {
+                assert(socket.getBufferedAmount() <= 1024 * 1024);
+                assert(socket.bufferedAmount <= 1024 * 1024);
+                socket.close(1000, 'drained');
+            },
+        },
+    );
+    const client = new WebSocket(server.url);
+    try {
+        const closed = once(client, 'close');
+        equal((await closed).reason, 'drained');
+    } finally {
+        client.close();
+        await server.stop(true);
+    }
+});
+
+test('closeOnBackpressureLimit terminates a connection on overflow', async () => {
+    const server = localServer(
+        (request, server) => {
+            if (server.upgrade(request)) return;
+            return new Response('no upgrade');
+        },
+        {
+            backpressureLimit: 4,
+            closeOnBackpressureLimit: true,
+            open(socket) {
+                equal(socket.sendText('12345'), 0);
+            },
+        },
+    );
+    const client = new WebSocket(server.url);
+    try {
+        equal((await once(client, 'close')).code, 1006);
+    } finally {
+        client.close();
+        await server.stop(true);
+    }
+});
+
+test('idle timeout closes inactive peers and automatic pings keep responsive peers alive', async () => {
+    for (const sendPings of [false, true]) {
+        const server = localServer(
+            (request, server) => {
+                if (server.upgrade(request)) return;
+                return new Response('no upgrade');
+            },
+            {
+                idleTimeout: 1,
+                sendPings,
+                message(socket, message) {
+                    socket.send(message);
+                },
+            },
+        );
+        const client = new WebSocket(server.url);
+        try {
+            const closed = once(client, 'close');
+            await once(client, 'open');
+            if (sendPings) {
+                await new Promise((resolve) => setTimeout(resolve, 1300));
+                equal(client.readyState, WebSocket.OPEN);
+                const message = once(client, 'message');
+                client.send('still connected');
+                equal((await message).data, 'still connected');
+            } else {
+                equal((await closed).code, 1001);
+            }
+        } finally {
+            client.close();
+            await server.stop(true);
+        }
+    }
+});
+
+test('pause suspends reading while sending works and handler errors are recoverable', async () => {
+    let socket;
+    let messages = 0;
+    let errors = 0;
+    const server = localServer(
+        (request, server) => {
+            if (server.upgrade(request)) return;
+            return new Response('no upgrade');
+        },
+        {
+            open(ws) {
+                socket = ws;
+                ws.pause();
+                ws.sendText('paused');
+            },
+            message() {
+                messages++;
+                throw new Error('test handler failure');
+            },
+            error(error, ws) {
+                equal(error.message, 'test handler failure');
+                equal(ws, socket);
+                errors++;
+                ws.sendText('recovered');
+            },
+        },
+    );
+    const client = new WebSocket(server.url);
+    try {
+        equal((await once(client, 'message')).data, 'paused');
+        client.send('queued');
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        equal(messages, 0);
+        const response = once(client, 'message');
+        socket.resume();
+        equal((await response).data, 'recovered');
+        equal(messages, 1);
+        equal(errors, 1);
+    } finally {
+        client.close();
+        await server.stop(true);
+    }
+});
+
+test('WebSocket options are validated before listening', () => {
+    for (const ws of [
+        { maxPayloadLength: -1 },
+        { backpressureLimit: 1.5 },
+        { idleTimeout: 961 },
+        { maxPayloadLength: Infinity },
+    ]) {
+        assertThrows(() => localServer(() => new Response(), ws), { name: 'RangeError' });
+    }
+    for (const ws of [{ sendPings: 'yes' }, { closeOnBackpressureLimit: 1 }, { drain: true }]) {
+        assertThrows(() => localServer(() => new Response(), ws), { name: 'TypeError' });
+    }
+});

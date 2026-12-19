@@ -890,7 +890,20 @@ pub fn server_upgrade<'js>(
     callback: Function<'js>,
     names: Vec<String>,
     values: Vec<String>,
+    settings: Vec<u32>,
 ) -> Result<Option<NativeObject<'js, websocket::Socket>>> {
+    let [max_payload_length, backpressure_limit, idle_timeout, flags] = settings.as_slice() else {
+        return Err(Error::type_error("Invalid WebSocket settings"));
+    };
+    let (max_payload_length, backpressure_limit, idle_timeout, flags) = (
+        *max_payload_length,
+        *backpressure_limit,
+        *idle_timeout,
+        *flags,
+    );
+    if idle_timeout > 960 || flags & !31 != 0 {
+        return Err(Error::range_error("Invalid WebSocket settings"));
+    }
     // The ticket is single-use. Failed handshakes leave the HTTP response available.
     let mut ticket = ticket.borrow_mut()?;
     if ticket.reply.is_none() || ticket.reply.as_ref().is_some_and(|reply| reply.is_closed()) {
@@ -930,10 +943,22 @@ pub fn server_upgrade<'js>(
     }
     upgrade.response.headers_mut().extend(headers.drain());
     let mut shutdown = upgrade.shutdown;
+    let options = websocket::SocketOptions {
+        max_payload_length: max_payload_length as usize,
+        backpressure_limit: backpressure_limit as usize,
+        idle_timeout: Duration::from_secs(u64::from(idle_timeout)),
+        send_pings: flags & 1 != 0,
+        close_on_backpressure_limit: flags & 2 != 0,
+        notify_ping: flags & 4 != 0,
+        notify_pong: flags & 8 != 0,
+        notify_drain: flags & 16 != 0,
+        server: true,
+    };
     let socket = websocket::start(
         ctx,
         callback,
         false,
+        options,
         async move {
             let io = upgrade
                 .on_upgrade
@@ -942,7 +967,7 @@ pub fn server_upgrade<'js>(
             let stream = WebSocketStream::from_raw_socket(
                 TokioIo::new(io),
                 Role::Server,
-                Some(websocket::config()),
+                Some(options.config()),
             )
             .await;
             Ok((stream, protocol))

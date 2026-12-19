@@ -8,6 +8,7 @@
     "native-addons",
     "fetch",
     "http",
+    "websocket",
     "networking",
     "workers",
     "async-context",

@@ -8,7 +8,8 @@ mod multipart;
 pub mod websocket;
 
 use websocket::{
-    websocket_abort, websocket_buffered, websocket_close, websocket_connect, websocket_send,
+    websocket_abort, websocket_buffered, websocket_close, websocket_connect, websocket_control,
+    websocket_pause, websocket_send,
 };
 
 use http::{fetch_abort, fetch_abort_handle, fetch_send};
@@ -102,7 +103,7 @@ extension! {
     grants = ["http"],
     dependencies = ["webidl", "events", "encoding", "url", "streams", "blob", "tls"],
     state = http::initialize,
-    ops = [fetch_mark_uncloneable, multipart_boundary, multipart_parse, fetch_abort_handle, fetch_abort, fetch_send, websocket_connect, websocket_send, websocket_close, websocket_abort, websocket_buffered],
+    ops = [fetch_mark_uncloneable, multipart_boundary, multipart_parse, fetch_abort_handle, fetch_abort, fetch_send, websocket_connect, websocket_control, websocket_pause, websocket_send, websocket_close, websocket_abort, websocket_buffered],
     modules = {
         tuki {
             Private "fetch/headers" => ts("headers.ts"),

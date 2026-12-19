@@ -1,0 +1,327 @@
+---
+title: WebSocket
+description: Connect to WebSocket servers and accept WebSocket upgrades with tuki:http.
+---
+
+Tuki provides the Web-standard global `WebSocket` client and an HTTP/1.1 WebSocket
+server API in `tuki:http`. Both support plaintext (`ws:`) and TLS (`wss:`)
+connections.
+
+## Server
+
+This echo server accepts WebSocket connections and sends each message back to its sender.
+It also responds to ordinary HTTP requests.
+
+```ts
+import { serve } from 'tuki:http';
+
+serve({
+    port: 3000,
+    fetch(req, server) {
+        if (server.upgrade(req)) return;
+        return new Response('Hello');
+    },
+    ws: {
+        message(socket, message) {
+            socket.send(message);
+        },
+    },
+});
+```
+
+Save it as `server.ts` and run `tuki server.ts`. The Fetch handler receives
+both ordinary HTTP requests and upgrade requests. `server.upgrade(req)` returns
+`true` if the handshake is accepted. Return without a response when that happens.
+If it returns `false`, the request can still receive a normal HTTP response.
+
+### Paths, data and subprotocols
+
+Pass an optional second argument to `server.upgrade()` to associate application
+data with the connection or add headers to the handshake response. Here, the
+server only accepts connections at `/chat` and chooses the `chat.v1` subprotocol.
+
+```ts
+import { serve } from 'tuki:http';
+
+serve({
+    port: 3000,
+    fetch(req, server) {
+        const url = new URL(req.url);
+        if (url.pathname !== '/chat') {
+            return new Response('Not found', { status: 404 });
+        }
+
+        const protocols = req.headers.get('Sec-WebSocket-Protocol') ?? '';
+        if (
+            !protocols
+                .split(',')
+                .map((p) => p.trim())
+                .includes('chat.v1')
+        ) {
+            return new Response('Unsupported protocol', { status: 400 });
+        }
+
+        if (
+            server.upgrade(req, {
+                data: { name: url.searchParams.get('name') ?? 'guest' },
+                headers: { 'Sec-WebSocket-Protocol': 'chat.v1' },
+            })
+        ) {
+            return;
+        }
+
+        return new Response('WebSocket upgrade required', { status: 400 });
+    },
+    ws: {
+        open(socket) {
+            console.log('Connected:', socket.data, socket.remoteAddress);
+            socket.sendText('Welcome');
+        },
+        message(socket, message) {
+            socket.send(message);
+        },
+        close(socket, code, reason) {
+            console.log('Disconnected', code, reason);
+        },
+    },
+});
+```
+
+The object assigned to `data` is available as `socket.data` for the lifetime of
+the socket. You can replace it or mutate it. It is `undefined` if omitted.
+Select only a subprotocol offered by the client. Tuki generates the required
+handshake headers, including `Sec-WebSocket-Accept`; do not set them yourself.
+
+Perform authentication and origin checks before accepting the upgrade if your
+application needs them. A WebSocket connection is not authenticated simply because
+its HTTP handshake succeeded.
+
+### Handlers
+
+Set handlers on the `ws` object passed to `serve()`. All are optional.
+
+| Handler                       | Called when                                                      |
+| ----------------------------- | ---------------------------------------------------------------- |
+| `open(socket)`                | The handshake completes and the socket is open.                  |
+| `message(socket, message)`    | A complete text or binary message arrives.                       |
+| `close(socket, code, reason)` | The connection closes, including abnormal disconnects.           |
+| `ping(socket, data)`          | A peer ping arrives. Tuki automatically sends the required pong. |
+| `pong(socket, data)`          | A peer pong arrives.                                             |
+| `drain(socket)`               | A previously blocked send can be retried after write progress.   |
+| `error(error, socket)`        | Another handler throws synchronously.                            |
+
+Text messages arrive as strings. Binary messages, including ping and pong
+payloads, arrive as Uint8Arrays by default. Handlers can be async, but their
+promises are not awaited by the socket. Handle async rejections yourself;
+`ws.error` catches synchronous exceptions, not rejected promises. Without
+`ws.error`, thrown handler exceptions are reported as uncaught exceptions.
+
+### Limits and timeouts
+
+The same `ws` object accepts options for each connection. Calling
+`server.reload({ ws: ... })` changes handlers and options for new upgrades.
+Already connected sockets retain their original handlers and options.
+
+```ts
+import { serve } from 'tuki:http';
+
+serve({
+    port: 3000,
+    fetch(req, server) {
+        if (server.upgrade(req)) return;
+        return new Response('Hello');
+    },
+    ws: {
+        maxPayloadLength: 1024 * 1024,
+        backpressureLimit: 512 * 1024,
+        closeOnBackpressureLimit: true,
+        idleTimeout: 60,
+        sendPings: true,
+        message(socket, message) {
+            socket.send(message);
+        },
+    },
+});
+```
+
+| Option                     | Default | Behavior                                                                                     |
+| -------------------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `maxPayloadLength`         | 16 MiB  | Maximum incoming message size in bytes. Larger messages close with code 1009.                |
+| `backpressureLimit`        | 16 MiB  | Maximum queued outgoing payload bytes per socket.                                            |
+| `closeOnBackpressureLimit` | `false` | Terminates the connection if a send exceeds the byte or command queue limit.                 |
+| `idleTimeout`              | 120     | Seconds without incoming traffic or a successful outgoing write before closing with 1001.    |
+| `sendPings`                | `true`  | Sends an automatic ping halfway through the idle timeout. A responding peer stays connected. |
+
+Byte limits accept integers from 0 through 4,294,967,295. A
+`maxPayloadLength` of 0 allows only empty data messages. A `backpressureLimit` of
+0 disables the byte limit, but the outgoing command queue is still bounded.
+An `idleTimeout` from 0 through 960 seconds is supported. Zero disables the
+timeout and automatic pings. The server always answers incoming pings, even with
+`sendPings: false`.
+
+When a send cannot fit in the outgoing queue, it returns 0 and drops that
+message. Use `drain` to retry application messages after writes free space.
+A message larger than the byte limit can never fit, so a drain will not make that
+message sendable. Do not retry it indefinitely. With
+`closeOnBackpressureLimit: true`, the connection is terminated instead of
+waiting for the peer to drain the queue.
+
+### Server socket API
+
+A `ServerWebSocket` belongs to one accepted connection. Do not construct it
+directly.
+
+| Property         | Description                                              |
+| ---------------- | -------------------------------------------------------- |
+| `data`           | Application-defined data passed to the upgrade.          |
+| `remoteAddress`  | IP address of the connected peer.                        |
+| `protocol`       | Negotiated subprotocol, or an empty string.              |
+| `readyState`     | 0 (connecting), 1 (open), 2 (closing), or 3 (closed).    |
+| `binaryType`     | `'uint8array'` (default), `'arraybuffer'`, or `'blob'`.  |
+| `bufferedAmount` | Number of queued outgoing payload bytes not yet written. |
+
+| Method                  | Description                                                    |
+| ----------------------- | -------------------------------------------------------------- |
+| `send(data)`            | Sends text, a Blob, an ArrayBuffer or an ArrayBuffer view.     |
+| `sendText(text)`        | Sends a string as a text message.                              |
+| `sendBinary(data)`      | Sends a Blob or BufferSource as a binary message.              |
+| `ping(data?)`           | Sends a ping control frame with an optional payload.           |
+| `pong(data?)`           | Sends a pong control frame with an optional payload.           |
+| `getBufferedAmount()`   | Returns the same queued byte count as `bufferedAmount`.        |
+| `pause()`               | Suspends reading and idle timeouts. Sending remains available. |
+| `resume()`              | Resumes reading and restarts the idle timeout.                 |
+| `close(code?, reason?)` | Initiates the closing handshake. The default code is 1000.     |
+| `terminate()`           | Aborts the connection without a closing handshake.             |
+
+Sending methods return the number of payload bytes accepted into the outgoing
+queue, not bytes acknowledged by the peer. A return value of 0 means an empty
+payload, a dropped message, or a socket that is no longer open. Ping and pong
+payloads are limited to 125 bytes. Close reasons are limited to 123 UTF-8 bytes.
+
+To change how binary messages are delivered, set `binaryType` in `open`:
+
+```ts
+ws: {
+    open(socket) {
+        socket.binaryType = 'arraybuffer';
+    },
+    message(socket, message) {
+        if (message instanceof ArrayBuffer) {
+            socket.sendBinary(new Uint8Array(message));
+        } else {
+            socket.send(message);
+        }
+    },
+}
+```
+
+Pausing does not discard events already read from the socket. Resume the
+connection when your application can accept more messages.
+
+### TLS and shutdown
+
+Enable TLS on the same HTTP server with the `tls` option described in the
+[HTTP server guide](/docs/http). Clients can then connect with `wss://`.
+Only HTTP/1.1 WebSocket handshakes are supported. For a TLS server using ALPN,
+the connection must negotiate HTTP/1.1 rather than HTTP/2.
+
+Upgraded connections count toward `maxConnections`. Calling
+`await server.stop()` stops accepting connections and waits for active
+WebSockets to close. Call `await server.stop(true)` to disconnect them immediately.
+
+## Client
+
+The global `WebSocket` follows the Web API. No import or package is needed.
+Unlike the server socket, it implements `EventTarget` and does not expose
+server-only ping, pong or pause methods.
+
+Start the echo server above, then run this as a separate `client.ts` using
+`tuki client.ts`.
+
+```ts
+const socket = new WebSocket('ws://127.0.0.1:3000');
+
+socket.addEventListener('open', () => {
+    socket.send('Hello from Tuki');
+});
+
+socket.addEventListener('message', (event) => {
+    console.log(event.data);
+    socket.close(1000, 'done');
+});
+
+socket.addEventListener('error', () => {
+    console.error('WebSocket connection failed');
+});
+
+socket.addEventListener('close', (event) => {
+    console.log(event.code, event.reason, event.wasClean);
+});
+```
+
+Wait for the `open` event before sending. `send()` throws an
+`InvalidStateError` while the client is connecting. The client has
+`onopen`, `onmessage`, `onerror` and `onclose` properties as alternatives
+to event listeners.
+
+### Binary messages
+
+Send a string, Blob, ArrayBuffer or an ArrayBuffer view. Incoming binary messages
+are Blobs by default. Set `binaryType = 'arraybuffer'` to receive ArrayBuffers.
+
+```ts
+const socket = new WebSocket('ws://127.0.0.1:3000');
+socket.binaryType = 'arraybuffer';
+
+socket.onopen = () => {
+    socket.send(new Uint8Array([1, 2, 3]));
+};
+
+socket.onmessage = (event) => {
+    if (event.data instanceof ArrayBuffer) {
+        console.log(new Uint8Array(event.data));
+    }
+    socket.close();
+};
+```
+
+### Subprotocols and connection state
+
+Offer a protocol string or an array of protocol strings as a second constructor
+argument. For the `/chat` example above:
+
+```ts
+const socket = new WebSocket('ws://127.0.0.1:3000/chat?name=alice', ['chat.v1']);
+
+socket.onopen = () => {
+    console.log(socket.protocol); // chat.v1
+    socket.send('Hello');
+};
+```
+
+| Property         | Description                                             |
+| ---------------- | ------------------------------------------------------- |
+| `url`            | Normalized WebSocket URL.                               |
+| `protocol`       | Negotiated subprotocol.                                 |
+| `extensions`     | Negotiated extensions. Currently always empty.          |
+| `readyState`     | Current connection state.                               |
+| `binaryType`     | `'blob'` (default) or `'arraybuffer'`.                  |
+| `bufferedAmount` | Outgoing payload bytes queued or discarded after close. |
+
+Check `socket.readyState` against `WebSocket.CONNECTING`, `WebSocket.OPEN`,
+`WebSocket.CLOSING` or `WebSocket.CLOSED`. Call `socket.close()` to close a
+connection. An optional close code must be 1000 or between 3000 and 4999,
+and the reason must fit within 123 UTF-8 bytes. The `CloseEvent` reports
+`code`, `reason` and `wasClean`. Handshake failures and abnormal disconnects
+emit `error` followed by `close`.
+
+HTTP and HTTPS URLs are normalized to their WebSocket equivalents. WSS uses the
+same certificate trust configuration as [Fetch](/docs/fetch).
+
+## Limitations
+
+The global client has fixed 16 MiB limits for incoming messages and queued
+outgoing payloads. Redirects, ambient cookies and custom client handshake headers
+are not supported. WebSocket extensions such as per-message compression are not
+negotiated. The server does not yet provide pub/sub topics, corking or Node
+Buffer-specific binary delivery.

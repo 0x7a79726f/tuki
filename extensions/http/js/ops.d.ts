@@ -64,6 +64,7 @@ declare module 'tuki:http/ops' {
         callback: (event: import('tuki:fetch/ops').WebSocketEvent) => void,
         names: string[],
         values: string[],
+        settings: [number, number, number, number],
     ): unknown | undefined;
     export function serverRespond(
         ticket: unknown,

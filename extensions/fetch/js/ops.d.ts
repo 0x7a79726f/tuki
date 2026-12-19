@@ -2,6 +2,8 @@ declare module 'tuki:fetch/ops' {
     export type WebSocketEvent =
         | ['open', string]
         | ['message', string | Uint8Array]
+        | ['ping' | 'pong', Uint8Array]
+        | ['drain']
         | ['close', number, string, boolean];
     export function websocketConnect(
         url: string,
@@ -9,8 +11,14 @@ declare module 'tuki:fetch/ops' {
         callback: (event: WebSocketEvent) => void,
     ): unknown;
     export function websocketSend(socket: unknown, data: string | Uint8Array): number;
+    export function websocketControl(
+        socket: unknown,
+        data: string | Uint8Array,
+        ping: boolean,
+    ): number;
     export function websocketBuffered(socket: unknown): number;
     export function websocketClose(socket: unknown, code: number, reason: string): void;
+    export function websocketPause(socket: unknown, paused: boolean): void;
     export function websocketAbort(socket: unknown): void;
     export function fetchMarkUncloneable(object: object): void;
     export function fetchAbortHandle(): unknown;
