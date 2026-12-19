@@ -29,6 +29,8 @@ use callbacks::*;
 mod lifecycle;
 pub(crate) use lifecycle::initialize_lifecycle;
 use lifecycle::*;
+mod uv;
+use uv::*;
 
 type Handle = *mut c_void;
 type Status = i32;
@@ -65,6 +67,7 @@ struct Environment {
     references: RefCell<std::collections::HashMap<NonZeroUsize, Reference>>,
     lifecycle: Lifecycle,
     closing: Cell<bool>,
+    uv_loop: Rc<UvLoop>,
     contexts: RefCell<std::collections::HashMap<NonZeroUsize, NativeAsyncContext>>,
     external_memory: Cell<i64>,
     works: RefCell<std::collections::HashMap<NonZeroUsize, Rc<AsyncWork>>>,
@@ -72,7 +75,7 @@ struct Environment {
 }
 
 impl Environment {
-    fn new() -> Result<Rc<Self>> {
+    fn new(ctx: Ctx<'_>) -> Result<Rc<Self>> {
         Ok(Rc::new(Self {
             id: allocate_id().ok_or_else(|| Error::message("Node-API handle IDs exhausted"))?,
             handles: RefCell::default(),
@@ -87,6 +90,7 @@ impl Environment {
             references: RefCell::default(),
             lifecycle: Lifecycle::default(),
             closing: Cell::new(false),
+            uv_loop: runtime_uv_loop(ctx)?,
             contexts: RefCell::default(),
             external_memory: Cell::new(0),
             works: RefCell::default(),
@@ -180,6 +184,7 @@ impl Drop for EntryGuard {
 }
 
 fn enter<T>(env: &Rc<Environment>, ctx: Ctx<'_>, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    env.uv_loop.update_time();
     let original_depth = {
         let mut handles = env.handles.borrow_mut();
         let depth = handles.arena.scopes.len();
@@ -1069,6 +1074,33 @@ fn retain_symbols() {
         napi_close_callback_scope as *const (),
         napi_adjust_external_memory as *const (),
         napi_get_uv_event_loop as *const (),
+        uv_default_loop as *const (),
+        uv_loop_get_data as *const (),
+        uv_loop_set_data as *const (),
+        uv_hrtime as *const (),
+        uv_now as *const (),
+        uv_update_time as *const (),
+        uv_handle_size as *const (),
+        uv_handle_get_data as *const (),
+        uv_handle_set_data as *const (),
+        uv_handle_get_type as *const (),
+        uv_handle_get_loop as *const (),
+        uv_handle_type_name as *const (),
+        uv_is_active as *const (),
+        uv_is_closing as *const (),
+        uv_ref as *const (),
+        uv_unref as *const (),
+        uv_has_ref as *const (),
+        uv_async_init as *const (),
+        uv_async_send as *const (),
+        uv_timer_init as *const (),
+        uv_timer_start as *const (),
+        uv_timer_stop as *const (),
+        uv_timer_again as *const (),
+        uv_timer_set_repeat as *const (),
+        uv_timer_get_repeat as *const (),
+        uv_timer_get_due_in as *const (),
+        uv_close as *const (),
         napi_fatal_error as *const (),
         napi_fatal_exception as *const (),
         napi_define_class as *const (),
@@ -1201,7 +1233,7 @@ pub(crate) fn load_addon<'js>(
         // Keep the library mapped for the process lifetime, including when registration
         // fails after publishing callbacks or native code retains global function pointers.
         std::mem::forget(library);
-        let env = Environment::new()?;
+        let env = Environment::new(ctx)?;
         register_environment(ctx, env.clone())?;
         enter(&env, ctx, || {
             let handle = env.save(exports.clone()).map_err(fail_status)?;

@@ -19,3 +19,13 @@ case "$(uname -s)" in
 esac
 "$binary" "$tmp/smoke.cjs" | tee "$tmp/output.log"
 grep -Fxq "Node-API smoke passed" "$tmp/output.log"
+
+# Compile against actual Node/libuv headers, not Tuki-specific declarations.
+cp "$fixtures/uv-smoke.cjs" "$tmp/"
+case "$(uname -s)" in
+    Darwin) cc -std=c11 -D_DARWIN_C_SOURCE -pthread -bundle -undefined dynamic_lookup -I "$headers" "$fixtures/uv-addon.c" -o "$tmp/uv-addon.node" ;;
+    Linux) cc -std=c11 -D_GNU_SOURCE -pthread -shared -fPIC -I "$headers" "$fixtures/uv-addon.c" -o "$tmp/uv-addon.node" ;;
+esac
+"$binary" "$tmp/uv-smoke.cjs" | tee "$tmp/uv-output.log"
+grep -Fxq "libuv smoke passed" "$tmp/uv-output.log"
+[[ "$(grep -Fxc "libuv cleanup passed" "$tmp/uv-output.log")" == 2 ]]

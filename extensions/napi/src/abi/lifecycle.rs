@@ -50,6 +50,7 @@ pub(crate) fn initialize_lifecycle(ctx: Ctx<'_>) -> Result<()> {
         s.insert(RuntimeEnvironments::default())?;
         Ok(())
     })?;
+    initialize_uv_loop(ctx)?;
     ops::register_native_addon_lifecycle(ctx, checkpoint, shutdown)
 }
 
@@ -133,9 +134,9 @@ fn shutdown(ctx: Ctx<'_>) -> Result<()> {
         env.closing.set(true);
         begin_threadsafe_shutdown(env);
     }
-    for env in environments.into_iter().rev() {
-        shutdown_async_work(&env);
-        if let Err(error) = finish_threadsafe_shutdown(&env, ctx) {
+    for env in environments.iter().rev() {
+        shutdown_async_work(env);
+        if let Err(error) = finish_threadsafe_shutdown(env, ctx) {
             first_error.get_or_insert(error);
         }
         loop {
@@ -143,7 +144,7 @@ fn shutdown(ctx: Ctx<'_>) -> Result<()> {
             let Some((callback, data)) = hook else {
                 break;
             };
-            if let Err(error) = enter(&env, ctx, || {
+            if let Err(error) = enter(env, ctx, || {
                 unsafe {
                     callback(data);
                 }
@@ -158,16 +159,21 @@ fn shutdown(ctx: Ctx<'_>) -> Result<()> {
                 break;
             };
             if let Some(f) = attachment.finalizer
-                && let Err(error) = run_finalizer(&env, ctx, f)
+                && let Err(error) = run_finalizer(env, ctx, f)
             {
                 first_error.get_or_insert(error);
             }
         }
         if let Some((_, Some(f))) = env.lifecycle.instance.take()
-            && let Err(error) = run_finalizer(&env, ctx, f)
+            && let Err(error) = run_finalizer(env, ctx, f)
         {
             first_error.get_or_insert(error);
         }
+    }
+    if let Err(error) = shutdown_uv_loop(ctx) {
+        first_error.get_or_insert(error);
+    }
+    for env in environments {
         env.lifecycle.tags.borrow_mut().clear();
         env.references.borrow_mut().clear();
         env.deferred.borrow_mut().clear();

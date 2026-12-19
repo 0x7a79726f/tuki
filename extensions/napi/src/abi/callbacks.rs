@@ -183,12 +183,8 @@ pub unsafe extern "C" fn napi_adjust_external_memory(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_get_uv_event_loop(env: Handle, result: *mut Handle) -> Status {
-    active(env, true, |_, _| {
-        unsafe {
-            output(result, ptr::null_mut())?;
-        }
-        // Tokio is not a uv_loop_t. Returning a fake pointer is unsafe.
-        Err(FAILURE)
+    active(env, true, |e, _| unsafe {
+        output(result, e.uv_loop.handle())
     })
 }
 
