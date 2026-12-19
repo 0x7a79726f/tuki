@@ -43,7 +43,7 @@ await server.stop();
 - requestIP(request): socket peer address, port, and IPv4/IPv6 family, or null.
   Forwarded headers are deliberately not trusted.
 - fetch(input, init?): invokes the handler directly for testing, without network IO.
-- `reload({ fetch?, error? })`: updates the handlers without rebinding.
+- `reload({ fetch?, error?, ws? })`: updates the handlers without rebinding.
 - ref()/unref(): control whether the listener and request delivery keep the runtime alive.
   Existing referenced application work may continue to keep the runtime alive.
 - `stop(force = false)` stops accepting requests and drains existing connections. Pass `true` to close them immediately.
@@ -51,7 +51,7 @@ await server.stop();
   unfinished request because shutdown waits for that response. A stopped instance can listen again.
 
 Options: port (default 3000, 0 for ephemeral), hostname (default 0.0.0.0),
-fetch, optional error callback, maxConnections (default 1024). Handler errors
+fetch, optional error and ws callbacks, maxConnections (default 1024). Handler errors
 or invalid responses become a generic 500 if the error callback does not
 return a valid Response.
 
@@ -68,6 +68,51 @@ native writable sink, with backpressure. Dropping the host supervisor cancels it
 connection tasks. The request signal is aborted on an incomplete exchange, including forced
 shutdown. Cancelling a response body cancels its server-side source.
 
+## WebSocket server
+
+Use `server.upgrade(request)` in a Fetch handler to accept a WebSocket handshake.
+Return without a Response when it succeeds. Ordinary HTTP requests and invalid
+handshakes can still receive a normal Response.
+
+```ts
+import { serve } from 'tuki:http';
+
+serve({
+    port: 3000,
+    fetch(request, server) {
+        if (server.upgrade(request, { data: { path: new URL(request.url).pathname } })) {
+            return;
+        }
+        return new Response('Expected a WebSocket upgrade', { status: 400 });
+    },
+    ws: {
+        open(socket) {
+            console.log('Connected:', socket.data);
+        },
+        message(socket, message) {
+            socket.send(message);
+        },
+        close(socket, code, reason) {
+            console.log(code, reason);
+        },
+    },
+});
+```
+
+The `ws` callbacks receive a `ServerWebSocket`. Text messages are strings and
+binary messages are Uint8Arrays. `send()` accepts strings, Blobs and BufferSources
+and returns the byte count accepted for sending, or zero when the socket is not
+open or the outgoing queue is full. The socket also has `data`, `protocol`,
+`readyState`, `bufferedAmount`, `close(code?, reason?)` and `terminate()`.
+
+To select a subprotocol, pass a `Sec-WebSocket-Protocol` header in the optional
+upgrade `headers` dictionary. It must select a protocol offered by the client.
+Only HTTP/1.1 handshakes are supported, including over TLS. Upgraded connections
+count toward `maxConnections`. Graceful shutdown waits for them to close, while
+forced shutdown disconnects them. WebSocket compression and publish/subscribe
+are not supported. Incoming messages and queued outgoing payloads are bounded
+at 16 MiB per socket.
+
 ## Scope
 
 The Fetch-style server accepts a version option:
@@ -78,7 +123,7 @@ The Fetch-style server accepts a version option:
 | `2`           | HTTP/2 prior knowledge (h2c)       | HTTP/2 with ALPN |
 | `'auto'`      | HTTP/1.1 or HTTP/2 prior knowledge | ALPN negotiation |
 
-Pass `tls: { key, cert }` to enable HTTPS. HTTP/1.1 upgrade to h2c, WebSocket,
+Pass `tls: { key, cert }` to enable HTTPS. HTTP/1.1 upgrade to h2c,
 Unix sockets, HTTP/3, routing, idle timeout controls, exact status reason phrases
 and trailers remain outside this API's documented scope. Node HTTP modules are
 separate compatibility adapters.

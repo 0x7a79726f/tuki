@@ -9,6 +9,10 @@ import {
     isResponse as importedIsResponse,
     responseForHttp as importedResponseForHttp,
 } from 'tuki:fetch/interfaces';
+import { Headers } from 'tuki:fetch/headers';
+import { closeReason, messageData } from 'tuki:fetch/websocket';
+import { websocketAbort, websocketBuffered, websocketClose, websocketSend } from 'tuki:fetch/ops';
+import type { WebSocketEvent } from 'tuki:fetch/ops';
 import { headersRecord as importedHeadersRecord } from 'tuki:fetch/headers';
 import {
     bodyStream,
@@ -33,6 +37,7 @@ import {
     serverStop,
     serverRef,
     serverPending,
+    serverUpgrade,
     requestDone as importedRequestDone,
     requestStatus as importedRequestStatus,
     requestHeaders as importedRequestHeaders,
@@ -75,7 +80,22 @@ const {
     StringPrototypeIncludes,
 } = primordials;
 
-export type FetchHandler = (request: Request, server: Server) => Response | Promise<Response>;
+export type FetchHandler = (
+    request: Request,
+    server: Server,
+) => Response | undefined | void | Promise<Response | undefined | void>;
+
+export interface WebSocketHandlers {
+    open?(socket: ServerWebSocket): void;
+    message?(socket: ServerWebSocket, message: string | Uint8Array): void;
+    close?(socket: ServerWebSocket, code: number, reason: string): void;
+}
+
+export interface UpgradeOptions {
+    data?: unknown;
+    headers?: ConstructorParameters<typeof Headers>[0];
+}
+
 export type ErrorHandler = (error: unknown, server: Server) => Response | Promise<Response>;
 
 export interface ServerOptions {
@@ -84,6 +104,7 @@ export interface ServerOptions {
     fetch?: FetchHandler;
     error?: ErrorHandler;
     maxConnections?: number;
+    ws?: WebSocketHandlers;
     tls?: TLSOptions | boolean;
     version?: 1 | 2 | 'auto';
 }
@@ -119,9 +140,96 @@ function formatURL(hostname: string, port: number, protocol: 'http' | 'https'): 
     );
 }
 
+const socketToken = {};
+let attachSocket: (socket: ServerWebSocket, handle: unknown) => void;
+let dispatchSocket: (socket: ServerWebSocket, event: WebSocketEvent) => void;
+
+export class ServerWebSocket {
+    #handle: unknown;
+    #state = 0;
+    #protocol = '';
+    #handlers: WebSocketHandlers;
+    data: unknown;
+
+    constructor(token: object, handlers: WebSocketHandlers, data: unknown) {
+        if (token !== socketToken) throw new TypeError('Illegal constructor');
+        this.#handlers = handlers;
+        this.data = data;
+    }
+
+    static {
+        attachSocket = (socket, handle) => {
+            socket.#handle = handle;
+        };
+        dispatchSocket = (socket, event) => socket.#dispatch(event);
+    }
+
+    get readyState(): number {
+        return this.#state;
+    }
+    get protocol(): string {
+        return this.#protocol;
+    }
+    get bufferedAmount(): number {
+        return websocketBuffered(this.#handle);
+    }
+
+    send(value: unknown): number {
+        if (this.#state !== 1) return 0;
+        const data = messageData(value);
+        const size = websocketSend(this.#handle, data);
+        return size < 0 ? 0 : size;
+    }
+
+    close(code = 1000, reason = ''): void {
+        if (
+            !NumberIsInteger(code) ||
+            code < 1000 ||
+            code > 4999 ||
+            code === 1004 ||
+            code === 1005 ||
+            code === 1006 ||
+            code === 1015 ||
+            (code >= 1016 && code < 3000)
+        ) {
+            throw new RangeError('Invalid WebSocket close code');
+        }
+        const message = closeReason(reason);
+        if (this.#state >= 2) return;
+        websocketClose(this.#handle, code, message);
+        this.#state = 2;
+    }
+
+    terminate(): void {
+        if (this.#state === 3) return;
+        this.#state = 2;
+        websocketAbort(this.#handle);
+    }
+
+    #dispatch(event: WebSocketEvent): void {
+        const handlers = this.#handlers;
+        if (event[0] === 'open') {
+            if (this.#state !== 0) return;
+            this.#state = 1;
+            this.#protocol = event[1];
+            if (handlers.open !== undefined) ReflectApply(handlers.open, handlers, [this]);
+        } else if (event[0] === 'message') {
+            if (this.#state === 1 && handlers.message !== undefined) {
+                ReflectApply(handlers.message, handlers, [this, event[1]]);
+            }
+        } else {
+            this.#state = 3;
+            if (handlers.close !== undefined)
+                ReflectApply(handlers.close, handlers, [this, event[1], event[2]]);
+        }
+    }
+}
+
 export class Server {
     #fetch: FetchHandler | undefined;
     #error: ErrorHandler | undefined;
+    #ws: WebSocketHandlers | undefined;
+    #upgraded = new WeakMap<Request, boolean>();
     #port: number;
     #hostname: string;
     #maxConnections: number;
@@ -253,7 +361,7 @@ export class Server {
         return this;
     }
 
-    reload(options: Pick<ServerOptions, 'fetch' | 'error'>): this {
+    reload(options: Pick<ServerOptions, 'fetch' | 'error' | 'ws'>): this {
         if (options === null || typeof options !== 'object')
             throw new TypeError('Invalid reload options');
         const handler = options.fetch;
@@ -262,6 +370,23 @@ export class Server {
             throw new TypeError('fetch must be a function');
         if (error !== undefined && typeof error !== 'function')
             throw new TypeError('error must be a function');
+        if (options.ws !== undefined) {
+            if (options.ws === null || typeof options.ws !== 'object')
+                throw new TypeError('Invalid ws handlers');
+            const ws = {
+                open: options.ws.open,
+                message: options.ws.message,
+                close: options.ws.close,
+            };
+            if (
+                (ws.open !== undefined && typeof ws.open !== 'function') ||
+                (ws.message !== undefined && typeof ws.message !== 'function') ||
+                (ws.close !== undefined && typeof ws.close !== 'function')
+            ) {
+                throw new TypeError('WebSocket handlers must be functions');
+            }
+            this.#ws = ws;
+        }
         if (handler !== undefined) this.#fetch = handler;
         if (error !== undefined) this.#error = error;
         return this;
@@ -277,9 +402,33 @@ export class Server {
         return { address, port, family };
     }
 
+    upgrade(request: Request, options: UpgradeOptions = {}): boolean {
+        if (this.#ws === undefined || this.#stopping) return false;
+        const ticket = WeakMapPrototypeGet(this.#peers, request);
+        if (ticket === undefined || WeakMapPrototypeGet(this.#upgraded, request)) return false;
+        if (options === null || typeof options !== 'object')
+            throw new TypeError('Invalid upgrade options');
+        const headers = headersRecord(new Headers(options.headers));
+        const socket = new ServerWebSocket(socketToken, this.#ws, options.data);
+        let accepted = false;
+        const handle = serverUpgrade(
+            ticket,
+            (event) => {
+                if (accepted) dispatchSocket(socket, event);
+            },
+            headers.names,
+            headers.values,
+        );
+        if (handle === undefined) return false;
+        attachSocket(socket, handle);
+        accepted = true;
+        WeakMapPrototypeSet(this.#upgraded, request, true);
+        return true;
+    }
+
     /** Invoke the current handler without opening a TCP connection. */
     async fetch(input: unknown, init?: unknown): Promise<Response> {
-        return this.#invoke(new Request(input, init));
+        return (await this.#invoke(new Request(input, init))) as Response;
     }
 
     #validateResponse(result: unknown): Response {
@@ -298,26 +447,33 @@ export class Server {
         return new Response('Internal Server Error', { status: 500 });
     }
 
-    async #settleResponse(result: unknown): Promise<Response> {
+    async #settleResponse(result: unknown, request: Request): Promise<Response | undefined> {
         try {
-            return this.#validateResponse(await result);
+            const response = await result;
+            if (this.#ws !== undefined && WeakMapPrototypeGet(this.#upgraded, request)) return;
+            return this.#validateResponse(response);
         } catch (error) {
+            if (this.#ws !== undefined && WeakMapPrototypeGet(this.#upgraded, request)) return;
             return this.#recover(error);
         }
     }
 
-    #invoke(request: Request): Response | Promise<Response> {
+    #invoke(request: Request): Response | undefined | Promise<Response | undefined> {
         try {
             const handler = this.#fetch;
             if (handler === undefined) throw new TypeError('A fetch handler is required');
             const result = ReflectApply(handler, this, [request, this]);
             // Only branded Responses without a then property bypass assimilation.
             // Promises, arbitrary thenables and invalid values use the original path.
+            if (this.#ws !== undefined && WeakMapPrototypeGet(this.#upgraded, request)) {
+                return this.#settleResponse(result, request);
+            }
             if (isResponse(result) && !ReflectHas(result, 'then')) {
                 return this.#validateResponse(result);
             }
-            return this.#settleResponse(result);
+            return this.#settleResponse(result, request);
         } catch (error) {
+            if (this.#ws !== undefined && WeakMapPrototypeGet(this.#upgraded, request)) return;
             return this.#recover(error);
         }
     }
@@ -378,6 +534,7 @@ export class Server {
             );
             WeakMapPrototypeSet(this.#peers, request, ticket);
             const invocation = this.#invoke(request);
+            if (invocation === undefined) return;
             if (isResponse(invocation)) {
                 return this.#send(ticket, method, invocation, getSignal);
             }
@@ -390,11 +547,12 @@ export class Server {
     async #respondAsync(
         ticket: unknown,
         method: string,
-        response: Promise<Response>,
+        response: Promise<Response | undefined>,
         getSignal: () => ReturnType<typeof createAbortSignal>,
     ): Promise<void> {
         try {
-            await this.#send(ticket, method, await response, getSignal);
+            const result = await response;
+            if (result !== undefined) await this.#send(ticket, method, result, getSignal);
         } catch {
             this.#fail(ticket);
         }

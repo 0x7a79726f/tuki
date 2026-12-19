@@ -59,6 +59,12 @@ declare module 'tuki:http/ops' {
     export function serverPending(handle: unknown): number;
     export function requestDone(ticket: unknown): Promise<boolean>;
     export function requestStatus(ticket: unknown): boolean | undefined;
+    export function serverUpgrade(
+        ticket: unknown,
+        callback: (event: import('tuki:fetch/ops').WebSocketEvent) => void,
+        names: string[],
+        values: string[],
+    ): unknown | undefined;
     export function serverRespond(
         ticket: unknown,
         status: number,
