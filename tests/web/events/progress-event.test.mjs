@@ -59,3 +59,11 @@ test('ProgressEvent methods and attributes reject unbranded receivers', () => {
     assertThrows(() => loaded.call({}), TypeError);
     assertThrows(() => initEvent.call({}), TypeError);
 });
+
+test('ProgressEvent uses finite doubles for byte counts', () => {
+    const event = new ProgressEvent('progress', { loaded: -0.5, total: 3.25 });
+    equal(event.loaded, -0.5);
+    equal(event.total, 3.25);
+    assertThrows(() => new ProgressEvent('progress', { loaded: Infinity }), TypeError);
+    assertThrows(() => new ProgressEvent('progress', { total: NaN }), TypeError);
+});

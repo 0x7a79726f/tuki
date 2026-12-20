@@ -19,9 +19,9 @@ reader.readAsText(new Blob(['Hello, Tuki!'], { type: 'text/plain' }));
 
 `FileReader` starts in `EMPTY`, changes to `LOADING` when a read begins, and reaches `DONE` on completion or abort. A second read during `LOADING` throws `InvalidStateError`.
 
-The reader supports `readAsArrayBuffer()`, `readAsBinaryString()`, `readAsDataURL()`, and `readAsText()`. Text reads use the supplied encoding label, then the Blob type's `charset`, and fall back to UTF-8.
+The reader supports `readAsArrayBuffer()`, `readAsBinaryString()`, `readAsDataURL()`, and `readAsText()`. Text reads recognize UTF-8 and UTF-16 byte order marks (BOMs). Without a BOM, they use the supplied encoding label, then the Blob type's `charset`, and fall back to UTF-8.
 
-Each read fires `loadstart`, `progress`, and either `load` or `error`, followed by `loadend`. Call `abort()` to cancel a pending read. The reader also exposes matching `onloadstart`, `onprogress`, `onabort`, `onerror`, `onload`, and `onloadend` handler properties.
+A read fires `loadstart`, may report `progress` while still loading, and then fires `load` or `error`. Call `abort()` to cancel a pending read and fire `abort`. The terminal event is followed by `loadend` unless its handler starts another read. The reader also exposes matching `onloadstart`, `onprogress`, `onabort`, `onerror`, `onload`, and `onloadend` handler properties.
 
 Use `Blob.stream()` or `Blob.textStream()` when processing large data incrementally. `FileReader` produces a complete result in memory. `FileReaderSync` is not available.
 

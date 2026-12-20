@@ -187,11 +187,12 @@ function warnMaxListenersExceeded(
     if (max <= 0 || listeners.length <= max || listeners.warned) return;
 
     ObjectDefineProperty(listeners, 'warned', {
+        __proto__: null,
         value: true,
         configurable: true,
         writable: true,
         enumerable: true,
-    });
+    } as PropertyDescriptor);
 
     const warning = new Error(
         `Possible EventEmitter memory leak detected. ${listeners.length} ${String(name)} listeners added to ${inspect(emitter, { depth: -1 })}. MaxListeners is ${max}. Use emitter.setMaxListeners() to increase limit`,
@@ -203,29 +204,33 @@ function warnMaxListenersExceeded(
     };
 
     ObjectDefineProperty(warning, 'name', {
+        __proto__: null,
         value: 'MaxListenersExceededWarning',
         configurable: true,
         writable: true,
         enumerable: true,
-    });
+    } as PropertyDescriptor);
     ObjectDefineProperty(warning, 'emitter', {
+        __proto__: null,
         value: emitter,
         configurable: true,
         writable: true,
         enumerable: true,
-    });
+    } as PropertyDescriptor);
     ObjectDefineProperty(warning, 'type', {
+        __proto__: null,
         value: name,
         configurable: true,
         writable: true,
         enumerable: true,
-    });
+    } as PropertyDescriptor);
     ObjectDefineProperty(warning, 'count', {
+        __proto__: null,
         value: listeners.length,
         configurable: true,
         writable: true,
         enumerable: true,
-    });
+    } as PropertyDescriptor);
 
     emitWarning(warning);
 }
@@ -239,17 +244,19 @@ function add(emitter: any, name: string | symbol, listener: Listener, prepend: b
     if (existing === undefined) {
         current[name] = listener;
         emitter._eventsCount++;
-    } else if (typeof existing === 'function') {
-        const listeners: ListenerArray = prepend ? [listener, existing] : [existing, listener];
-        current[name] = listeners;
-        warnMaxListenersExceeded(emitter, name, listeners);
-    } else if (prepend) {
-        ArrayPrototypeUnshift(existing, listener);
-        warnMaxListenersExceeded(emitter, name, existing);
-    } else {
-        ArrayPrototypePush(existing, listener);
-        warnMaxListenersExceeded(emitter, name, existing);
+        return emitter;
     }
+
+    let listeners: ListenerArray;
+    if (typeof existing === 'function') {
+        listeners = prepend ? [listener, existing] : [existing, listener];
+        current[name] = listeners;
+    } else {
+        listeners = existing;
+        if (prepend) ArrayPrototypeUnshift(listeners, listener);
+        else ArrayPrototypePush(listeners, listener);
+    }
+    warnMaxListenersExceeded(emitter, name, listeners);
     return emitter;
 }
 

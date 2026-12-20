@@ -17,6 +17,7 @@ import {
     ENFORCE_RANGE,
     toBoolean,
     toDOMString,
+    toDouble,
     toSequence,
     toUSVString,
     toUnsignedLongLong,
@@ -135,8 +136,8 @@ const toProgressEventInit = createDictionaryConverter<ProgressEventInit>(
     'ProgressEventInit',
     [
         { key: 'lengthComputable', converter: toBoolean, defaultValue: false },
-        { key: 'loaded', converter: toUnsignedLongLong, defaultValue: 0 },
-        { key: 'total', converter: toUnsignedLongLong, defaultValue: 0 },
+        { key: 'loaded', converter: toDouble, defaultValue: 0 },
+        { key: 'total', converter: toDouble, defaultValue: 0 },
     ],
     toEventInit,
 );

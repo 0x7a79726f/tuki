@@ -24,6 +24,14 @@ test('FileReader exposes File API state, constants, and progress events', async 
             equal(event.bubbles, false);
             equal(event.cancelable, false);
             equal(event.isTrusted, true);
+            equal(event.loaded, type === 'loadstart' ? 0 : blob.size);
+            if (type === 'loadstart' || type === 'progress') {
+                equal(reader.readyState, FileReader.LOADING);
+                equal(reader.result, null);
+            } else {
+                equal(reader.readyState, FileReader.DONE);
+                equal(reader.result, 'hello');
+            }
             if (type === 'loadend') finished();
         });
     }
@@ -66,6 +74,30 @@ test('FileReader reads arrays, text encodings, binary strings, and data URLs', a
     );
     equal(await read('readAsDataURL'), 'data:text/plain;charset=windows-1252;base64,aOn/');
 
+    // A BOM overrides both an explicit encoding and the MIME charset.
+    equal(
+        await read(
+            'readAsText',
+            new Blob([new Uint8Array([0xef]), new Uint8Array([0xbb, 0xbf, 0x61])]),
+            'windows-1252',
+        ),
+        'a',
+    );
+    equal(
+        await read('readAsText', new Blob([new Uint8Array([0xff, 0xfe, 0x61, 0])]), 'utf-8'),
+        'a',
+    );
+    equal(
+        await read(
+            'readAsText',
+            new Blob([new Uint8Array([0xfe, 0xff, 0, 0x61])], {
+                type: 'text/plain;charset=windows-1252',
+            }),
+        ),
+        'a',
+    );
+    equal(await read('readAsText', blob, 'unknown-label'), 'héÿ');
+
     const untyped = new FileReader();
     const dataUrl = new Promise((resolve) => (untyped.onloadend = resolve));
     untyped.readAsDataURL(new Blob(['ok']));
@@ -81,6 +113,19 @@ test('FileReader validates arguments and rejects reads while loading', () => {
     reader.readAsArrayBuffer(new Blob());
     assertThrows(() => reader.readAsText(new Blob()), { name: 'InvalidStateError' });
     reader.abort();
+
+    let converted = false;
+    assertThrows(
+        () =>
+            FileReader.prototype.readAsText.call({}, new Blob(), {
+                toString() {
+                    converted = true;
+                    return 'utf-8';
+                },
+            }),
+        TypeError,
+    );
+    equal(converted, false);
 });
 
 test('FileReader abort cancels a pending read and reports abort then loadend', async () => {
@@ -127,6 +172,86 @@ test('FileReader abort from loadstart cancels later progress and load events', a
 
     equal(events.join(','), 'loadstart,abort,loadend');
     equal(reader.result, null);
+});
+
+test('FileReader progress can abort before completion, including from a microtask', async () => {
+    for (const deferred of [false, true]) {
+        const reader = new FileReader();
+        const events = [];
+        const done = new Promise((resolve) => {
+            reader.onloadstart = () => events.push('loadstart');
+            reader.onprogress = () => {
+                events.push('progress');
+                equal(reader.readyState, FileReader.LOADING);
+                equal(reader.result, null);
+                assertThrows(() => reader.readAsText(new Blob()), { name: 'InvalidStateError' });
+                if (deferred) queueMicrotask(() => reader.abort());
+                else reader.abort();
+            };
+            reader.onabort = (event) => {
+                events.push('abort');
+                equal(event.loaded, 3);
+                equal(event.total, 3);
+            };
+            reader.onload = () => events.push('load');
+            reader.onloadend = () => {
+                events.push('loadend');
+                resolve();
+            };
+        });
+
+        reader.readAsText(new Blob(['abc']));
+        await done;
+        equal(reader.readyState, FileReader.DONE);
+        equal(reader.result, null);
+        equal(events.join(','), 'loadstart,progress,abort,loadend');
+    }
+});
+
+test('FileReader can restart after abort without delivering the previous loadend', async () => {
+    const reader = new FileReader();
+    const events = [];
+    const done = new Promise((resolve) => {
+        reader.onabort = () => {
+            events.push('abort');
+            reader.readAsText(new Blob(['second']));
+        };
+        reader.onload = () => events.push(reader.result);
+        reader.onloadend = () => {
+            events.push('loadend');
+            resolve();
+        };
+    });
+
+    reader.readAsText(new Blob(['first']));
+    reader.abort();
+    await done;
+    equal(events.join(','), 'abort,second,loadend');
+});
+
+test('FileReader reads independently and fires trusted events without inherited options', async () => {
+    const first = new FileReader();
+    const second = new FileReader();
+    const done = Promise.all([
+        new Promise((resolve) => (first.onloadend = resolve)),
+        new Promise((resolve) => (second.onloadend = resolve)),
+    ]);
+
+    Object.defineProperty(Object.prototype, 'bubbles', {
+        configurable: true,
+        get() {
+            throw new Error('Inherited event option was read');
+        },
+    });
+    try {
+        first.readAsText(new Blob(['first']));
+        second.readAsText(new Blob());
+        await done;
+    } finally {
+        delete Object.prototype.bubbles;
+    }
+    equal(first.result, 'first');
+    equal(second.result, '');
 });
 
 test('FileReader read chaining from load suppresses the first loadend', async () => {

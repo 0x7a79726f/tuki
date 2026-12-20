@@ -11,6 +11,7 @@ import events, {
 } from 'node:events';
 import bare from 'events';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
 import {
     AsyncLocalStorage,
     AsyncResource,
@@ -149,6 +150,53 @@ test('EventEmitter warns once when an event exceeds its listener limit', async (
     equal(warnings[0].type, 'event');
     equal(warnings[0].count, 2);
     equal(Object.keys(warnings[0]).join(','), 'name,emitter,type,count');
+});
+
+test('EventEmitter warnings reset when the listener array is replaced', async () => {
+    const emitter = new EventEmitter().setMaxListeners(1);
+    const name = Symbol('event');
+    const warnings = [];
+    const listener = () => {};
+    const onWarning = (warning) => {
+        if (warning.emitter === emitter) warnings.push(warning);
+    };
+    process.on('warning', onWarning);
+
+    try {
+        emitter.on(name, listener);
+        emitter.prependListener(name, listener);
+        emitter.prependOnceListener(name, listener);
+        emitter.removeAllListeners(name);
+        emitter.on(name, listener);
+        emitter.on(name, listener);
+        await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+        process.off('warning', onWarning);
+    }
+
+    equal(warnings.length, 2);
+    for (const warning of warnings) {
+        equal(warning.type, name);
+        equal(warning.count, 2);
+        assert(warning.message.includes('Symbol(event)'));
+    }
+});
+
+test('EventEmitter emits warnings before the process global is accessed', () => {
+    const source = [
+        "const { EventEmitter } = require('node:events');",
+        'const emitter = new EventEmitter().setMaxListeners(1);',
+        "emitter.on('early', () => {});",
+        "emitter.on('early', () => {});",
+    ].join('\n');
+    const result = spawnSync(process.execPath, ['-e', source], {
+        encoding: 'utf8',
+        env: { ...process.env, NODE_NO_WARNINGS: '0', NODE_OPTIONS: '' },
+    });
+
+    equal(result.status, 0, result.stderr);
+    assert(result.stderr.includes('MaxListenersExceededWarning'), result.stderr);
+    assert(result.stderr.includes('2 early listeners'), result.stderr);
 });
 
 test('EventEmitterAsyncResource emits in its async resource scope', () => {

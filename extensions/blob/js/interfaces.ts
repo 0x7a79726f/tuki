@@ -18,7 +18,7 @@ import {
     blobText,
 } from 'tuki:blob/ops';
 import type { BlobHandle } from 'tuki:blob/ops';
-import { TextDecoder, decodeWith } from 'tuki:encoding/mod';
+import { TextDecoder, decoderEncoding, decodeWith } from 'tuki:encoding/mod';
 import { EventTarget, ProgressEvent } from 'tuki:events/interfaces';
 import { cancelTimeout, scheduleTimeout } from 'tuki:events/ops';
 import { parseMimeType } from 'tuki:webidl/mime';
@@ -40,21 +40,14 @@ const {
     MathMax,
     MathMin,
     ObjectDefineProperty,
-    ObjectGetOwnPropertyDescriptor,
     PromiseReject,
     PromiseResolve,
-    ReflectApply,
     StringPrototypeCharCodeAt,
     StringPrototypeToLowerCase,
     TypeError,
     TypedArrayBuffer,
     Uint8Array,
 } = primordials;
-
-const TextDecoderEncodingGetter = ObjectGetOwnPropertyDescriptor(
-    TextDecoder.prototype,
-    'encoding',
-)?.get;
 
 type EventAlgorithms = Pick<
     typeof import('tuki:events/algorithms'),
@@ -435,6 +428,7 @@ interface FileReadOperation {
     readonly type: string;
     readonly kind: FileReaderKind;
     readonly encoding?: string;
+    loaded: number;
     taskId: number | undefined;
 }
 
@@ -448,6 +442,21 @@ interface FileReaderState {
 let fileReaderState: (value: unknown) => FileReaderState;
 
 function readText(operation: FileReadOperation): string {
+    // File API text decoding gives a leading BOM precedence over the fallback encoding.
+    // Read only the first three bytes, including when the BOM spans multiple Blob parts.
+    if (operation.size >= 2) {
+        const prefix = blobBytes(blobSlice(operation.handle, 0, 3));
+        if (prefix[0] === 0xef && prefix[1] === 0xbb && prefix[2] === 0xbf) {
+            return blobText(operation.handle);
+        }
+        if (prefix[0] === 0xff && prefix[1] === 0xfe) {
+            return decodeWith(new TextDecoder('utf-16le'), blobBytes(operation.handle), false);
+        }
+        if (prefix[0] === 0xfe && prefix[1] === 0xff) {
+            return decodeWith(new TextDecoder('utf-16be'), blobBytes(operation.handle), false);
+        }
+    }
+
     let decoder: TextDecoder | undefined;
 
     if (operation.encoding !== undefined) {
@@ -472,11 +481,7 @@ function readText(operation: FileReadOperation): string {
         }
     }
 
-    if (
-        decoder === undefined ||
-        (TextDecoderEncodingGetter !== undefined &&
-            ReflectApply(TextDecoderEncodingGetter, decoder, []) === 'utf-8')
-    ) {
+    if (decoder === undefined || decoderEncoding(decoder) === 'utf-8') {
         // The native path decodes UTF-8 and removes its leading BOM without copying bytes
         // into a JavaScript typed array.
         return blobText(operation.handle);
@@ -507,6 +512,7 @@ function fireFileReaderProgress(
     total: number,
 ): void {
     const event = new ProgressEvent(type, {
+        __proto__: null,
         lengthComputable: true,
         loaded,
         total,
@@ -517,76 +523,64 @@ function fireFileReaderProgress(
 
 function beginFileRead(reader: FileReader, operation: FileReadOperation): void {
     if (!fileReaderCurrent(reader, operation)) return;
-    operation.taskId = undefined;
-
     fireFileReaderProgress(reader, 'loadstart', 0, operation.size);
 
     if (!fileReaderCurrent(reader, operation)) return;
 
-    scheduleFileReadTask(reader, operation, () => completeFileRead(reader, operation));
+    // Progress and completion are separate tasks. An abort (including from a microtask
+    // queued by a progress listener) must cancel completion before packaging the result.
+    if (operation.size === 0) {
+        scheduleFileReadTask(reader, operation, () => completeFileRead(reader, operation));
+    } else {
+        scheduleFileReadTask(reader, operation, () => {
+            operation.loaded = operation.size;
+            fireFileReaderProgress(reader, 'progress', operation.loaded, operation.size);
+            if (fileReaderCurrent(reader, operation)) {
+                scheduleFileReadTask(reader, operation, () => completeFileRead(reader, operation));
+            }
+        });
+    }
 }
 
 function completeFileRead(reader: FileReader, operation: FileReadOperation): void {
     if (!fileReaderCurrent(reader, operation)) return;
 
-    let result: ArrayBuffer | string;
+    const state = fileReaderState(reader);
+    state.readyState = FILE_READER_DONE;
 
+    let type = 'load';
     try {
         switch (operation.kind) {
             case 'arrayBuffer':
-                result = TypedArrayBuffer(blobBytes(operation.handle));
+                state.result = TypedArrayBuffer(blobBytes(operation.handle));
                 break;
             case 'binaryString':
-                result = blobBinaryString(operation.handle);
+                state.result = blobBinaryString(operation.handle);
                 break;
             case 'dataURL':
-                result = blobDataUrl(operation.handle, operation.type);
+                state.result = blobDataUrl(operation.handle, operation.type);
                 break;
             case 'text':
-                result = readText(operation);
+                state.result = readText(operation);
                 break;
         }
     } catch {
-        const state = fileReaderState(reader);
-        state.readyState = FILE_READER_DONE;
         state.result = null;
         state.error = new DOMException('The operation could not be performed.', 'NotReadableError');
-        fireFileReaderProgress(reader, 'error', 0, operation.size);
-        if (fileReaderCurrent(reader, operation) && state.readyState !== FILE_READER_LOADING) {
-            fireFileReaderProgress(reader, 'loadend', 0, operation.size);
-        }
+        type = 'error';
+    }
+
+    fireFileReaderProgress(reader, type, operation.loaded, operation.size);
+
+    if (fileReaderCurrent(reader, operation)) {
+        fireFileReaderProgress(reader, 'loadend', operation.loaded, operation.size);
         if (fileReaderCurrent(reader, operation)) state.operation = undefined;
-
-        return;
     }
-
-    if (!fileReaderCurrent(reader, operation)) return;
-
-    const state = fileReaderState(reader);
-    state.readyState = FILE_READER_DONE;
-    state.result = result;
-    state.error = null;
-
-    fireFileReaderProgress(reader, 'progress', operation.size, operation.size);
-
-    if (!fileReaderCurrent(reader, operation)) return;
-
-    fireFileReaderProgress(reader, 'load', operation.size, operation.size);
-
-    if (!fileReaderCurrent(reader, operation)) return;
-
-    if (state.readyState !== FILE_READER_LOADING) {
-        fireFileReaderProgress(reader, 'loadend', operation.size, operation.size);
-    }
-
-    if (fileReaderCurrent(reader, operation)) state.operation = undefined;
 }
 
 function startFileRead(
     reader: FileReader,
-    handle: BlobHandle,
-    size: number,
-    type: string,
+    record: BlobRecord,
     kind: FileReaderKind,
     encoding?: string,
 ): void {
@@ -597,11 +591,12 @@ function startFileRead(
     }
 
     const operation: FileReadOperation = {
-        handle,
-        size,
-        type,
+        handle: record.handle,
+        size: record.size,
+        type: record.type,
         kind,
         encoding,
+        loaded: 0,
         taskId: undefined,
     };
     state.readyState = FILE_READER_LOADING;
@@ -609,6 +604,24 @@ function startFileRead(
     state.error = null;
     state.operation = operation;
     scheduleFileReadTask(reader, operation, () => beginFileRead(reader, operation));
+}
+
+function fileReaderBlob(
+    reader: FileReader,
+    argumentCount: number,
+    blob: unknown,
+    context: string,
+): BlobRecord {
+    // Web IDL checks the receiver before converting arguments, which can call user code.
+    fileReaderState(reader);
+    requiredArguments(argumentCount, 1, context);
+
+    const record = blobRecordOf(blob);
+    if (record === undefined) {
+        throw new TypeError(`${context}: parameter 1 is not of type 'Blob'.`);
+    }
+
+    return record;
 }
 
 // https://w3c.github.io/FileAPI/#FileReader-interface
@@ -662,50 +675,39 @@ export class FileReader extends EventTarget {
         }
 
         const total = operation?.size ?? 0;
-        fireFileReaderProgress(this, 'abort', 0, total);
+        const loaded = operation?.loaded ?? 0;
+        fireFileReaderProgress(this, 'abort', loaded, total);
         if (state.readyState !== FILE_READER_LOADING) {
-            fireFileReaderProgress(this, 'loadend', 0, total);
+            fireFileReaderProgress(this, 'loadend', loaded, total);
         }
     }
 
     readAsArrayBuffer(blob: unknown): void {
         const context = "Failed to execute 'readAsArrayBuffer' on 'FileReader'";
-        requiredArguments(arguments.length, 1, context);
-        const record = blobRecordOf(blob);
-        if (record === undefined)
-            throw new TypeError(`${context}: parameter 1 is not of type 'Blob'.`);
-        startFileRead(this, record.handle, record.size, record.type, 'arrayBuffer');
+        const record = fileReaderBlob(this, arguments.length, blob, context);
+        startFileRead(this, record, 'arrayBuffer');
     }
 
     readAsBinaryString(blob: unknown): void {
         const context = "Failed to execute 'readAsBinaryString' on 'FileReader'";
-        requiredArguments(arguments.length, 1, context);
-        const record = blobRecordOf(blob);
-        if (record === undefined)
-            throw new TypeError(`${context}: parameter 1 is not of type 'Blob'.`);
-        startFileRead(this, record.handle, record.size, record.type, 'binaryString');
+        const record = fileReaderBlob(this, arguments.length, blob, context);
+        startFileRead(this, record, 'binaryString');
     }
 
     readAsDataURL(blob: unknown): void {
         const context = "Failed to execute 'readAsDataURL' on 'FileReader'";
-        requiredArguments(arguments.length, 1, context);
-        const record = blobRecordOf(blob);
-        if (record === undefined)
-            throw new TypeError(`${context}: parameter 1 is not of type 'Blob'.`);
-        startFileRead(this, record.handle, record.size, record.type, 'dataURL');
+        const record = fileReaderBlob(this, arguments.length, blob, context);
+        startFileRead(this, record, 'dataURL');
     }
 
     readAsText(blob: unknown, encodingLabel: unknown = undefined): void {
         const context = "Failed to execute 'readAsText' on 'FileReader'";
-        requiredArguments(arguments.length, 1, context);
-        const record = blobRecordOf(blob);
-        if (record === undefined)
-            throw new TypeError(`${context}: parameter 1 is not of type 'Blob'.`);
+        const record = fileReaderBlob(this, arguments.length, blob, context);
         const encoding =
-            arguments.length > 1
+            encodingLabel !== undefined
                 ? conversions().convert.toDOMString(encodingLabel, `${context}: parameter 2`)
                 : undefined;
-        startFileRead(this, record.handle, record.size, record.type, 'text', encoding);
+        startFileRead(this, record, 'text', encoding);
     }
 
     get onloadstart(): object | null {
