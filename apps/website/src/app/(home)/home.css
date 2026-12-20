@@ -28,11 +28,11 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
-    gap: clamp(32px, 5vw, 72px);
-    padding-block: clamp(54px, 8vw, 112px);
+    gap: 3vw;
+    padding-block: clamp(48px, 6vw, 86px);
 }
 .tuki-intro h1 {
-    font-size: clamp(44px, 5.4vw, 76px);
+    font-size: clamp(44px, 5.5vw, 74px);
     font-weight: 650;
     line-height: 1.04;
     letter-spacing: -0.055em;
@@ -551,110 +551,6 @@
     }
 }
 
-/* The same runtime layers appear in the homepage and its social card. */
-.tuki-runtime {
-    min-width: 0;
-    border: 1px solid var(--tk-border);
-    background: var(--tk-surface);
-    overflow: hidden;
-    border-radius: 9px;
-}
-.tuki-runtime-grid {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: clamp(24px, 4vw, 48px);
-    min-height: 370px;
-    background-image:
-        linear-gradient(to right, var(--tk-border) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--tk-border) 1px, transparent 1px);
-    background-size: 28px 28px;
-    background-position: center;
-}
-.tuki-runtime-inputs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-}
-.tuki-runtime-node {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 5px;
-    min-width: 0;
-    min-height: 76px;
-    padding: 14px;
-    border: 1px solid var(--tk-border);
-    border-radius: 5px;
-    background: var(--tk-bg);
-}
-.tuki-runtime-node span {
-    font-size: 15px;
-    font-weight: 600;
-}
-.tuki-runtime-node code {
-    font: 12px/1.45 var(--tk-mono);
-    color: var(--tk-muted);
-    overflow-wrap: anywhere;
-}
-.tuki-runtime-connection {
-    height: 28px;
-    margin-inline: 24%;
-    border-inline: 1px solid var(--tk-muted);
-}
-.tuki-runtime-core {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 20px;
-    color: var(--tk-bg);
-    background: var(--tk-fg);
-    border: 1px solid var(--tk-fg);
-    border-radius: 5px;
-}
-.tuki-runtime-core-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-.tuki-runtime-core-heading strong {
-    font-size: 27px;
-    font-weight: 650;
-    letter-spacing: -0.04em;
-}
-.tuki-runtime-core-heading span {
-    font: 12px var(--tk-mono);
-}
-.tuki-runtime-apis {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-}
-.tuki-runtime-apis span {
-    border-top: 1px solid currentColor;
-    padding-top: 8px;
-    font-size: 12px;
-}
-.tuki-runtime figcaption {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 13px 18px;
-    border-top: 1px solid var(--tk-border);
-    font-size: 12px;
-    background: var(--tk-bg);
-    color: var(--tk-muted);
-}
-.tuki-runtime figcaption a {
-    color: var(--tk-fg);
-    font-weight: 550;
-}
-.tuki-runtime figcaption a:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
 .tuki-examples {
     display: grid;
     grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
@@ -694,20 +590,156 @@
         overflow: hidden;
         clip-path: inset(50%);
     }
-    .tuki-runtime-grid {
-        padding: 20px;
-        min-height: 0;
-    }
-    .tuki-runtime-core {
-        padding: 14px;
-    }
-    .tuki-runtime-node {
-        padding: 10px;
-    }
-    .tuki-runtime-apis span {
-        font-size: 11px;
-    }
     .tuki-editor {
         min-height: 0;
+    }
+}
+
+.tuki-lamp {
+    display: block;
+    width: 100%;
+    height: auto;
+    filter: invert(1);
+    mix-blend-mode: multiply;
+    mask-image:
+        linear-gradient(to right, transparent, black 16%, black 88%, transparent),
+        linear-gradient(to bottom, black 78%, transparent);
+    mask-composite: intersect;
+}
+.dark .tuki-lamp {
+    filter: none;
+    mix-blend-mode: screen;
+}
+.tuki-hero .tuki-lamp {
+    width: 118%;
+    max-width: none;
+    margin-left: -10%;
+    pointer-events: none;
+}
+.tuki-intro {
+    position: relative;
+    z-index: 1;
+}
+.tuki-home h2 {
+    letter-spacing: -0.045em;
+}
+.tuki-guide-list article:hover {
+    background: var(--tk-surface);
+}
+.tuki-demo {
+    box-shadow: 0 10px 32px #0000000a;
+}
+.report-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 32%;
+    gap: 5%;
+    align-items: center;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--color-fd-border);
+    margin-bottom: 32px;
+}
+.report-header h1 {
+    font-size: clamp(36px, 5vw, 68px);
+    letter-spacing: -0.055em;
+    line-height: 1.05;
+    text-wrap: balance;
+}
+.report-header p {
+    color: var(--color-fd-muted-foreground);
+    font-size: 17px;
+    max-width: 58ch;
+    text-wrap: pretty;
+}
+.report-index > p {
+    max-width: 75ch;
+}
+.report-index .compatibility-navigation {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border: 1px solid var(--color-fd-border);
+    border-radius: 10px;
+    overflow: hidden;
+}
+.report-index .compatibility-navigation li {
+    position: relative;
+    padding: 24px;
+    border: 0;
+}
+.report-index .compatibility-navigation li + li {
+    border-left: 1px solid var(--color-fd-border);
+}
+.report-index .compatibility-navigation li:hover {
+    background: var(--color-fd-muted);
+}
+.report-index .compatibility-navigation a {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    text-decoration: none;
+}
+.report-index .compatibility-navigation a::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+}
+.report-index .compatibility-navigation a::after {
+    content: '→';
+    float: right;
+}
+.report-index .compatibility-navigation p {
+    color: var(--color-fd-muted-foreground);
+    margin-bottom: 0;
+    font-size: 15px;
+}
+.site-content .compatibility-controls {
+    background: var(--color-fd-muted);
+    padding: 20px;
+    border-radius: 10px;
+    font-size: 14px;
+    align-items: end;
+}
+.site-content .compatibility-controls :is(input, select, button) {
+    border-radius: 6px;
+    min-height: 40px;
+}
+.site-content .compatibility-metrics dd {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.035em;
+}
+.site-content :is(th, td) {
+    font-variant-numeric: tabular-nums;
+}
+.site-content tbody tr:hover,
+.site-content th {
+    background: var(--color-fd-muted);
+}
+@media (max-width: 850px) {
+    .tuki-hero .tuki-lamp {
+        width: 100%;
+        max-width: 540px;
+        margin: -36px auto 0;
+    }
+    .report-index .compatibility-navigation {
+        grid-template-columns: 1fr;
+    }
+    .report-index .compatibility-navigation li + li {
+        border-left: 0;
+        border-top: 1px solid var(--color-fd-border);
+    }
+}
+@media (max-width: 640px) {
+    .report-header {
+        grid-template-columns: 1fr;
+        gap: 0;
+        padding-bottom: 12px;
+    }
+    .report-header .tuki-lamp {
+        width: 220px;
+        justify-self: center;
+        order: -1;
+        margin-bottom: 16px;
+    }
+    .site-content:has(.report-header) {
+        margin-top: 1rem;
     }
 }

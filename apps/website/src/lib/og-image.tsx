@@ -15,79 +15,8 @@ interface OgImage {
     home?: boolean;
 }
 
-const nodeStyle = {
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    flex: 1,
-    padding: '16px 18px',
-    background: '#0a0a0a',
-    border: '1px solid #454545',
-    borderRadius: 6,
-    fontSize: 24,
-} as const;
-
-function Connector() {
-    return (
-        <div
-            style={{
-                display: 'flex',
-                height: 32,
-                margin: '0 96px',
-                borderLeft: '1px solid #777',
-                borderRight: '1px solid #777',
-            }}
-        />
-    );
-}
-
-function RuntimeDiagram() {
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', width: 388 }}>
-            <div style={{ display: 'flex', gap: 12 }}>
-                <div style={nodeStyle}>CLI</div>
-                <div style={nodeStyle}>Rust host</div>
-            </div>
-            <Connector />
-            <div
-                style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 14,
-                    background: '#ededed',
-                    color: '#0a0a0a',
-                    padding: '22px 20px',
-                    borderRadius: 6,
-                }}
-            >
-                <div style={{ display: 'flex', fontSize: 34, fontWeight: 600 }}>Tuki</div>
-                <div
-                    style={{
-                        display: 'flex',
-                        fontSize: 19,
-                        borderTop: '1px solid #999',
-                        paddingTop: 12,
-                    }}
-                >
-                    Modules · APIs · Event loop
-                </div>
-            </div>
-            <Connector />
-            <div style={{ display: 'flex', gap: 12 }}>
-                <div style={nodeStyle}>
-                    LibJS
-                    <span style={{ fontSize: 18, color: '#a3a3a3', marginTop: 6 }}>
-                        JS execution
-                    </span>
-                </div>
-                <div style={nodeStyle}>
-                    Tokio
-                    <span style={{ fontSize: 18, color: '#a3a3a3', marginTop: 6 }}>Async I/O</span>
-                </div>
-            </div>
-        </div>
-    );
-}
+// Satori accepts JPEG. Keep the larger WebP out of the social image renderer.
+const artwork = readFile(path.join(process.cwd(), 'src/lib/tuki-og.jpg'), 'base64');
 
 export async function createOgImage({ title, description, section, home = false }: OgImage) {
     const iconUrl = `data:image/png;base64,${await icon}`;
@@ -128,16 +57,17 @@ export async function createOgImage({ title, description, section, home = false 
                 </div>
                 <span>{section}</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 46 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
                     <div
                         style={{
                             display: 'block',
-                            fontSize: home ? 69 : title.length > 50 ? 55 : 76,
+                            wordBreak: 'break-word',
+                            fontSize: home ? 68 : title.length > 35 ? 46 : 59,
                             fontWeight: 600,
                             lineHeight: 1.06,
                             letterSpacing: '-0.055em',
-                            lineClamp: home ? 3 : 2,
+                            lineClamp: 3,
                         }}
                     >
                         {title}
@@ -147,7 +77,7 @@ export async function createOgImage({ title, description, section, home = false 
                             style={{
                                 display: 'block',
                                 color: '#a3a3a3',
-                                fontSize: home ? 28 : 32,
+                                fontSize: 26,
                                 lineHeight: 1.4,
                                 marginTop: 24,
                                 lineClamp: 3,
@@ -157,7 +87,13 @@ export async function createOgImage({ title, description, section, home = false 
                         </div>
                     ) : null}
                 </div>
-                {home ? <RuntimeDiagram /> : null}
+                {/* oxlint-disable-next-line next/no-img-element */}
+                <img
+                    src={`data:image/jpeg;base64,${await artwork}`}
+                    alt=""
+                    width={510}
+                    height={340}
+                />
             </div>
             <div
                 style={{

@@ -6,7 +6,7 @@ import {
     BenchmarkPreview,
 } from '@/components/home-interactive';
 import { NextJsIcon, DiscordJsIcon, OxcIcon, TailwindIcon } from '@/components/home-brand-icons';
-import './home.css';
+import { Lamp } from '@/components/lamp';
 
 const repository = 'https://github.com/tukijs/tuki';
 
@@ -49,52 +49,6 @@ const packages = [
     { name: 'Tailwind CSS', Icon: TailwindIcon, detail: 'Oxide WASI binding' },
 ] as const;
 
-function RuntimeDiagram() {
-    return (
-        <figure className="tuki-runtime" aria-labelledby="runtime-caption">
-            <div className="tuki-runtime-grid">
-                <div className="tuki-runtime-inputs">
-                    <div className="tuki-runtime-node">
-                        <span>CLI</span>
-                        <code>tuki app.ts</code>
-                    </div>
-                    <div className="tuki-runtime-node">
-                        <span>Rust host</span>
-                        <code>tuki_runtime</code>
-                    </div>
-                </div>
-                <div className="tuki-runtime-connection" aria-hidden="true" />
-                <div className="tuki-runtime-core">
-                    <div className="tuki-runtime-core-heading">
-                        <strong>Tuki</strong>
-                        <span>Rust</span>
-                    </div>
-                    <div className="tuki-runtime-apis">
-                        <span>Module loader</span>
-                        <span>Runtime APIs</span>
-                        <span>Event loop</span>
-                    </div>
-                </div>
-                <div className="tuki-runtime-connection" aria-hidden="true" />
-                <div className="tuki-runtime-inputs">
-                    <div className="tuki-runtime-node">
-                        <span>LibJS</span>
-                        <code>JS execution</code>
-                    </div>
-                    <div className="tuki-runtime-node">
-                        <span>Tokio</span>
-                        <code>Async I/O</code>
-                    </div>
-                </div>
-            </div>
-            <figcaption id="runtime-caption">
-                <span>Runtime architecture</span>
-                <Link href="/docs/architecture">How it works →</Link>
-            </figcaption>
-        </figure>
-    );
-}
-
 export default function HomePage() {
     return (
         <main className="tuki-home">
@@ -102,12 +56,11 @@ export default function HomePage() {
                 <section className="tuki-hero" aria-labelledby="tuki-title">
                     <div className="tuki-intro">
                         <h1 id="tuki-title">
-                            Run JavaScript. <span>Embed it in Rust.</span>
+                            Run JavaScript.<span>Embed in Rust.</span>
                         </h1>
                         <p>
-                            Tuki is an open-source JavaScript and TypeScript runtime powered by
-                            Ladybird's LibJS engine. Run your scripts, use Node.js packages, or
-                            embed the runtime in a Rust application.
+                            Tuki runs JavaScript and TypeScript on Ladybird's LibJS engine. Use
+                            Node.js packages from the CLI or embed Tuki in your Rust application.
                         </p>
                         <div className="tuki-actions">
                             <Link className="tuki-button tuki-primary" href="/docs/getting-started">
@@ -119,15 +72,16 @@ export default function HomePage() {
                         </div>
                         <InstallCommand />
                     </div>
-                    <RuntimeDiagram />
+                    <Lamp />
                 </section>
 
                 <section className="tuki-examples" aria-labelledby="examples-title">
                     <div className="tuki-example-intro">
-                        <h2 id="examples-title">Start with a file.</h2>
+                        <h2 id="examples-title">Try the runtime</h2>
                         <p>
-                            Run TypeScript directly, use the built-in HTTP server, or call familiar
-                            Node.js APIs. No separate TypeScript compilation step is needed.
+                            Save the HTTP example as <code>server.ts</code> and run{' '}
+                            <code>tuki server.ts</code>. Open <code>localhost:3000</code> to see the
+                            response.
                         </p>
                         <Link className="tuki-text-link" href="/docs/getting-started">
                             Follow the quickstart <span aria-hidden="true">→</span>
@@ -226,7 +180,10 @@ export default function HomePage() {
                         <h2 id="project-title">Built on LibJS</h2>
                         <p>
                             Tuki runs on the same JavaScript engine as the Ladybird browser. The
-                            Rust runtime uses Tokio for asynchronous I/O.
+                            <Link className="tuki-text-link" href="/docs/architecture">
+                                Rust runtime
+                            </Link>{' '}
+                            uses Tokio for asynchronous I/O.
                         </p>
                         <Link className="tuki-text-link" href="/docs/libjs">
                             Engine integration →
@@ -246,17 +203,6 @@ export default function HomePage() {
                         </a>
                     </div>
                 </section>
-                <footer className="tuki-footer">
-                    <Link href="/">Tuki</Link>
-                    <nav aria-label="Footer">
-                        <Link href="/docs">Docs</Link>
-                        <Link href="/compatibility">Compatibility</Link>
-                        <Link href="/benchmarks">Benchmarks</Link>
-                        <a href={repository + '/releases'}>Releases</a>
-                        <a href={repository}>GitHub</a>
-                    </nav>
-                    <span>MIT License</span>
-                </footer>
             </div>
         </main>
     );

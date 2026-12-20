@@ -1,24 +1,23 @@
+import { Lamp } from '@/components/lamp';
+import { reportMetadata } from '@/lib/reports';
 import Link from 'next/link';
 import { BenchmarkDashboard } from '@/components/benchmark-dashboard';
 
-export const metadata = {
-    title: 'Benchmarks',
-    description: 'Published performance measurements for Tuki, Node.js, Bun and Deno.',
-};
+export const metadata = reportMetadata('benchmarks');
 
 export default function BenchmarksPage() {
     return (
         <main className="site-content">
-            <h1>Benchmarks</h1>
-            <p>
-                Latest published CI measurements for Tuki, Node.js, Bun, and Deno. Each report
-                identifies its tested revision, runtime versions, and runner. Results describe
-                specific workloads, not general runtime performance.
-            </p>
-            <p>
-                Use optimized executables directly. Keep startup time, delivered work, and peak
-                process memory separate, and retain the raw samples.
-            </p>
+            <header className="report-header">
+                <div>
+                    <h1>Benchmarks</h1>
+                    <p>
+                        Compare Tuki, Node.js, Bun and Deno on the same CI runner. Each report lists
+                        the runtime versions, tested commit and workload.
+                    </p>
+                </div>
+                <Lamp />
+            </header>
             <BenchmarkDashboard />
             <Link href="/docs/benchmarks">Benchmark methods, results, and reproduction</Link>
         </main>

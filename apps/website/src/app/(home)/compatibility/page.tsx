@@ -1,18 +1,22 @@
+import { Lamp } from '@/components/lamp';
+import { reportMetadata } from '@/lib/reports';
 import Link from 'next/link';
 
-export const metadata = {
-    title: 'Compatibility',
-    description: 'Published Node.js, Web Platform Tests and npm package test results for Tuki.',
-};
+export const metadata = reportMetadata('compatibility');
 
 export default function CompatibilityPage() {
     return (
-        <main className="site-content compatibility-content">
-            <h1>Compatibility</h1>
-            <p>
-                Track Tuki against pinned upstream test inventories. Missing APIs, assertion
-                failures, unsupported environments, and tests that have not run remain visible.
-            </p>
+        <main className="site-content compatibility-content report-index">
+            <header className="report-header">
+                <div>
+                    <h1>Compatibility</h1>
+                    <p>
+                        Explore the tests Tuki passes, where it fails and which tests still need to
+                        run.
+                    </p>
+                </div>
+                <Lamp />
+            </header>
             <ul className="compatibility-navigation">
                 <li>
                     <Link href="/compatibility/web">Web standards</Link>
