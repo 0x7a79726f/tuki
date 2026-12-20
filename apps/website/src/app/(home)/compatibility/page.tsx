@@ -1,6 +1,9 @@
 import Link from 'next/link';
 
-export const metadata = { title: 'Compatibility | Tuki' };
+export const metadata = {
+    title: 'Compatibility',
+    description: 'Published Node.js, Web Platform Tests and npm package test results for Tuki.',
+};
 
 export default function CompatibilityPage() {
     return (

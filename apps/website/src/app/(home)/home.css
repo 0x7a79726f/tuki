@@ -4,13 +4,11 @@
     --tk-muted: var(--color-fd-muted-foreground);
     --tk-border: var(--color-fd-border);
     --tk-surface: color-mix(in srgb, var(--tk-fg) 3%, var(--tk-bg));
-    --tk-accent: #9a5513;
-    --tk-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --tk-accent: var(--tk-fg);
+    --tk-mono:
+        var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     color: var(--tk-fg);
     padding-inline: clamp(20px, 5vw, 64px);
-}
-.dark .tuki-home {
-    --tk-accent: #e6b477;
 }
 .tuki-home a {
     text-decoration: none;
@@ -23,29 +21,33 @@
     outline-offset: 4px;
 }
 .tuki-frame {
-    max-width: 1160px;
+    max-width: 1200px;
     margin: 0 auto;
 }
 .tuki-hero {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
-    gap: clamp(32px, 5vw, 76px);
-    padding-block: clamp(50px, 8vw, 108px);
+    gap: clamp(32px, 5vw, 72px);
+    padding-block: clamp(54px, 8vw, 112px);
 }
 .tuki-intro h1 {
-    font-size: clamp(38px, 4.6vw, 66px);
+    font-size: clamp(44px, 5.4vw, 76px);
     font-weight: 650;
     line-height: 1.04;
     letter-spacing: -0.055em;
-    text-wrap: balance;
+    text-wrap: pretty;
+}
+.tuki-intro h1 span {
+    display: block;
+    color: var(--tk-muted);
 }
 .tuki-intro > p {
     font-size: 17px;
     line-height: 1.65;
     color: var(--tk-muted);
     margin-top: 22px;
-    max-width: 470px;
+    max-width: 510px;
 }
 .tuki-actions {
     margin-top: 26px;
@@ -58,12 +60,12 @@
     align-items: center;
     justify-content: center;
     gap: 16px;
-    min-height: 43px;
+    min-height: 46px;
     padding: 0 16px;
     font-weight: 550;
     font-size: 14px;
     border: 1px solid var(--tk-border);
-    border-radius: 5px;
+    border-radius: 7px;
 }
 .tuki-primary {
     background: var(--tk-fg);
@@ -97,6 +99,7 @@
 }
 .tuki-choice button,
 .tuki-demo-tabs button {
+    min-height: 32px;
     padding: 5px 9px;
     color: var(--tk-muted);
     font-size: 12px;
@@ -115,14 +118,14 @@
     min-height: 48px;
     background: var(--tk-surface);
     border: 1px solid var(--tk-border);
-    border-radius: 5px;
+    border-radius: 7px;
     padding: 10px 12px;
 }
 .tuki-command code {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
-    font: 12px/1.6 var(--tk-mono);
+    font: 13px/1.6 var(--tk-mono);
 }
 .tuki-prompt {
     color: var(--tk-accent);
@@ -161,12 +164,14 @@
 .tuki-demo {
     min-width: 0;
     border: 1px solid var(--tk-border);
-    border-radius: 6px;
+    border-radius: 9px;
     overflow: hidden;
+    background: var(--tk-bg);
 }
 .tuki-demo-top {
     border-bottom: 1px solid var(--tk-border);
     padding: 8px;
+    background: var(--tk-surface);
 }
 .tuki-pane-heading {
     display: flex;
@@ -231,10 +236,11 @@
 }
 .tuki-demo-note a,
 .tuki-text-link {
-    color: var(--tk-accent);
+    color: var(--tk-fg);
     font-weight: 550;
     white-space: nowrap;
 }
+.tuki-examples,
 .tuki-packages,
 .tuki-guides,
 .tuki-section,
@@ -243,7 +249,7 @@
     padding-block: clamp(32px, 5vw, 60px);
 }
 .tuki-home h2 {
-    font-size: clamp(24px, 2.5vw, 32px);
+    font-size: clamp(28px, 3vw, 40px);
     font-weight: 600;
     letter-spacing: -0.035em;
     line-height: 1.2;
@@ -267,7 +273,7 @@
 .tuki-project p {
     color: var(--tk-muted);
     line-height: 1.65;
-    font-size: 14px;
+    font-size: 15px;
     margin-top: 8px;
 }
 .tuki-text-link {
@@ -315,11 +321,18 @@
 .tuki-guide-list {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 32px;
+    gap: 0;
+    border: 1px solid var(--tk-border);
+    border-radius: 8px;
+    overflow: hidden;
 }
 .tuki-guide-list article {
+    padding: 24px;
     display: flex;
     flex-direction: column;
+}
+.tuki-guide-list article + article {
+    border-left: 1px solid var(--tk-border);
 }
 .tuki-guide-list p {
     flex: 1;
@@ -500,9 +513,10 @@
         gap: 32px;
     }
     .tuki-intro h1 {
-        max-width: 650px;
+        max-width: 690px;
     }
-    .tuki-packages {
+    .tuki-packages,
+    .tuki-examples {
         grid-template-columns: 1fr;
     }
 }
@@ -511,6 +525,10 @@
     .tuki-report-grid,
     .tuki-project {
         grid-template-columns: minmax(0, 1fr);
+    }
+    .tuki-guide-list article + article {
+        border-left: 0;
+        border-top: 1px solid var(--tk-border);
     }
     .tuki-package-list {
         gap: 18px 12px;
@@ -530,5 +548,166 @@
         grid-template-columns: minmax(65px, 88px) minmax(0, 1fr) 75px;
         gap: 8px;
         font-size: 12px;
+    }
+}
+
+/* The same runtime layers appear in the homepage and its social card. */
+.tuki-runtime {
+    min-width: 0;
+    border: 1px solid var(--tk-border);
+    background: var(--tk-surface);
+    overflow: hidden;
+    border-radius: 9px;
+}
+.tuki-runtime-grid {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(24px, 4vw, 48px);
+    min-height: 370px;
+    background-image:
+        linear-gradient(to right, var(--tk-border) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--tk-border) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-position: center;
+}
+.tuki-runtime-inputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.tuki-runtime-node {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 76px;
+    padding: 14px;
+    border: 1px solid var(--tk-border);
+    border-radius: 5px;
+    background: var(--tk-bg);
+}
+.tuki-runtime-node span {
+    font-size: 15px;
+    font-weight: 600;
+}
+.tuki-runtime-node code {
+    font: 12px/1.45 var(--tk-mono);
+    color: var(--tk-muted);
+    overflow-wrap: anywhere;
+}
+.tuki-runtime-connection {
+    height: 28px;
+    margin-inline: 24%;
+    border-inline: 1px solid var(--tk-muted);
+}
+.tuki-runtime-core {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+    color: var(--tk-bg);
+    background: var(--tk-fg);
+    border: 1px solid var(--tk-fg);
+    border-radius: 5px;
+}
+.tuki-runtime-core-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.tuki-runtime-core-heading strong {
+    font-size: 27px;
+    font-weight: 650;
+    letter-spacing: -0.04em;
+}
+.tuki-runtime-core-heading span {
+    font: 12px var(--tk-mono);
+}
+.tuki-runtime-apis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+.tuki-runtime-apis span {
+    border-top: 1px solid currentColor;
+    padding-top: 8px;
+    font-size: 12px;
+}
+.tuki-runtime figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 13px 18px;
+    border-top: 1px solid var(--tk-border);
+    font-size: 12px;
+    background: var(--tk-bg);
+    color: var(--tk-muted);
+}
+.tuki-runtime figcaption a {
+    color: var(--tk-fg);
+    font-weight: 550;
+}
+.tuki-runtime figcaption a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.tuki-examples {
+    display: grid;
+    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+    gap: clamp(32px, 5vw, 72px);
+    align-items: start;
+}
+.tuki-example-intro {
+    max-width: 350px;
+}
+.tuki-example-intro p {
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--tk-muted);
+    margin-block: 15px;
+}
+.tuki-package-list svg {
+    filter: grayscale(1);
+}
+@media (max-width: 850px) {
+    .tuki-examples {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .tuki-example-intro {
+        max-width: 100%;
+    }
+}
+@media (max-width: 600px) {
+    .tuki-command .tuki-copy {
+        min-height: 32px;
+        min-width: 32px;
+        justify-content: center;
+    }
+    .tuki-command .tuki-copy[data-status='Copy'] span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .tuki-runtime-grid {
+        padding: 20px;
+        min-height: 0;
+    }
+    .tuki-runtime-core {
+        padding: 14px;
+    }
+    .tuki-runtime-node {
+        padding: 10px;
+    }
+    .tuki-runtime-apis span {
+        font-size: 11px;
+    }
+    .tuki-editor {
+        min-height: 0;
     }
 }

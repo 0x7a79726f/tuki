@@ -14,6 +14,7 @@ const required = [
     '/benchmarks',
 ];
 const failures = new Set();
+const socialImages = new Set(['/og/image.png']);
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 async function exists(filename) {
@@ -48,7 +49,20 @@ async function visit(directory) {
         else if (entry.name.endsWith('.html')) {
             pages++;
             const source = await fs.readFile(filename, 'utf8');
-            for (const match of source.matchAll(/href="(\/[^"#?]*)/g)) {
+            for (const match of source.matchAll(/<meta property="og:image" content="([^"]+)"/g)) {
+                const url = new URL(match[1]);
+                const pathname = decodeURIComponent(url.pathname);
+                if (basePath && !pathname.startsWith(`${basePath}/`)) {
+                    failures.add(
+                        `${path.relative(output, filename)}: missing image base path: ${pathname}`,
+                    );
+                    continue;
+                }
+                socialImages.add(basePath ? pathname.slice(basePath.length) : pathname);
+            }
+            // A preconnect hint targets an origin, not an exported file or page.
+            const linkedSource = source.replace(/<link\b[^>]*\brel="preconnect"[^>]*>/g, '');
+            for (const match of linkedSource.matchAll(/href="(\/[^"#?]*)/g)) {
                 if (match[1].startsWith('//')) continue;
                 const href = match[1];
                 if (basePath && href !== basePath && !href.startsWith(`${basePath}/`)) {
@@ -62,6 +76,22 @@ async function visit(directory) {
     }
 }
 await visit(output);
+for (const image of socialImages) {
+    const filename = path.join(output, image);
+    if (!(await exists(filename))) {
+        failures.add(`Missing social image: ${image}`);
+        continue;
+    }
+    const bytes = await fs.readFile(filename);
+    if (
+        bytes.length < 24 ||
+        bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
+        bytes.readUInt32BE(16) !== 1200 ||
+        bytes.readUInt32BE(20) !== 630
+    ) {
+        failures.add(`Invalid 1200×630 PNG social image: ${image}`);
+    }
+}
 for (const installer of ['install.sh', 'install.ps1']) {
     const exported = path.join(output, installer);
     const original = path.resolve(website, '../../scripts', installer);
@@ -95,5 +125,5 @@ if (benchmarks.schemaVersion !== 1 || !Array.isArray(benchmarks.datasets)) {
 }
 if (failures.size) throw new Error([...failures].sort().join('\n'));
 console.log(
-    `Validated ${pages} static HTML pages, internal links, required routes, installers, compatibility data, and benchmark samples`,
+    `Validated ${pages} static HTML pages, internal links, required routes, ${socialImages.size} social images, installers, compatibility data, and benchmark samples`,
 );

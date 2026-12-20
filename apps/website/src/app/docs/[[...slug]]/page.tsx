@@ -11,7 +11,7 @@ import { notFound } from 'next/navigation';
 import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
-import { getPageImageUrl, gitConfig } from '@/lib/shared';
+import { appName, getPageImageUrl, gitConfig } from '@/lib/shared';
 
 export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
     const params = await props.params;
@@ -23,16 +23,18 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 
     return (
         <DocsPage toc={toc} full={page.data.full}>
-            <DocsTitle>{page.data.title}</DocsTitle>
-            <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
-            <div className="flex flex-row gap-2 items-center border-b pb-6">
+            <DocsTitle className="tuki-doc-title">{page.data.title}</DocsTitle>
+            <DocsDescription className="tuki-doc-description mb-0">
+                {page.data.description}
+            </DocsDescription>
+            <div className="tuki-doc-actions">
                 <MarkdownCopyButton markdownUrl={markdownUrl} />
                 <ViewOptionsPopover
                     markdownUrl={markdownUrl}
                     githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/apps/website/content/docs/${encodeURI(page.path)}`}
                 />
             </div>
-            <DocsBody>
+            <DocsBody className="tuki-doc-body">
                 <MDX
                     components={getMDXComponents({
                         // this allows you to link to other pages with relative file paths
@@ -58,7 +60,25 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
         description: page.data.description,
         ...(process.env.NEXT_PUBLIC_SITE_URL
             ? {
-                  openGraph: { images: getPageImageUrl(page).url },
+                  openGraph: {
+                      siteName: appName,
+                      title: page.data.title,
+                      description: page.data.description,
+                      images: [
+                          {
+                              url: getPageImageUrl(page).url,
+                              width: 1200,
+                              height: 630,
+                              alt: page.data.title,
+                          },
+                      ],
+                  },
+                  twitter: {
+                      card: 'summary_large_image',
+                      title: page.data.title,
+                      description: page.data.description,
+                      images: [getPageImageUrl(page).url],
+                  },
               }
             : {}),
     };

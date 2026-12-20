@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import { BenchmarkDashboard } from '@/components/benchmark-dashboard';
 
-export const metadata = { title: 'Benchmarks | Tuki' };
+export const metadata = {
+    title: 'Benchmarks',
+    description: 'Published performance measurements for Tuki, Node.js, Bun and Deno.',
+};
 
 export default function BenchmarksPage() {
     return (

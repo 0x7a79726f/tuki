@@ -49,17 +49,65 @@ const packages = [
     { name: 'Tailwind CSS', Icon: TailwindIcon, detail: 'Oxide WASI binding' },
 ] as const;
 
+function RuntimeDiagram() {
+    return (
+        <figure className="tuki-runtime" aria-labelledby="runtime-caption">
+            <div className="tuki-runtime-grid">
+                <div className="tuki-runtime-inputs">
+                    <div className="tuki-runtime-node">
+                        <span>CLI</span>
+                        <code>tuki app.ts</code>
+                    </div>
+                    <div className="tuki-runtime-node">
+                        <span>Rust host</span>
+                        <code>tuki_runtime</code>
+                    </div>
+                </div>
+                <div className="tuki-runtime-connection" aria-hidden="true" />
+                <div className="tuki-runtime-core">
+                    <div className="tuki-runtime-core-heading">
+                        <strong>Tuki</strong>
+                        <span>Rust</span>
+                    </div>
+                    <div className="tuki-runtime-apis">
+                        <span>Module loader</span>
+                        <span>Runtime APIs</span>
+                        <span>Event loop</span>
+                    </div>
+                </div>
+                <div className="tuki-runtime-connection" aria-hidden="true" />
+                <div className="tuki-runtime-inputs">
+                    <div className="tuki-runtime-node">
+                        <span>LibJS</span>
+                        <code>JS execution</code>
+                    </div>
+                    <div className="tuki-runtime-node">
+                        <span>Tokio</span>
+                        <code>Async I/O</code>
+                    </div>
+                </div>
+            </div>
+            <figcaption id="runtime-caption">
+                <span>Runtime architecture</span>
+                <Link href="/docs/architecture">How it works →</Link>
+            </figcaption>
+        </figure>
+    );
+}
+
 export default function HomePage() {
     return (
         <main className="tuki-home">
             <div className="tuki-frame">
                 <section className="tuki-hero" aria-labelledby="tuki-title">
                     <div className="tuki-intro">
-                        <h1 id="tuki-title">JavaScript and TypeScript, powered by LibJS.</h1>
+                        <h1 id="tuki-title">
+                            Run JavaScript. <span>Embed it in Rust.</span>
+                        </h1>
                         <p>
-                            Tuki is an open-source runtime written in Rust. Run scripts, build
-                            servers, use Node.js packages, or embed the runtime in your Rust
-                            application.
+                            Tuki is an open-source JavaScript and TypeScript runtime powered by
+                            Ladybird's LibJS engine. Run your scripts, use Node.js packages, or
+                            embed the runtime in a Rust application.
                         </p>
                         <div className="tuki-actions">
                             <Link className="tuki-button tuki-primary" href="/docs/getting-started">
@@ -71,15 +119,29 @@ export default function HomePage() {
                         </div>
                         <InstallCommand />
                     </div>
+                    <RuntimeDiagram />
+                </section>
+
+                <section className="tuki-examples" aria-labelledby="examples-title">
+                    <div className="tuki-example-intro">
+                        <h2 id="examples-title">Start with a file.</h2>
+                        <p>
+                            Run TypeScript directly, use the built-in HTTP server, or call familiar
+                            Node.js APIs. No separate TypeScript compilation step is needed.
+                        </p>
+                        <Link className="tuki-text-link" href="/docs/getting-started">
+                            Follow the quickstart <span aria-hidden="true">→</span>
+                        </Link>
+                    </div>
                     <CodeDemo />
                 </section>
 
                 <section className="tuki-packages" aria-labelledby="packages-title">
                     <div>
-                        <h2 id="packages-title">Existing packages</h2>
+                        <h2 id="packages-title">Node.js packages</h2>
                         <p>
-                            Selected manual and automated smoke tests. Compatibility is still in
-                            development.
+                            Tested with real projects and packages. Node.js compatibility is still
+                            in development.
                         </p>
                         <Link className="tuki-text-link" href="/compatibility/npm">
                             npm test results <span aria-hidden="true">→</span>
@@ -161,13 +223,13 @@ export default function HomePage() {
 
                 <section className="tuki-project" aria-labelledby="project-title">
                     <div>
-                        <h2 id="project-title">Built with LibJS and Tokio</h2>
+                        <h2 id="project-title">Built on LibJS</h2>
                         <p>
-                            Tuki uses Ladybird's JavaScript engine. Rust handles the module loader,
-                            native APIs and event loop, while Tokio handles asynchronous I/O.
+                            Tuki runs on the same JavaScript engine as the Ladybird browser. The
+                            Rust runtime uses Tokio for asynchronous I/O.
                         </p>
-                        <Link className="tuki-text-link" href="/docs/architecture">
-                            Runtime architecture →
+                        <Link className="tuki-text-link" href="/docs/libjs">
+                            Engine integration →
                         </Link>
                     </div>
                     <div>

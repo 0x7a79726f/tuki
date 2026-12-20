@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { CompatibilityDashboard } from '@/components/compatibility-dashboard';
 
@@ -23,6 +24,15 @@ const suites = {
 
 export function generateStaticParams() {
     return Object.keys(suites).map((suite) => ({ suite }));
+}
+
+export async function generateMetadata({
+    params,
+}: PageProps<'/compatibility/[suite]'>): Promise<Metadata> {
+    const { suite } = await params;
+    if (!(suite in suites)) notFound();
+    const selected = suites[suite as keyof typeof suites];
+    return { title: selected.title, description: selected.description };
 }
 
 export default async function CompatibilitySuitePage({

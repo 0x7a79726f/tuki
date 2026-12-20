@@ -6,15 +6,16 @@ export function baseOptions(): BaseLayoutProps {
     return {
         nav: {
             title: (
-                <span className="flex items-center gap-2">
-                    <Image
-                        src={(process.env.NEXT_PUBLIC_BASE_PATH || '') + '/icon.webp'}
-                        alt=""
-                        width={25}
-                        height={25}
-                        className="rounded-sm"
-                        unoptimized
-                    />
+                <span className="tuki-wordmark">
+                    <span className="tuki-wordmark-icon">
+                        <Image
+                            src={(process.env.NEXT_PUBLIC_BASE_PATH || '') + '/icon.webp'}
+                            alt=""
+                            width={40}
+                            height={40}
+                            unoptimized
+                        />
+                    </span>
                     {appName}
                 </span>
             ),

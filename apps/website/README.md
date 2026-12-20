@@ -1,6 +1,6 @@
 # Tuki website
 
-The Next.js and Fumadocs application generates the Tuki documentation and compatibility dashboards. Documentation lives in `content/docs`. Shared layouts and report components live in `src`. The site uses system fonts and requires no hosted search service.
+The Next.js and Fumadocs application generates the Tuki documentation and compatibility dashboards. Documentation lives in `content/docs`. Shared layouts and report components live in `src`. The site bundles Geist Sans and Geist Mono locally and requires no hosted search service.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -10,7 +10,9 @@ pnpm --dir apps/website build
 ```
 
 The build writes `out`. Serve that directory with a static host. Set `NEXT_PUBLIC_SITE_URL`
-to the deployed site origin for absolute metadata URLs.
+to the deployed site URL for absolute metadata URLs. Set `NEXT_PUBLIC_BASE_PATH` when
+serving from a subdirectory. The build generates 1200×630 Open Graph images for the
+homepage and each documentation page.
 
 ## Compatibility reports
 

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { Provider } from '@/components/provider';
 import { appDescription, appName } from '@/lib/shared';
 import './global.css';
@@ -5,8 +6,11 @@ import './global.css';
 // Next.js does not add the base path to icon URLs in metadata.
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
-export const metadata = {
-    title: { default: appName, template: `%s | ${appName}` },
+export const metadata: Metadata = {
+    title: {
+        default: `${appName} | JavaScript and TypeScript runtime`,
+        template: `%s | ${appName}`,
+    },
     description: appDescription,
     icons: {
         icon: [
@@ -20,7 +24,14 @@ export const metadata = {
     ...(process.env.NEXT_PUBLIC_SITE_URL
         ? {
               metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL),
-              openGraph: { siteName: appName, images: '/og/image.png' },
+              openGraph: {
+                  siteName: appName,
+                  images: [{ url: '/og/image.png', width: 1200, height: 630, alt: appDescription }],
+              },
+              twitter: {
+                  card: 'summary_large_image',
+                  images: ['/og/image.png'],
+              },
           }
         : {}),
 };

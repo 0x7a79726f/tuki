@@ -23,7 +23,13 @@ function CopyButton({ value }: { value: string }) {
     }
 
     return (
-        <button type="button" className="tuki-copy" onClick={copy} aria-label="Copy code">
+        <button
+            type="button"
+            className="tuki-copy"
+            onClick={copy}
+            aria-label="Copy code"
+            data-status={status}
+        >
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 {status === 'Copied' ? (
                     <path d="M3 8l3 3 7-7" />
