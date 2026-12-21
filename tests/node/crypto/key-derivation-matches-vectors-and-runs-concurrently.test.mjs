@@ -198,4 +198,37 @@ test('key derivation matches vectors and runs concurrently', async () => {
     });
 
     equal(zeroLengthHkdf.message, 'Deriving bits failed');
+
+    throwsLike(() => hkdf('nope', 'key', 'salt', 'info', 16), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hkdf('sha256', 'key', 'salt', 'info', 255 * 32 + 1), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hkdf('sha256', 'key', 'salt', 'info', 0), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hkdf('nope', 'key', 'salt', 'info', 16, 1), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+
+    // Async inputs are copied before hkdf() returns.
+    const mutableKey = Buffer.from('key');
+    const mutableSalt = Buffer.from('salt');
+    const mutableInfo = Buffer.from('info');
+    const expectedSha = Buffer.from(
+        hkdfSync('sha256', mutableKey, mutableSalt, mutableInfo, 16),
+    ).toString('hex');
+    const pendingMd5 = deriveHkdf('md5', mutableKey, mutableSalt, mutableInfo, 16);
+    const pendingSha = deriveHkdf('sha256', mutableKey, mutableSalt, mutableInfo, 16);
+
+    mutableKey.fill(0);
+    mutableSalt.fill(0);
+    mutableInfo.fill(0);
+    equal(Buffer.from(await pendingMd5).toString('hex'), 'edd053d0030729baf813c1e0f0e9941d');
+    equal(Buffer.from(await pendingSha).toString('hex'), expectedSha);
 });

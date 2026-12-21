@@ -25,10 +25,11 @@ use key_ops::{
 use ops::{
     aes_gcm_decrypt, aes_gcm_encrypt, create_hash, create_hmac, digest_async, digest_copy,
     digest_final, digest_length, digest_update, hmac_sign, hmac_verify, key_byte_length,
-    key_derive_hkdf, key_derive_pbkdf2, key_export_jwk, key_export_raw, key_from_bytes,
-    key_from_jwk, key_generate, pbkdf2_async, pbkdf2_sync, prime_check_async, prime_check_sync,
-    prime_generate_async, prime_generate_sync, random_bytes, random_bytes_async, random_fill,
-    random_int, random_uuid, scrypt_async, scrypt_check, scrypt_sync, timing_safe_equal,
+    key_derive_hkdf, key_derive_hkdf_sync, key_derive_pbkdf2, key_export_jwk, key_export_raw,
+    key_from_bytes, key_from_jwk, key_generate, pbkdf2_async, pbkdf2_sync, prime_check_async,
+    prime_check_sync, prime_generate_async, prime_generate_sync, random_bytes, random_bytes_async,
+    random_fill, random_int, random_uuid, scrypt_async, scrypt_check, scrypt_sync,
+    timing_safe_equal,
 };
 use shared::key_register_shared;
 use tuki_core::values::{self, Ctx};
@@ -68,6 +69,7 @@ extension! {
         digest_async,
         key_derive_pbkdf2,
         key_derive_hkdf,
+        key_derive_hkdf_sync,
         key_from_bytes,
         key_from_jwk,
         key_generate,

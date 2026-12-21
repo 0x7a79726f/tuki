@@ -159,4 +159,16 @@ test('hashes and hmacs match published vectors', async () => {
     throwsLike(() => hash('sha256', 'abc', { customization: new Uint8Array([0]) }), {
         code: 'ERR_INVALID_ARG_VALUE',
     });
+    throwsLike(() => hash('sha256', 'abc', { outputLength: 16, customization: 'x' }), {
+        name: 'Error',
+        message: 'Output length 16 is invalid for sha256, which does not support XOF',
+    });
+    const detached = new Uint8Array([0]);
+    const detachedBuffer = detached.buffer;
+
+    structuredClone(detachedBuffer, { transfer: [detachedBuffer] });
+    throwsLike(() => hash('sha256', 'abc', { customization: detached }), {
+        name: 'Error',
+        message: 'Digest options are not supported',
+    });
 });

@@ -111,6 +111,36 @@ test('random apis validate ranges and fill view bounds', async () => {
         batch.add(value);
     }
 
+    const species = Object.getOwnPropertyDescriptor(Uint8Array, Symbol.species);
+    const constructor = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'constructor');
+    let guardedDefault;
+    let guardedFresh;
+
+    try {
+        Object.defineProperty(Uint8Array, Symbol.species, {
+            configurable: true,
+            get() {
+                throw new Error('unexpected species lookup');
+            },
+        });
+        Object.defineProperty(Uint8Array.prototype, 'constructor', {
+            configurable: true,
+            get() {
+                throw new Error('unexpected constructor lookup');
+            },
+        });
+        guardedDefault = randomUUIDv7();
+        guardedFresh = randomUUIDv7({ disableEntropyCache: true });
+    } finally {
+        if (species === undefined) delete Uint8Array[Symbol.species];
+        else Object.defineProperty(Uint8Array, Symbol.species, species);
+        if (constructor === undefined) delete Uint8Array.prototype.constructor;
+        else Object.defineProperty(Uint8Array.prototype, 'constructor', constructor);
+    }
+
+    assert(uuidV7.test(guardedDefault), 'UUIDv7 ignores typed array species');
+    assert(uuidV7.test(guardedFresh), 'UUIDv7 ignores modified constructor');
+
     throwsLike(() => randomUUIDv7(1), { code: 'ERR_INVALID_ARG_TYPE' });
     throwsLike(() => randomUUIDv7({ disableEntropyCache: 1 }), {
         code: 'ERR_INVALID_ARG_TYPE',

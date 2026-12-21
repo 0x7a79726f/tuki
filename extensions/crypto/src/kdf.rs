@@ -57,7 +57,7 @@ pub fn hkdf(
     }
     let mut output = allocate(len)?;
     let result = match algorithm {
-        Algorithm::Md5 => return Err("Unsupported HKDF digest".to_owned()),
+        Algorithm::Md5 => hkdf::Hkdf::<Md5>::new(Some(salt), key).expand(info, &mut output),
         Algorithm::Sha1 => hkdf::Hkdf::<Sha1>::new(Some(salt), key).expand(info, &mut output),
         Algorithm::Sha256 => hkdf::Hkdf::<Sha256>::new(Some(salt), key).expand(info, &mut output),
         Algorithm::Sha384 => hkdf::Hkdf::<Sha384>::new(Some(salt), key).expand(info, &mut output),
@@ -322,5 +322,12 @@ mod hkdf_tests {
         let hex: String = result.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(hex, expected);
         assert!(hkdf(Algorithm::Sha256, &key, &salt, &info, 255 * 32 + 1).is_err());
+    }
+
+    #[test]
+    fn md5_matches_openssl() {
+        let result = hkdf(Algorithm::Md5, b"key", b"salt", b"info", 16).unwrap();
+        let hex: String = result.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(hex, "edd053d0030729baf813c1e0f0e9941d");
     }
 }

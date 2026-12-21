@@ -249,7 +249,7 @@ Callback and promise APIs never block the event loop on large inputs.
 - Random bytes, digests, and HMAC signatures over 16 KiB or less are computed on the
   JavaScript thread. Their promises and callbacks still settle from the event loop, after
   the calling code returns.
-- Larger inputs and every PBKDF2 and scrypt call run on Tokio's blocking pool.
+- Larger inputs and every PBKDF2, scrypt and HKDF call run on Tokio's blocking pool.
 - Each runtime runs at most `min(available_parallelism, 4)` blocking crypto jobs at once.
   Node's libuv pool also defaults to four threads. The limit also bounds the memory held
   by concurrent scrypt calls.

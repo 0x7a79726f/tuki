@@ -422,6 +422,20 @@ record('one-shot hash bad option type', () => {
 record('one-shot hash bad option NUL', () => {
     return crypto.hash('sha256', 'abc', { functionName: 'a\0b' });
 });
+record('one-shot hash output length before options', () => {
+    return crypto.hash('sha256', 'abc', { outputLength: 16, customization: 'x' });
+});
+record('one-shot hash detached customization', () => {
+    const value = new Uint8Array([0]);
+    const buffer = value.buffer;
+
+    structuredClone(buffer, { transfer: [buffer] });
+    try {
+        return crypto.hash('sha256', 'abc', { customization: value });
+    } catch {
+        return 'throws';
+    }
+});
 
 const hkdfIkm = Buffer.alloc(22, 0x0b);
 const hkdfSalt = Buffer.from('000102030405060708090a0b0c', 'hex');
@@ -444,6 +458,12 @@ record('hkdfSync length negative', () => crypto.hkdfSync('sha256', 'k', 's', 'i'
 record('hkdfSync length NaN', () => crypto.hkdfSync('sha256', 'k', 's', 'i', NaN));
 record('hkdf missing callback', () => crypto.hkdf('sha256', 'k', 's', 'i', 16));
 record('hkdf bad ikm missing callback', () => crypto.hkdf('sha256', 1, 's', 'i', 16));
+record('hkdf bad digest missing callback', () => crypto.hkdf('nope', 'k', 's', 'i', 16));
+record('hkdf bad keylen missing callback', () => {
+    return crypto.hkdf('sha256', 'k', 's', 'i', 255 * 32 + 1);
+});
+record('hkdf zero length missing callback', () => crypto.hkdf('sha256', 'k', 's', 'i', 0));
+record('hkdf bad callback bad digest', () => crypto.hkdf('nope', 'k', 's', 'i', 16, 1));
 
 const hmacCryptoKey = await crypto.webcrypto.subtle.generateKey(
     { name: 'HMAC', hash: 'SHA-256' },
@@ -472,3 +492,15 @@ record('randomUUIDv7 shape', () => {
     };
 });
 record('randomUUIDv7 bad option', () => crypto.randomUUIDv7({ disableEntropyCache: 1 }));
+
+await recordAsync('subtle HKDF MD5 rejected', async () => {
+    const key = await crypto.webcrypto.subtle.importKey('raw', Buffer.from('key'), 'HKDF', false, [
+        'deriveBits',
+    ]);
+
+    return crypto.webcrypto.subtle.deriveBits(
+        { name: 'HKDF', hash: 'MD5', salt: Buffer.from('salt'), info: Buffer.from('info') },
+        key,
+        128,
+    );
+});

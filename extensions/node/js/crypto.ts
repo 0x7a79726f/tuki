@@ -6,6 +6,7 @@ import {
     digestLength,
     digestUpdate,
     keyDeriveHkdf,
+    keyDeriveHkdfSync,
     keyFromBytes,
     pbkdf2Async,
     pbkdf2Sync as derivePbkdf2,
@@ -93,7 +94,6 @@ const {
     ArrayBufferByteLength,
     BigIntPrototypeToString,
     DateNow,
-    MathCeil,
     MathClz32,
     MathFloor,
     MathMin,
@@ -111,7 +111,6 @@ const {
     TypedArrayByteLength,
     TypedArrayLength,
     TypedArraySet,
-    TypedArraySubarray,
     TypedArrayTag,
 } = primordials;
 
@@ -370,11 +369,19 @@ export function createHmac(hmac: string, key: unknown, options?: { encoding?: st
 }
 
 function digestOptionBytes(value: unknown, name: string): unknown {
-    const bytes = getArrayBufferOrView(value, name);
+    let bytes: Uint8Array;
+
+    if (typeof value === 'string') {
+        bytes = bufferFrom(value);
+    } else if (ArrayBufferIsView(value) || isArrayBuffer(value)) {
+        bytes = nativeBytes(value, true);
+    } else {
+        throw invalidArgType(name, BINARY_INPUT, value);
+    }
 
     for (let index = 0; index < TypedArrayByteLength(bytes); index++) {
         if (bytes[index] === 0) {
-            const reported = typeof value === 'string' ? fromBytes(bufferFrom(value)) : value;
+            const reported = typeof value === 'string' ? fromBytes(bytes) : value;
 
             throw invalidArgValue(name, reported, 'must not contain NUL bytes');
         }
@@ -449,14 +456,14 @@ export function hash(algorithm: unknown, input: unknown, options?: unknown): Buf
         throw new Error(`Digest method ${algorithm} is not supported`);
     }
 
-    if (functionName !== undefined || customization !== undefined) {
-        throw new Error('Digest options are not supported');
-    }
-
     if (outputLength !== undefined && outputLength !== digestLength(algorithm)) {
         throw new Error(
             `Output length ${outputLength} is invalid for ${algorithm}, which does not support XOF`,
         );
+    }
+
+    if (functionName !== undefined || customization !== undefined) {
+        throw new Error('Digest options are not supported');
     }
 
     const handle = createNativeHash(algorithm);
@@ -816,7 +823,11 @@ function uuidV7RandomBytes(disableEntropyCache: boolean): Uint8Array {
         uuidV7Offset = 0;
     }
 
-    const bytes = TypedArraySubarray(uuidV7Entropy, uuidV7Offset * 16, (uuidV7Offset + 1) * 16);
+    const bytes = new Uint8Array(
+        TypedArrayBuffer(uuidV7Entropy),
+        TypedArrayByteOffset(uuidV7Entropy) + uuidV7Offset * 16,
+        16,
+    );
 
     uuidV7Offset++;
 
@@ -1157,7 +1168,7 @@ interface HkdfArguments {
     length: number;
 }
 
-function checkHkdf(
+function checkHkdfArguments(
     digest: unknown,
     key: unknown,
     salt: unknown,
@@ -1179,12 +1190,6 @@ function checkHkdf(
         throw outOfRange('info', 'must not contain more than 1024 bytes', infoLength);
     }
 
-    checkDigest(digest);
-
-    if (keylen > 255 * digestLength(digest)) {
-        throw codedError(RangeError, 'ERR_CRYPTO_INVALID_KEYLEN', 'Invalid key length');
-    }
-
     return {
         digest,
         key: keyBytes,
@@ -1194,52 +1199,12 @@ function checkHkdf(
     };
 }
 
-function isMd5Digest(digest: string): boolean {
-    const name = StringPrototypeToLowerCase(digest);
+function checkHkdfJob(options: HkdfArguments): void {
+    checkDigest(options.digest);
 
-    return (
-        name === 'md5' ||
-        name === 'rsa-md5' ||
-        name === 'md5withrsaencryption' ||
-        name === 'ssl3-md5'
-    );
-}
-
-function hkdfDerive(options: HkdfArguments): Uint8Array {
-    const hashLength = digestLength(options.digest);
-    const salt =
-        TypedArrayByteLength(options.salt) === 0 ? new Uint8Array(hashLength) : options.salt;
-    const extract = createNativeHmac(options.digest, salt);
-
-    digestUpdate(extract, options.key);
-
-    const prk = digestFinal(extract);
-    const output = new Uint8Array(options.length);
-    const blocks = MathCeil(options.length / hashLength);
-    const counter = new Uint8Array(1);
-    let previous: Uint8Array = new Uint8Array(0);
-    let offset = 0;
-
-    for (let block = 1; block <= blocks; block++) {
-        counter[0] = block;
-
-        const expand = createNativeHmac(options.digest, prk);
-
-        digestUpdate(expand, previous);
-        digestUpdate(expand, options.info);
-        digestUpdate(expand, counter);
-        previous = digestFinal(expand);
-
-        const take = MathMin(hashLength, options.length - offset);
-
-        TypedArraySet(
-            TypedArraySubarray(output, offset, offset + take),
-            TypedArraySubarray(previous, 0, take),
-        );
-        offset += take;
+    if (options.length > 255 * digestLength(options.digest)) {
+        throw codedError(RangeError, 'ERR_CRYPTO_INVALID_KEYLEN', 'Invalid key length');
     }
-
-    return output;
 }
 
 export function hkdfSync(
@@ -1249,13 +1214,21 @@ export function hkdfSync(
     info: unknown,
     length: unknown,
 ): ArrayBuffer {
-    const options = checkHkdf(digest, key, salt, info, length);
+    const options = checkHkdfArguments(digest, key, salt, info, length);
+
+    checkHkdfJob(options);
 
     if (options.length === 0) {
         throw new Error('Deriving bits failed');
     }
 
-    return TypedArrayBuffer(hkdfDerive(options));
+    return keyDeriveHkdfSync(
+        options.digest,
+        keyFromBytes(options.key),
+        options.salt,
+        options.info,
+        options.length,
+    );
 }
 
 export function hkdf(
@@ -1266,33 +1239,16 @@ export function hkdf(
     length: unknown,
     callback: unknown,
 ): void {
-    const options = checkHkdf(digest, key, salt, info, length);
+    const options = checkHkdfArguments(digest, key, salt, info, length);
 
     validateFunction(callback, 'callback');
 
     const done = callback as Function;
 
+    checkHkdfJob(options);
+
     if (options.length === 0) {
         queueNextTick(done, [new Error('Deriving bits failed')]);
-
-        return;
-    }
-
-    // The native HKDF operation rejects MD5, so derive it on the JavaScript thread.
-    if (isMd5Digest(options.digest)) {
-        queueNextTick(() => {
-            let derived: ArrayBuffer;
-
-            try {
-                derived = TypedArrayBuffer(hkdfDerive(options));
-            } catch (error) {
-                done(error);
-
-                return;
-            }
-
-            done(null, derived);
-        });
 
         return;
     }
