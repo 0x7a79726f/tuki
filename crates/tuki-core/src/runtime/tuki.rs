@@ -73,6 +73,7 @@ impl Tuki {
         extensions: Vec<Extension>,
         initial_state: State,
         package_resolution: bool,
+        sloppy_imports: bool,
         random_seed: Option<u64>,
         expose_gc: bool,
     ) -> Result<Self> {
@@ -83,7 +84,11 @@ impl Tuki {
         };
         let registry = Rc::new(Registry::new(core, extensions)?);
         let engine = Engine::new()?;
-        let resolution = Rc::new(ModuleResolution::new(registry, package_resolution)?);
+        let resolution = Rc::new(ModuleResolution::new(
+            registry,
+            package_resolution,
+            sloppy_imports,
+        )?);
         let event_loop = EventLoop::new();
         let source_maps = source_map::new_state();
         let state = Rc::new(initial_state);
@@ -606,6 +611,7 @@ pub struct RuntimeBuilder {
     extensions: Vec<Extension>,
     state: State,
     package_resolution: bool,
+    sloppy_imports: bool,
     random_seed: Option<u64>,
     expose_gc: bool,
 }
@@ -615,6 +621,15 @@ impl RuntimeBuilder {
     /// Relative imports remain available. This is not a filesystem sandbox.
     pub fn package_resolution(mut self, enabled: bool) -> Self {
         self.package_resolution = enabled;
+
+        self
+    }
+
+    /// Resolve missing relative and `file:` imports to TypeScript or JavaScript
+    /// sources, like Deno's `--unstable-sloppy-imports`. Files inside
+    /// `node_modules` keep Node's resolution rules.
+    pub fn sloppy_imports(mut self, enabled: bool) -> Self {
+        self.sloppy_imports = enabled;
 
         self
     }
@@ -648,6 +663,7 @@ impl RuntimeBuilder {
             self.extensions,
             self.state,
             self.package_resolution,
+            self.sloppy_imports,
             self.random_seed,
             self.expose_gc,
         )

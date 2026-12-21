@@ -110,7 +110,9 @@ fn build_worker(
     initial: tuki_workers::WorkerInitialState,
     context: tuki_workers::WorkerContext,
 ) -> Result<Tuki, error::TukiError> {
-    let builder = builder().state(context);
+    let builder = builder()
+        .sloppy_imports(context.sloppy_imports())
+        .state(context);
     #[cfg(feature = "node")]
     let builder = if let Some(initial) = initial {
         let config = initial

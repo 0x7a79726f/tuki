@@ -85,7 +85,9 @@ mapping intrinsics before destroying the runtime. See `apps/website/content/docs
 Package resolution uses `oxc_resolver` with separate import and require configurations.
 Reuse per-runtime resolver and package-scope caches. Resolve registered built-ins and
 check private access before filesystem/package lookup. Package map targets use exact
-files. Ordinary import paths must not search extensions or directory indexes.
+files. Ordinary import paths must not search extensions or directory indexes unless the
+runtime opts in to sloppy imports. Keep sloppy probing in `resolver.rs`, limit it to path
+and `file:` requests outside `node_modules`, and leave package resolution unchanged.
 
 Filesystem module identities are canonical file URLs. Preserve URL queries and fragments
 in identities, but exclude them from filesystem paths. Use `identity.rs` for conversions.

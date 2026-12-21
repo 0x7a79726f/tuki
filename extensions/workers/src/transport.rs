@@ -15,6 +15,7 @@ use tokio::sync::Notify;
 use tuki_core::{
     Tuki,
     error::TukiError,
+    module_loader::resolver,
     op, ops,
     runtime::tuki::InterruptHandle,
     state,
@@ -510,7 +511,16 @@ pub struct WorkerContext {
     peer: Shared,
     locks: LockGroup,
     heap: Arc<HeapRequests>,
+    sloppy_imports: bool,
 }
+
+impl WorkerContext {
+    /// Whether the parent runtime enabled sloppy imports. Workers inherit it.
+    pub fn sloppy_imports(&self) -> bool {
+        self.sloppy_imports
+    }
+}
+
 #[derive(Default)]
 struct Workers {
     id: u32,
@@ -902,6 +912,7 @@ pub fn spawn_worker<'js>(
             .map_err(|_| Error::message("Worker runtime factory is not configured"))
     })?;
     let locks = state::with_state(ctx, |state| Ok(state.get::<LockClient>()?.group()))?;
+    let sloppy_imports = resolver::sloppy_imports(ctx)?;
     let thread_id = NEXT_THREAD
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .map_err(|_| Error::message("Worker thread ID exhausted"))?;
@@ -917,6 +928,7 @@ pub fn spawn_worker<'js>(
         peer: parent.clone(),
         locks,
         heap: Arc::default(),
+        sloppy_imports,
     };
     let control = Arc::new(Control::default());
     let stop = control.clone();

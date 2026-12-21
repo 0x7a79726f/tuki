@@ -126,10 +126,15 @@ pub(crate) struct ModuleResolution {
     pub json_sources: RefCell<HashMap<String, String>>,
     pub commonjs: super::commonjs::CommonJs,
     cwd: PathBuf,
+    sloppy_imports: bool,
 }
 
 impl ModuleResolution {
-    pub fn new(registry: Rc<Registry>, packages: bool) -> std::io::Result<Self> {
+    pub fn new(
+        registry: Rc<Registry>,
+        packages: bool,
+        sloppy_imports: bool,
+    ) -> std::io::Result<Self> {
         Ok(Self {
             registry,
             packages,
@@ -138,7 +143,24 @@ impl ModuleResolution {
             json_sources: RefCell::new(HashMap::new()),
             commonjs: Default::default(),
             cwd: std::env::current_dir()?,
+            sloppy_imports,
         })
+    }
+
+    pub fn sloppy_imports(&self) -> bool {
+        self.sloppy_imports
+    }
+
+    /// The file a missing path import refers to when sloppy imports are enabled.
+    /// Files inside `node_modules` keep Node's resolution rules.
+    fn sloppy_target(&self, referrer: &Path, path: &Path) -> Option<PathBuf> {
+        if !self.sloppy_imports || in_node_modules(referrer) {
+            return None;
+        }
+
+        sloppy_candidates(path)
+            .into_iter()
+            .find(|candidate| candidate.is_file())
     }
 
     /// Release prepared sources that were never executed.
@@ -202,7 +224,7 @@ impl ModuleResolution {
             || Path::new(name).is_absolute();
 
         if mode == ResolveMode::Import && (is_path || identity::is_file_url(name)) {
-            let url = if identity::is_file_url(name) {
+            let mut url = if identity::is_file_url(name) {
                 identity::parse_file_url(name)
             } else {
                 if Path::new(name).is_absolute() && !name.starts_with('/') {
@@ -228,8 +250,15 @@ impl ModuleResolution {
                 }
             }
             .map_err(|cause| error("ERR_INVALID_MODULE_SPECIFIER", cause.to_string()))?;
-            let path = identity::file_path(url.as_str())
+            let mut path = identity::file_path(url.as_str())
                 .map_err(|cause| error("ERR_INVALID_FILE_URL_PATH", cause.to_string()))?;
+            let referrer = identity::file_path(base).unwrap_or_else(|_| self.cwd.clone());
+
+            if let Some(target) = self.sloppy_target(&referrer, &path) {
+                url = sloppy_url(&url, &target)
+                    .map_err(|cause| error("ERR_INVALID_FILE_URL_PATH", cause.to_string()))?;
+                path = target;
+            }
 
             if !metadata && path.is_dir() {
                 return Err(error(
@@ -323,6 +352,20 @@ impl ModuleResolution {
             }
             Err(cause)
         });
+        let result = match result {
+            Err(ResolveError::NotFound(_)) if mode == ResolveMode::Require && is_path => {
+                match self.sloppy_target(&parent, &directory.join(name)) {
+                    Some(target) => {
+                        let url = identity::file_url(&target)
+                            .and_then(|url| identity::canonical_url(url, true));
+
+                        return url.map_err(|cause| error("MODULE_NOT_FOUND", cause.to_string()));
+                    }
+                    None => result,
+                }
+            }
+            result => result,
+        };
         let resolved = match result {
             Ok(resolved) => resolved,
             Err(ResolveError::Builtin {
@@ -433,6 +476,11 @@ impl ModuleResolution {
     }
 }
 
+/// Whether the runtime that owns `ctx` resolves imports sloppily.
+pub fn sloppy_imports(ctx: crate::values::Ctx<'_>) -> crate::values::Result<bool> {
+    Ok(crate::runtime::host::resolution(ctx)?.sloppy_imports())
+}
+
 pub(crate) fn validate_attributes(
     identity: &str,
     keys: &[String],
@@ -467,6 +515,78 @@ pub(crate) fn validate_attributes(
         Some((code, message)) => Err(ResolutionError::new(code, format!("{identity}: {message}"))),
         None => Ok(()),
     }
+}
+
+fn in_node_modules(path: &Path) -> bool {
+    path.components()
+        .any(|component| component.as_os_str() == "node_modules")
+}
+
+/// Paths to try, in order, for a missing file or a directory. This follows Deno's
+/// `--unstable-sloppy-imports` code resolution without JSX and TSX, which Tuki does
+/// not execute. Unlike Deno, extensionless requests also try `.cts`. TypeScript
+/// candidates require runtime TypeScript support.
+fn sloppy_candidates(path: &Path) -> Vec<PathBuf> {
+    const TYPESCRIPT: bool = cfg!(feature = "typescript");
+
+    let is_directory = match std::fs::metadata(path) {
+        Ok(metadata) if metadata.is_file() => return Vec::new(),
+        Ok(metadata) => metadata.is_dir(),
+        Err(_) => false,
+    };
+    let Some(text) = path.to_str() else {
+        return Vec::new();
+    };
+    let mut candidates = Vec::new();
+
+    // A trailing separator names a directory, so only index files can match.
+    if !text.ends_with('/') && !(cfg!(windows) && text.ends_with('\\')) {
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(str::to_ascii_lowercase);
+        let (stem, replacements): (&str, &[&str]) = match extension.as_deref() {
+            Some("js") if TYPESCRIPT => (&text[..text.len() - 3], &[".ts"]),
+            Some("mjs") if TYPESCRIPT => (&text[..text.len() - 4], &[".mts"]),
+            Some("cjs") if TYPESCRIPT => (&text[..text.len() - 4], &[".cts"]),
+            _ if MediaType::from_path(text) != MediaType::Unknown => (text, &[]),
+            _ if TYPESCRIPT => (text, &[".ts", ".js", ".mts", ".mjs", ".cts"]),
+            _ => (text, &[".js", ".mjs"]),
+        };
+
+        candidates.extend(
+            replacements
+                .iter()
+                .map(|extension| PathBuf::from(format!("{stem}{extension}"))),
+        );
+    }
+
+    if is_directory {
+        let indexes: &[&str] = if TYPESCRIPT {
+            &["index.ts", "index.mts", "index.js", "index.mjs"]
+        } else {
+            &["index.js", "index.mjs"]
+        };
+
+        candidates.extend(indexes.iter().map(|index| path.join(index)));
+    }
+
+    candidates
+}
+
+/// The URL of a sloppy import target. It keeps the request's query and fragment.
+fn sloppy_url(
+    request: &tuki_url_native::Url,
+    target: &Path,
+) -> std::io::Result<tuki_url_native::Url> {
+    let target = identity::file_url(target)?;
+    let mut url = request.clone();
+
+    url.set_pathname(Some(target.pathname())).map_err(|_| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid file URL path")
+    })?;
+
+    Ok(url)
 }
 
 fn validate_package_specifier(name: &str) -> std::result::Result<(), String> {

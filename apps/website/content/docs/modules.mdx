@@ -87,11 +87,39 @@ are rejected. Package import redirects to Node built-ins return through the regi
 ownership and visibility checks. A denied private import never falls through to a package.
 Filesystem identities cannot impersonate extension identities.
 
-ESM relative imports and package subpaths require exact files. They do not try `.js`,
+By default, ESM relative imports and package subpaths require exact files. They do not try `.js`,
 `.ts`, or directory indexes. Legacy package roots can use Node's `main` and index behavior.
 Require mode permits its usual `.js`, `.json`, and `.node` searches for ordinary paths.
 Browser fields, `module` fields, TypeScript extension substitution, tsconfig discovery,
 and path aliases are disabled. ESM ignores `NODE_PATH`. Require mode recognizes it.
+
+### Sloppy imports
+
+`tuki --sloppy-imports` resolves relative, absolute, and `file:` requests that do not name
+an existing file, similar to Deno's `--unstable-sloppy-imports`. Embedders enable it with
+`RuntimeBuilder::sloppy_imports(true)`. Worker threads and Web Workers inherit the setting.
+It applies to ESM imports, dynamic `import()`, `import.meta.resolve`, `require()`, and the
+entry file. For example, `import { add } from './math'` loads `math.ts`, and
+`import './utils.js'` loads `utils.ts` when `utils.js` does not exist.
+
+An existing file always wins. Otherwise, Tuki tries these paths in order and uses the
+first file it finds:
+
+| Request             | Candidates                                                               |
+| ------------------- | ------------------------------------------------------------------------ |
+| `./file.js`         | `./file.ts`                                                              |
+| `./file.mjs`        | `./file.mts`                                                             |
+| `./file.cjs`        | `./file.cts`                                                             |
+| `./file`            | `./file.ts`, `./file.js`, `./file.mts`, `./file.mjs`, `./file.cts`       |
+| `./dir` or `./dir/` | `./dir/index.ts`, `./dir/index.mts`, `./dir/index.js`, `./dir/index.mjs` |
+
+Directory index files are tried after the extension candidates. A request ending in `/`
+only tries index files. Queries and fragments stay on the resolved identity. `require()`
+first applies its normal `.js`, `.json`, and `.node` search and uses these candidates only
+when that search fails. Requests from files inside `node_modules` and bare package
+specifiers keep Node's rules. Unlike Deno, Tuki tries `.cts` for requests without an
+extension, and does not try `.tsx` or `.jsx` files, because it does not execute JSX. JavaScript-only builds try only `.js` and `.mjs`
+candidates. Tuki does not print a warning when it uses a candidate.
 
 Explicit `.mjs` and `.mts` files are ESM. Explicit `.cjs` and `.cts` files are CommonJS.
 For `.js` and `.ts`, the nearest applicable `package.json` supplies `"type": "module"`

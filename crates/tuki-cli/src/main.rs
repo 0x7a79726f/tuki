@@ -106,6 +106,10 @@ struct Cli {
     #[arg(long, value_name = "MODULE")]
     import: Vec<String>,
 
+    /// Resolve missing relative imports to .ts, .js, .mts or .mjs files and index files
+    #[arg(long)]
+    sloppy_imports: bool,
+
     /// Restart the script when source files in its directory change
     #[arg(long, conflicts_with_all = ["eval", "print"])]
     watch: bool,
@@ -239,6 +243,7 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
         (cli.trace_deprecation, "--trace-deprecation"),
         (cli.pending_deprecation, "--pending-deprecation"),
         (cli.zero_fill_buffers, "--zero-fill-buffers"),
+        (cli.sloppy_imports, "--sloppy-imports"),
     ] {
         if enabled {
             flags.push(flag.into());
@@ -334,6 +339,7 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
         .state(ProcessChdir)
         .random_seed(cli.random_seed.map(|seed| seed as u64))
         .expose_gc(cli.expose_gc)
+        .sloppy_imports(cli.sloppy_imports)
         .build()
     {
         Ok(tuki) => tuki,

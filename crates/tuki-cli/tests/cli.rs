@@ -446,6 +446,30 @@ fn uncaught_typescript_and_rejection_diagnostics_are_source_mapped() {
     }
 }
 
+#[test]
+fn sloppy_imports_flag_resolves_missing_extensions() {
+    let script = Script::new(
+        "import { value } from './value';\nconsole.log(value, process.execArgv.join());",
+    );
+    fs::write(
+        script.0.with_file_name("value.js"),
+        "export const value = 'value.js';",
+    )
+    .unwrap();
+    let mut sloppy = Command::new(env!("CARGO_BIN_EXE_tuki"));
+    sloppy.arg("--sloppy-imports").arg(&script.0);
+
+    let strict = script.run();
+    let sloppy = execute_command_with_input(sloppy, None);
+
+    assert_eq!(strict.status.code(), Some(1), "{strict:?}");
+    assert!(sloppy.status.success(), "{sloppy:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&sloppy.stdout),
+        "value.js --sloppy-imports\n"
+    );
+}
+
 #[cfg(not(feature = "typescript"))]
 #[test]
 fn javascript_only_cli_reports_disabled_runtime_typescript() {
