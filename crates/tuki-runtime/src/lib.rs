@@ -112,6 +112,7 @@ fn build_worker(
 ) -> Result<Tuki, error::TukiError> {
     let builder = builder()
         .sloppy_imports(context.sloppy_imports())
+        .tsconfig_path(context.tsconfig_path())
         .state(context);
     #[cfg(feature = "node")]
     let builder = if let Some(initial) = initial {

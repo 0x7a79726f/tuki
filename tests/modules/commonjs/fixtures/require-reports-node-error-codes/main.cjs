@@ -26,10 +26,6 @@ equal(
     'ERR_INVALID_ARG_VALUE',
 );
 equal(
-    codeOf(() => require('./component.jsx')),
-    'ERR_UNKNOWN_FILE_EXTENSION',
-);
-equal(
     codeOf(() => require('./addon.node')),
     'ERR_DLOPEN_FAILED',
 );

@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, env, fs, io, path::Path};
+use std::{
+    collections::BTreeMap,
+    env, fs, io,
+    path::{Path, PathBuf},
+};
 
 mod panic;
 mod scripts;
@@ -109,6 +113,10 @@ struct Cli {
     /// Resolve missing relative imports to .ts, .js, .mts or .mjs files and index files
     #[arg(long)]
     sloppy_imports: bool,
+
+    /// Read JSX options from this file instead of ./tsconfig.json or ./jsconfig.json
+    #[arg(long, value_name = "FILE")]
+    tsconfig_path: Option<String>,
 
     /// Restart the script when source files in its directory change
     #[arg(long, conflicts_with_all = ["eval", "print"])]
@@ -232,6 +240,9 @@ fn runtime_args(cli: &Cli, matches: &clap::ArgMatches) -> Vec<String> {
     if let Some(title) = &cli.title {
         flags.push(format!("--title={title}"));
     }
+    if let Some(path) = &cli.tsconfig_path {
+        flags.push(format!("--tsconfig-path={path}"));
+    }
     for (enabled, flag) in [
         (cli.expose_gc, "--expose-gc"),
         (cli.enable_source_maps, "--enable-source-maps"),
@@ -340,6 +351,7 @@ async fn run(cli: &Cli, file_env: &[(String, String)], exec_argv: Vec<String>) -
         .random_seed(cli.random_seed.map(|seed| seed as u64))
         .expose_gc(cli.expose_gc)
         .sloppy_imports(cli.sloppy_imports)
+        .tsconfig_path(cli.tsconfig_path.as_ref().map(PathBuf::from))
         .build()
     {
         Ok(tuki) => tuki,

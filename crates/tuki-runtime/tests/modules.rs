@@ -280,3 +280,222 @@ mod sloppy_imports {
         assert!(error.contains("ERR_MODULE_NOT_FOUND"), "{error}");
     }
 }
+
+#[cfg(feature = "typescript")]
+mod jsx {
+    use super::*;
+
+    /// A JSX runtime package whose elements are readable strings.
+    fn write_runtime(fixture: &Fixture) {
+        fixture.write(
+            "node_modules/test-jsx/package.json",
+            r#"{
+                "exports": {
+                    "./jsx-runtime": "./runtime.mjs",
+                    "./jsx-dev-runtime": "./runtime.mjs"
+                }
+            }"#,
+        );
+        fixture.write(
+            "node_modules/test-jsx/runtime.mjs",
+            r#"
+                export const Fragment = 'Fragment';
+
+                export function jsx(type, props) {
+                    return `automatic:${type}:${props.children ?? ''}`;
+                }
+
+                export function jsxDEV(type, props, key, isStatic, source) {
+                    return `development:${type}:${source.lineNumber}`;
+                }
+
+                export const jsxs = jsx;
+            "#,
+        );
+    }
+
+    async fn run(fixture: &Fixture, tsconfig: &str, code: &str) -> Result<(), String> {
+        tuki_runtime::builder()
+            .sloppy_imports(true)
+            .tsconfig_path(Some(fixture.path(tsconfig)))
+            .build()
+            .unwrap()
+            .execute_main(code, fixture.path("main.mjs").to_str())
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    #[tokio::test]
+    async fn pragmas_select_a_runtime_without_a_project_file() {
+        let fixture = Fixture::new();
+        write_runtime(&fixture);
+        fixture.write(
+            "classic.jsx",
+            r#"
+                /** @jsx h */
+                const h = (type, props, ...children) => `classic:${type}:${children.join('')}`;
+
+                export default <b>{1 + 1}</b>;
+            "#,
+        );
+        fixture.write(
+            "automatic.tsx",
+            r#"
+                // @jsxImportSource test-jsx
+                const label: string = 'text';
+
+                export default <span>{label}</span>;
+            "#,
+        );
+
+        run(
+            &fixture,
+            "missing.json",
+            r#"
+                import classic from './classic.jsx';
+                import automatic from './automatic.tsx';
+
+                if (`${classic} ${automatic}` !== 'classic:b:2 automatic:span:text') {
+                    throw new Error(`Unexpected elements: ${classic} ${automatic}`);
+                }
+            "#,
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn project_files_select_the_runtime() {
+        let fixture = Fixture::new();
+        write_runtime(&fixture);
+        fixture.write(
+            "base.json",
+            r#"{ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "test-jsx" } }"#,
+        );
+        fixture.write(
+            "tsconfig.json",
+            "{\n    // Project files allow comments and trailing commas.\n    \"extends\": \"./base.json\",\n}",
+        );
+        fixture.write(
+            "development.json",
+            r#"{ "compilerOptions": { "jsx": "react-jsxdev", "jsxImportSource": "test-jsx" } }"#,
+        );
+        fixture.write(
+            "classic.json",
+            r#"{ "compilerOptions": { "jsx": "react", "jsxFactory": "h" } }"#,
+        );
+        fixture.write(
+            "view.tsx",
+            "const n: number = 1;\nexport default <i>{n}</i>;",
+        );
+        fixture.write("components/index.jsx", "export default <u />;");
+        fixture.write(
+            "factory.jsx",
+            "const h = (type) => `classic:${type}`;\nexport default <s />;",
+        );
+
+        run(
+            &fixture,
+            "tsconfig.json",
+            r#"
+                import { createRequire } from 'node:module';
+                import view from './view.js';
+                import component from './components';
+
+                const require = createRequire(import.meta.url);
+                const required = require('./view').default;
+                const results = [view, component, required].join();
+
+                if (results !== 'automatic:i:1,automatic:u:,automatic:i:1') {
+                    throw new Error(`Unexpected elements: ${results}`);
+                }
+            "#,
+        )
+        .await
+        .unwrap();
+        run(
+            &fixture,
+            "development.json",
+            r#"
+                import view from './view';
+
+                if (view !== 'development:i:2') {
+                    throw new Error(`Unexpected element: ${view}`);
+                }
+            "#,
+        )
+        .await
+        .unwrap();
+        run(
+            &fixture,
+            "classic.json",
+            r#"
+                import element from './factory';
+
+                if (element !== 'classic:s') {
+                    throw new Error(`Unexpected element: ${element}`);
+                }
+            "#,
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn files_without_a_runtime_need_a_usable_project_file() {
+        let fixture = Fixture::new();
+        fixture.write("view.jsx", "export default <div />;");
+        fixture.write("empty.json", r#"{ "compilerOptions": {} }"#);
+        fixture.write(
+            "preserve.json",
+            r#"{ "compilerOptions": { "jsx": "preserve" } }"#,
+        );
+        let code = "import './view.jsx';";
+
+        let missing = run(&fixture, "missing.json", code).await.unwrap_err();
+        let empty = run(&fixture, "empty.json", code).await.unwrap_err();
+        let preserve = run(&fixture, "preserve.json", code).await.unwrap_err();
+
+        assert!(missing.contains("Cannot find project file"), "{missing}");
+        assert!(missing.contains("missing.json"), "{missing}");
+        assert!(empty.contains("compilerOptions.jsx"), "{empty}");
+        assert!(empty.contains("@jsxImportSource"), "{empty}");
+        assert!(preserve.contains("\"preserve\" cannot run"), "{preserve}");
+    }
+
+    #[tokio::test]
+    async fn workers_inherit_the_project_file() {
+        let fixture = Fixture::new();
+        write_runtime(&fixture);
+        fixture.write(
+            "project.json",
+            r#"{ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "test-jsx" } }"#,
+        );
+        fixture.write(
+            "worker.jsx",
+            r#"
+                import { parentPort } from 'node:worker_threads';
+
+                parentPort.postMessage(<p />);
+            "#,
+        );
+
+        run(
+            &fixture,
+            "project.json",
+            r#"
+                import { Worker } from 'node:worker_threads';
+                import { once } from 'node:events';
+
+                const worker = new Worker(new URL('./worker.jsx', import.meta.url));
+                const [message] = await once(worker, 'message');
+
+                if (message !== 'automatic:p:') {
+                    throw new Error(`Unexpected worker message: ${message}`);
+                }
+            "#,
+        )
+        .await
+        .unwrap();
+    }
+}

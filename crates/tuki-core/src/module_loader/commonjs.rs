@@ -286,10 +286,16 @@ pub(crate) fn load<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Object<'js>> {
 
             return Ok(descriptor);
         }
-        MediaType::TypeScriptDeclaration | MediaType::Jsx | MediaType::Tsx => {
+        MediaType::TypeScriptDeclaration => {
             let message = analysis.validate().err().unwrap_or_default();
 
             return Err(source::validation_error(identity, message).into());
+        }
+        // JSX and TSX files are always ES modules, which require() loads as such.
+        MediaType::Jsx | MediaType::Tsx => {
+            descriptor.define("kind", "esm")?;
+
+            return Ok(descriptor);
         }
         MediaType::JavaScript | MediaType::TypeScript => {}
         // Node runs files with other extensions as CommonJS JavaScript.

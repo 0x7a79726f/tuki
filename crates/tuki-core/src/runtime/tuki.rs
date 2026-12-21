@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex},
 };
@@ -74,6 +75,7 @@ impl Tuki {
         initial_state: State,
         package_resolution: bool,
         sloppy_imports: bool,
+        tsconfig_path: Option<PathBuf>,
         random_seed: Option<u64>,
         expose_gc: bool,
     ) -> Result<Self> {
@@ -88,6 +90,7 @@ impl Tuki {
             registry,
             package_resolution,
             sloppy_imports,
+            tsconfig_path,
         )?);
         let event_loop = EventLoop::new();
         let source_maps = source_map::new_state();
@@ -612,6 +615,7 @@ pub struct RuntimeBuilder {
     state: State,
     package_resolution: bool,
     sloppy_imports: bool,
+    tsconfig_path: Option<PathBuf>,
     random_seed: Option<u64>,
     expose_gc: bool,
 }
@@ -630,6 +634,16 @@ impl RuntimeBuilder {
     /// `node_modules` keep Node's resolution rules.
     pub fn sloppy_imports(mut self, enabled: bool) -> Self {
         self.sloppy_imports = enabled;
+
+        self
+    }
+
+    /// Read JSX options from this TypeScript or JavaScript project file instead of
+    /// `tsconfig.json` or `jsconfig.json` in the working directory. A relative path
+    /// is relative to the working directory. Files with a JSX runtime pragma do not
+    /// need a project file.
+    pub fn tsconfig_path(mut self, path: Option<PathBuf>) -> Self {
+        self.tsconfig_path = path;
 
         self
     }
@@ -664,6 +678,7 @@ impl RuntimeBuilder {
             self.state,
             self.package_resolution,
             self.sloppy_imports,
+            self.tsconfig_path,
             self.random_seed,
             self.expose_gc,
         )

@@ -134,5 +134,7 @@ the native frame they call. Classify frames by CallSite file name, never by func
 or formatted text. Custom `Error.prepareStackTrace` hooks receive every frame.
 
 Remote HTTP imports, YAML execution, ESM native addon loading, asynchronous `module.register()` hooks and runtime TypeScript type checking are unsupported. WebAssembly ES module imports, CommonJS Node-API addons and synchronous `module.registerHooks()` are supported within their documented limits. Preserve private built-in access checks when hooks redirect a request. Do not select JSX or decorator semantics
-implicitly. The Oxc API used here does not read tsconfig files. Do not add a separate
-configuration/resolution system without a concrete request.
+implicitly. JSX options come from a runtime pragma in the file or from the JSX compiler
+options of one project file per runtime, loaded through `oxc_resolver` on first use. Read no
+other compiler options and do not add a separate configuration system without a concrete
+request.

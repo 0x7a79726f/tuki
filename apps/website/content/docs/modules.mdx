@@ -37,7 +37,7 @@ module imports.
 | `.mts`                      | TypeScript              | ESM with runtime TypeScript enabled                                |
 | `.cjs`                      | JavaScript              | CommonJS                                                           |
 | `.cts`                      | TypeScript              | CommonJS with runtime TypeScript enabled                           |
-| `.jsx`, `.tsx`              | JSX, TSX                | Recognized, but JSX execution is unsupported                       |
+| `.jsx`, `.tsx`              | JSX, TSX                | ESM with runtime TypeScript and a [JSX runtime](#jsx-and-tsx)      |
 | `.d.ts`, `.d.mts`, `.d.cts` | TypeScript declarations | Never executable                                                   |
 | `.json`                     | JSON                    | Default export with `type: 'json'` import attribute                |
 | `.yaml`, `.yml`             | YAML                    | Recognized but not executable                                      |
@@ -49,6 +49,59 @@ Extension detection is case-insensitive and checks declaration suffixes first.
 The analysis layer can consume known MIME types, including MIME parameters.
 Content-Type can select the language without changing an explicit `.cjs`/`.cts`
 CommonJS format. Filesystem modules currently have no MIME metadata.
+
+### JSX and TSX
+
+Tuki compiles `.jsx` and `.tsx` files to JavaScript before running them, but it does not
+choose a JSX runtime such as React or Preact for you. Each file gets its runtime from a
+pragma comment at the top of the file, or from the JSX options in a TypeScript or
+JavaScript project file.
+
+A pragma comment before the first statement is enough on its own:
+
+```tsx
+/** @jsxImportSource preact */
+export const App = () => <h1>Hello</h1>;
+```
+
+`@jsxImportSource preact` uses the automatic runtime and imports `preact/jsx-runtime`.
+`@jsx h` uses the classic runtime and compiles elements to `h(...)` calls. `@jsxRuntime
+classic` or `@jsxRuntime automatic` selects a runtime with React's defaults, and
+`@jsxFrag` sets the classic fragment component. A file with one of the first three
+pragmas does not read any project file.
+
+Other files use `compilerOptions` from `tsconfig.json` in the working directory, or
+`jsconfig.json` when there is no `tsconfig.json`. `tuki --tsconfig-path=FILE` selects a
+different file, relative to the working directory. Embedders use
+`RuntimeBuilder::tsconfig_path`. Workers inherit an explicitly selected file.
+
+```json
+{
+    "compilerOptions": {
+        "jsx": "react-jsx",
+        "jsxImportSource": "preact"
+    }
+}
+```
+
+| `jsx`          | Result                                                                     |
+| -------------- | -------------------------------------------------------------------------- |
+| `react`        | Classic runtime. `jsxFactory` and `jsxFragmentFactory` replace the factory |
+| `react-jsx`    | Automatic runtime that imports `jsxImportSource/jsx-runtime`               |
+| `react-jsxdev` | Automatic development runtime with `jsx-dev-runtime` and source locations  |
+| `preserve`     | Error, because LibJS cannot run JSX                                        |
+| `react-native` | Error, because LibJS cannot run JSX                                        |
+
+`jsxImportSource` defaults to `react`, and the classic factory defaults to
+`React.createElement`. Project files may contain comments and trailing commas, and
+`extends` is followed. Tuki reads the file once per runtime, on the first JSX file that
+needs it, and reads no other compiler options. A `@jsxFrag` pragma overrides the project
+file's fragment factory for that file.
+
+Loading a JSX file fails when it has no runtime pragma and the project file is missing,
+does not set `compilerOptions.jsx`, or uses a mode that cannot run. JSX and TSX files are
+always ES modules. `require()` loads them like other ES modules. JavaScript-only builds
+cannot run them.
 
 Private modules use the owning extension and explicit grants on direct dependencies.
 Core intrinsics are accessible from installed extensions.
@@ -105,21 +158,21 @@ entry file. For example, `import { add } from './math'` loads `math.ts`, and
 An existing file always wins. Otherwise, Tuki tries these paths in order and uses the
 first file it finds:
 
-| Request             | Candidates                                                               |
-| ------------------- | ------------------------------------------------------------------------ |
-| `./file.js`         | `./file.ts`                                                              |
-| `./file.mjs`        | `./file.mts`                                                             |
-| `./file.cjs`        | `./file.cts`                                                             |
-| `./file`            | `./file.ts`, `./file.js`, `./file.mts`, `./file.mjs`, `./file.cts`       |
-| `./dir` or `./dir/` | `./dir/index.ts`, `./dir/index.mts`, `./dir/index.js`, `./dir/index.mjs` |
+| Request             | Candidates                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| `./file.js`         | `./file.ts`, `./file.tsx`                                                                      |
+| `./file.jsx`        | `./file.tsx`                                                                                   |
+| `./file.mjs`        | `./file.mts`                                                                                   |
+| `./file.cjs`        | `./file.cts`                                                                                   |
+| `./file`            | `./file.ts`, `./file.js`, `./file.tsx`, `./file.jsx`, `./file.mts`, `./file.mjs`, `./file.cts` |
+| `./dir` or `./dir/` | `index.ts`, `index.mts`, `index.tsx`, `index.js`, `index.mjs`, `index.jsx` in `./dir`          |
 
 Directory index files are tried after the extension candidates. A request ending in `/`
 only tries index files. Queries and fragments stay on the resolved identity. `require()`
 first applies its normal `.js`, `.json`, and `.node` search and uses these candidates only
 when that search fails. Requests from files inside `node_modules` and bare package
-specifiers keep Node's rules. Unlike Deno, Tuki tries `.cts` for requests without an
-extension, and does not try `.tsx` or `.jsx` files, because it does not execute JSX. JavaScript-only builds try only `.js` and `.mjs`
-candidates. Tuki does not print a warning when it uses a candidate.
+specifiers keep Node's rules. Unlike Deno, Tuki also tries `.cts` for requests without
+an extension. JavaScript-only builds try only `.js` and `.mjs` candidates. Tuki does not print a warning when it uses a candidate.
 
 Explicit `.mjs` and `.mts` files are ESM. Explicit `.cjs` and `.cts` files are CommonJS.
 For `.js` and `.ts`, the nearest applicable `package.json` supplies `"type": "module"`
@@ -335,7 +388,7 @@ Some exports exist so that code written for Node loads, but they do not have Nod
 
 Errors carry Node's codes: `MODULE_NOT_FOUND` with a require stack, `ERR_INVALID_ARG_TYPE`,
 `ERR_INVALID_ARG_VALUE`, `ERR_REQUIRE_ASYNC_MODULE`, `ERR_REQUIRE_CYCLE_MODULE`,
-`ERR_UNKNOWN_FILE_EXTENSION` for JSX, TSX, and declaration files. Native addon loading requires the Node-API extension.
+`ERR_UNKNOWN_FILE_EXTENSION` for declaration files. Native addon loading requires the Node-API extension.
 
 #### Source maps
 
@@ -439,7 +492,7 @@ Local untyped files without wrapper references default to ESM for compatibility 
 existing Tuki applications. Node treats them as CommonJS. Format detection uses Oxc's
 grammar, so it can accept syntax LibJS later rejects. TypeScript
 under `node_modules` is supported by Tuki when runtime transpilation is enabled. Node's
-own TypeScript loader has different restrictions. Tuki does not read JSX or decorator configuration from TypeScript project files.
+own TypeScript loader has different restrictions. Tuki reads only the JSX options from TypeScript project files. It ignores decorator options.
 
 `import.meta.resolve` currently requires package targets to exist. Node can return a
 missing exported target URL. Nonexistent relative targets do match Node's behavior.
@@ -483,13 +536,9 @@ Decorators are rejected explicitly because no decorator semantics have been
 selected and Oxc's default would preserve syntax LibJS cannot execute.
 Transforms that would inject the unavailable Oxc helper package are also rejected.
 
-The internal transpiler accepts explicit JSX options, including a tested classic
-factory other than React. Runtime JSX/TSX execution is deliberately unavailable
-until there is an explicit user-facing configuration. There is no implicit JSX
-runtime or React dependency.
-
-The Oxc APIs used here accept programmatic options, not a native tsconfig file
-reader. Tuki does not discover `tsconfig.json` or resolve `paths` aliases.
+The transpiler requires explicit JSX options. The runtime builds them from pragmas or
+a project file, as described in [JSX and TSX](#jsx-and-tsx). There is no implicit JSX
+runtime or React dependency. Tuki does not resolve tsconfig `paths` aliases.
 
 ```sh
 # Default: runtime TypeScript support enabled.
@@ -625,8 +674,8 @@ Limitations:
   at an argument rather than the start of an expression.
 - Linked source maps are supported, but chained-map composition is not. See
   [source maps](#source-maps) for discovery and CLI options.
-- There is no TypeScript type checking, persistent transpilation cache, JSX runtime
-  configuration, HTTP loading, or YAML execution.
+- There is no TypeScript type checking, persistent transpilation cache, HTTP loading, or
+  YAML execution.
 - CommonJS wrappers share their first line with the wrapper header. The built-in
   formatter subtracts the header width from first-line columns.
 

@@ -52,6 +52,7 @@ tuki --env-file=.env application.mjs
 tuki --require ./setup.cjs --import ./setup.mjs application.mjs
 tuki --watch application.mjs
 tuki --sloppy-imports application.ts
+tuki --tsconfig-path=tsconfig.app.json application.tsx
 tuki run build
 tuki --help
 tuki --version # or -v
@@ -73,7 +74,8 @@ TypeScript.
 Arguments after the file appear in `process.argv.slice(2)`. Pass `--jitless` before the
 file to disable both the LibJS and LibWasm JITs. `--sloppy-imports` lets relative imports omit
 file extensions or use `.js` for `.ts` files. See
-[sloppy imports](/docs/modules#sloppy-imports). Tuki does not accept every Node.js
+[sloppy imports](/docs/modules#sloppy-imports). `--tsconfig-path` selects the project file
+that JSX options come from. See [JSX and TSX](/docs/modules#jsx-and-tsx). Tuki does not accept every Node.js
 runtime flag.
 
 `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies the

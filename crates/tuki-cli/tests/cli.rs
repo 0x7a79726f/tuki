@@ -470,6 +470,81 @@ fn sloppy_imports_flag_resolves_missing_extensions() {
     );
 }
 
+#[cfg(feature = "typescript")]
+#[test]
+fn jsx_options_come_from_the_working_directory_or_tsconfig_path() {
+    let script =
+        Script::new("import view from './view.jsx';\nconsole.log(view, process.execArgv.join());");
+    let directory = script.0.parent().unwrap();
+    fs::write(
+        directory.join("view.jsx"),
+        "const h = (type) => `h:${type}`;\nconst f = (type) => `f:${type}`;\nexport default <a />;",
+    )
+    .unwrap();
+    fs::write(
+        directory.join("jsconfig.json"),
+        r#"{ "compilerOptions": { "jsx": "react", "jsxFactory": "f" } }"#,
+    )
+    .unwrap();
+    fs::write(
+        directory.join("tsconfig.json"),
+        r#"{ "compilerOptions": { "jsx": "react", "jsxFactory": "h" } }"#,
+    )
+    .unwrap();
+    let mut default = Command::new(env!("CARGO_BIN_EXE_tuki"));
+    default.current_dir(directory).arg(&script.0);
+    let mut explicit = Command::new(env!("CARGO_BIN_EXE_tuki"));
+    explicit
+        .current_dir(directory)
+        .args(["--tsconfig-path", "jsconfig.json"])
+        .arg(&script.0);
+
+    let default = execute_command_with_input(default, None);
+    let explicit = execute_command_with_input(explicit, None);
+
+    assert!(default.status.success(), "{default:?}");
+    assert_eq!(String::from_utf8_lossy(&default.stdout), "h:a \n");
+    assert!(explicit.status.success(), "{explicit:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&explicit.stdout),
+        "f:a --tsconfig-path=jsconfig.json\n"
+    );
+}
+
+#[cfg(feature = "typescript")]
+#[test]
+fn jsx_without_a_runtime_or_project_file_fails() {
+    let script = Script::with_extension("export default <a />;", "jsx");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tuki"));
+    command
+        .current_dir(script.0.parent().unwrap())
+        .arg(&script.0);
+
+    let output = execute_command_with_input(command, None);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        stderr.contains("tsconfig.json or jsconfig.json"),
+        "{stderr}"
+    );
+}
+
+#[cfg(not(feature = "typescript"))]
+#[test]
+fn javascript_only_cli_reports_disabled_jsx() {
+    let script = Script::with_extension("/** @jsx h */\nconst h = () => 1;\n<a />;", "jsx");
+
+    let output = script.run();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr.contains("Runtime TypeScript support is disabled"),
+        "{stderr}"
+    );
+}
+
 #[cfg(not(feature = "typescript"))]
 #[test]
 fn javascript_only_cli_reports_disabled_runtime_typescript() {

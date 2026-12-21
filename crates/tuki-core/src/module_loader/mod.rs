@@ -5,6 +5,8 @@ pub(crate) mod evaluation;
 pub(crate) mod hooks;
 pub mod identity;
 mod json;
+#[cfg(feature = "typescript")]
+mod jsx;
 pub(crate) mod lazy;
 pub mod loader;
 pub mod registry;

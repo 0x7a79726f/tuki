@@ -350,7 +350,7 @@
     "file": "tests/modules/commonjs/fixtures/require-reports-node-error-codes/main.cjs",
     "complete": true,
     "runtimes": ["tuki"],
-    "expectedAssertions": 7
+    "expectedAssertions": 6
   },
   {
     "id": "modules/commonjs/typescript-commonjs-supports-import-equals-and-export-assignment",

@@ -258,4 +258,7 @@ pub fn transpile(
 }
 
 pub mod build;
+mod pragma;
 pub mod strip;
+
+pub use pragma::jsx_pragma_runtime;

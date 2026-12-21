@@ -152,9 +152,14 @@ impl ModuleAnalysis {
         }
 
         match self.media_type {
-            MediaType::JavaScript | MediaType::TypeScript | MediaType::Json => Ok(()),
-            MediaType::Jsx | MediaType::Tsx => Err("JSX/TSX execution requires explicit JSX runtime configuration and is not supported yet".into()),
-            media => Err(format!("ERR_UNKNOWN_FILE_EXTENSION: Unsupported module media type: {media:?}")),
+            MediaType::JavaScript
+            | MediaType::TypeScript
+            | MediaType::Jsx
+            | MediaType::Tsx
+            | MediaType::Json => Ok(()),
+            media => Err(format!(
+                "ERR_UNKNOWN_FILE_EXTENSION: Unsupported module media type: {media:?}"
+            )),
         }
     }
 }

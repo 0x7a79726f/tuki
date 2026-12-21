@@ -170,8 +170,6 @@ fn recognized_unsupported_modules_are_rejected_explicitly() {
     for (identity, message) in [
         ("file.d.ts", "declaration"),
         ("file.d.cts", "declaration"),
-        ("file.jsx", "JSX"),
-        ("file.tsx", "JSX"),
         ("file.yaml", "Yaml"),
         ("file.txt", "Text"),
         ("file.wasm", "WebAssembly"),
@@ -179,6 +177,16 @@ fn recognized_unsupported_modules_are_rejected_explicitly() {
         let error = ModuleAnalysis::new(identity, None).validate().unwrap_err();
 
         assert!(error.contains(message), "{identity}: {error}");
+    }
+}
+
+#[test]
+fn jsx_sources_are_accepted() {
+    for identity in ["file.jsx", "file.tsx"] {
+        let analysis = ModuleAnalysis::new(identity, None);
+
+        assert_eq!(analysis.format, ModuleFormat::Esm, "{identity}");
+        assert!(analysis.validate().is_ok(), "{identity}");
     }
 }
 

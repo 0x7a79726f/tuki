@@ -127,6 +127,9 @@ pub(crate) struct ModuleResolution {
     pub commonjs: super::commonjs::CommonJs,
     cwd: PathBuf,
     sloppy_imports: bool,
+    tsconfig_path: Option<PathBuf>,
+    #[cfg(feature = "typescript")]
+    project_jsx: OnceCell<std::result::Result<tuki_transpiler::JsxTransformOptions, String>>,
 }
 
 impl ModuleResolution {
@@ -134,7 +137,10 @@ impl ModuleResolution {
         registry: Rc<Registry>,
         packages: bool,
         sloppy_imports: bool,
+        tsconfig_path: Option<PathBuf>,
     ) -> std::io::Result<Self> {
+        let cwd = std::env::current_dir()?;
+
         Ok(Self {
             registry,
             packages,
@@ -142,13 +148,63 @@ impl ModuleResolution {
             scopes: RefCell::new(HashMap::new()),
             json_sources: RefCell::new(HashMap::new()),
             commonjs: Default::default(),
-            cwd: std::env::current_dir()?,
+            tsconfig_path: tsconfig_path.map(|path| cwd.join(path)),
+            cwd,
             sloppy_imports,
+            #[cfg(feature = "typescript")]
+            project_jsx: OnceCell::new(),
         })
     }
 
     pub fn sloppy_imports(&self) -> bool {
         self.sloppy_imports
+    }
+
+    /// The project file selected with `RuntimeBuilder::tsconfig_path`, if any.
+    pub fn tsconfig_path(&self) -> Option<&Path> {
+        self.tsconfig_path.as_deref()
+    }
+
+    /// JSX options for files without a runtime pragma. They come from the selected
+    /// project file, or from `tsconfig.json` or `jsconfig.json` in the working
+    /// directory. The file is read once, on first use.
+    #[cfg(feature = "typescript")]
+    pub(crate) fn project_jsx_options(
+        &self,
+    ) -> std::result::Result<tuki_transpiler::JsxTransformOptions, String> {
+        self.project_jsx
+            .get_or_init(|| {
+                let path = self.project_file()?;
+                let config = self
+                    .resolvers
+                    .get_or_init(PackageResolvers::new)
+                    .import
+                    .resolve_tsconfig(&path)
+                    .map_err(|cause| project_file_error(&path, cause))?;
+
+                super::jsx::project_options(&config.path, &config.compiler_options)
+            })
+            .clone()
+    }
+
+    #[cfg(feature = "typescript")]
+    fn project_file(&self) -> std::result::Result<PathBuf, String> {
+        if let Some(path) = &self.tsconfig_path {
+            return Ok(path.clone());
+        }
+
+        ["tsconfig.json", "jsconfig.json"]
+            .into_iter()
+            .map(|name| self.cwd.join(name))
+            .find(|path| path.is_file())
+            .ok_or_else(|| {
+                format!(
+                    "JSX requires a @jsxImportSource, @jsx or @jsxRuntime pragma, or \
+                     compilerOptions.jsx in tsconfig.json or jsconfig.json, and {} has neither \
+                     file",
+                    self.cwd.display()
+                )
+            })
     }
 
     /// The file a missing path import refers to when sloppy imports are enabled.
@@ -481,6 +537,14 @@ pub fn sloppy_imports(ctx: crate::values::Ctx<'_>) -> crate::values::Result<bool
     Ok(crate::runtime::host::resolution(ctx)?.sloppy_imports())
 }
 
+/// The project file that the runtime owning `ctx` reads JSX options from, when one
+/// was selected explicitly.
+pub fn tsconfig_path(ctx: crate::values::Ctx<'_>) -> crate::values::Result<Option<PathBuf>> {
+    Ok(crate::runtime::host::resolution(ctx)?
+        .tsconfig_path()
+        .map(Path::to_path_buf))
+}
+
 pub(crate) fn validate_attributes(
     identity: &str,
     keys: &[String],
@@ -517,15 +581,31 @@ pub(crate) fn validate_attributes(
     }
 }
 
+#[cfg(feature = "typescript")]
+fn project_file_error(path: &Path, error: ResolveError) -> String {
+    match error {
+        ResolveError::TsconfigNotFound(missing) => {
+            format!("Cannot find project file {}", missing.display())
+        }
+        ResolveError::Json(error) => format!(
+            "{}:{}:{}: {}",
+            error.path.display(),
+            error.line,
+            error.column,
+            error.message
+        ),
+        error => format!("{}: {error}", path.display()),
+    }
+}
+
 fn in_node_modules(path: &Path) -> bool {
     path.components()
         .any(|component| component.as_os_str() == "node_modules")
 }
 
 /// Paths to try, in order, for a missing file or a directory. This follows Deno's
-/// `--unstable-sloppy-imports` code resolution without JSX and TSX, which Tuki does
-/// not execute. Unlike Deno, extensionless requests also try `.cts`. TypeScript
-/// candidates require runtime TypeScript support.
+/// `--unstable-sloppy-imports` code resolution, except that extensionless requests
+/// also try `.cts`. TypeScript and JSX candidates require runtime TypeScript support.
 fn sloppy_candidates(path: &Path) -> Vec<PathBuf> {
     const TYPESCRIPT: bool = cfg!(feature = "typescript");
 
@@ -546,11 +626,15 @@ fn sloppy_candidates(path: &Path) -> Vec<PathBuf> {
             .and_then(|extension| extension.to_str())
             .map(str::to_ascii_lowercase);
         let (stem, replacements): (&str, &[&str]) = match extension.as_deref() {
-            Some("js") if TYPESCRIPT => (&text[..text.len() - 3], &[".ts"]),
+            Some("js") if TYPESCRIPT => (&text[..text.len() - 3], &[".ts", ".tsx"]),
+            Some("jsx") if TYPESCRIPT => (&text[..text.len() - 4], &[".tsx"]),
             Some("mjs") if TYPESCRIPT => (&text[..text.len() - 4], &[".mts"]),
             Some("cjs") if TYPESCRIPT => (&text[..text.len() - 4], &[".cts"]),
             _ if MediaType::from_path(text) != MediaType::Unknown => (text, &[]),
-            _ if TYPESCRIPT => (text, &[".ts", ".js", ".mts", ".mjs", ".cts"]),
+            _ if TYPESCRIPT => (
+                text,
+                &[".ts", ".js", ".tsx", ".jsx", ".mts", ".mjs", ".cts"],
+            ),
             _ => (text, &[".js", ".mjs"]),
         };
 
@@ -563,7 +647,14 @@ fn sloppy_candidates(path: &Path) -> Vec<PathBuf> {
 
     if is_directory {
         let indexes: &[&str] = if TYPESCRIPT {
-            &["index.ts", "index.mts", "index.js", "index.mjs"]
+            &[
+                "index.ts",
+                "index.mts",
+                "index.tsx",
+                "index.js",
+                "index.mjs",
+                "index.jsx",
+            ]
         } else {
             &["index.js", "index.mjs"]
         };

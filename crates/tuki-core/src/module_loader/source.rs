@@ -179,7 +179,7 @@ pub(crate) fn detect_format(identity: &str, analysis: ModuleAnalysis, text: &str
     }
 }
 
-/// Run the TypeScript transform when the media type requires it.
+/// Run the TypeScript or JSX transform when the media type requires it.
 pub(crate) fn javascript<'a>(
     ctx: Ctx<'_>,
     identity: &str,
@@ -195,7 +195,30 @@ pub(crate) fn javascript<'a>(
 
     #[cfg(feature = "typescript")]
     {
+        use super::analysis::Transformation;
+        use tuki_transpiler::SourceLanguage;
+
+        let language = match analysis.transformation {
+            Transformation::Jsx => SourceLanguage::Jsx,
+            Transformation::TypeScriptJsx => SourceLanguage::Tsx,
+            _ => SourceLanguage::TypeScript,
+        };
+        // A runtime pragma in the file takes precedence over project configuration,
+        // which is then not read at all.
+        let jsx = match language {
+            SourceLanguage::TypeScript => None,
+            SourceLanguage::Jsx | SourceLanguage::Tsx => {
+                Some(match tuki_transpiler::jsx_pragma_runtime(&text) {
+                    Some(runtime) => super::jsx::pragma_options(runtime),
+                    None => host::resolution(ctx)?
+                        .project_jsx_options()
+                        .map_err(loading_error)?,
+                })
+            }
+        };
         let options = tuki_transpiler::TranspileOptions {
+            language,
+            jsx,
             commonjs,
             ..Default::default()
         };
