@@ -49,7 +49,58 @@ try {
         [IO.File]::Move($replacement, $destination)
     }
     Write-Host "Installed Tuki $Version to $destination"
-    if (($env:Path -split ';') -notcontains $bin) { Write-Host "Add $bin to your user PATH." }
 } finally {
     Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+}
+
+function Test-PathEntry([string]$PathValue, [string]$Directory) {
+    $wanted = $Directory.TrimEnd('\')
+    foreach ($entry in ($PathValue -split ';')) {
+        if ([Environment]::ExpandEnvironmentVariables($entry).TrimEnd('\') -ieq $wanted) { return $true }
+    }
+    return $false
+}
+
+# Add the directory to the user PATH in the registry, as Windows stores it. Reading the
+# value unexpanded and keeping its kind preserves entries such as %USERPROFILE%\bin, which
+# [Environment]::SetEnvironmentVariable would expand permanently.
+function Add-UserPath([string]$Directory) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    try {
+        $current = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if (Test-PathEntry $current $Directory) { return $false }
+        $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+        if ($current) { $kind = $key.GetValueKind('Path') }
+        $updated = if ($current) { $current.TrimEnd(';') + ';' + $Directory } else { $Directory }
+        $key.SetValue('Path', $updated, $kind)
+    } finally { $key.Dispose() }
+
+    # Tell Explorer and other running programs to reload the environment, so that new
+    # terminals see the change without signing out.
+    if (-not ('Tuki.Environment' -as [type])) {
+        Add-Type -Namespace Tuki -Name Environment -MemberDefinition @'
+[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+    }
+    $result = [UIntPtr]::Zero
+    # HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG, 5 seconds.
+    [Tuki.Environment]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result) | Out-Null
+    return $true
+}
+
+$bin = [IO.Path]::GetFullPath($bin)
+$windows = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+if (Test-PathEntry $env:Path $bin) {
+    # Already available.
+} elseif ($env:TUKI_NO_MODIFY_PATH -eq '1' -or $env:CI -eq 'true' -or $env:GITHUB_ACTIONS -eq 'true' -or -not $windows) {
+    Write-Host "Add $bin to your PATH to run tuki."
+} else {
+    try {
+        if (Add-UserPath $bin) { Write-Host "Added $bin to your user PATH." }
+        $env:Path = $env:Path.TrimEnd(';') + ';' + $bin
+        Write-Host 'Tuki is available in this terminal and in new terminals.'
+    } catch {
+        Write-Host "Tuki is installed. Add $bin to your user PATH manually."
+    }
 }

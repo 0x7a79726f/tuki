@@ -30,8 +30,15 @@ Invoke-WebRequest https://tuki.js.org/install.ps1 -OutFile install.ps1
 
 The default prefix is ~/.tuki (on Windows, the user profile's .tuki directory).
 Set `TUKI_INSTALL` to override it. The executable is installed in the bin subdirectory.
-Add that directory to PATH if the installer asks. Both installers verify SHA-256 and
-check the staged executable's version before replacing an existing installation.
+Both installers verify SHA-256 and check the staged executable's version before replacing
+an existing installation.
+
+The installers add the bin directory to PATH. On macOS and Linux, `install.sh` adds a line
+to the startup file of your shell (bash, zsh, fish or sh), so new terminals find `tuki`. On
+Windows, `install.ps1` adds the directory to your user PATH, which new terminals pick up,
+and to the PATH of the current PowerShell session. Set `TUKI_NO_MODIFY_PATH=1` to skip this.
+The installers also leave PATH alone in CI, where `CI` or `GITHUB_ACTIONS` is `true`, and
+print the directory to add instead.
 
 Official targets: macOS ARM64 and x86-64, Linux GNU ARM64 and x86-64, Windows MSVC x86-64.
 See [engine setup](/docs/libjs) for minimum platform and CPU requirements. Linux releases
