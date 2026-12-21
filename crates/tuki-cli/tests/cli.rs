@@ -1326,12 +1326,8 @@ fn run_through_the_shim_treats_run_and_upgrade_as_script_names() {
 
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        if cfg!(windows) {
-            "run file\r\nupgrade file\r\n"
-        } else {
-            "run file\nupgrade file\n"
-        }
+        String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+        "run file\nupgrade file\n"
     );
 }
 

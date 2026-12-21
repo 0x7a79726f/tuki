@@ -181,7 +181,8 @@ test('an external source map resolves its URL and sourceRoot', async () => {
 
     const original = pathToFileURL(path.join(fixtures, 'src/external.ts')).href;
 
-    assert.match(stack, /src\/external\.ts:9:7/);
+    // Node prints a file path, which uses backslashes on Windows.
+    assert.match(stack, /src[\\/]external\.ts:9:7/);
     assert.equal(map.payload.sourceRoot, '');
     assert.deepEqual(map.payload.sources, [original]);
     assert.deepEqual(map.payload.sourcesContent, ['// original\n']);

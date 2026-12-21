@@ -764,7 +764,9 @@ export class Socket extends Duplex {
                             this.#startPipeEndTimer(handle);
                         }
                     },
-                    (error) => callback(systemError(error)),
+                    // Node ignores the result of shutdown(): libuv runs it after the
+                    // queued writes, and macOS reports ENOTCONN once the peer has closed.
+                    () => callback(),
                 );
             },
             (error) => callback(error),

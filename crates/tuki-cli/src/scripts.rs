@@ -302,8 +302,74 @@ fn executable_in(directory: &Path, name: &str) -> Option<PathBuf> {
 #[cfg(not(windows))]
 fn shell_command(source: &str) -> Command {
     let mut command = Command::new("/bin/sh");
-    command.arg("-c").arg(source);
+
+    // bash and upstream dash replace themselves with the last command of `sh -c`, but
+    // Debian's dash, the /bin/sh of Debian and Ubuntu, forks it. The signals forwarded to
+    // the shell would then stop at the shell and never reach the program, so a script
+    // that is one plain command runs with `exec` everywhere.
+    if is_single_command(source) {
+        command.arg("-c").arg(format!("exec {source}"));
+    } else {
+        command.arg("-c").arg(source);
+    }
+
     command
+}
+
+/// Whether `source` is one command that `exec` can run in place of the shell: no lists,
+/// pipelines, compound commands, substitutions or redirections, and a first word that
+/// names a program rather than a builtin, keyword or variable assignment.
+#[cfg(not(windows))]
+fn is_single_command(source: &str) -> bool {
+    const BUILTINS: &[&str] = &[
+        "!", ".", ":", "[", "{", "}", "alias", "bg", "break", "case", "cd", "command", "continue",
+        "echo", "eval", "exec", "exit", "export", "false", "fg", "for", "getopts", "hash", "if",
+        "jobs", "local", "printf", "pwd", "read", "readonly", "return", "set", "shift", "source",
+        "test", "time", "trap", "true", "type", "umask", "unset", "until", "wait", "while",
+    ];
+    let source = source.trim();
+    let first_word = source.split(char::is_whitespace).next().unwrap_or_default();
+    let plain_word = |character: char| {
+        character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '/' | '@' | '+' | '-')
+    };
+
+    if first_word.is_empty()
+        || !first_word.chars().all(plain_word)
+        || BUILTINS.contains(&first_word)
+    {
+        return false;
+    }
+
+    let mut characters = source.chars();
+
+    while let Some(character) = characters.next() {
+        match character {
+            '\\' => {
+                characters.next();
+            }
+            '\'' => {
+                if !characters.any(|character| character == '\'') {
+                    return false;
+                }
+            }
+            '"' => loop {
+                match characters.next() {
+                    Some('\\') => {
+                        characters.next();
+                    }
+                    Some('"') => break,
+                    Some('`') | None => return false,
+                    Some('$') if characters.clone().next() == Some('(') => return false,
+                    Some(_) => {}
+                }
+            },
+            ';' | '&' | '|' | '(' | ')' | '<' | '>' | '`' | '\n' | '#' => return false,
+            '$' if characters.clone().next() == Some('(') => return false,
+            _ => {}
+        }
+    }
+
+    true
 }
 
 #[cfg(windows)]
@@ -561,6 +627,48 @@ mod signals {
     impl Forwarding {
         pub fn install() -> Self {
             Self
+        }
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::is_single_command;
+
+    #[test]
+    fn single_commands_run_with_exec() {
+        for source in [
+            "node server.js",
+            "node -e \"process.on('SIGTERM', () => process.exit(3)); console.log('ready')\"",
+            "next start --port \"$PORT\"",
+            "./bin/serve 'a; b' \\; c",
+            "vite build '--mode=production'",
+        ] {
+            assert!(is_single_command(source), "{source}");
+        }
+    }
+
+    #[test]
+    fn other_scripts_keep_the_shell() {
+        for source in [
+            "",
+            "exit 7",
+            "cd app",
+            "node run && node upgrade",
+            "node a; node b",
+            "node a | tee log",
+            "node a &",
+            "node a > log",
+            "(node a)",
+            "FOO=1 node a",
+            "node $(which a)",
+            "node \"$(which a)\"",
+            "node `which a`",
+            "node a\nnode b",
+            "node 'unterminated",
+            "node a # comment",
+        ] {
+            assert!(!is_single_command(source), "{source}");
         }
     }
 }

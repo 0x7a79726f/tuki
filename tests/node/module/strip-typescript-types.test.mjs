@@ -1,3 +1,4 @@
+// META: {"typescript":true}
 import { stripTypeScriptTypes } from 'node:module';
 import { test, assert, assertStrictEquals as equal, assertThrows } from '../../harness/mod.mjs';
 

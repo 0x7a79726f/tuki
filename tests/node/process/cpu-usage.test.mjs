@@ -14,13 +14,14 @@ test('process.cpuUsage reports process CPU time in microseconds', () => {
     equal(cpuUsage.length, 1);
 
     const before = cpuUsage();
-    const deadline = Date.now() + 20;
+    const deadline = Date.now() + 2000;
+    let after = cpuUsage();
 
-    while (Date.now() < deadline) {
-        // Spend CPU time so the user time advances.
+    // Spend CPU time until the user time advances. Windows updates it in clock ticks of
+    // about 15.6 ms, so a fixed short loop can end before the next tick.
+    while (after.user === before.user && Date.now() < deadline) {
+        after = cpuUsage();
     }
-
-    const after = cpuUsage();
 
     equal(Object.keys(before).join(','), 'user,system');
     assert(Number.isInteger(before.user) && before.user >= 0, 'user time is a nonnegative integer');

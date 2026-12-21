@@ -435,6 +435,14 @@ pub fn deserialize_with_transfer<'js>(serialized: SerializedTransfer<'js>) -> Re
 
 /// A "DataCloneError" `DOMException`, or an `Error` when core has not registered the
 /// interface, which only happens before bootstrap.
+/// A deserialized value, and whether its contents still follow in the record.
+enum Shallow {
+    /// A primitive, a reference to an earlier value, or a value read completely.
+    Done(api::Value),
+    /// A new value, which `deserialize` records and fills.
+    Created(api::Value),
+}
+
 fn data_clone_error(
     ctx: Ctx<'_>,
     interfaces: Option<DomExceptionInterfaces>,
@@ -1311,11 +1319,36 @@ impl<'a, 'js> Deserializer<'a, 'js> {
 
         let raw_tag = self.reader.u8().map_err(|_| self.malformed())?;
         let tag = Tag::from_u8(raw_tag).ok_or_else(|| self.malformed())?;
-        let vm = self.vm;
-        let realm = self.realm;
 
         // 2. If memory[serialized] exists, then return memory[serialized].
         // 3. If serialized.[[Type]] is "primitive", then return serialized.[[Value]].
+        let value = match self.deserialize_value(tag)? {
+            Shallow::Done(value) => return Ok(value),
+            Shallow::Created(value) => value,
+        };
+
+        // 24. Set memory[serialized] to value.
+        self.memory.push(value);
+
+        // 25. If deep is true:
+        match tag {
+            Tag::Map => self.map_entries(value.as_object())?,
+            Tag::Set => self.set_entries(value.as_object())?,
+            Tag::Array | Tag::Object => self.properties(value.as_object())?,
+            _ => {}
+        }
+
+        // 26. Return value.
+        Ok(value)
+    }
+
+    /// Steps 2-23 of StructuredDeserialize: everything but the contents of maps, sets,
+    /// arrays and objects. Kept out of `deserialize`, which recurses for each nested
+    /// value, so that its stack frame stays small in unoptimized builds too.
+    #[inline(never)]
+    fn deserialize_value(&mut self, tag: Tag) -> Result<Shallow> {
+        let vm = self.vm;
+        let realm = self.realm;
         let value = match tag {
             Tag::Reference => {
                 let position = self.reader.u32().map_err(|_| self.malformed())?;
@@ -1323,31 +1356,32 @@ impl<'a, 'js> Deserializer<'a, 'js> {
                 return self
                     .memory
                     .get(position as usize)
+                    .map(Shallow::Done)
                     .ok_or_else(|| self.malformed());
             }
-            Tag::Undefined => return Ok(api::Value::UNDEFINED),
-            Tag::Null => return Ok(api::Value::NULL),
-            Tag::False => return Ok(api::Value::from_bool(false)),
-            Tag::True => return Ok(api::Value::from_bool(true)),
+            Tag::Undefined => return Ok(Shallow::Done(api::Value::UNDEFINED)),
+            Tag::Null => return Ok(Shallow::Done(api::Value::NULL)),
+            Tag::False => return Ok(Shallow::Done(api::Value::from_bool(false))),
+            Tag::True => return Ok(Shallow::Done(api::Value::from_bool(true))),
             Tag::Int32 => {
-                return Ok(api::Value::from_i32(
+                return Ok(Shallow::Done(api::Value::from_i32(
                     self.reader.i32().map_err(|_| self.malformed())?,
-                ));
+                )));
             }
             Tag::Number => {
-                return Ok(api::Value::from_f64(
+                return Ok(Shallow::Done(api::Value::from_f64(
                     self.reader.f64().map_err(|_| self.malformed())?,
-                ));
+                )));
             }
             Tag::BigInt => {
-                return Ok(api::Value::from_bigint(
+                return Ok(Shallow::Done(api::Value::from_bigint(
                     self.reader.big_int(vm).map_err(|_| self.malformed())?,
-                ));
+                )));
             }
             Tag::String => {
-                return Ok(api::Value::from_string(
+                return Ok(Shallow::Done(api::Value::from_string(
                     self.reader.string(vm).map_err(|_| self.malformed())?,
-                ));
+                )));
             }
 
             // 7-12. Wrapper objects, dates, and regular expressions in targetRealm.
@@ -1433,14 +1467,14 @@ impl<'a, 'js> Deserializer<'a, 'js> {
             }
 
             // 22. Otherwise, if serialized.[[Type]] is "Error":
-            Tag::Error => return self.error(),
+            Tag::Error => return self.error().map(Shallow::Done),
 
             Tag::PlatformObject => {
                 let value = self.platform_object()?;
 
                 self.memory.push(value);
 
-                return Ok(value);
+                return Ok(Shallow::Done(value));
             }
 
             Tag::SharedObject => {
@@ -1453,7 +1487,7 @@ impl<'a, 'js> Deserializer<'a, 'js> {
 
                 self.memory.push(value);
 
-                return Ok(value);
+                return Ok(Shallow::Done(value));
             }
 
             // 23. Platform objects. The interfaces create the instance from the fields.
@@ -1462,23 +1496,11 @@ impl<'a, 'js> Deserializer<'a, 'js> {
 
                 self.memory.push(value);
 
-                return Ok(value);
+                return Ok(Shallow::Done(value));
             }
         };
 
-        // 24. Set memory[serialized] to value.
-        self.memory.push(value);
-
-        // 25. If deep is true:
-        match tag {
-            Tag::Map => self.map_entries(value.as_object())?,
-            Tag::Set => self.set_entries(value.as_object())?,
-            Tag::Array | Tag::Object => self.properties(value.as_object())?,
-            _ => {}
-        }
-
-        // 26. Return value.
-        Ok(value)
+        Ok(Shallow::Created(value))
     }
 
     fn map_entries(&mut self, object: Gc<Object>) -> Result<()> {

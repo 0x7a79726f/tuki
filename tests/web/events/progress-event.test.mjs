@@ -1,3 +1,4 @@
+// META: {"runtimes":["tuki","generic"]}
 import { test, assertThrows, assertEquals as equal } from '../../harness/mod.mjs';
 
 test('ProgressEvent stores progress state and inherits Event options', () => {

@@ -208,7 +208,7 @@ function startWatcher(
     let id: number;
 
     try {
-        id = fsWatchStart(nativePath.toNamespacedPath(filename), recursive, persistent);
+        id = fsWatchStart(filename, recursive, persistent);
     } catch (error) {
         throw watchStartError(error, filename);
     }
@@ -519,7 +519,7 @@ interface WatchEvent {
 
 /** fs.promises.watch(): an async iterator of `{ eventType, filename }` objects. */
 export async function* watchPromise(filename, options: any = {}) {
-    const path = nativePath.toNamespacedPath(getValidatedPath(filename));
+    const path = getValidatedPath(filename);
 
     validateObject(options, 'options');
 

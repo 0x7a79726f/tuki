@@ -1,3 +1,4 @@
+// META: {"runtimes":["tuki","generic"]}
 import { test, assert, assertEquals as equal, assertThrows } from '../../harness/mod.mjs';
 
 test('FileReader exposes File API state, constants, and progress events', async () => {

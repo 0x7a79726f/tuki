@@ -120,9 +120,10 @@ test('timers and immediates keep running while native HTTP requests arrive conti
         await server.stop(true);
     }
 
-    // A 5 ms interval fires about 60 times in 300 ms. Allow for a slow machine, but not
-    // for an event loop that only serves requests.
-    equal(requests > 100, true, `requests ${requests}`);
-    equal(intervals >= 15, true, `intervals ${intervals}`);
-    equal(immediates >= 100, true, `immediates ${immediates}`);
+    // An event loop that only serves requests runs timers and immediates once or never.
+    // The thresholds stay well below what debug builds reach, and below the roughly 19
+    // runs that a 5 ms interval gets from Windows' 15.6 ms timer resolution in 300 ms.
+    equal(requests > 50, true, `requests ${requests}`);
+    equal(intervals >= 5, true, `intervals ${intervals}`);
+    equal(immediates >= 20, true, `immediates ${immediates}`);
 });

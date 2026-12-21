@@ -101,7 +101,11 @@ test('path helpers match Node', () => {
     );
     equal(Module._stat(here), 0);
     equal(Module._stat(path.dirname(here)), 1);
-    equal(Module._stat(path.join(path.dirname(here), 'missing')), -2);
+    // A libuv error code: UV_ENOENT is -4058 on Windows.
+    equal(
+        Module._stat(path.join(path.dirname(here), 'missing')),
+        process.platform === 'win32' ? -4058 : -2,
+    );
     equal(Module._findPath(path.basename(here), [path.dirname(here)]), here);
     equal(Module._findPath('missing', [path.dirname(here)]), false);
     equal(Module._resolveLookupPaths('node:fs'), null);
@@ -120,12 +124,12 @@ test('findPackageJSON finds the owning package', () => {
         fs.writeFileSync(path.join(root, 'node_modules', 'dep', 'package.json'), '{"name":"dep"}');
 
         const base = path.join(root, 'index.js');
+        // Node on Windows can return the namespaced \\?\ form of the same path.
+        const found = (specifier) =>
+            Module.findPackageJSON(specifier, base)?.replace(/^\\\\\?\\/, '');
 
-        equal(Module.findPackageJSON('.', base), path.join(root, 'package.json'));
-        equal(
-            Module.findPackageJSON('dep/sub', base),
-            path.join(root, 'node_modules', 'dep', 'package.json'),
-        );
+        equal(found('.'), path.join(root, 'package.json'));
+        equal(found('dep/sub'), path.join(root, 'node_modules', 'dep', 'package.json'));
         assertThrows(() => Module.findPackageJSON('missing-dep', base), {
             code: 'ERR_MODULE_NOT_FOUND',
         });

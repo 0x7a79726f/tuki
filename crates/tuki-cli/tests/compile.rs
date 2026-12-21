@@ -3,7 +3,7 @@
 
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Output},
 };
 
@@ -43,7 +43,8 @@ fn assert_success(output: &Output) {
 }
 
 /// The path `tuki compile` writes for `output`, which gains `.exe` on Windows.
-fn executable(output: PathBuf) -> PathBuf {
+#[cfg(feature = "typescript")]
+fn executable(output: std::path::PathBuf) -> std::path::PathBuf {
     if cfg!(windows) {
         output.with_extension("exe")
     } else {
@@ -52,12 +53,14 @@ fn executable(output: PathBuf) -> PathBuf {
 }
 
 // The smallest valid module that exports add(a, b).
+#[cfg(feature = "typescript")]
 const ADD_WASM: &[u8] = &[
     0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x07, 0x01, 0x60, 0x02, 0x7f, 0x7f, 0x01,
     0x7f, 0x03, 0x02, 0x01, 0x00, 0x07, 0x07, 0x01, 0x03, 0x61, 0x64, 0x64, 0x00, 0x00, 0x0a, 0x09,
     0x01, 0x07, 0x00, 0x20, 0x00, 0x20, 0x01, 0x6a, 0x0b,
 ];
 
+#[cfg(feature = "typescript")]
 const MAIN: &str = r#"
 import config from './config.json' with { type: 'json' };
 import cjs from './legacy.cjs';
@@ -154,6 +157,7 @@ try {
 console.log(JSON.stringify(results));
 "#;
 
+#[cfg(feature = "typescript")]
 #[test]
 fn compiled_application_runs_without_the_project() {
     let project = tempfile::tempdir().unwrap();
@@ -426,6 +430,7 @@ fn rejects_cached_runtimes_of_another_format() {
     );
 }
 
+#[cfg(feature = "typescript")]
 #[test]
 fn configuration_applies_runtime_settings() {
     let project = tempfile::tempdir().unwrap();

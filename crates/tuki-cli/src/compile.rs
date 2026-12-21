@@ -246,6 +246,25 @@ fn slashes(path: &Path) -> String {
     }
 }
 
+/// `fs::canonicalize` without the `\\?\` prefix Windows adds, so that canonical paths
+/// compare with the module paths the runtime reports, which come from `file:` URLs.
+fn canonicalize(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+    let canonical = fs::canonicalize(path)?;
+
+    #[cfg(windows)]
+    if let Some(text) = canonical.to_str() {
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return Ok(PathBuf::from(format!(r"\\{rest}")));
+        }
+
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return Ok(PathBuf::from(rest));
+        }
+    }
+
+    Ok(canonical)
+}
+
 /// Resolve the links in the longest existing prefix of `path`, so that patterns compare
 /// with the canonical paths of embedded files.
 fn canonical_prefix(path: &Path) -> PathBuf {
@@ -253,7 +272,7 @@ fn canonical_prefix(path: &Path) -> PathBuf {
     let mut rest = Vec::new();
 
     loop {
-        if let Ok(canonical) = fs::canonicalize(existing) {
+        if let Ok(canonical) = canonicalize(existing) {
             let mut result = canonical;
 
             result.extend(rest.iter().rev());
@@ -358,7 +377,7 @@ struct Files {
 impl Files {
     fn add_file(&mut self, path: &Path) -> Result<()> {
         let canonical =
-            fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))?;
 
         if canonical.is_file() {
             self.files.insert(canonical);
@@ -376,8 +395,8 @@ impl Files {
         skip_packages: bool,
         filter: &dyn Fn(&Path) -> bool,
     ) -> Result<()> {
-        let directory = fs::canonicalize(directory)
-            .map_err(|error| format!("{}: {error}", directory.display()))?;
+        let directory =
+            canonicalize(directory).map_err(|error| format!("{}: {error}", directory.display()))?;
 
         if !self.walked.insert(directory.clone()) {
             return Ok(());
@@ -398,7 +417,7 @@ impl Files {
             }
 
             if kind.is_symlink() {
-                let Ok(target) = fs::canonicalize(&path) else {
+                let Ok(target) = canonicalize(&path) else {
                     // A dangling link cannot be read anyway.
                     continue;
                 };
@@ -644,7 +663,7 @@ fn megabytes(bytes: usize) -> f64 {
 }
 
 async fn compile(settings: Settings) -> Result<()> {
-    let entrypoint = fs::canonicalize(&settings.entrypoint)
+    let entrypoint = canonicalize(&settings.entrypoint)
         .map_err(|error| format!("{}: {error}", settings.entrypoint.display()))?;
     let target = settings.target.as_deref().or(release::host_target());
     let base_path = base_executable(target).await?;
@@ -718,7 +737,7 @@ async fn compile(settings: Settings) -> Result<()> {
                 .map(PathBuf::from)
                 .find(|path| path.is_file())
         })
-        .and_then(|path| fs::canonicalize(path).ok());
+        .and_then(|path| canonicalize(path).ok());
 
     if let Some(path) = &project_file {
         files.files.insert(path.clone());
@@ -738,16 +757,13 @@ async fn compile(settings: Settings) -> Result<()> {
     }
 
     for (link, target) in accessed.symlinks.iter().chain(&files.symlinks) {
-        let Some(parent) = link
-            .parent()
-            .and_then(|parent| fs::canonicalize(parent).ok())
-        else {
+        let Some(parent) = link.parent().and_then(|parent| canonicalize(parent).ok()) else {
             continue;
         };
         let Some(name) = link.file_name() else {
             continue;
         };
-        let Ok(target) = fs::canonicalize(target) else {
+        let Ok(target) = canonicalize(target) else {
             continue;
         };
 
@@ -889,7 +905,7 @@ fn collect_assets(
 
         if metadata.is_dir() {
             let mut found = Files::default();
-            let directory = fs::canonicalize(&path)?;
+            let directory = canonicalize(&path)?;
 
             found.add_directory(&directory, exclusions, false, &|_| true)?;
 

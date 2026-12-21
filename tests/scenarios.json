@@ -1468,6 +1468,7 @@
     "file": "tests/modules/esm/fixtures/unsupported-entrypoints-and-imports-share-analysis-jsx-import/unsupported.jsx",
     "entry": "unsupported.jsx",
     "runtimes": ["tuki"],
+    "typescript": true,
     "code": 1,
     "stderrIncludes": ["JSX"]
   },
@@ -1478,6 +1479,7 @@
     "file": "tests/modules/esm/fixtures/unsupported-entrypoints-and-imports-share-analysis-jsx-import/main.js",
     "entry": "main.js",
     "runtimes": ["tuki"],
+    "typescript": true,
     "complete": true,
     "expectedAssertions": 2
   },
@@ -1488,6 +1490,7 @@
     "file": "tests/modules/esm/fixtures/unsupported-entrypoints-and-imports-share-analysis-tsx-import/unsupported.tsx",
     "entry": "unsupported.tsx",
     "runtimes": ["tuki"],
+    "typescript": true,
     "code": 1,
     "stderrIncludes": ["JSX"]
   },
@@ -1498,6 +1501,7 @@
     "file": "tests/modules/esm/fixtures/unsupported-entrypoints-and-imports-share-analysis-tsx-import/main.js",
     "entry": "main.js",
     "runtimes": ["tuki"],
+    "typescript": true,
     "complete": true,
     "expectedAssertions": 2
   },

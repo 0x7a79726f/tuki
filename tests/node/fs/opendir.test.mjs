@@ -33,7 +33,9 @@ function readAllSync(dir) {
 }
 
 function describe(root, dirent) {
-    return `${path.relative(root, dirent.parentPath) || '.'}:${dirent.name}:${dirent.isDirectory()}`;
+    const parent = path.relative(root, dirent.parentPath).split(path.sep).join('/') || '.';
+
+    return `${parent}:${dirent.name}:${dirent.isDirectory()}`;
 }
 
 test('Dir has the shape of the Node.js class', () => {

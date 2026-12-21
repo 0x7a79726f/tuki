@@ -6,6 +6,8 @@ tests/node/url/vendor/** -text
 crates/tuki-url-native/vendor/** -text
 # Fetch fixtures compare exact bytes and lengths.
 tests/web/fetch/fixtures/** -text
+# Source map fixtures compare generated line lengths and columns.
+tests/node/module/fixtures/source-maps/** text eol=lf
 
 *.mjs linguist-detectable=false
 *.cjs linguist-detectable=false

@@ -239,6 +239,10 @@ pub(crate) fn executable_paths() -> (String, String) {
 /// The host environment, with entries from dotenv files that it does not already set.
 pub(crate) fn host_environment(file_env: &[(String, String)]) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = env::vars_os()
+        // Windows keeps the working directory of each drive in hidden variables such as
+        // `=C:`. libuv leaves them out of Node's process.env, and child processes cannot
+        // be given them back as ordinary variables.
+        .filter(|(name, _)| !(cfg!(windows) && name.to_string_lossy().starts_with('=')))
         .map(|(name, value)| {
             (
                 name.to_string_lossy().into_owned(),

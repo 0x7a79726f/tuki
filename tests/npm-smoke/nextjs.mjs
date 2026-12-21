@@ -46,12 +46,17 @@ async function createProject() {
     const bin = path.join(work, '.bin');
     await fs.mkdir(bin);
 
+    let shim;
+
     if (process.platform === 'win32') {
-        await fs.writeFile(path.join(bin, 'node.cmd'), `@"${process.execPath}" %*\r\n`);
+        // Turbopack starts loaders with Rust's Command, which only finds .exe files on
+        // PATH, so the shim is the runtime itself rather than a .cmd script.
+        shim = path.join(bin, 'node.exe');
+        await fs.link(process.execPath, shim).catch(() => fs.copyFile(process.execPath, shim));
     } else {
-        const shim = path.join(bin, 'node');
-        await fs.writeFile(shim, `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
-        await fs.chmod(shim, 0o755);
+        const script = path.join(bin, 'node');
+        await fs.writeFile(script, `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
+        await fs.chmod(script, 0o755);
     }
 
     const env = {
@@ -61,7 +66,7 @@ async function createProject() {
         TUKI_NEXT_RUNTIME_LOG: path.join(work, 'runtime.log'),
     };
 
-    return { work, env };
+    return { work, env, shim };
 }
 
 function run(arguments_, project, options = {}) {
@@ -143,11 +148,17 @@ async function stop(server) {
 
 async function runtimeRecords(project) {
     const text = await fs.readFile(project.env.TUKI_NEXT_RUNTIME_LOG, 'utf8').catch(() => '');
+    // Processes started through the Windows shim run this executable under another name.
+    const isShim = (execPath) =>
+        project.shim !== undefined && execPath.toLowerCase() === project.shim.toLowerCase();
 
     return text
         .split('\n')
         .filter(Boolean)
-        .map((line) => JSON.parse(line));
+        .map((line) => JSON.parse(line))
+        .map((record) =>
+            isShim(record.execPath) ? { ...record, execPath: process.execPath } : record,
+        );
 }
 
 function summarize(records, labels) {
