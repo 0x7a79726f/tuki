@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ThemeSwitch } from 'fumadocs-ui/layouts/shared/slots/theme-switch';
 import { useSearchContext } from 'fumadocs-ui/contexts/search';
 
@@ -16,9 +16,9 @@ const links = [
     ['Releases ↗', repository + '/releases'],
 ];
 
-export function Wordmark() {
+export function Wordmark({ onClick }: { onClick?: () => void }) {
     return (
-        <Link className="tuki-wordmark" href="/">
+        <Link className="tuki-wordmark" href="/" onClick={onClick}>
             <Image
                 src={(process.env.NEXT_PUBLIC_BASE_PATH || '') + '/lamp.svg'}
                 width={31}
@@ -43,63 +43,93 @@ export function Navigation() {
     const pathname = usePathname();
     const { setOpenSearch, hotKey } = useSearchContext();
     const [open, setOpen] = useState(false);
+    const menuToggle = useRef<HTMLButtonElement>(null);
 
     return (
         <header
             className="masthead"
             onKeyDown={(event) => {
-                if (event.key === 'Escape') setOpen(false);
+                if (event.key === 'Escape' && open) {
+                    setOpen(false);
+                    menuToggle.current?.focus();
+                }
             }}
         >
             <div className="frame">
-                <Wordmark />
+                <Wordmark onClick={() => setOpen(false)} />
                 <button
+                    ref={menuToggle}
+                    type="button"
                     className="menu-toggle"
+                    aria-label={open ? 'Close menu' : 'Open menu'}
                     aria-expanded={open}
                     aria-controls="primary"
                     onClick={() => setOpen(!open)}
                 >
-                    Menu
-                </button>
-                <nav id="primary" aria-label="Main" data-open={open}>
-                    {links.map(([name, href]) => (
-                        <Link
-                            key={href}
-                            href={href}
-                            onClick={() => setOpen(false)}
-                            data-active={pathname.startsWith(href)}
-                        >
-                            {name}
-                        </Link>
-                    ))}
-                </nav>
-                <button
-                    className="find"
-                    aria-label="Search documentation"
-                    onClick={() => {
-                        setOpen(false);
-                        setOpenSearch(true);
-                    }}
-                >
                     <svg
-                        width="18"
-                        height="18"
+                        width="24"
+                        height="24"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
                         strokeWidth="2"
+                        strokeLinecap="round"
                         aria-hidden="true"
                     >
-                        <circle cx="10" cy="10" r="7" />
-                        <path d="m16 16 6 6" />
+                        {open ? (
+                            <path d="m6 6 12 12M18 6 6 18" />
+                        ) : (
+                            <path d="M4 6h16M4 12h16M4 18h16" />
+                        )}
                     </svg>
-                    <span>Search docs</span>
-                    <kbd>{hotKey.map((key) => key.display)}</kbd>
                 </button>
-                <a href={repository} aria-label="GitHub">
-                    <GithubIcon />
-                </a>
-                <ThemeSwitch mode="light-dark-system" />
+                <div className="masthead-menu" id="primary" data-open={open}>
+                    <nav aria-label="Main">
+                        {links.map(([name, href]) => (
+                            <Link
+                                key={href}
+                                href={href}
+                                onClick={() => setOpen(false)}
+                                data-active={pathname.startsWith(href)}
+                            >
+                                {name}
+                            </Link>
+                        ))}
+                    </nav>
+                    <button
+                        type="button"
+                        className="find"
+                        aria-label="Search documentation"
+                        onClick={() => {
+                            if (open) menuToggle.current?.focus();
+                            setOpen(false);
+                            setOpenSearch(true);
+                        }}
+                    >
+                        <svg
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            aria-hidden="true"
+                        >
+                            <circle cx="10" cy="10" r="7" />
+                            <path d="m16 16 6 6" />
+                        </svg>
+                        <span>Search docs</span>
+                        <kbd>{hotKey.map((key) => key.display)}</kbd>
+                    </button>
+                    <a href={repository} className="masthead-github" aria-label="GitHub">
+                        <GithubIcon />
+                        <span>GitHub</span>
+                    </a>
+                    <div className="masthead-theme">
+                        <span className="masthead-theme-label">Appearance</span>
+                        <ThemeSwitch mode="light-dark-system" />
+                    </div>
+                </div>
             </div>
         </header>
     );

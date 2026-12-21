@@ -70,7 +70,10 @@ body {
     border-bottom: 1px solid var(--color-fd-border);
 }
 .masthead .frame,
+.masthead-menu,
 .masthead nav,
+.masthead-github,
+.masthead-theme,
 .find,
 .tuki-wordmark {
     display: flex;
@@ -88,6 +91,15 @@ body {
     letter-spacing: -0.055em;
     font-weight: 700;
     width: fit-content;
+}
+.masthead-menu {
+    flex: 1;
+    gap: 22px;
+    min-width: 0;
+}
+.masthead-github > span,
+.masthead-theme-label {
+    display: none;
 }
 .masthead nav {
     gap: 26px;
@@ -142,21 +154,65 @@ button:not(:disabled) {
         gap: 12px;
     }
     .menu-toggle {
-        display: block;
-        padding: 8px;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        margin-left: auto;
+        border-radius: 7px;
     }
-    .masthead nav {
+    .menu-toggle:hover,
+    .menu-toggle[aria-expanded='true'] {
+        background: var(--color-fd-muted);
+    }
+    .masthead-menu {
         display: none;
         position: absolute;
         top: 100%;
         left: 0;
         width: 100%;
-        padding: 24px 5%;
+        max-height: calc(100dvh - 70px);
+        overflow-y: auto;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding: 12px 4.5% 20px;
         background: var(--color-fd-background);
         border-bottom: 1px solid var(--color-fd-border);
     }
-    .masthead nav[data-open='true'] {
-        display: grid;
+    .masthead-menu[data-open='true'] {
+        display: flex;
+    }
+    .masthead nav {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+    }
+    .masthead nav a,
+    .masthead-github,
+    .masthead-theme {
+        min-height: 44px;
+        padding: 10px 0;
+    }
+    .masthead .find {
+        width: 100%;
+        min-height: 44px;
+        margin: 0;
+        padding: 10px 12px;
+        background: var(--color-fd-muted);
+        border: 1px solid var(--color-fd-border);
+    }
+    .masthead .find span,
+    .masthead-github > span,
+    .masthead-theme-label {
+        display: inline;
+    }
+    .masthead-github {
+        gap: 10px;
+    }
+    .masthead-theme {
+        justify-content: space-between;
+        border-top: 1px solid var(--color-fd-border);
     }
 }
 @media (max-width: 400px) {
