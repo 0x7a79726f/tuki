@@ -987,7 +987,7 @@ mod tests {
     #[test]
     fn excludes_paths_and_patterns() {
         let directory = tempfile::tempdir().unwrap();
-        let base = fs::canonicalize(directory.path()).unwrap();
+        let base = canonicalize(directory.path()).unwrap();
 
         fs::create_dir_all(base.join("data/private")).unwrap();
         fs::write(base.join("data/a.txt"), "a").unwrap();
