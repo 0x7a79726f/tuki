@@ -139,11 +139,14 @@ that works without a receiver.
 | `randomFillSync(buffer[, offset][, size])`      | Any `ArrayBuffer` or view                           |
 | `randomInt([min, ]max[, callback])`             | Rejection sampling over a 48-bit range, as in Node  |
 | `randomUUID([options])`                         | Version 4 UUIDs                                     |
+| `randomUUIDv7([options])`                       | Version 7 UUIDs with a millisecond timestamp        |
 | `createHash(algorithm[, options])`, `Hash`      | `update()`, `digest()`, and `copy()`                |
+| `hash(algorithm, data[, options])`              | One-shot digest, `'hex'` output by default          |
 | `createHmac(algorithm, key[, options])`, `Hmac` | `update()` and `digest()`                           |
 | `getHashes()`                                   | Names of the supported digests                      |
 | `timingSafeEqual(a, b)`                         | Constant-time comparison                            |
 | `pbkdf2(...)`, `pbkdf2Sync(...)`                | HMAC with any supported digest                      |
+| `hkdf(...)`, `hkdfSync(...)`                    | HKDF with any supported digest                      |
 | `scrypt(...)`, `scryptSync(...)`                | Node's defaults, option aliases, and `maxmem` check |
 | `generatePrime(...)`, `generatePrimeSync(...)`  | `safe`, `add`, `rem`, and `bigint` options          |
 | `checkPrime(...)`, `checkPrimeSync(...)`        | Miller-Rabin with `checks` rounds                   |
@@ -246,7 +249,7 @@ Callback and promise APIs never block the event loop on large inputs.
 - Random bytes, digests, and HMAC signatures over 16 KiB or less are computed on the
   JavaScript thread. Their promises and callbacks still settle from the event loop, after
   the calling code returns.
-- Larger inputs and every PBKDF2 and scrypt call run on Tokio's blocking pool.
+- Larger inputs and every PBKDF2, scrypt and HKDF call run on Tokio's blocking pool.
 - Each runtime runs at most `min(available_parallelism, 4)` blocking crypto jobs at once.
   Node's libuv pool also defaults to four threads. The limit also bounds the memory held
   by concurrent scrypt calls.

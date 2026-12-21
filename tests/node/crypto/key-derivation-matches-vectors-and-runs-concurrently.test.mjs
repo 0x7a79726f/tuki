@@ -1,7 +1,17 @@
 // META: {"runtimes":["tuki"]}
 import { test, assert, assertStrictEquals as equal } from '../../harness/mod.mjs';
 import { throwsLike, rejectsLike, ascii, hex } from '../../web/crypto/helpers.mjs';
-import { pbkdf2, pbkdf2Sync, scrypt, scryptSync } from 'node:crypto';
+import {
+    createSecretKey,
+    generateKeyPairSync,
+    hkdf,
+    hkdfSync,
+    pbkdf2,
+    pbkdf2Sync,
+    scrypt,
+    scryptSync,
+    webcrypto,
+} from 'node:crypto';
 
 test('key derivation matches vectors and runs concurrently', async () => {
     function promisify(operation) {
@@ -96,4 +106,129 @@ test('key derivation matches vectors and runs concurrently', async () => {
 
     password.fill(0);
     equal((await pending).toString('hex'), 'ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957');
+
+    // RFC 5869 test cases 1 and 3.
+    const hkdfIkm = Buffer.alloc(22, 0x0b);
+    const hkdfSalt = Buffer.from('000102030405060708090a0b0c', 'hex');
+    const hkdfInfo = Buffer.from('f0f1f2f3f4f5f6f7f8f9', 'hex');
+    const hkdfExpected =
+        '3cb25f25faacd57a90434f64d0362f2a' +
+        '2d2d0a90cf1a5a4c5db02d56ecc4c5bf' +
+        '34007208d5b887185865';
+
+    equal(
+        Buffer.from(hkdfSync('sha256', hkdfIkm, hkdfSalt, hkdfInfo, 42)).toString('hex'),
+        hkdfExpected,
+    );
+    equal(
+        Buffer.from(hkdfSync('sha-256', hkdfIkm, hkdfSalt, hkdfInfo, 42)).toString('hex'),
+        hkdfExpected,
+    );
+    equal(
+        Buffer.from(hkdfSync('sha256', hkdfIkm, Buffer.alloc(0), Buffer.alloc(0), 42)).toString(
+            'hex',
+        ),
+        '8da4e775a563c18f715f802a063c5a31' +
+            'b8a11f5c5ee1879ec3454e5f3c738d2d' +
+            '9d201395faa4b61a96c8',
+    );
+    equal(
+        Buffer.from(hkdfSync('md5', 'key', 'salt', 'info', 16)).toString('hex'),
+        'edd053d0030729baf813c1e0f0e9941d',
+    );
+
+    const deriveHkdf = promisify(hkdf);
+    const [asyncHkdf, asyncMd5, asyncRepeat] = await Promise.all([
+        deriveHkdf('sha256', hkdfIkm, hkdfSalt, hkdfInfo, 42),
+        deriveHkdf('md5', 'key', 'salt', 'info', 16),
+        deriveHkdf('sha256', hkdfIkm, hkdfSalt, hkdfInfo, 42),
+    ]);
+
+    assert(asyncHkdf instanceof ArrayBuffer, 'hkdf callback returns an ArrayBuffer');
+    equal(Buffer.from(asyncHkdf).toString('hex'), hkdfExpected);
+    equal(Buffer.from(asyncRepeat).toString('hex'), hkdfExpected);
+    equal(Buffer.from(asyncMd5).toString('hex'), 'edd053d0030729baf813c1e0f0e9941d');
+
+    equal(
+        Buffer.from(
+            hkdfSync('sha256', createSecretKey(Buffer.from('key')), 'salt', 'info', 16),
+        ).toString('hex'),
+        Buffer.from(hkdfSync('sha256', 'key', 'salt', 'info', 16)).toString('hex'),
+    );
+
+    const { privateKey } = generateKeyPairSync('ed25519');
+    const cryptoKey = await webcrypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, [
+        'sign',
+    ]);
+
+    throwsLike(() => hkdfSync('sha256', privateKey, 'salt', 'info', 16), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE',
+    });
+    throwsLike(() => hkdfSync('sha256', cryptoKey, 'salt', 'info', 16), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+
+    throwsLike(() => hkdfSync('sha256', 'k', 's', 'i', 0), {
+        name: 'Error',
+        message: 'Deriving bits failed',
+    });
+    throwsLike(() => hkdfSync('sha256', 'k', 's', 'i', 255 * 32 + 1), {
+        name: 'RangeError',
+        code: 'ERR_CRYPTO_INVALID_KEYLEN',
+        message: 'Invalid key length',
+    });
+    throwsLike(() => hkdfSync('nope', 'k', 's', 'i', 16), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_DIGEST',
+        message: 'Invalid digest: nope',
+    });
+    throwsLike(() => hkdfSync('sha256', 'k', 's', 'i'.repeat(1025), 16), {
+        code: 'ERR_OUT_OF_RANGE',
+    });
+    throwsLike(() => hkdfSync('sha256', 1, 's', 'i', 16), { code: 'ERR_INVALID_ARG_TYPE' });
+    throwsLike(() => hkdfSync('sha256', 'k', 1, 'i', 16), { code: 'ERR_INVALID_ARG_TYPE' });
+    throwsLike(() => hkdfSync('sha256', 'k', 's', 1, 16), { code: 'ERR_INVALID_ARG_TYPE' });
+    throwsLike(() => hkdfSync('sha256', 'k', 's', 'i', 1.5), { code: 'ERR_OUT_OF_RANGE' });
+    throwsLike(() => hkdf('sha256', 'k', 's', 'i', 16), { code: 'ERR_INVALID_ARG_TYPE' });
+
+    const zeroLengthHkdf = await new Promise((resolve) => {
+        hkdf('sha256', 'k', 's', 'i', 0, (error) => resolve(error));
+    });
+
+    equal(zeroLengthHkdf.message, 'Deriving bits failed');
+
+    throwsLike(() => hkdf('nope', 'key', 'salt', 'info', 16), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hkdf('sha256', 'key', 'salt', 'info', 255 * 32 + 1), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hkdf('sha256', 'key', 'salt', 'info', 0), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hkdf('nope', 'key', 'salt', 'info', 16, 1), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+
+    // Async inputs are copied before hkdf() returns.
+    const mutableKey = Buffer.from('key');
+    const mutableSalt = Buffer.from('salt');
+    const mutableInfo = Buffer.from('info');
+    const expectedSha = Buffer.from(
+        hkdfSync('sha256', mutableKey, mutableSalt, mutableInfo, 16),
+    ).toString('hex');
+    const pendingMd5 = deriveHkdf('md5', mutableKey, mutableSalt, mutableInfo, 16);
+    const pendingSha = deriveHkdf('sha256', mutableKey, mutableSalt, mutableInfo, 16);
+
+    mutableKey.fill(0);
+    mutableSalt.fill(0);
+    mutableInfo.fill(0);
+    equal(Buffer.from(await pendingMd5).toString('hex'), 'edd053d0030729baf813c1e0f0e9941d');
+    equal(Buffer.from(await pendingSha).toString('hex'), expectedSha);
 });

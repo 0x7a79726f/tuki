@@ -146,6 +146,13 @@ declare module 'tuki:crypto/ops' {
         info: Uint8Array,
         length: number,
     ): Promise<ArrayBuffer>;
+    export function keyDeriveHkdfSync(
+        hash: string,
+        key: NativeKey,
+        salt: Uint8Array,
+        info: Uint8Array,
+        length: number,
+    ): ArrayBuffer;
     export function keyRegisterShared(
         records: WeakMap<object, unknown>,
         create: (handle: NativeKey, fields: unknown[]) => object,

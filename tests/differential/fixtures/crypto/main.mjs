@@ -402,3 +402,105 @@ for (const name of ['PBKDF2', 'HKDF']) {
     }
     await recordAsync(name + ' zero length', () => subtle.deriveBits(params, key, 0));
 }
+
+for (const algorithm of algorithms) {
+    record(`one-shot hash ${algorithm}`, () => crypto.hash(algorithm, 'abc'));
+    record(`one-shot hash ${algorithm} buffer`, () => crypto.hash(algorithm, 'abc', 'buffer'));
+}
+record('one-shot hash base64', () => crypto.hash('sha256', 'abc', 'base64'));
+record('one-shot hash options', () => crypto.hash('SHA-256', 'abc', { outputEncoding: 'hex' }));
+record('one-shot hash output length', () => crypto.hash('sha256', 'abc', { outputLength: 32 }));
+record('one-shot hash output length invalid', () => {
+    return crypto.hash('sha256', 'abc', { outputLength: 16 });
+});
+record('one-shot hash unknown', () => crypto.hash('nope', 'abc'));
+record('one-shot hash bad encoding', () => crypto.hash('sha256', 'abc', 'bogus'));
+record('one-shot hash bad input', () => crypto.hash('sha256', 1));
+record('one-shot hash bad option type', () => {
+    return crypto.hash('sha256', 'abc', { functionName: 1 });
+});
+record('one-shot hash bad option NUL', () => {
+    return crypto.hash('sha256', 'abc', { functionName: 'a\0b' });
+});
+record('one-shot hash output length before options', () => {
+    return crypto.hash('sha256', 'abc', { outputLength: 16, customization: 'x' });
+});
+record('one-shot hash detached customization', () => {
+    const value = new Uint8Array([0]);
+    const buffer = value.buffer;
+
+    structuredClone(buffer, { transfer: [buffer] });
+    try {
+        return crypto.hash('sha256', 'abc', { customization: value });
+    } catch {
+        return 'throws';
+    }
+});
+
+const hkdfIkm = Buffer.alloc(22, 0x0b);
+const hkdfSalt = Buffer.from('000102030405060708090a0b0c', 'hex');
+const hkdfInfo = Buffer.from('f0f1f2f3f4f5f6f7f8f9', 'hex');
+
+for (const digest of algorithms) {
+    record(`hkdfSync ${digest}`, () => {
+        return crypto.hkdfSync(digest, hkdfIkm, hkdfSalt, hkdfInfo, 42);
+    });
+}
+record('hkdfSync empty salt', () => crypto.hkdfSync('sha256', hkdfIkm, '', '', 42));
+record('hkdfSync alias', () => crypto.hkdfSync('sha-256', hkdfIkm, hkdfSalt, hkdfInfo, 42));
+record('hkdfSync zero length', () => crypto.hkdfSync('sha256', 'k', 's', 'i', 0));
+record('hkdfSync too long', () => crypto.hkdfSync('sha256', 'k', 's', 'i', 255 * 32 + 1));
+record('hkdfSync bad digest', () => crypto.hkdfSync('nope', 'k', 's', 'i', 16));
+record('hkdfSync bad info', () => crypto.hkdfSync('sha256', 'k', 's', 'i'.repeat(1025), 16));
+record('hkdfSync bad ikm', () => crypto.hkdfSync('sha256', 1, 's', 'i', 16));
+record('hkdfSync length string', () => crypto.hkdfSync('sha256', 'k', 's', 'i', '16'));
+record('hkdfSync length negative', () => crypto.hkdfSync('sha256', 'k', 's', 'i', -1));
+record('hkdfSync length NaN', () => crypto.hkdfSync('sha256', 'k', 's', 'i', NaN));
+record('hkdf missing callback', () => crypto.hkdf('sha256', 'k', 's', 'i', 16));
+record('hkdf bad ikm missing callback', () => crypto.hkdf('sha256', 1, 's', 'i', 16));
+record('hkdf bad digest missing callback', () => crypto.hkdf('nope', 'k', 's', 'i', 16));
+record('hkdf bad keylen missing callback', () => {
+    return crypto.hkdf('sha256', 'k', 's', 'i', 255 * 32 + 1);
+});
+record('hkdf zero length missing callback', () => crypto.hkdf('sha256', 'k', 's', 'i', 0));
+record('hkdf bad callback bad digest', () => crypto.hkdf('nope', 'k', 's', 'i', 16, 1));
+
+const hmacCryptoKey = await crypto.webcrypto.subtle.generateKey(
+    { name: 'HMAC', hash: 'SHA-256' },
+    true,
+    ['sign'],
+);
+record('hkdfSync CryptoKey', () => crypto.hkdfSync('sha256', hmacCryptoKey, 's', 'i', 16));
+
+await recordAsync('hkdf async', () => {
+    return callback((done) => crypto.hkdf('sha256', hkdfIkm, hkdfSalt, hkdfInfo, 42, done));
+});
+await recordAsync('hkdf async md5', () => {
+    return callback((done) => crypto.hkdf('md5', 'key', 'salt', 'info', 16, done));
+});
+await recordAsync('hkdf async zero length', () => {
+    return callback((done) => crypto.hkdf('sha256', 'k', 's', 'i', 0, done));
+});
+
+record('randomUUIDv7 shape', () => {
+    const value = crypto.randomUUIDv7();
+    const timestamp = parseInt(value.slice(0, 8) + value.slice(9, 13), 16);
+
+    return {
+        format: /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value),
+        timestamp: Math.abs(timestamp - Date.now()) < 5000,
+    };
+});
+record('randomUUIDv7 bad option', () => crypto.randomUUIDv7({ disableEntropyCache: 1 }));
+
+await recordAsync('subtle HKDF MD5 rejected', async () => {
+    const key = await crypto.webcrypto.subtle.importKey('raw', Buffer.from('key'), 'HKDF', false, [
+        'deriveBits',
+    ]);
+
+    return crypto.webcrypto.subtle.deriveBits(
+        { name: 'HKDF', hash: 'MD5', salt: Buffer.from('salt'), info: Buffer.from('info') },
+        key,
+        128,
+    );
+});

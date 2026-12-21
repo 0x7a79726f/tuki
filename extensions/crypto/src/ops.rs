@@ -489,6 +489,25 @@ pub fn key_derive_hkdf<'js>(
     })
 }
 
+#[op]
+pub fn key_derive_hkdf_sync<'js>(
+    ctx: Ctx<'js>,
+    name: String,
+    key: NativeObject<'js, KeyMaterial>,
+    salt: Uint8Array<'js>,
+    info: Uint8Array<'js>,
+    length: u32,
+) -> Result<ArrayBuffer<'js>> {
+    let algorithm = algorithm(&name)?;
+    let key = key_bytes(&key)?;
+    let salt = copy(&salt)?;
+    let info = copy(&info)?;
+    let output =
+        kdf::hkdf(algorithm, &key, &salt, &info, length as usize).map_err(Error::message)?;
+
+    ArrayBuffer::new(ctx, &output)
+}
+
 /// AES-GCM encryption for Web Crypto. Failures reject and become an OperationError.
 #[op]
 pub fn aes_gcm_encrypt<'js>(
