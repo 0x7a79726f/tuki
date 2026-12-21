@@ -123,6 +123,7 @@ struct DecodedMap {
 /// `findSourceMap()` needs it.
 struct ExternalMap {
     url: String,
+    vfs: Option<std::sync::Arc<crate::vfs::Vfs>>,
     line_lengths: Vec<u32>,
     decoded: OnceCell<Option<DecodedMap>>,
 }
@@ -131,7 +132,7 @@ impl ExternalMap {
     fn decoded(&self, identity: &str) -> Option<&DecodedMap> {
         self.decoded
             .get_or_init(|| {
-                let json = linked_map_json(identity, &self.url)?;
+                let json = linked_map_json(self.vfs.as_deref(), identity, &self.url)?;
                 let prepared = SourceMap::from_json_string(&json)
                     .ok()
                     .map(|map| PreparedMap::new(map.into_owned()));
@@ -210,7 +211,7 @@ fn is_under_node_modules(identity: &str) -> bool {
 
 /// Read the map that `url` links to from the module at `identity`. Like Node, only
 /// `data:` URLs and relative file references are supported.
-fn linked_map_json(identity: &str, url: &str) -> Option<String> {
+fn linked_map_json(vfs: Option<&crate::vfs::Vfs>, identity: &str, url: &str) -> Option<String> {
     if let Ok(absolute) = Url::parse(url, None) {
         if absolute.protocol() != "data:" {
             return None;
@@ -223,7 +224,7 @@ fn linked_map_json(identity: &str, url: &str) -> Option<String> {
 
     let map_url = Url::parse(url, Some(identity)).ok()?;
     let path = identity::file_path(map_url.as_str()).ok()?;
-    let data = std::fs::read_to_string(path).ok()?;
+    let data = crate::vfs::read_to_string(vfs, &path).ok()?;
 
     absolute_sources(map_url.as_str(), &data)
 }
@@ -484,6 +485,7 @@ impl SourceMaps {
             Some(url) => {
                 let map = ExternalMap {
                     url: url.to_owned(),
+                    vfs: crate::vfs::current(ctx)?,
                     line_lengths: line_lengths(content),
                     decoded: OnceCell::new(),
                 };

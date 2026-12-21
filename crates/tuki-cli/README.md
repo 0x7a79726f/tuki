@@ -33,6 +33,8 @@ tuki --watch main.ts
 tuki --watch --watch-path ../shared main.ts
 tuki run build -- --flag
 tuki run -n build
+tuki --config tuki.dev.json main.ts
+tuki compile main.ts --output app --include assets
 ```
 
 - `-e`/`--eval` evaluates inline JavaScript as an ES module. `-p`/`--print`
@@ -54,6 +56,15 @@ tuki run -n build
   Tuki. `-n`/`--no-node-shim` keeps the system `node`. It does not run pre/post lifecycle
   scripts or install packages. Windows script arguments containing quotes, percent signs,
   exclamation marks or line breaks are rejected to avoid ambiguous cmd.exe expansion.
+
+- `tuki.json` or `tuki.jsonc` in the working directory or a parent sets runtime and
+  compile options. Command-line options win. `--config` selects a file and `--no-config`
+  skips it. The schema is generated from `apps/website/src/schemas/tuki.mts`; run
+  `pnpm --dir apps/website schemas:generate` after changing it.
+- `tuki compile` writes a standalone executable. It collects the module graph with the
+  runtime's resolver, compiles TypeScript ahead of time, and adds the files and assets to a
+  copy of this executable (or a cached release executable for `--target`) with libsui.
+  On startup the executable finds the payload and runs it instead of parsing arguments.
 
 Arguments following the entrypoint become `process.argv.slice(2)`. The CLI copies host arguments and environment into `ProcessConfig`. Embedded runtimes do not do this automatically.
 

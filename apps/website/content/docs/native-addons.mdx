@@ -31,6 +31,9 @@ const addon = require('./addon.node');
 
 Native addons run machine code in-process. Load only trusted addons.
 
+[Standalone executables](/docs/compile#native-addons) embed the addons that the application
+loads and write them to a temporary directory before loading them.
+
 ## libuv compatibility
 
 Tuki emulates a subset of the libuv ABI for Node-API addons. `napi_get_uv_event_loop()`
@@ -48,7 +51,6 @@ work request and independent loop APIs are not implemented.
 
 ESM native addon loading, arbitrary addon-owned external buffer storage, full async-hooks
 behavior and version negotiation remain incomplete. Windows addons use delay-load-compatible executable exports.
-
 
 See the [extension README](https://github.com/tukijs/tuki/blob/main/extensions/napi/README.md)
 for implementation details and smoke tests.

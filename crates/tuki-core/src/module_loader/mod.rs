@@ -2,6 +2,8 @@ pub mod analysis;
 pub mod builtins;
 pub(crate) mod commonjs;
 pub(crate) mod evaluation;
+pub(crate) mod files;
+pub mod graph;
 pub(crate) mod hooks;
 pub mod identity;
 mod json;

@@ -96,7 +96,7 @@ async fn packages_scopes_nested_dependencies_subpaths_and_conditions() {
         .await
         .unwrap();
 
-    let base = source_identity(fixture.path("main.js").to_str().unwrap(), true).unwrap();
+    let base = source_identity(None, fixture.path("main.js").to_str().unwrap(), true).unwrap();
     let required = runtime
         .resolve_module(&base, "conditions", ResolveMode::Require)
         .unwrap();
@@ -151,7 +151,7 @@ async fn legacy_main_and_require_extension_and_directory_rules() {
         .await
         .unwrap();
 
-    let base = source_identity(fixture.path("main.js").to_str().unwrap(), true).unwrap();
+    let base = source_identity(None, fixture.path("main.js").to_str().unwrap(), true).unwrap();
 
     for (request, suffix) in [
         ("./relative", "/relative.js"),
@@ -318,7 +318,7 @@ fn require_resolution_matches_node_without_executing_commonjs() {
     );
     fixture.write("directory/index.json", "{}");
     fixture.write("main.mjs", "");
-    let base = source_identity(fixture.path("main.mjs").to_str().unwrap(), true).unwrap();
+    let base = source_identity(None, fixture.path("main.mjs").to_str().unwrap(), true).unwrap();
     let runtime = tuki_runtime::builder().build().unwrap();
     let requests = ["dual", "./plain", "./directory", "buffer", "node:fs"];
     let actual: Vec<_> = requests
@@ -340,6 +340,7 @@ fn require_resolution_matches_node_without_executing_commonjs() {
 
     let expected = [
         source_identity(
+            None,
             fixture
                 .path("node_modules/dual/require.cjs")
                 .to_str()
@@ -347,8 +348,13 @@ fn require_resolution_matches_node_without_executing_commonjs() {
             true,
         )
         .unwrap(),
-        source_identity(fixture.path("plain.js").to_str().unwrap(), true).unwrap(),
-        source_identity(fixture.path("directory/index.json").to_str().unwrap(), true).unwrap(),
+        source_identity(None, fixture.path("plain.js").to_str().unwrap(), true).unwrap(),
+        source_identity(
+            None,
+            fixture.path("directory/index.json").to_str().unwrap(),
+            true,
+        )
+        .unwrap(),
         "node:buffer".to_owned(),
         "node:fs".to_owned(),
     ];
@@ -367,7 +373,7 @@ async fn file_entrypoints_reuse_the_engine_cache_across_host_requests() {
         if (globalThis.fileExecutions !== 1) throw new Error('Entrypoint executed again');
     "#,
     );
-    let url = source_identity(path.to_str().unwrap(), true).unwrap();
+    let url = source_identity(None, path.to_str().unwrap(), true).unwrap();
     let mut runtime = tuki_runtime::builder().build().unwrap();
 
     runtime
@@ -381,12 +387,12 @@ async fn file_entrypoints_reuse_the_engine_cache_across_host_requests() {
 fn ada_file_identities_preserve_empty_query_and_fragment_markers() {
     let fixture = Fixture::new();
     let path = fixture.write("entry.mjs", "export default true;");
-    let identity = source_identity(path.to_str().unwrap(), true).unwrap();
+    let identity = source_identity(None, path.to_str().unwrap(), true).unwrap();
 
     for suffix in ["?", "#", "?#", "??#", "?a=%FF#b=%FF"] {
         let input = format!("{identity}{suffix}");
 
-        assert_eq!(source_identity(&input, true).unwrap(), input);
+        assert_eq!(source_identity(None, &input, true).unwrap(), input);
     }
 }
 
@@ -406,8 +412,8 @@ fn host_paths_resolve_symlinks_before_url_dot_segments() {
     let input = fixture.path("link/../entry.mjs");
 
     assert_eq!(
-        source_identity(input.to_str().unwrap(), true).unwrap(),
-        source_identity(expected.to_str().unwrap(), true).unwrap()
+        source_identity(None, input.to_str().unwrap(), true).unwrap(),
+        source_identity(None, expected.to_str().unwrap(), true).unwrap()
     );
 }
 

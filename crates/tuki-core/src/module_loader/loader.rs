@@ -173,7 +173,7 @@ pub(crate) fn module_for_identity(
         }
 
         if identity.starts_with("file:") {
-            let source = source::load_file(identity).map_err(|error| match error {
+            let source = source::load_file(resolution, identity).map_err(|error| match error {
                 crate::error::TukiError::Resolution(error) => Error::from(error),
                 error => Error::message(error.to_string()),
             })?;

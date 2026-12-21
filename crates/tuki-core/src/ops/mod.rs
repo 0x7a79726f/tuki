@@ -167,7 +167,21 @@ pub fn load_native_addon<'js>(
                     .with_code("ERR_DLOPEN_DISABLED")
             })
     })?;
-    loader(ctx, path, exports)
+
+    // The operating system loads libraries from files, so an embedded addon is
+    // copied to the host first.
+    let extracted = match crate::vfs::current(ctx)? {
+        Some(vfs) if vfs.contains(path) => Some(vfs.extract(path).map_err(|error| {
+            crate::values::Error::message(format!(
+                "Cannot extract the embedded native addon {}: {error}",
+                path.display()
+            ))
+            .with_code("ERR_DLOPEN_FAILED")
+        })?),
+        _ => None,
+    };
+
+    loader(ctx, extracted.as_deref().unwrap_or(path), exports)
 }
 
 type NativeAddonCallback = for<'js> fn(Ctx<'js>) -> Result<()>;

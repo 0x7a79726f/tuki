@@ -11,20 +11,30 @@ use std::{
 use tuki_core::{
     op, ops,
     values::{Ctx, IntoJs, NativeObject, Promise, Result, Value},
+    vfs::{DirEntry, Vfs},
 };
 
-use crate::path_ops::{DIRENT_UNKNOWN, Entry, FsError, FsResult, Outcome, Syscall, dirent_type};
+use crate::{
+    embedded,
+    path_ops::{DIRENT_UNKNOWN, Entry, FsError, FsResult, Outcome, Syscall, dirent_type},
+};
+
+/// The entries of a host directory, or a listing of an embedded one.
+pub enum Stream {
+    Host(ReadDir),
+    Embedded(std::vec::IntoIter<DirEntry>),
+}
 
 /// An open directory. Reads run on the blocking pool, so the stream sits behind a
 /// mutex. Closing drops it, and later reads see `None`.
 pub struct DirHandle {
-    stream: Arc<Mutex<Option<ReadDir>>>,
+    stream: Arc<Mutex<Option<Stream>>>,
     path: PathBuf,
 }
 
 /// The result of opening a directory, converted to a handle on the JavaScript thread.
 pub struct OpenedDir {
-    stream: ReadDir,
+    stream: Stream,
     path: PathBuf,
 }
 
@@ -39,7 +49,14 @@ impl<'js> IntoJs<'js> for OpenedDir {
     }
 }
 
-fn open(path: &Path) -> io::Result<OpenedDir> {
+fn open(vfs: Option<&Vfs>, path: &Path) -> io::Result<OpenedDir> {
+    if let Some(vfs) = embedded::embedded(vfs, path) {
+        return Ok(OpenedDir {
+            stream: Stream::Embedded(vfs.read_dir(path)?.into_iter()),
+            path: path.to_path_buf(),
+        });
+    }
+
     let stream = fs::read_dir(path);
 
     // libuv's Windows opendir reports UV_ENOTDIR for a non-directory, while
@@ -54,18 +71,14 @@ fn open(path: &Path) -> io::Result<OpenedDir> {
     });
 
     Ok(OpenedDir {
-        stream: stream?,
+        stream: Stream::Host(stream?),
         path: path.to_path_buf(),
     })
 }
 
 /// Read up to `count` entries as alternating names and `UV_DIRENT_*` types. `None`
 /// means the stream is exhausted or closed.
-fn read(
-    stream: &Mutex<Option<ReadDir>>,
-    path: &Path,
-    count: usize,
-) -> FsResult<Option<Vec<Entry>>> {
+fn read(stream: &Mutex<Option<Stream>>, path: &Path, count: usize) -> FsResult<Option<Vec<Entry>>> {
     let mut guard = stream
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -74,20 +87,30 @@ fn read(
     };
     let mut found = Vec::with_capacity(count.min(1024) * 2);
 
-    for entry in entries.by_ref().take(count) {
-        let entry = entry.syscall("scandir", path)?;
-        let kind = entry.file_type().map_or(DIRENT_UNKNOWN, dirent_type);
+    match entries {
+        Stream::Host(entries) => {
+            for entry in entries.by_ref().take(count) {
+                let entry = entry.syscall("scandir", path)?;
+                let kind = entry.file_type().map_or(DIRENT_UNKNOWN, dirent_type);
 
-        found.push(Entry::Name(
-            entry.file_name().to_string_lossy().into_owned(),
-        ));
-        found.push(Entry::Type(kind));
+                found.push(Entry::Name(
+                    entry.file_name().to_string_lossy().into_owned(),
+                ));
+                found.push(Entry::Type(kind));
+            }
+        }
+        Stream::Embedded(entries) => {
+            for entry in entries.by_ref().take(count) {
+                found.push(Entry::Name(entry.name));
+                found.push(Entry::Type(embedded::dirent_type(entry.kind)));
+            }
+        }
     }
 
     Ok((!found.is_empty()).then_some(found))
 }
 
-fn close(stream: &Mutex<Option<ReadDir>>) {
+fn close(stream: &Mutex<Option<Stream>>) {
     stream
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -97,26 +120,32 @@ fn close(stream: &Mutex<Option<ReadDir>>) {
 /// Node's synchronous `opendirSync()` reports failures without the path.
 #[op]
 pub fn dir_open_sync<'js>(ctx: Ctx<'js>, path: String) -> Result<Value<'js>> {
-    match open(Path::new(&path)) {
+    let vfs = tuki_core::vfs::current(ctx)?;
+
+    match open(vfs.as_deref(), Path::new(&path)) {
         Ok(opened) => opened.into_js(ctx),
         Err(error) => Err(FsError::without_path(error, "opendir").throw(ctx)),
     }
 }
 
 #[op]
-pub async fn dir_open_async(path: String) -> std::result::Result<Outcome<OpenedDir>, String> {
-    tokio::task::spawn_blocking(move || {
-        let path = Path::new(&path);
+pub fn dir_open_async<'js>(ctx: Ctx<'js>, path: String) -> Result<Promise<'js>> {
+    let vfs = tuki_core::vfs::current(ctx)?;
 
-        Outcome(open(path).syscall("opendir", path))
+    ops::spawn(ctx, async move {
+        tokio::task::spawn_blocking(move || {
+            let path = Path::new(&path);
+
+            Outcome(open(vfs.as_deref(), path).syscall("opendir", path))
+        })
+        .await
+        .map_err(|error| error.to_string())
     })
-    .await
-    .map_err(|error| error.to_string())
 }
 
 fn stream_of(
     handle: &NativeObject<'_, DirHandle>,
-) -> Result<(Arc<Mutex<Option<ReadDir>>>, PathBuf)> {
+) -> Result<(Arc<Mutex<Option<Stream>>>, PathBuf)> {
     let handle = handle.borrow()?;
 
     Ok((handle.stream.clone(), handle.path.clone()))

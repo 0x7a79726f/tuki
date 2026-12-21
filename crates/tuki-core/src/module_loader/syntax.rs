@@ -989,3 +989,235 @@ impl<'a> Visit<'a> for ExportVisitor {
         walk::walk_call_expression(self, call);
     }
 }
+
+/// How a module refers to another file, for collecting the files of an application.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DependencyKind {
+    /// A static import or re-export.
+    Import,
+    /// `import()` or `import.meta.resolve()` with a literal specifier.
+    DynamicImport,
+    /// `require()` or `require.resolve()` with a literal specifier.
+    Require,
+    /// `new URL(literal, import.meta.url)` or `new Worker(literal)`: a path relative to
+    /// the module rather than a module specifier.
+    Url,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dependency {
+    pub specifier: String,
+    pub kind: DependencyKind,
+}
+
+/// The files a module refers to with literal specifiers. Type-only imports are omitted.
+/// Returns `None` when the source does not parse.
+pub fn dependencies(source: &str, path: &std::path::Path) -> Option<Vec<Dependency>> {
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(path)
+        .unwrap_or_default()
+        .with_unambiguous(true);
+    let options = ParseOptions {
+        allow_return_outside_function: true,
+        ..ParseOptions::default()
+    };
+    let parsed = Parser::new(&allocator, source, source_type)
+        .with_options(options)
+        .parse();
+
+    if parsed.fatal_error {
+        return None;
+    }
+
+    let mut found: Vec<Dependency> = parsed
+        .module_record
+        .requested_modules
+        .iter()
+        .filter(|(_, requests)| requests.iter().any(|request| !request.is_type))
+        .map(|(specifier, _)| Dependency {
+            specifier: specifier.to_string(),
+            kind: DependencyKind::Import,
+        })
+        .collect();
+    let mut visitor = DependencyVisitor::default();
+
+    visitor.visit_program(&parsed.program);
+    found.append(&mut visitor.found);
+
+    // The module record is a hash map. Sorting keeps collection deterministic.
+    found.sort_unstable_by(|left, right| left.specifier.cmp(&right.specifier));
+    found.dedup();
+
+    Some(found)
+}
+
+#[derive(Default)]
+struct DependencyVisitor {
+    found: Vec<Dependency>,
+}
+
+impl DependencyVisitor {
+    fn add(&mut self, specifier: Option<String>, kind: DependencyKind) {
+        if let Some(specifier) = specifier {
+            self.found.push(Dependency { specifier, kind });
+        }
+    }
+}
+
+fn literal_text(expression: &Expression<'_>) -> Option<String> {
+    match expression {
+        Expression::StringLiteral(literal) => literal.value.as_str().map(str::to_owned),
+        Expression::TemplateLiteral(template) if template.expressions.is_empty() => template
+            .quasis
+            .first()
+            .and_then(|quasi| quasi.value.cooked.as_ref())
+            .and_then(|value| value.as_str().map(str::to_owned)),
+        _ => None,
+    }
+}
+
+fn is_import_meta(expression: &Expression<'_>) -> bool {
+    matches!(expression, Expression::ImportMeta(_))
+}
+
+impl<'a> Visit<'a> for DependencyVisitor {
+    fn visit_import_expression(&mut self, expression: &oxc_ast::ast::ImportExpression<'a>) {
+        self.add(
+            literal_text(&expression.source),
+            DependencyKind::DynamicImport,
+        );
+
+        walk::walk_import_expression(self, expression);
+    }
+
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        let specifier = call
+            .arguments
+            .first()
+            .and_then(Argument::as_expression)
+            .and_then(literal_text);
+
+        match &call.callee {
+            Expression::Identifier(callee) if callee.name == "require" => {
+                self.add(specifier, DependencyKind::Require);
+            }
+            Expression::StaticMemberExpression(member) if member.property.name == "resolve" => {
+                match &member.object {
+                    Expression::Identifier(object) if object.name == "require" => {
+                        self.add(specifier, DependencyKind::Require);
+                    }
+                    object if is_import_meta(object) => {
+                        self.add(specifier, DependencyKind::DynamicImport);
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+
+        walk::walk_call_expression(self, call);
+    }
+
+    fn visit_new_expression(&mut self, expression: &oxc_ast::ast::NewExpression<'a>) {
+        let argument = |index: usize| {
+            expression
+                .arguments
+                .get(index)
+                .and_then(Argument::as_expression)
+        };
+
+        if let Expression::Identifier(callee) = &expression.callee {
+            match callee.name.as_str() {
+                "URL" => {
+                    let relative_to_module = argument(1).is_some_and(|base| {
+                        matches!(
+                            base,
+                            Expression::StaticMemberExpression(member)
+                                if member.property.name == "url" && is_import_meta(&member.object)
+                        )
+                    });
+
+                    if relative_to_module {
+                        self.add(argument(0).and_then(literal_text), DependencyKind::Url);
+                    }
+                }
+                "Worker" => self.add(argument(0).and_then(literal_text), DependencyKind::Url),
+                _ => {}
+            }
+        }
+
+        walk::walk_new_expression(self, expression);
+    }
+
+    fn visit_ts_import_equals_declaration(&mut self, import: &TSImportEqualsDeclaration<'a>) {
+        if let TSModuleReference::ExternalModuleReference(reference) = &import.module_reference
+            && !import.import_kind.is_type()
+        {
+            self.add(
+                reference.expression.value.as_str().map(str::to_owned),
+                DependencyKind::Require,
+            );
+        }
+
+        walk::walk_ts_import_equals_declaration(self, import);
+    }
+}
+
+#[cfg(test)]
+mod dependency_tests {
+    use super::*;
+
+    fn collect(source: &str, file: &str) -> Vec<(String, DependencyKind)> {
+        dependencies(source, std::path::Path::new(file))
+            .unwrap()
+            .into_iter()
+            .map(|dependency| (dependency.specifier, dependency.kind))
+            .collect()
+    }
+
+    #[test]
+    fn finds_literal_dependencies() {
+        let source = r#"
+            import a from './a.js';
+            import type { B } from './b.js';
+            export * from 'pkg';
+            const c = await import(`./c.js`);
+            const d = require('./d.cjs');
+            const e = require.resolve('./e.json');
+            const f = import.meta.resolve('./f.js');
+            const g = new URL('./g.wasm', import.meta.url);
+            const h = new Worker('./h.js');
+            const ignored = [import(name), require(name), new URL('./x', base)];
+        "#;
+
+        assert_eq!(
+            collect(source, "main.ts"),
+            [
+                ("./a.js".into(), DependencyKind::Import),
+                ("./c.js".into(), DependencyKind::DynamicImport),
+                ("./d.cjs".into(), DependencyKind::Require),
+                ("./e.json".into(), DependencyKind::Require),
+                ("./f.js".into(), DependencyKind::DynamicImport),
+                ("./g.wasm".into(), DependencyKind::Url),
+                ("./h.js".into(), DependencyKind::Url),
+                ("pkg".into(), DependencyKind::Import),
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_typescript_commonjs_imports() {
+        assert_eq!(
+            collect("import fs = require('./fs');\nreturn;", "main.cts"),
+            [("./fs".into(), DependencyKind::Require)]
+        );
+    }
+
+    #[test]
+    fn parses_jsx() {
+        assert_eq!(
+            collect("import './x.js';\nexport default <div />;", "view.jsx"),
+            [("./x.js".into(), DependencyKind::Import)]
+        );
+    }
+}

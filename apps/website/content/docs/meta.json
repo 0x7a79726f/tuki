@@ -5,6 +5,8 @@
     "installation",
     "getting-started",
     "modules",
+    "configuration",
+    "compile",
     "---Node.js---",
     "node-compat",
     "native-addons",

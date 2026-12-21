@@ -57,6 +57,12 @@ than weakening them, so a newer LibJS revision shows the fix.
 - The core runtime must remain usable as an embedded library.
 - Multiple runtime instances must maintain independent state.
 - Avoid process-wide mutable state.
+- `tuki compile` adds a payload to a copy of the `tuki` executable with libsui. The CLI checks
+  for the payload before parsing arguments and then runs the embedded application with the
+  options stored in it. Keep that check fast: it runs on every start of every `tuki`.
+- Cross-compilation uses published release executables of the same version, verified against
+  `SHA256SUMS` and cached under `TUKI_CACHE_DIR`. Keep `release::TARGETS`, the release
+  workflow and the `target` enum in `apps/website/src/schemas/tuki.mts` in sync.
 
 ## Node process model
 

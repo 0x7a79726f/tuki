@@ -1,0 +1,122 @@
+---
+title: Configuration
+description: Set runtime and compilation options for a project in tuki.json or tuki.jsonc.
+---
+
+A configuration file keeps the options a project always needs in one place, so you do not have
+to repeat them on every command line. Tuki reads `tuki.json`, or `tuki.jsonc` if you want
+comments and trailing commas.
+
+```jsonc
+// tuki.jsonc
+{
+    "$schema": "https://tuki.js.org/schemas/tuki.json",
+    "runtime": {
+        "sloppyImports": true,
+        "tsconfigPath": "tsconfig.app.json",
+    },
+    "compile": {
+        "entrypoint": "src/main.ts",
+        "output": "dist/my-app",
+    },
+}
+```
+
+With this file in the project root, `tuki src/main.ts` runs with `--sloppy-imports` and
+`--tsconfig-path=tsconfig.app.json`, and `tuki compile` builds `dist/my-app` from
+`src/main.ts`.
+
+## Finding the file
+
+Tuki looks for `tuki.json` or `tuki.jsonc` in the working directory, then in each parent
+directory, and uses the first one it finds. A directory that contains both files is an error.
+
+The file applies when Tuki runs a script, evaluates code with `--eval` or `--print`, starts the
+REPL or watches a script with `--watch`. It also applies to `node` commands that package scripts
+run through [`tuki run`](/docs/getting-started#package-scripts), because those start Tuki in the
+package directory. Executables built with [`tuki compile`](/docs/compile) never read it.
+
+Two options change which file is used:
+
+```sh
+tuki --config config/tuki.dev.jsonc src/main.ts
+tuki --no-config src/main.ts
+tuki compile --config config/tuki.release.json
+```
+
+`--config` reads the given file, which must exist, instead of searching. `--no-config` reads no
+file.
+
+## Precedence and paths
+
+Command-line options take precedence over the file. A setting that is not in the file uses the
+default. Boolean runtime settings can only turn an option on, apart from `enableSourceMaps`.
+`"enableSourceMaps": false` has the effect of `--no-enable-source-maps` unless
+`--enable-source-maps` is given.
+
+Paths in the file are relative to the directory that contains the file, not to the working
+directory. This lets you run Tuki from any subdirectory of the project.
+
+## Validation
+
+Tuki checks the file against its [JSON schema](https://tuki.js.org/schemas/tuki.json) before
+using it, and stops with an error that names the file and the setting:
+
+```text
+/projects/app/tuki.json: runtime.jitless must be a boolean, not a string
+```
+
+Unknown settings are errors too, which catches misspelled names. Editors that support JSON
+schemas, such as VS Code, use the `$schema` URL to offer completion and to show these errors
+while you edit.
+
+## Runtime settings
+
+The `runtime` section accepts these settings. Each one has the same effect as the command-line
+option next to it.
+
+| Setting              | Type    | Option                                            |
+| -------------------- | ------- | ------------------------------------------------- |
+| `sloppyImports`      | boolean | `--sloppy-imports`                                |
+| `tsconfigPath`       | string  | `--tsconfig-path`                                 |
+| `enableSourceMaps`   | boolean | `--enable-source-maps`, `--no-enable-source-maps` |
+| `jitless`            | boolean | `--jitless`                                       |
+| `exposeGc`           | boolean | `--expose-gc`                                     |
+| `noWarnings`         | boolean | `--no-warnings`                                   |
+| `traceWarnings`      | boolean | `--trace-warnings`                                |
+| `noDeprecation`      | boolean | `--no-deprecation`                                |
+| `throwDeprecation`   | boolean | `--throw-deprecation`                             |
+| `traceDeprecation`   | boolean | `--trace-deprecation`                             |
+| `pendingDeprecation` | boolean | `--pending-deprecation`                           |
+
+See [getting started](/docs/getting-started#command-line-arguments) for what the options do.
+
+## Compile settings
+
+The `compile` section sets the options of [`tuki compile`](/docs/compile).
+
+| Setting      | Type                       | Option         |
+| ------------ | -------------------------- | -------------- |
+| `entrypoint` | string                     | the entrypoint |
+| `output`     | string                     | `--output`     |
+| `target`     | string                     | `--target`     |
+| `include`    | array of strings           | `--include`    |
+| `exclude`    | array of strings           | `--exclude`    |
+| `assets`     | array or object of strings | `--asset`      |
+
+`assets` is either an array of paths, which become the asset keys, or an object that maps keys
+to paths:
+
+```json
+{
+    "compile": {
+        "assets": {
+            "logo": "images/logo.png",
+            "fonts": "fonts/*.woff2"
+        }
+    }
+}
+```
+
+The executable also keeps the `runtime` settings, as described in
+[runtime options](/docs/compile#runtime-options).

@@ -20,6 +20,12 @@ esac
 "$binary" "$tmp/smoke.cjs" | tee "$tmp/output.log"
 grep -Fxq "Node-API smoke passed" "$tmp/output.log"
 
+# A compiled executable extracts the embedded addon, so it runs without the original.
+"$binary" compile "$tmp/smoke.cjs" --output "$tmp/compiled/smoke"
+rm "$tmp/addon.node"
+(cd "$tmp/compiled" && ./smoke) | tee "$tmp/compiled-output.log"
+grep -Fxq "Node-API smoke passed" "$tmp/compiled-output.log"
+
 # Compile against actual Node/libuv headers, not Tuki-specific declarations.
 cp "$fixtures/uv-smoke.cjs" "$tmp/"
 case "$(uname -s)" in

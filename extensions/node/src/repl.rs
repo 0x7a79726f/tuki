@@ -27,8 +27,9 @@ pub fn repl_import<'js>(
     keys: Vec<String>,
     kind: Option<String>,
 ) -> Result<Vec<Value<'js>>> {
-    let base =
-        canonical_source_identity(&base).map_err(|error| Error::type_error(error.to_string()))?;
+    let vfs = tuki_core::vfs::current(ctx)?;
+    let base = canonical_source_identity(vfs.as_deref(), &base)
+        .map_err(|error| Error::type_error(error.to_string()))?;
 
     repl::import(ctx, &base, &specifier, &keys, kind.as_deref())
 }

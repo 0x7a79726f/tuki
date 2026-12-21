@@ -1,0 +1,278 @@
+---
+title: Standalone executables
+description: Build a single executable that runs your application without Tuki installed.
+---
+
+`tuki compile` builds one executable file from an application. The file contains the Tuki
+runtime, your modules, the packages they import and any other files you add. You can copy it to
+another machine with the same operating system and architecture and run it there. Tuki does not
+need to be installed on that machine, and the original project folder is not needed.
+
+## Build an executable
+
+Save this as `hello.ts`:
+
+```ts
+const name = process.argv[2] ?? 'world';
+
+console.log(`Hello, ${name}!`);
+```
+
+Compile and run it:
+
+```sh
+tuki compile hello.ts
+./hello Tuki
+```
+
+The output is `Hello, Tuki!`. By default, the executable is written to the current directory
+and named after the entrypoint. Use `--output` to choose another path:
+
+```sh
+tuki compile src/main.ts --output dist/my-app
+```
+
+On Windows, and when compiling for Windows, `.exe` is added to the name if it is missing.
+
+The executable passes every argument to the application. Tuki options such as `--help` do not
+apply to it. `process.argv[0]` and `process.argv[1]` are both the path of the executable, so
+the application's own arguments start at `process.argv[2]`, as they do for a script run with
+`tuki`.
+
+## What the executable contains
+
+Tuki starts from the entrypoint and follows the modules it loads. It uses the same module
+resolver as `tuki` itself, so a module that resolves when you run the script resolves in the
+executable too. These references are followed:
+
+- static `import` and `export ... from` declarations
+- `import()` and `require()` with a string literal
+- `require.resolve()` and `import.meta.resolve()` with a string literal
+- `new URL('./file', import.meta.url)`, including worker scripts passed to `new Worker()`
+
+ES modules, CommonJS, JSON, WebAssembly modules and native addons (`.node` files) are all
+embedded. TypeScript, JSX and TSX modules are compiled to JavaScript ahead of time, along with
+their source maps, so errors in the executable point at the original source lines.
+
+When a module comes from a package in `node_modules`, Tuki embeds the whole package directory,
+apart from any `node_modules` folders nested inside it. Packages often read their own files at
+run time, and this keeps those reads working.
+
+If a reference cannot be resolved, such as an optional `require()` inside a `try` block,
+`tuki compile` prints a warning and continues. The executable reports the same error as `tuki`
+would if the application loads that module.
+
+### Adding other files
+
+References built at run time, such as `import(name)` with a variable, cannot be found by
+reading the source. Neither can files that the application reads with `node:fs`. Add them with
+`--include`, which accepts files, directories and glob patterns and can be repeated:
+
+```sh
+tuki compile src/main.ts --include templates --include 'locales/*.json'
+```
+
+`--exclude` removes files, directories or glob patterns from the included files, from the
+copied packages and from assets:
+
+```sh
+tuki compile src/main.ts --include data --exclude 'data/**/*.tmp'
+```
+
+An exclusion does not remove a module that the application imports, because the executable
+would fail without it.
+
+`new URL('./data/', import.meta.url)` names a directory, which could be the whole project.
+Directories found this way are not embedded unless you include them.
+
+## Reading embedded files
+
+Embedded files appear under a fixed directory: `/$tuki` on Linux and macOS, and `B:\$tuki` on
+Windows. Paths keep their layout relative to the directory that contains all the embedded
+files, usually the project root. A module at `src/main.ts` therefore has the URL
+`file:///$tuki/src/main.ts`.
+
+Code that builds paths from `import.meta.url`, `import.meta.dirname` or `__dirname` works
+without changes:
+
+```ts
+import { readFileSync } from 'node:fs';
+
+const template = readFileSync(new URL('../templates/page.html', import.meta.url), 'utf8');
+```
+
+The `node:fs` functions read embedded files and directories through the usual APIs, including
+`readFile`, `readdir`, `stat`, `lstat`, `realpath`, `readlink`, `access`, `open` and `read`,
+read streams, `fs.promises`, and `copyFile` to a path outside the embedded directory. Symbolic
+links inside the project are preserved.
+
+Embedded files are read-only. Writing, renaming, deleting or changing the permissions of an
+embedded path fails with an `EROFS` error. To change a file, copy it out first:
+
+```ts
+import { copyFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+copyFileSync(new URL('../defaults.db', import.meta.url), join(tmpdir(), 'app.db'));
+```
+
+Paths outside the embedded directory are ordinary host paths. The application reads and writes
+them as usual.
+
+## Assets and `node:sea`
+
+Assets are files that the application reads by key with
+[`node:sea`](https://nodejs.org/api/single-executable-applications.html), Node.js's module for
+single executable applications. Add them with `--asset`:
+
+```sh
+tuki compile src/main.ts --asset banner.txt --asset logo=images/logo.png
+```
+
+An asset given as a path uses that path as its key, so `banner.txt` is read as `banner.txt`.
+`KEY=PATH` chooses the key. A directory or glob pattern adds every matching file, keyed by its
+path, or by `KEY/` followed by its path inside the directory or pattern base when a key is given.
+
+```ts
+import { getAsset, getAssetAsBlob, getAssetKeys, getRawAsset, isSea } from 'node:sea';
+
+if (isSea()) {
+    console.log(getAsset('banner.txt', 'utf8'));
+    console.log(getAssetKeys());
+
+    const logo = getAsset('logo');
+    const blob = getAssetAsBlob('logo', { type: 'image/png' });
+}
+```
+
+| Function                       | Returns                                                         |
+| ------------------------------ | --------------------------------------------------------------- |
+| `isSea()`                      | `true` in a compiled executable, `false` otherwise.             |
+| `getAsset(key)`                | A new `ArrayBuffer` with a copy of the asset.                   |
+| `getAsset(key, encoding)`      | The asset decoded as text with `TextDecoder` and that encoding. |
+| `getAssetAsBlob(key, options)` | A `Blob` with the asset. `options.type` sets its MIME type.     |
+| `getRawAsset(key)`             | An `ArrayBuffer` with the asset, shared by later calls.         |
+| `getAssetKeys()`               | An array with the key of every asset.                           |
+
+The asset functions throw `ERR_SINGLE_EXECUTABLE_APPLICATION_ASSET_NOT_FOUND` for an unknown
+key, and `ERR_NOT_IN_SINGLE_EXECUTABLE_APPLICATION` when the code does not run in a compiled
+executable.
+
+In Node.js, `getRawAsset()` returns memory inside the executable, and writing to it can crash
+the process. In Tuki it returns an ordinary `ArrayBuffer` holding a copy of the asset. Each
+realm, such as the main thread or a worker, creates the copy on first use and returns the same
+buffer afterwards. Writes to it change later results of `getRawAsset()` in that realm, but not
+`getAsset()`. If the buffer is transferred or detached, the next call creates a new copy.
+
+Assets are separate from embedded files. An asset is not readable through `node:fs` unless the
+same file is also embedded with `--include` or loaded as a module.
+
+## Runtime options
+
+The runtime options you pass to `tuki compile` are stored in the executable and apply each time
+it runs:
+
+```sh
+tuki compile --sloppy-imports --no-deprecation src/main.ts
+```
+
+`tuki compile` accepts `--jitless`, `--expose-gc`, `--enable-source-maps`,
+`--no-enable-source-maps`, `--no-warnings`, `--trace-warnings`, `--no-deprecation`,
+`--throw-deprecation`, `--trace-deprecation`, `--pending-deprecation`, `--sloppy-imports` and
+`--tsconfig-path`. Apart from `--tsconfig-path`, they appear in `process.execArgv`.
+
+The JSX settings from `tsconfig.json` or `jsconfig.json` are applied when the executable is
+built. That file is embedded as well, so JSX modules that are only loaded through a computed
+`import()` are compiled with the same settings at run time.
+
+The executable does not read `tuki.json`, `.env` files or Tuki options from its command line.
+It reads environment variables from the environment it runs in.
+
+## Configuration file
+
+Every option can also be set in the `compile` section of a [configuration file](/docs/configuration).
+With an entrypoint there, `tuki compile` needs no arguments:
+
+```jsonc
+// tuki.jsonc
+{
+    "$schema": "https://tuki.js.org/schemas/tuki.json",
+    "runtime": {
+        "sloppyImports": true,
+    },
+    "compile": {
+        "entrypoint": "src/main.ts",
+        "output": "dist/my-app",
+        "include": ["templates", "locales/*.json"],
+        "exclude": ["templates/drafts"],
+        "assets": {
+            "logo": "images/logo.png",
+        },
+    },
+}
+```
+
+Paths in the file are relative to the file's directory. Options on the command line take
+precedence. An `--include`, `--exclude` or `--asset` option replaces the whole list from the
+file rather than adding to it. Runtime settings in the `runtime` section are stored in the
+executable like the matching command-line options.
+
+## Compiling for other platforms
+
+`--target` builds an executable for another operating system or architecture:
+
+```sh
+tuki compile src/main.ts --target x86_64-unknown-linux-gnu
+```
+
+| Target                      | Platform               |
+| --------------------------- | ---------------------- |
+| `aarch64-apple-darwin`      | macOS on Apple silicon |
+| `x86_64-apple-darwin`       | macOS on Intel         |
+| `aarch64-unknown-linux-gnu` | Linux on ARM64         |
+| `x86_64-unknown-linux-gnu`  | Linux on x86-64        |
+| `x86_64-pc-windows-msvc`    | Windows on x86-64      |
+
+For another target, Tuki downloads the published `tuki` executable of the same version for that
+target from [GitHub Releases](https://github.com/tukijs/tuki/releases) and checks it against the
+release's `SHA256SUMS` file. The download is cached, so later builds for that target work
+offline. The cache is in `~/Library/Caches/tuki` on macOS, `$XDG_CACHE_HOME/tuki` or
+`~/.cache/tuki` on Linux, and `%LOCALAPPDATA%\tuki\cache` on Windows. Set `TUKI_CACHE_DIR` to
+use another directory.
+
+A build of Tuki without a published release, such as one built from source, can only compile
+for its own platform unless the cache already holds an executable for the target at
+`runtimes/v<version>/<target>/tuki` (or `tuki.exe`).
+
+Native addons are platform-specific. An addon built for your machine does not load on another
+target, so cross-compiled applications should use addons built for the target platform.
+
+## Native addons
+
+The operating system can only load a native addon from a real file. When a compiled application
+loads an embedded `.node` file, Tuki writes it to a directory in the system's temporary
+directory and loads it from there. On Linux and macOS this directory is `tuki-native-<uid>`. It
+is only accessible to the current user, and Tuki refuses to use it if another user owns it. Files
+are named after a hash of their contents, so later runs reuse them instead of writing them again.
+
+## Signing and distribution
+
+On macOS, the executable has an ad hoc code signature, which is enough to run it on the machine
+that built it. To distribute it, sign it with your Developer ID, for example with
+`codesign --force --sign "Developer ID Application: ..." my-app`, and notarize it.
+
+The executable includes the whole Tuki runtime, so its size is about the size of the `tuki`
+executable plus the size of the application.
+
+## Limitations
+
+- Modules and files that are only named by values computed at run time must be added with
+  `--include`.
+- Embedded files cannot be changed, and `fs.watch()` fails with `ENOENT` for them.
+- Native code that opens files by path, such as `node:sqlite`, and child processes cannot see
+  embedded files. Copy such files to a host path first.
+- `process.execPath` is the compiled executable, so `child_process.fork()` starts another copy
+  of the application rather than the module passed to it.
+- The supported targets are the platforms that Tuki publishes executables for. Linux
+  executables need glibc.

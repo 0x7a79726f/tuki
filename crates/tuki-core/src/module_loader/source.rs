@@ -1,4 +1,6 @@
-use std::{borrow::Cow, fs, path::Path};
+use std::{borrow::Cow, path::Path};
+
+use oxc_resolver::FileSystem;
 
 use libjs_rust::api::{Gc, Module, SourceCode, SourceTextModule};
 
@@ -69,14 +71,22 @@ impl<'a> SourceMetadata<'a> {
 pub fn canonical_file_identity(path: &Path) -> std::io::Result<String> {
     let absolute = std::env::current_dir()?.join(path);
 
-    super::identity::canonical_url(super::identity::file_url(&absolute)?, true)
+    super::identity::canonical_url(None, super::identity::file_url(&absolute)?, true)
 }
 
-pub fn canonical_source_identity(path: &str) -> std::io::Result<String> {
-    super::identity::source_identity(path, false)
+/// The identity of the module at `path`. Paths below the root of `vfs` resolve in that
+/// embedded filesystem.
+pub fn canonical_source_identity(
+    vfs: Option<&crate::vfs::Vfs>,
+    path: &str,
+) -> std::io::Result<String> {
+    super::identity::source_identity(vfs, path, false)
 }
 
-pub fn load_file(identity: &str) -> Result<ModuleSource<'_>> {
+pub(crate) fn load_file<'a>(
+    resolution: &ModuleResolution,
+    identity: &'a str,
+) -> Result<ModuleSource<'a>> {
     let metadata = SourceMetadata {
         identity,
         origin: SourceOrigin::File,
@@ -90,7 +100,11 @@ pub fn load_file(identity: &str) -> Result<ModuleSource<'_>> {
 
     Ok(ModuleSource {
         metadata,
-        text: Cow::Owned(fs::read_to_string(super::identity::file_path(identity)?)?),
+        text: Cow::Owned(
+            resolution
+                .files()
+                .read_to_string(&super::identity::file_path(identity)?)?,
+        ),
     })
 }
 
@@ -191,39 +205,14 @@ pub(crate) fn javascript<'a>(
         return Ok(text);
     }
 
-    let loading_error = |message: String| Error::message(format!("{identity}: {message}"));
+    if let Some(javascript) = embedded_javascript(ctx, identity, commonjs)? {
+        return Ok(Cow::Owned(javascript));
+    }
 
     #[cfg(feature = "typescript")]
     {
-        use super::analysis::Transformation;
-        use tuki_transpiler::SourceLanguage;
-
-        let language = match analysis.transformation {
-            Transformation::Jsx => SourceLanguage::Jsx,
-            Transformation::TypeScriptJsx => SourceLanguage::Tsx,
-            _ => SourceLanguage::TypeScript,
-        };
-        // A runtime pragma in the file takes precedence over project configuration,
-        // which is then not read at all.
-        let jsx = match language {
-            SourceLanguage::TypeScript => None,
-            SourceLanguage::Jsx | SourceLanguage::Tsx => {
-                Some(match tuki_transpiler::jsx_pragma_runtime(&text) {
-                    Some(runtime) => super::jsx::pragma_options(runtime),
-                    None => host::resolution(ctx)?
-                        .project_jsx_options()
-                        .map_err(loading_error)?,
-                })
-            }
-        };
-        let options = tuki_transpiler::TranspileOptions {
-            language,
-            jsx,
-            commonjs,
-            ..Default::default()
-        };
-        let output = tuki_transpiler::transpile(&text, identity, &options)
-            .map_err(|error| loading_error(error.to_string()))?;
+        let resolution = host::resolution(ctx)?;
+        let output = transpile(&resolution, identity, identity, analysis, &text, commonjs)?;
 
         SourceMaps::register(ctx, identity, output.source_map)?;
 
@@ -232,12 +221,136 @@ pub(crate) fn javascript<'a>(
 
     #[cfg(not(feature = "typescript"))]
     {
-        let _ = (ctx, text, commonjs);
+        let _ = (text, commonjs);
 
-        Err(loading_error(
-            "Runtime TypeScript support is disabled; rebuild with the typescript feature".into(),
-        ))
+        Err(Error::message(format!(
+            "{identity}: Runtime TypeScript support is disabled; rebuild with the typescript \
+             feature"
+        )))
     }
+}
+
+/// The JavaScript that `tuki compile` produced for an embedded module. Its source map
+/// is registered with it.
+fn embedded_javascript(
+    ctx: Ctx<'_>,
+    identity: &str,
+    commonjs: bool,
+) -> values::Result<Option<String>> {
+    let resolution = host::resolution(ctx)?;
+    let Some(vfs) = resolution.vfs() else {
+        return Ok(None);
+    };
+    let Ok(path) = super::identity::file_path(identity) else {
+        return Ok(None);
+    };
+    let Some(module) = vfs
+        .module(&path)
+        .filter(|module| module.commonjs == commonjs)
+    else {
+        return Ok(None);
+    };
+
+    if let Some(map) = module.source_map {
+        let map = oxc_sourcemap::SourceMap::from_json_string(map)
+            .map_err(|error| Error::message(format!("{identity}: {error}")))?;
+
+        SourceMaps::register(ctx, identity, map.into_owned())?;
+    }
+
+    Ok(Some(module.code.to_owned()))
+}
+
+/// Transform `text`, the TypeScript or JSX module at `path`, for `identity`. A JSX
+/// runtime pragma in the file takes precedence over project configuration, which is
+/// then not read at all.
+#[cfg(feature = "typescript")]
+fn transpile(
+    resolution: &ModuleResolution,
+    path: &str,
+    identity: &str,
+    analysis: ModuleAnalysis,
+    text: &str,
+    commonjs: bool,
+) -> values::Result<tuki_transpiler::TranspiledSource> {
+    use super::analysis::Transformation;
+    use tuki_transpiler::SourceLanguage;
+
+    let loading_error = |message: String| Error::message(format!("{path}: {message}"));
+    let language = match analysis.transformation {
+        Transformation::Jsx => SourceLanguage::Jsx,
+        Transformation::TypeScriptJsx => SourceLanguage::Tsx,
+        _ => SourceLanguage::TypeScript,
+    };
+    let jsx = match language {
+        SourceLanguage::TypeScript => None,
+        SourceLanguage::Jsx | SourceLanguage::Tsx => {
+            Some(match tuki_transpiler::jsx_pragma_runtime(text) {
+                Some(runtime) => super::jsx::pragma_options(runtime),
+                None => resolution.project_jsx_options().map_err(loading_error)?,
+            })
+        }
+    };
+    let options = tuki_transpiler::TranspileOptions {
+        language,
+        jsx,
+        commonjs,
+        ..Default::default()
+    };
+
+    tuki_transpiler::transpile(text, identity, &options)
+        .map_err(|error| loading_error(error.to_string()))
+}
+
+/// A module that `tuki compile` transformed ahead of time.
+#[derive(Debug)]
+pub struct CompiledModule {
+    pub javascript: String,
+    pub source_map: String,
+    /// Whether the code runs in the CommonJS wrapper.
+    pub commonjs: bool,
+}
+
+/// Transform the TypeScript or JSX module at `path` as loading it would, naming it
+/// `identity` in the source map. JavaScript and other files need no transform and
+/// return `None`.
+#[cfg(feature = "typescript")]
+pub(crate) fn compile_ahead(
+    resolution: &ModuleResolution,
+    path: &Path,
+    identity: &str,
+) -> Result<Option<CompiledModule>> {
+    let host_identity: String = super::identity::file_url(path)?.into();
+    let metadata = SourceMetadata {
+        identity: &host_identity,
+        origin: SourceOrigin::File,
+        content_type: None,
+    };
+    let analysis = analyze(resolution, &metadata)?;
+
+    if !analysis.should_transpile() || analysis.validate().is_err() {
+        return Ok(None);
+    }
+
+    let text = resolution.files().read_to_string(path)?;
+    // JSX and TSX files are always ES modules, also when require() loads them.
+    let commonjs = !matches!(analysis.media_type, MediaType::Jsx | MediaType::Tsx)
+        && detect_format(&host_identity, analysis, &text) == ModuleFormat::CommonJs;
+    let output = transpile(
+        resolution,
+        &path.to_string_lossy(),
+        identity,
+        analysis,
+        &text,
+        commonjs,
+    )
+    .map_err(|error| crate::error::TukiError::Exception(error.to_string()))?;
+
+    Ok(Some(CompiledModule {
+        javascript: output.javascript,
+        source_map: output.source_map.to_json_string(),
+        commonjs,
+    }))
 }
 
 pub fn declare<'js>(ctx: Ctx<'js>, source: ModuleSource<'_>) -> values::Result<ModuleRecord<'js>> {
@@ -392,7 +505,7 @@ pub(crate) fn node_format(
         && detectable
         && analysis.format == ModuleFormat::Ambiguous
         && let Ok(path) = super::identity::file_path(identity)
-        && let Ok(text) = fs::read_to_string(path)
+        && let Ok(text) = resolution.files().read_to_string(&path)
     {
         analysis.format = detect_format(identity, analysis, &text);
     }
@@ -421,7 +534,9 @@ pub(crate) fn entry_format(resolution: &ModuleResolution, identity: &str) -> Res
         return Ok(analysis.format);
     }
 
-    let text = fs::read_to_string(super::identity::file_path(identity)?)?;
+    let text = resolution
+        .files()
+        .read_to_string(&super::identity::file_path(identity)?)?;
 
     Ok(detect_format(identity, analysis, &text))
 }

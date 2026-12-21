@@ -23,6 +23,7 @@ pub mod ffi;
 pub mod http;
 pub mod net;
 mod repl;
+mod sea;
 pub mod sqlite;
 pub mod stream;
 pub mod test_runner;
@@ -50,6 +51,7 @@ use process::{
     process_resource_usage, process_rss, process_set_exit_code, process_umask, process_uptime,
     queue_next_tick,
 };
+use sea::{sea_asset, sea_asset_keys, sea_is_sea};
 
 #[op]
 fn parse_env_entries(content: String) -> Vec<String> {
@@ -308,6 +310,9 @@ extension! {
         process_title,
         process_set_title,
         process_dlopen,
+        sea_asset,
+        sea_asset_keys,
+        sea_is_sea,
         process_exit,
         process_hrtime,
         process_memory_usage,

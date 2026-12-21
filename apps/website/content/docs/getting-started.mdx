@@ -26,8 +26,8 @@ tuki example.ts
 ```
 
 The output is `Hello, Tuki!`. JavaScript files work the same way. Tuki transforms TypeScript
-syntax but does not type-check it or read `tsconfig.json`. See [module loading](/docs/modules)
-for supported formats and package lookup.
+syntax but does not type-check it. It reads `tsconfig.json` only for JSX options. See
+[module loading](/docs/modules) for supported formats and package lookup.
 
 To try a single expression without creating a file, run `tuki -p '6 * 7'`. To open the
 interactive REPL, run `tuki` with no arguments.
@@ -53,7 +53,10 @@ tuki --require ./setup.cjs --import ./setup.mjs application.mjs
 tuki --watch application.mjs
 tuki --sloppy-imports application.ts
 tuki --tsconfig-path=tsconfig.app.json application.tsx
+tuki --config tuki.dev.json application.mjs
+tuki --no-config application.mjs
 tuki run build
+tuki compile application.ts
 tuki --help
 tuki --version # or -v
 ```
@@ -77,6 +80,10 @@ file extensions or use `.js` for `.ts` files. See
 [sloppy imports](/docs/modules#sloppy-imports). `--tsconfig-path` selects the project file
 that JSX options come from. See [JSX and TSX](/docs/modules#jsx-and-tsx). Tuki does not accept every Node.js
 runtime flag.
+
+Options that a project always needs can be set in a `tuki.json` or `tuki.jsonc` file instead.
+See [configuration](/docs/configuration). `tuki compile` builds a standalone executable from a
+script. See [standalone executables](/docs/compile).
 
 `process.versions.tuki` identifies Tuki, and `process.versions.libjs` identifies the
 engine revision. [Build diagnostics](/docs/builds) explain commit metadata and panic reports.

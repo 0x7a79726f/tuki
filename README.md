@@ -59,6 +59,9 @@ tuki server.ts
 
 Tuki supports ES modules, CommonJS, npm package resolution and TypeScript execution without a separate transpilation step. The standard build includes Web APIs such as Fetch, Streams, Web Crypto and WebAssembly, selected Node.js modules, and native HTTP, TCP and UDP APIs.
 
+To ship an application as a single file that runs without Tuki installed, run
+`tuki compile server.ts`. See [standalone executables](https://tuki.js.org/docs/compile).
+
 Tuki does not include a package manager or perform TypeScript type checking at runtime. Use the [compatibility reports](https://tuki.js.org/compatibility) to check support for specific APIs and packages.
 
 ## Building from source

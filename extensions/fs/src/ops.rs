@@ -8,11 +8,15 @@ use std::{
 
 use tuki_core::{
     bytes::{Bytes, with_bytes},
-    op,
-    values::{Ctx, IntoJs, Result, Uint8Array, Value},
+    op, ops,
+    values::{Ctx, IntoJs, Promise, Result, Uint8Array, Value},
+    vfs::Vfs,
 };
 
-use crate::path_ops::{FsError, FsResult, Outcome, Syscall};
+use crate::{
+    embedded,
+    path_ops::{FsError, FsResult, Outcome, Syscall},
+};
 
 /// Open options for numeric open flags, which JavaScript derives from Node's flag strings
 /// with `fs.constants`.
@@ -94,7 +98,15 @@ pub(crate) fn open(path: &Path, flags: i32, mode: u32) -> FsResult<File> {
 
 /// Writes `bytes` to a file opened with `flags`. Like Node, opening names the path and a
 /// failed write does not.
-fn write_file(path: &str, bytes: &[u8], flags: i32, mode: u32) -> FsResult<()> {
+fn write_file(vfs: Option<&Vfs>, path: &str, bytes: &[u8], flags: i32, mode: u32) -> FsResult<()> {
+    if embedded::embedded(vfs, Path::new(path)).is_some() {
+        return Err(FsError::new(
+            tuki_core::vfs::read_only(),
+            "open",
+            Path::new(path),
+        ));
+    }
+
     let mut file = open(Path::new(path), flags, mode)?;
 
     file.write_all(bytes)
@@ -102,7 +114,11 @@ fn write_file(path: &str, bytes: &[u8], flags: i32, mode: u32) -> FsResult<()> {
 }
 
 /// Reads a whole file. Reading a directory fails in `read`, as in Node.
-fn read_file(path: &str, flags: i32) -> FsResult<Vec<u8>> {
+fn read_file(vfs: Option<&Vfs>, path: &str, flags: i32) -> FsResult<Vec<u8>> {
+    if let Some(vfs) = embedded::embedded(vfs, Path::new(path)) {
+        return embedded::read_file(vfs, Path::new(path), flags);
+    }
+
     let mut file = open(Path::new(path), flags, 0o666)?;
     let mut bytes = Vec::new();
 
@@ -118,20 +134,25 @@ fn join_error(error: tokio::task::JoinError) -> String {
 
 #[op]
 pub fn read_file_sync<'js>(ctx: Ctx<'js>, path: String, flags: i32) -> Result<Value<'js>> {
-    match read_file(&path, flags) {
+    let vfs = tuki_core::vfs::current(ctx)?;
+
+    match read_file(vfs.as_deref(), &path, flags) {
         Ok(bytes) => Bytes(bytes).into_js(ctx),
         Err(error) => Err(error.throw(ctx)),
     }
 }
 
 #[op]
-pub async fn read_file_async(
-    path: String,
-    flags: i32,
-) -> std::result::Result<Outcome<Bytes>, String> {
-    tokio::task::spawn_blocking(move || Outcome(read_file(&path, flags).map(Bytes)))
+pub fn read_file_async<'js>(ctx: Ctx<'js>, path: String, flags: i32) -> Result<Promise<'js>> {
+    let vfs = tuki_core::vfs::current(ctx)?;
+
+    ops::spawn(ctx, async move {
+        tokio::task::spawn_blocking(move || {
+            Outcome(read_file(vfs.as_deref(), &path, flags).map(Bytes))
+        })
         .await
         .map_err(join_error)
+    })
 }
 
 #[op]
@@ -142,21 +163,33 @@ pub fn write_file_sync<'js>(
     flags: i32,
     mode: u32,
 ) -> Result<()> {
+    let vfs = tuki_core::vfs::current(ctx)?;
     // SAFETY: The private wrapper snapshots shared inputs. Only Rust filesystem
     // work runs while the rooted bytes are borrowed.
-    let result = unsafe { with_bytes(&bytes, |bytes| write_file(&path, bytes, flags, mode)) }?;
+    let result = unsafe {
+        with_bytes(&bytes, |bytes| {
+            write_file(vfs.as_deref(), &path, bytes, flags, mode)
+        })
+    }?;
 
     result.map_err(|error| error.throw(ctx))
 }
 
 #[op]
-pub async fn write_file_async(
+pub fn write_file_async<'js>(
+    ctx: Ctx<'js>,
     path: String,
     bytes: Bytes,
     flags: i32,
     mode: u32,
-) -> std::result::Result<Outcome<()>, String> {
-    tokio::task::spawn_blocking(move || Outcome(write_file(&path, &bytes.0, flags, mode)))
+) -> Result<Promise<'js>> {
+    let vfs = tuki_core::vfs::current(ctx)?;
+
+    ops::spawn(ctx, async move {
+        tokio::task::spawn_blocking(move || {
+            Outcome(write_file(vfs.as_deref(), &path, &bytes.0, flags, mode))
+        })
         .await
         .map_err(join_error)
+    })
 }

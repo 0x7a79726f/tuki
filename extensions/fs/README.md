@@ -20,6 +20,8 @@ Runtime extension name: `fs`. Required extensions: [`node`](../node), [`encoding
 
 Included by the standard runtime through its `fs` Cargo feature. Embedders using the minimal core builder must register `tuki_fs::init()` and all required dependencies (including transitive ones).
 
+In an executable built by `tuki compile`, paths below the embedded root (`/$tuki`, or `B:\$tuki` on Windows) are served from the runtime's read-only virtual filesystem (`tuki_core::vfs`). Reads, metadata, directory listings, links and read-only descriptors work there. Operations that would change an embedded path fail with `EROFS`. Watching an embedded path fails with `ENOENT`.
+
 Synchronous operations use Rust filesystem access. Asynchronous operations run the same code on Tokio's blocking thread pool. The TypeScript wrappers handle callback dispatch, Buffer results and encoding conversion. This is not the complete Node filesystem API and does not provide filesystem permission isolation.
 
 See [runtime extensions](../../apps/website/content/docs/extensions.mdx).

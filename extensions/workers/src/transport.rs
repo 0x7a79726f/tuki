@@ -514,9 +514,16 @@ pub struct WorkerContext {
     heap: Arc<HeapRequests>,
     sloppy_imports: bool,
     tsconfig_path: Option<PathBuf>,
+    vfs: Option<Arc<tuki_core::vfs::Vfs>>,
 }
 
 impl WorkerContext {
+    /// The parent runtime's embedded filesystem. Workers of a standalone executable
+    /// load their modules from it.
+    pub fn vfs(&self) -> Option<Arc<tuki_core::vfs::Vfs>> {
+        self.vfs.clone()
+    }
+
     /// Whether the parent runtime enabled sloppy imports. Workers inherit it.
     pub fn sloppy_imports(&self) -> bool {
         self.sloppy_imports
@@ -921,6 +928,7 @@ pub fn spawn_worker<'js>(
     let locks = state::with_state(ctx, |state| Ok(state.get::<LockClient>()?.group()))?;
     let sloppy_imports = resolver::sloppy_imports(ctx)?;
     let tsconfig_path = resolver::tsconfig_path(ctx)?;
+    let vfs = tuki_core::vfs::current(ctx)?;
     let thread_id = NEXT_THREAD
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .map_err(|_| Error::message("Worker thread ID exhausted"))?;
@@ -938,6 +946,7 @@ pub fn spawn_worker<'js>(
         heap: Arc::default(),
         sloppy_imports,
         tsconfig_path,
+        vfs,
     };
     let control = Arc::new(Control::default());
     let stop = control.clone();

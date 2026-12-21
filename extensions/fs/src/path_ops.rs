@@ -14,9 +14,12 @@ use std::{
 };
 
 use tuki_core::{
-    op,
-    values::{Ctx, Error, IntoJs, Result, Value},
+    op, ops,
+    values::{Ctx, Error, IntoJs, Promise, Result, Value},
+    vfs::Vfs,
 };
+
+use crate::embedded;
 
 /// A failed system call and the paths Node reports with it.
 pub(crate) struct FsError {
@@ -36,7 +39,7 @@ impl FsError {
         }
     }
 
-    fn with_dest(mut self, dest: &Path) -> Self {
+    pub(crate) fn with_dest(mut self, dest: &Path) -> Self {
         self.dest = Some(dest.to_string_lossy().into_owned());
         self
     }
@@ -123,30 +126,30 @@ impl<'js> IntoJs<'js> for Output {
 }
 
 // Operation numbers shared with `path_api.ts`.
-const STAT: u32 = 0;
-const LSTAT: u32 = 1;
-const READDIR: u32 = 2;
-const MKDIR: u32 = 3;
-const REALPATH: u32 = 4;
-const READLINK: u32 = 5;
-const MKDTEMP: u32 = 6;
-const ACCESS: u32 = 7;
-const RENAME: u32 = 8;
-const COPYFILE: u32 = 9;
-const UNLINK: u32 = 10;
-const RMDIR: u32 = 11;
-const RM: u32 = 12;
-const TRUNCATE: u32 = 13;
-const CHMOD: u32 = 14;
-const LINK: u32 = 15;
-const SYMLINK: u32 = 16;
-const CHOWN: u32 = 17;
+pub(crate) const STAT: u32 = 0;
+pub(crate) const LSTAT: u32 = 1;
+pub(crate) const READDIR: u32 = 2;
+pub(crate) const MKDIR: u32 = 3;
+pub(crate) const REALPATH: u32 = 4;
+pub(crate) const READLINK: u32 = 5;
+pub(crate) const MKDTEMP: u32 = 6;
+pub(crate) const ACCESS: u32 = 7;
+pub(crate) const RENAME: u32 = 8;
+pub(crate) const COPYFILE: u32 = 9;
+pub(crate) const UNLINK: u32 = 10;
+pub(crate) const RMDIR: u32 = 11;
+pub(crate) const RM: u32 = 12;
+pub(crate) const TRUNCATE: u32 = 13;
+pub(crate) const CHMOD: u32 = 14;
+pub(crate) const LINK: u32 = 15;
+pub(crate) const SYMLINK: u32 = 16;
+pub(crate) const CHOWN: u32 = 17;
 
 // libuv's `uv_dirent_type_t` values, which Node's Dirent uses.
 pub(crate) const DIRENT_UNKNOWN: u32 = 0;
-const DIRENT_FILE: u32 = 1;
-const DIRENT_DIR: u32 = 2;
-const DIRENT_LINK: u32 = 3;
+pub(crate) const DIRENT_FILE: u32 = 1;
+pub(crate) const DIRENT_DIR: u32 = 2;
+pub(crate) const DIRENT_LINK: u32 = 3;
 #[cfg(unix)]
 const DIRENT_FIFO: u32 = 4;
 #[cfg(unix)]
@@ -852,6 +855,7 @@ fn symlink(target: &Path, path: &Path, kind: u32) -> io::Result<()> {
 }
 
 fn execute(
+    vfs: Option<&Vfs>,
     operation: u32,
     path_text: &str,
     dest: &str,
@@ -861,6 +865,11 @@ fn execute(
 ) -> FsResult<Output> {
     let path = Path::new(path_text);
     let dest = Path::new(dest);
+
+    if let Some(result) = embedded::path_operation(vfs, operation, path, dest, flags, mode) {
+        return result;
+    }
+
     let done = |result: io::Result<()>, syscall: &'static str| {
         result.syscall(syscall, path).map(|()| Output::Undefined)
     };
@@ -913,30 +922,62 @@ pub fn path_sync<'js>(
     mode: u32,
     length: f64,
 ) -> Result<Value<'js>> {
-    match execute(operation, &path, &dest, flags, mode, length) {
+    let vfs = tuki_core::vfs::current(ctx)?;
+
+    match execute(vfs.as_deref(), operation, &path, &dest, flags, mode, length) {
         Ok(output) => output.into_js(ctx),
         Err(error) => Err(error.throw(ctx)),
     }
 }
 
 #[op]
-pub async fn path_async(
+pub fn path_async<'js>(
+    ctx: Ctx<'js>,
     operation: u32,
     path: String,
     dest: String,
     flags: u32,
     mode: u32,
     length: f64,
-) -> std::result::Result<Outcome<Output>, String> {
-    tokio::task::spawn_blocking(move || {
-        Outcome(execute(operation, &path, &dest, flags, mode, length))
+) -> Result<Promise<'js>> {
+    let vfs = tuki_core::vfs::current(ctx)?;
+
+    ops::spawn(ctx, async move {
+        tokio::task::spawn_blocking(move || {
+            Outcome(execute(
+                vfs.as_deref(),
+                operation,
+                &path,
+                &dest,
+                flags,
+                mode,
+                length,
+            ))
+        })
+        .await
+        .map_err(|error| error.to_string())
     })
-    .await
-    .map_err(|error| error.to_string())
 }
 
-fn times_result(path: &str, atime: f64, mtime: f64, follow: bool) -> FsResult<Output> {
+fn times_result(
+    vfs: Option<&Vfs>,
+    path: &str,
+    atime: f64,
+    mtime: f64,
+    follow: bool,
+) -> FsResult<Output> {
     let syscall = if follow { "utime" } else { "lutime" };
+
+    if let Some(vfs) = embedded::embedded(vfs, Path::new(path)) {
+        vfs.symlink_metadata(Path::new(path))
+            .syscall(syscall, Path::new(path))?;
+
+        return Err(FsError::new(
+            tuki_core::vfs::read_only(),
+            syscall,
+            Path::new(path),
+        ));
+    }
     set_times(Path::new(path), atime, mtime, follow)
         .syscall(syscall, Path::new(path))
         .map(|()| Output::Undefined)
@@ -950,28 +991,45 @@ pub fn path_times_sync<'js>(
     mtime: f64,
     follow: bool,
 ) -> Result<Value<'js>> {
-    Outcome(times_result(&path, atime, mtime, follow)).into_js(ctx)
+    let vfs = tuki_core::vfs::current(ctx)?;
+
+    Outcome(times_result(vfs.as_deref(), &path, atime, mtime, follow)).into_js(ctx)
 }
 
 #[op]
-pub async fn path_times_async(
+pub fn path_times_async<'js>(
+    ctx: Ctx<'js>,
     path: String,
     atime: f64,
     mtime: f64,
     follow: bool,
-) -> std::result::Result<Outcome<Output>, String> {
-    tokio::task::spawn_blocking(move || Outcome(times_result(&path, atime, mtime, follow)))
+) -> Result<Promise<'js>> {
+    let vfs = tuki_core::vfs::current(ctx)?;
+
+    ops::spawn(ctx, async move {
+        tokio::task::spawn_blocking(move || {
+            Outcome(times_result(vfs.as_deref(), &path, atime, mtime, follow))
+        })
         .await
         .map_err(|error| error.to_string())
+    })
 }
 
 /// Node's `internalModuleStat`, which recursive `readdir` uses to descend into symbolic
 /// links to directories: 1 for a directory, 0 for another file and -1 on failure.
 #[op]
-pub fn internal_module_stat(path: String) -> i32 {
-    match fs::metadata(path) {
-        Ok(metadata) if metadata.is_dir() => 1,
-        Ok(_) => 0,
+pub fn internal_module_stat(ctx: Ctx<'_>, path: String) -> Result<i32> {
+    let vfs = tuki_core::vfs::current(ctx)?;
+    let metadata = match embedded::embedded(vfs.as_deref(), Path::new(&path)) {
+        Some(vfs) => vfs
+            .metadata(Path::new(&path))
+            .map(|metadata| metadata.is_dir()),
+        None => fs::metadata(path).map(|metadata| metadata.is_dir()),
+    };
+
+    Ok(match metadata {
+        Ok(true) => 1,
+        Ok(false) => 0,
         Err(_) => -1,
-    }
+    })
 }

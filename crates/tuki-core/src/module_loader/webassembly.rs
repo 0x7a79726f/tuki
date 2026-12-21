@@ -64,7 +64,7 @@ pub(crate) fn is_webassembly(resolution: &ModuleResolution, identity: &str) -> b
     match path.extension() {
         Some(extension) => extension.eq_ignore_ascii_case("wasm"),
         None => {
-            starts_with_magic(&path)
+            starts_with_magic(resolution, &path)
                 && !matches!(
                     resolution.package_type(&path),
                     Ok(Some(PackageType::CommonJs))
@@ -73,7 +73,13 @@ pub(crate) fn is_webassembly(resolution: &ModuleResolution, identity: &str) -> b
     }
 }
 
-fn starts_with_magic(path: &Path) -> bool {
+fn starts_with_magic(resolution: &ModuleResolution, path: &Path) -> bool {
+    if let Some(vfs) = resolution.vfs().filter(|vfs| vfs.contains(path)) {
+        return vfs
+            .read(path)
+            .is_ok_and(|bytes| bytes.starts_with(b"\0asm"));
+    }
+
     let mut magic = [0; 4];
 
     File::open(path)
@@ -91,7 +97,11 @@ pub(crate) fn declare(ctx: Ctx<'_>, identity: &str) -> Result<Gc<Module>> {
         .into());
     };
     let filename = identity::file_path(identity)?;
-    let bytes = std::fs::read(&filename).map_err(|error| Error::message(error.to_string()))?;
+    let resolution = crate::runtime::host::resolution(ctx)?;
+    let bytes = resolution
+        .files()
+        .read_bytes(&filename)
+        .map_err(|error| Error::message(error.to_string()))?;
 
     let describe: Function<'_> = loader.get("describe")?;
     let arguments = [

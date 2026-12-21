@@ -50,29 +50,29 @@ await server.stop();
 
 Pass these options to `serve(options)` or `new Server(options)`.
 
-| Option | Default | Behavior |
-| --- | --- | --- |
-| `port` | `3000` | Port to bind. Use `0` to let the OS choose. |
-| `hostname` | `'0.0.0.0'` | Address to bind. Use `'127.0.0.1'` for local development. |
-| `fetch` | | Request handler. Return a `Response` or a promise that resolves to one. |
-| `error` | | Optional handler for request errors. Return a valid `Response` to override the generic 500 response. |
-| `ws` | | Optional [WebSocket handlers and settings](/docs/websocket). |
-| `maxConnections` | `1024` | Limits concurrent connections and pending request delivery. |
-| `version` | `1` | HTTP protocol version. See [supported protocols](#scope). |
-| `tls` | | Set `key` and `cert` to enable HTTPS. |
+| Option           | Default     | Behavior                                                                                             |
+| ---------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
+| `port`           | `3000`      | Port to bind. Use `0` to let the OS choose.                                                          |
+| `hostname`       | `'0.0.0.0'` | Address to bind. Use `'127.0.0.1'` for local development.                                            |
+| `fetch`          |             | Request handler. Return a `Response` or a promise that resolves to one.                              |
+| `error`          |             | Optional handler for request errors. Return a valid `Response` to override the generic 500 response. |
+| `ws`             |             | Optional [WebSocket handlers and settings](/docs/websocket).                                         |
+| `maxConnections` | `1024`      | Limits concurrent connections and pending request delivery.                                          |
+| `version`        | `1`         | HTTP protocol version. See [supported protocols](#scope).                                            |
+| `tls`            |             | Set `key` and `cert` to enable HTTPS.                                                                |
 
 ### Server methods
 
-| Method | Behavior |
-| --- | --- |
-| `serve(options)` | Starts a server synchronously. Throws if binding fails. |
-| `new Server(options?)` | Creates an unbound server. |
-| `server.listen(port?, hostname?)` | Starts accepting requests and returns the server. |
-| `server.fetch(input, init?)` | Calls the request handler directly, without network I/O. Useful for tests. |
-| `server.requestIP(request)` | Returns the socket peer address, port and IP family, or `null`. Does not trust forwarded headers. |
-| `server.reload({ fetch?, error?, ws? })` | Replaces handlers without rebinding. |
-| `server.ref()`, `server.unref()` | Controls whether the listener and request delivery keep the runtime alive. |
-| `server.stop(force = false)` | Stops accepting requests and drains existing connections. Pass `true` to close immediately. Returns a promise. |
+| Method                                   | Behavior                                                                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `serve(options)`                         | Starts a server synchronously. Throws if binding fails.                                                        |
+| `new Server(options?)`                   | Creates an unbound server.                                                                                     |
+| `server.listen(port?, hostname?)`        | Starts accepting requests and returns the server.                                                              |
+| `server.fetch(input, init?)`             | Calls the request handler directly, without network I/O. Useful for tests.                                     |
+| `server.requestIP(request)`              | Returns the socket peer address, port and IP family, or `null`. Does not trust forwarded headers.              |
+| `server.reload({ fetch?, error?, ws? })` | Replaces handlers without rebinding.                                                                           |
+| `server.ref()`, `server.unref()`         | Controls whether the listener and request delivery keep the runtime alive.                                     |
+| `server.stop(force = false)`             | Stops accepting requests and drains existing connections. Pass `true` to close immediately. Returns a promise. |
 
 Do not await a graceful stop inside the handler of an unfinished request. Shutdown
 waits for that response. A stopped server can listen again.

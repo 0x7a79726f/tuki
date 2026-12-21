@@ -209,7 +209,8 @@ fn commonjs_text(resolution: &ModuleResolution, identity: &str) -> Option<String
         return None;
     }
 
-    let text = std::fs::read_to_string(identity::file_path(identity).ok()?).ok()?;
+    let path = identity::file_path(identity).ok()?;
+    let text = oxc_resolver::FileSystem::read_to_string(resolution.files(), &path).ok()?;
 
     (source::detect_format(identity, analysis, &text) == ModuleFormat::CommonJs).then_some(text)
 }
@@ -278,7 +279,7 @@ pub(crate) fn load<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Object<'js>> {
             let cached = host.json.borrow_mut(ctx.vm()).remove(identity);
             let value = match cached {
                 Some(value) => Value::from_raw(ctx, value),
-                None => super::json::parse_json(ctx, identity, read(identity)?)?,
+                None => super::json::parse_json(ctx, identity, read(&resolution, identity)?)?,
             };
 
             descriptor.define("kind", "json")?;
@@ -326,7 +327,7 @@ pub(crate) fn load<'js>(ctx: Ctx<'js>, identity: &str) -> Result<Object<'js>> {
     let javascript = match prepared {
         Some(javascript) => javascript,
         None => {
-            let text = read(identity)?;
+            let text = read(&resolution, identity)?;
 
             if source::detect_format(identity, analysis, &text) != ModuleFormat::CommonJs {
                 descriptor.define("kind", "esm")?;
@@ -414,9 +415,9 @@ pub(crate) fn load_hooked<'js>(
     Ok(descriptor)
 }
 
-fn read(identity: &str) -> Result<String> {
+fn read(resolution: &ModuleResolution, identity: &str) -> Result<String> {
     identity::file_path(identity)
-        .and_then(std::fs::read_to_string)
+        .and_then(|path| oxc_resolver::FileSystem::read_to_string(resolution.files(), &path))
         .map_err(|cause| {
             error(
                 "MODULE_NOT_FOUND",
@@ -474,9 +475,12 @@ pub(crate) fn require_builtin<'js>(ctx: Ctx<'js>, name: &str) -> Result<Object<'
 }
 
 /// Convert a `createRequire()` path or file URL into an identity and filename.
-pub(crate) fn require_identity(input: &str) -> Result<(String, String)> {
+pub(crate) fn require_identity(
+    vfs: Option<&crate::vfs::Vfs>,
+    input: &str,
+) -> Result<(String, String)> {
     let directory = input.ends_with('/') || input.ends_with(std::path::MAIN_SEPARATOR);
-    let identity = identity::source_identity(input, false)
+    let identity = identity::source_identity(vfs, input, false)
         .map_err(|cause| error("ERR_INVALID_ARG_VALUE", format!("{input}: {cause}")))?;
     let identity = if directory {
         let mut url = identity::parse_file_url(&identity)

@@ -1,23 +1,11 @@
 //! Upgrade the running executable using a published, checksummed GitHub release.
-use std::{
-    error::Error,
-    ffi::OsString,
-    fs::{self, File},
-    io::{self, Cursor, IsTerminal, Read, Write},
-    path::Path,
-    process::Command,
-    time::{Duration, Instant},
-};
+use std::{ffi::OsString, fs, process::Command};
 
 use clap::Parser;
-use ring::digest::{SHA256, digest};
 use serde_json::Value;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const REPO: &str = "https://github.com/tukijs/tuki";
+use crate::release::{self, MAX_ARCHIVE, REPO, Result, download, extract_binary, verify_checksum};
 const API: &str = "https://api.github.com/repos/tukijs/tuki/releases";
-const MAX_ARCHIVE: usize = 256 * 1024 * 1024;
-const MAX_BINARY: u64 = 256 * 1024 * 1024;
 
 #[derive(Parser)]
 #[command(name = "tuki upgrade", about = "Install a published Tuki release")]
@@ -52,187 +40,27 @@ fn parse_version(value: &str) -> Result<[u64; 3]> {
     Ok([parts[0].parse()?, parts[1].parse()?, parts[2].parse()?])
 }
 
-fn asset_name() -> Result<&'static str> {
-    match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => Ok("tuki-aarch64-apple-darwin.tar.gz"),
-        ("macos", "x86_64") => Ok("tuki-x86_64-apple-darwin.tar.gz"),
-        ("linux", "aarch64") if cfg!(target_env = "gnu") => {
-            Ok("tuki-aarch64-unknown-linux-gnu.tar.gz")
-        }
-        ("linux", "x86_64") if cfg!(target_env = "gnu") => {
-            Ok("tuki-x86_64-unknown-linux-gnu.tar.gz")
-        }
-        ("windows", "x86_64") if cfg!(target_env = "msvc") => Ok("tuki-x86_64-pc-windows-msvc.zip"),
-        _ => Err("no official release for this platform".into()),
-    }
-}
-
-fn download_progress(received: usize, total: Option<u64>) -> String {
-    const WIDTH: usize = 24;
-    const MIB: f64 = 1024.0 * 1024.0;
-    let received_mib = received as f64 / MIB;
-    if let Some(total) = total.filter(|&total| total > 0) {
-        let fraction = (received as f64 / total as f64).min(1.0);
-        let filled = (fraction * WIDTH as f64) as usize;
-        format!(
-            "[{}{}] {:3.0}% {:6.1}/{:.1} MiB",
-            "#".repeat(filled),
-            "-".repeat(WIDTH - filled),
-            (fraction * 100.0).floor(),
-            received_mib,
-            total as f64 / MIB,
-        )
-    } else {
-        format!("Downloaded {received_mib:6.1} MiB")
-    }
-}
-
-fn show_download_progress(received: usize, total: Option<u64>) {
-    let mut stderr = io::stderr().lock();
-    let _ = write!(stderr, "\r{}", download_progress(received, total));
-    let _ = stderr.flush();
-}
-
-async fn download(
-    client: &reqwest::Client,
-    url: &str,
-    limit: usize,
-    progress: bool,
-) -> Result<Vec<u8>> {
-    let mut response = client.get(url).send().await?.error_for_status()?;
-    let total = response.content_length();
-    if total.is_some_and(|size| size > limit as u64) {
-        return Err("release response exceeds size limit".into());
-    }
-
-    let interactive = progress && io::stderr().is_terminal();
-    let mut last_update = Instant::now();
-    let mut bytes = Vec::new();
-    if interactive {
-        show_download_progress(0, total);
-    }
-
-    let result: Result<()> = async {
-        while let Some(chunk) = response.chunk().await? {
-            if chunk.len() > limit - bytes.len() {
-                return Err("release response exceeds size limit".into());
-            }
-            bytes.extend_from_slice(&chunk);
-            if interactive && last_update.elapsed() >= Duration::from_millis(100) {
-                show_download_progress(bytes.len(), total);
-                last_update = Instant::now();
-            }
-        }
-        Ok(())
-    }
-    .await;
-
-    if interactive {
-        if result.is_ok() {
-            show_download_progress(bytes.len(), total);
-        }
-        let _ = writeln!(io::stderr());
-    }
-    result?;
-    Ok(bytes)
-}
-
-fn verify_checksum(manifest: &str, name: &str, bytes: &[u8]) -> Result<()> {
-    let mut matches = manifest.lines().filter_map(|line| {
-        let (hash, file) = line.split_once("  ")?;
-        (file == name).then_some(hash)
-    });
-    let expected = matches.next().ok_or("release checksum is missing")?;
-    if matches.next().is_some()
-        || expected.len() != 64
-        || !expected.bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
-        return Err("invalid or duplicate release checksum".into());
-    }
-    let actual: String = digest(&SHA256, bytes)
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if !actual.eq_ignore_ascii_case(expected) {
-        return Err("SHA-256 verification failed".into());
-    }
-    Ok(())
-}
-
-fn copy_binary(mut source: impl Read, output: &mut File, size: u64) -> Result<()> {
-    if size == 0 || size > MAX_BINARY {
-        return Err("invalid executable size".into());
-    }
-    let written = io::copy(&mut source.by_ref().take(MAX_BINARY + 1), output)?;
-    if written != size {
-        return Err("executable length does not match archive".into());
-    }
-    output.flush()?;
-    output.sync_all()?;
-    Ok(())
-}
-
-fn extract_binary(bytes: &[u8], name: &str, path: &Path) -> Result<()> {
-    let mut output = File::options().write(true).create_new(true).open(path)?;
-    if name.ends_with(".zip") {
-        let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
-        let mut entry = archive.by_name("tuki.exe")?;
-        if !entry.is_file() {
-            return Err("release executable is not a regular file".into());
-        }
-        let size = entry.size();
-        copy_binary(&mut entry, &mut output, size)?;
-    } else {
-        let decoder = flate2::read::GzDecoder::new(bytes);
-        let mut archive = tar::Archive::new(decoder);
-        let mut found = false;
-        for entry in archive.entries()? {
-            let mut entry = entry?;
-            if entry.path()?.as_ref() != Path::new("tuki") {
-                continue;
-            }
-            if found || !entry.header().entry_type().is_file() {
-                return Err("invalid or duplicate release executable".into());
-            }
-            let size = entry.size();
-            copy_binary(&mut entry, &mut output, size)?;
-            found = true;
-        }
-        if !found {
-            return Err("release archive does not contain tuki".into());
-        }
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
-    }
-    Ok(())
-}
-
 async fn upgrade(requested: Option<&str>, force: bool) -> Result<()> {
     if let Some(version) = requested {
         parse_version(version)?;
     }
     let current = tuki_runtime::version::version();
     let current_number = parse_version(current)?;
-    let asset = asset_name()?;
-    let client = reqwest::Client::builder()
-        .https_only(true)
-        .user_agent(format!("Tuki/{current}"))
-        .timeout(Duration::from_secs(300))
-        .build()?;
+    let target = release::host_target().ok_or("no official release for this platform")?;
+    let asset = &release::asset_name(target);
+    let client = release::client()?;
     let endpoint = match requested {
         Some(version) => format!("{API}/tags/v{version}"),
         None => format!("{API}/latest"),
     };
-    let release: Value =
+    let published: Value =
         serde_json::from_slice(&download(&client, &endpoint, 2 * 1024 * 1024, false).await?)?;
-    if release["draft"].as_bool() != Some(false) || release["prerelease"].as_bool() != Some(false) {
+    if published["draft"].as_bool() != Some(false)
+        || published["prerelease"].as_bool() != Some(false)
+    {
         return Err("release is not a published stable release".into());
     }
-    let version = release["tag_name"]
+    let version = published["tag_name"]
         .as_str()
         .and_then(|tag| tag.strip_prefix('v'))
         .ok_or("release has no valid version tag")?;
@@ -313,36 +141,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn download_progress_handles_known_and_unknown_sizes() {
-        assert_eq!(
-            download_progress(1024 * 1024, Some(2 * 1024 * 1024)),
-            "[############------------]  50%    1.0/2.0 MiB"
-        );
-        assert!(download_progress(100, Some(100)).contains("100%"));
-        assert!(download_progress(101, Some(100)).contains("100%"));
-        assert_eq!(
-            download_progress(1024 * 1024, None),
-            "Downloaded    1.0 MiB"
-        );
-        assert_eq!(download_progress(0, Some(0)), download_progress(0, None));
-    }
-
-    #[test]
     fn versions_are_strict_and_numeric() {
         assert_eq!(parse_version("1.2.10").unwrap(), [1, 2, 10]);
         assert!(parse_version("1.2.10").unwrap() > parse_version("1.2.9").unwrap());
         for invalid in ["", "v1.2.3", "1.2", "01.2.3", "1.2.3-beta", "1.2.3\n"] {
             assert!(parse_version(invalid).is_err());
         }
-    }
-
-    #[test]
-    fn checksums_reject_missing_duplicate_and_modified_assets() {
-        let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        let manifest = format!("{hash}  tuki.tar.gz\n");
-        assert!(verify_checksum(&manifest, "tuki.tar.gz", b"abc").is_ok());
-        assert!(verify_checksum(&manifest, "tuki.tar.gz", b"abd").is_err());
-        assert!(verify_checksum(&manifest, "other", b"abc").is_err());
-        assert!(verify_checksum(&manifest.repeat(2), "tuki.tar.gz", b"abc").is_err());
     }
 }

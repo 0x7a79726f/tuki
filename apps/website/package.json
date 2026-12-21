@@ -10,6 +10,8 @@
     "lint": "oxlint",
     "prebuild": "node ../../tools/reports/prepare.mjs",
     "check:export": "node scripts/check-export.mjs",
+    "schemas:generate": "node scripts/schemas.mjs",
+    "schemas:check": "node scripts/schemas.mjs --check",
     "predev": "node ../../tools/reports/prepare.mjs"
   },
   "dependencies": {
@@ -34,6 +36,7 @@
     "serve": "^14.2.8",
     "sharp": "0.35.6",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
   }
 }

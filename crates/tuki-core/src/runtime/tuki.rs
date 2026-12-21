@@ -5,6 +5,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use oxc_resolver::FileSystem as _;
+
 use super::{
     engine::Engine,
     event_loop::{self, EntryKind, EventLoop},
@@ -18,6 +20,8 @@ use crate::{
         builtins::BUILTIN_MODULES,
         commonjs,
         evaluation::{self, SyncLoad},
+        files::ModuleFiles,
+        graph::ModuleGraph,
         loader,
         resolver::{ModuleResolution, ResolutionError, ResolveMode},
         source::{self, ModuleSource, SourceMetadata, SourceOrigin},
@@ -26,6 +30,7 @@ use crate::{
     state::State,
     types::Result,
     values::{self, Ctx, Function, IntoJs, Object, Persistent, Promise, Uint8Array},
+    vfs::{FileAccessLog, Vfs},
 };
 
 struct FetchHandler {
@@ -70,15 +75,18 @@ impl Tuki {
         Self::builder().build()
     }
 
-    fn construct(
-        extensions: Vec<Extension>,
-        initial_state: State,
-        package_resolution: bool,
-        sloppy_imports: bool,
-        tsconfig_path: Option<PathBuf>,
-        random_seed: Option<u64>,
-        expose_gc: bool,
-    ) -> Result<Self> {
+    fn construct(builder: RuntimeBuilder) -> Result<Self> {
+        let RuntimeBuilder {
+            extensions,
+            state: initial_state,
+            package_resolution,
+            sloppy_imports,
+            tsconfig_path,
+            random_seed,
+            expose_gc,
+            vfs,
+            file_access_log,
+        } = builder;
         let core = Extension {
             modules: BUILTIN_MODULES,
             bootstrap: &["tuki:core/bootstrap"],
@@ -91,6 +99,7 @@ impl Tuki {
             package_resolution,
             sloppy_imports,
             tsconfig_path,
+            ModuleFiles::new(vfs, file_access_log),
         )?);
         let event_loop = EventLoop::new();
         let source_maps = source_map::new_state();
@@ -181,6 +190,34 @@ impl Tuki {
         })
     }
 
+    fn source_identity(&self, path: &str) -> std::io::Result<String> {
+        source::canonical_source_identity(self.resolution.vfs().map(|vfs| &**vfs), path)
+    }
+
+    /// The embedded filesystem this runtime was built with.
+    pub fn vfs(&self) -> Option<&Arc<Vfs>> {
+        self.resolution.vfs()
+    }
+
+    /// Find the files that the modules at `entrypoints` import, require or refer to
+    /// with `new URL(..., import.meta.url)`, as `tuki compile` embeds them. Only
+    /// literal specifiers are followed.
+    pub fn collect_module_graph(&self, entrypoints: &[PathBuf]) -> Result<ModuleGraph> {
+        crate::module_loader::graph::collect(&self.resolution, entrypoints)
+    }
+
+    /// Transform the TypeScript or JSX module at `path` ahead of time, as loading it
+    /// would, and name it `identity` in its source map. Returns `None` for modules
+    /// that need no transform.
+    #[cfg(feature = "typescript")]
+    pub fn compile_module_ahead(
+        &self,
+        path: &std::path::Path,
+        identity: &str,
+    ) -> Result<Option<source::CompiledModule>> {
+        source::compile_ahead(&self.resolution, path, identity)
+    }
+
     /// Resolve without loading or evaluating a module. Referrers use canonical module identities.
     pub fn resolve_module(
         &self,
@@ -230,7 +267,7 @@ impl Tuki {
             .resolution
             .resolve(
                 "tuki:main",
-                &source::canonical_source_identity(path)?,
+                &self.source_identity(path)?,
                 ResolveMode::Import,
                 false,
             )
@@ -384,7 +421,7 @@ impl Tuki {
             .resolution
             .resolve(
                 "tuki:main",
-                &source::canonical_source_identity(path)?,
+                &self.source_identity(path)?,
                 ResolveMode::Import,
                 false,
             )
@@ -415,8 +452,11 @@ impl Tuki {
     /// Run a classic Web Worker entry as a script rather than a module.
     pub async fn execute_classic_script(&mut self, path: &str) -> Result<()> {
         self.ensure_usable()?;
-        let identity = source::canonical_source_identity(path)?;
-        let code = std::fs::read_to_string(crate::module_loader::identity::file_path(&identity)?)?;
+        let identity = self.source_identity(path)?;
+        let code = self
+            .resolution
+            .files()
+            .read_to_string(&crate::module_loader::identity::file_path(&identity)?)?;
         let evaluation = self.engine.with(|ctx| -> Result<Persistent> {
             let source = ak::Utf16String::from_utf8(&code);
             let script = libjs_rust::api::Script::parse_with_filename(
@@ -450,7 +490,7 @@ impl Tuki {
             ));
         }
 
-        let identity = path.map(source::canonical_source_identity).transpose()?;
+        let identity = path.map(|path| self.source_identity(path)).transpose()?;
 
         self.execute_source(
             ModuleSource {
@@ -472,7 +512,7 @@ impl Tuki {
         if path.starts_with("tuki:") || path.starts_with("node:") {
             return Err(TukiError::Exception("Reserved preload module name".into()));
         }
-        let identity = source::canonical_source_identity(path)?;
+        let identity = self.source_identity(path)?;
         self.execute_source(
             ModuleSource {
                 metadata: SourceMetadata {
@@ -618,9 +658,27 @@ pub struct RuntimeBuilder {
     tsconfig_path: Option<PathBuf>,
     random_seed: Option<u64>,
     expose_gc: bool,
+    vfs: Option<Arc<Vfs>>,
+    file_access_log: Option<Arc<FileAccessLog>>,
 }
 
 impl RuntimeBuilder {
+    /// Serve paths below the embedded root from `vfs`, the application of a standalone
+    /// executable. Workers inherit it.
+    pub fn vfs(mut self, vfs: Option<Arc<Vfs>>) -> Self {
+        self.vfs = vfs;
+
+        self
+    }
+
+    /// Record the files and links that module resolution reads, for tools that
+    /// package an application.
+    pub fn file_access_log(mut self, log: Arc<FileAccessLog>) -> Self {
+        self.file_access_log = Some(log);
+
+        self
+    }
+
     /// Enable bare package and package-import resolution for this instance.
     /// Relative imports remain available. This is not a filesystem sandbox.
     pub fn package_resolution(mut self, enabled: bool) -> Self {
@@ -673,14 +731,6 @@ impl RuntimeBuilder {
     }
 
     pub fn build(self) -> Result<Tuki> {
-        Tuki::construct(
-            self.extensions,
-            self.state,
-            self.package_resolution,
-            self.sloppy_imports,
-            self.tsconfig_path,
-            self.random_seed,
-            self.expose_gc,
-        )
+        Tuki::construct(self)
     }
 }

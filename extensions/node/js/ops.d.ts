@@ -51,6 +51,9 @@ declare module 'tuki:node/ops' {
     export function processCredentials(): number[];
     export function processGroups(): number[];
     export function processDlopen(module: object, filename: string): void;
+    export function seaAsset(key: string): ArrayBuffer | undefined;
+    export function seaAssetKeys(): string[];
+    export function seaIsSea(): boolean;
     export function processUmask(mask: number | undefined): number;
     export function processTitle(): string | undefined;
     export function processSetTitle(title: string): string | undefined;

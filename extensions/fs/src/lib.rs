@@ -1,5 +1,6 @@
 mod constants;
 mod dir;
+mod embedded;
 use dir::{dir_close, dir_open_async, dir_open_sync, dir_read_async, dir_read_sync};
 mod fd;
 use fd::{fd_async, fd_close, fd_close_async, fd_open, fd_open_async, fd_sync};

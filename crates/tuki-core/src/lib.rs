@@ -26,6 +26,7 @@ pub mod termination;
 pub mod types;
 pub mod values;
 pub mod version;
+pub mod vfs;
 
 pub use http;
 pub use runtime::tuki::{RuntimeBuilder, Tuki};

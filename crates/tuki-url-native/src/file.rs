@@ -9,6 +9,13 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, "Invalid file URL host or path")
 }
 
+/// Append one path segment to a `file:` URL the way [`file_url`] encodes it for a Windows
+/// or POSIX path. Tools that describe paths for another platform use it to produce the
+/// same URLs that platform's runtime does.
+pub fn encode_path_segment(output: &mut String, segment: &str, windows: bool) {
+    encode_component(output, segment.as_bytes(), windows);
+}
+
 fn encode_component(output: &mut String, bytes: &[u8], windows: bool) {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
 

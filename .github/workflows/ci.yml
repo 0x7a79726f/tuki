@@ -55,6 +55,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - if: ${{ !cancelled() }}
         run: pnpm test:harness
+      - name: Generated JSON schemas are current
+        if: ${{ !cancelled() }}
+        run: pnpm --dir apps/website schemas:check
       - if: ${{ !cancelled() }}
         run: |
           python3 -m unittest discover -s tools/libjs -p 'test_*.py'

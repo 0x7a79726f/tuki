@@ -6,6 +6,8 @@ use std::{
 };
 use tuki_url_native::Url;
 
+use crate::vfs::Vfs;
+
 pub(crate) fn is_file_url(value: &str) -> bool {
     value
         .get(..5)
@@ -56,9 +58,11 @@ pub fn parse_file_url(identity: &str) -> io::Result<Url> {
     Ok(url)
 }
 
-pub fn canonical_url(mut url: Url, must_exist: bool) -> io::Result<String> {
+/// The canonical identity of a `file:` URL. Paths below the root of `vfs` resolve in
+/// that embedded filesystem.
+pub fn canonical_url(vfs: Option<&Vfs>, mut url: Url, must_exist: bool) -> io::Result<String> {
     let path = file_path(url.as_str())?;
-    let canonical = canonical_path(&path, must_exist)?;
+    let canonical = canonical_path(vfs, &path, must_exist)?;
     let trailing_slash = url.pathname().ends_with('/');
     let query = url
         .has_search()
@@ -85,7 +89,7 @@ pub fn canonical_url(mut url: Url, must_exist: bool) -> io::Result<String> {
     Ok(url.into())
 }
 
-pub fn source_identity(path: &str, must_exist: bool) -> io::Result<String> {
+pub fn source_identity(vfs: Option<&Vfs>, path: &str, must_exist: bool) -> io::Result<String> {
     let url = if is_file_url(path) {
         parse_file_url(path)?
     } else {
@@ -96,14 +100,14 @@ pub fn source_identity(path: &str, must_exist: bool) -> io::Result<String> {
 
         // Resolve OS symlinks before Ada removes URL dot segments. A path through
         // a symlink followed by ".." must retain filesystem traversal semantics.
-        return Ok(file_url(&canonical_path(&path, must_exist)?)?.into());
+        return Ok(file_url(&canonical_path(vfs, &path, must_exist)?)?.into());
     };
 
-    canonical_url(url, must_exist)
+    canonical_url(vfs, url, must_exist)
 }
 
-fn canonical_path(path: &Path, must_exist: bool) -> io::Result<PathBuf> {
-    match crate::paths::real_path(path) {
+fn canonical_path(vfs: Option<&Vfs>, path: &Path, must_exist: bool) -> io::Result<PathBuf> {
+    match crate::vfs::real_path(vfs, path) {
         Ok(path) => Ok(path),
         Err(error) if !must_exist && error.kind() == io::ErrorKind::NotFound => Ok(normalize(path)),
         Err(error) => Err(error),

@@ -61,8 +61,9 @@ pub fn commonjs_builtin<'js>(ctx: Ctx<'js>, name: String) -> Result<Object<'js>>
 
 /// Convert a `createRequire()` filename to `[identity, filename]`.
 #[op]
-pub fn commonjs_identity(input: String) -> Result<Vec<String>> {
-    let (identity, filename) = commonjs::require_identity(&input)?;
+pub fn commonjs_identity(ctx: Ctx<'_>, input: String) -> Result<Vec<String>> {
+    let vfs = crate::vfs::current(ctx)?;
+    let (identity, filename) = commonjs::require_identity(vfs.as_deref(), &input)?;
 
     Ok(vec![identity, filename])
 }

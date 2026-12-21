@@ -6,12 +6,15 @@ use std::{
 };
 
 use crate::values::{Error, NativeErrorKind};
-use oxc_resolver::{ResolveError, ResolveOptions, Resolver as PackageResolver};
+use oxc_resolver::{ResolveError, ResolveOptions, ResolverGeneric};
 
 use super::{
     analysis::{MediaType, PackageType},
+    files::ModuleFiles,
     identity,
 };
+
+type PackageResolver = ResolverGeneric<ModuleFiles>;
 use crate::extension::Registry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,8 +95,11 @@ impl PackageResolvers {
         }
     }
 
-    fn new() -> Self {
-        let import = PackageResolver::new(Self::options(ResolveMode::Import));
+    fn new(files: &ModuleFiles) -> Self {
+        let import = PackageResolver::new_with_file_system(
+            files.clone(),
+            Self::options(ResolveMode::Import),
+        );
         let require = import.clone_with_options(Self::options(ResolveMode::Require));
 
         let exact_options = |mode| {
@@ -128,6 +134,7 @@ pub(crate) struct ModuleResolution {
     cwd: PathBuf,
     sloppy_imports: bool,
     tsconfig_path: Option<PathBuf>,
+    files: ModuleFiles,
     #[cfg(feature = "typescript")]
     project_jsx: OnceCell<std::result::Result<tuki_transpiler::JsxTransformOptions, String>>,
 }
@@ -138,6 +145,7 @@ impl ModuleResolution {
         packages: bool,
         sloppy_imports: bool,
         tsconfig_path: Option<PathBuf>,
+        files: ModuleFiles,
     ) -> std::io::Result<Self> {
         let cwd = std::env::current_dir()?;
 
@@ -151,9 +159,25 @@ impl ModuleResolution {
             tsconfig_path: tsconfig_path.map(|path| cwd.join(path)),
             cwd,
             sloppy_imports,
+            files,
             #[cfg(feature = "typescript")]
             project_jsx: OnceCell::new(),
         })
+    }
+
+    /// The files of this runtime: its embedded filesystem, if any, over the host's.
+    pub(crate) fn files(&self) -> &ModuleFiles {
+        &self.files
+    }
+
+    /// The embedded filesystem of a standalone executable.
+    pub fn vfs(&self) -> Option<&std::sync::Arc<crate::vfs::Vfs>> {
+        self.files.vfs()
+    }
+
+    fn package_resolvers(&self) -> &PackageResolvers {
+        self.resolvers
+            .get_or_init(|| PackageResolvers::new(&self.files))
     }
 
     pub fn sloppy_imports(&self) -> bool {
@@ -176,8 +200,7 @@ impl ModuleResolution {
             .get_or_init(|| {
                 let path = self.project_file()?;
                 let config = self
-                    .resolvers
-                    .get_or_init(PackageResolvers::new)
+                    .package_resolvers()
                     .import
                     .resolve_tsconfig(&path)
                     .map_err(|cause| project_file_error(&path, cause))?;
@@ -196,7 +219,7 @@ impl ModuleResolution {
         ["tsconfig.json", "jsconfig.json"]
             .into_iter()
             .map(|name| self.cwd.join(name))
-            .find(|path| path.is_file())
+            .find(|path| self.files.is_file(path))
             .ok_or_else(|| {
                 format!(
                     "JSX requires a @jsxImportSource, @jsx or @jsxRuntime pragma, or \
@@ -214,9 +237,9 @@ impl ModuleResolution {
             return None;
         }
 
-        sloppy_candidates(path)
+        sloppy_candidates(&self.files, path)
             .into_iter()
-            .find(|candidate| candidate.is_file())
+            .find(|candidate| self.files.is_file(candidate))
     }
 
     /// Release prepared sources that were never executed.
@@ -316,14 +339,16 @@ impl ModuleResolution {
                 path = target;
             }
 
-            if !metadata && path.is_dir() {
+            if !metadata && self.files.is_dir(&path) {
                 return Err(error(
                     "ERR_UNSUPPORTED_DIR_IMPORT",
                     format!("Directory import: {}", path.display()),
                 ));
             }
 
-            return identity::canonical_url(url, !metadata)
+            self.files.note_links(&path);
+
+            return identity::canonical_url(self.vfs().map(|vfs| &**vfs), url, !metadata)
                 .map_err(|cause| error("ERR_MODULE_NOT_FOUND", cause.to_string()));
         }
 
@@ -380,7 +405,7 @@ impl ModuleResolution {
             self.cwd.join("__entry__.js")
         };
         let directory = parent.parent().unwrap_or(&self.cwd);
-        let resolvers = self.resolvers.get_or_init(PackageResolvers::new);
+        let resolvers = self.package_resolvers();
         let custom;
         let resolver = match (mode, extensions) {
             (ResolveMode::Import, _) => &resolvers.import,
@@ -399,7 +424,10 @@ impl ModuleResolution {
                 && is_path
                 && matches!(&cause, ResolveError::NotFound(_))
             {
-                let fresh = PackageResolver::new(resolver.options().clone());
+                let fresh = PackageResolver::new_with_file_system(
+                    self.files.clone(),
+                    resolver.options().clone(),
+                );
                 let result = fresh.resolve(directory, name);
                 if result.is_ok() {
                     resolver.clear_cache();
@@ -412,8 +440,11 @@ impl ModuleResolution {
             Err(ResolveError::NotFound(_)) if mode == ResolveMode::Require && is_path => {
                 match self.sloppy_target(&parent, &directory.join(name)) {
                     Some(target) => {
-                        let url = identity::file_url(&target)
-                            .and_then(|url| identity::canonical_url(url, true));
+                        self.files.note_links(&target);
+
+                        let url = identity::file_url(&target).and_then(|url| {
+                            identity::canonical_url(self.vfs().map(|vfs| &**vfs), url, true)
+                        });
 
                         return url.map_err(|cause| error("MODULE_NOT_FOUND", cause.to_string()));
                     }
@@ -506,7 +537,7 @@ impl ModuleResolution {
         }
 
         let config = directory.join("package.json");
-        let result = match std::fs::read_to_string(&config) {
+        let result = match oxc_resolver::FileSystem::read_to_string(&self.files, &config) {
             Ok(text) => {
                 serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}'))
                     .map(
@@ -606,10 +637,10 @@ fn in_node_modules(path: &Path) -> bool {
 /// Paths to try, in order, for a missing file or a directory. This follows Deno's
 /// `--unstable-sloppy-imports` code resolution, except that extensionless requests
 /// also try `.cts`. TypeScript and JSX candidates require runtime TypeScript support.
-fn sloppy_candidates(path: &Path) -> Vec<PathBuf> {
+fn sloppy_candidates(files: &ModuleFiles, path: &Path) -> Vec<PathBuf> {
     const TYPESCRIPT: bool = cfg!(feature = "typescript");
 
-    let is_directory = match std::fs::metadata(path) {
+    let is_directory = match oxc_resolver::FileSystem::metadata(files, path) {
         Ok(metadata) if metadata.is_file() => return Vec::new(),
         Ok(metadata) => metadata.is_dir(),
         Err(_) => false,

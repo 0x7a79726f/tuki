@@ -1,0 +1,132 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The JSON schema of this file.",
+      "type": "string"
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "sloppyImports": {
+          "description": "Resolve missing relative imports to .ts, .js, .mts or .mjs files and index files, like --sloppy-imports.",
+          "type": "boolean"
+        },
+        "tsconfigPath": {
+          "description": "The project file to read JSX options from, relative to this file, like --tsconfig-path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "enableSourceMaps": {
+          "description": "true applies linked source maps in node_modules and generated code too, like --enable-source-maps. false ignores sourceMappingURL comments, like --no-enable-source-maps.",
+          "type": "boolean"
+        },
+        "jitless": {
+          "description": "Execute with the interpreter instead of the optimizing JIT, like --jitless.",
+          "type": "boolean"
+        },
+        "exposeGc": {
+          "description": "Expose the synchronous global gc() function, like --expose-gc.",
+          "type": "boolean"
+        },
+        "noWarnings": {
+          "description": "Suppress default warning output, like --no-warnings.",
+          "type": "boolean"
+        },
+        "traceWarnings": {
+          "description": "Print warning stack traces, like --trace-warnings.",
+          "type": "boolean"
+        },
+        "noDeprecation": {
+          "description": "Suppress deprecation warnings, like --no-deprecation.",
+          "type": "boolean"
+        },
+        "throwDeprecation": {
+          "description": "Turn deprecation warnings into exceptions, like --throw-deprecation.",
+          "type": "boolean"
+        },
+        "traceDeprecation": {
+          "description": "Print deprecation warning stack traces, like --trace-deprecation.",
+          "type": "boolean"
+        },
+        "pendingDeprecation": {
+          "description": "Emit pending deprecation warnings, like --pending-deprecation.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Settings for running scripts. Command-line flags take precedence."
+    },
+    "compile": {
+      "type": "object",
+      "properties": {
+        "entrypoint": {
+          "description": "The module the executable runs.",
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "description": "The path of the executable to write.",
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "description": "The platform to build for. Defaults to the current platform.",
+          "type": "string",
+          "enum": [
+            "aarch64-apple-darwin",
+            "x86_64-apple-darwin",
+            "aarch64-unknown-linux-gnu",
+            "x86_64-unknown-linux-gnu",
+            "x86_64-pc-windows-msvc"
+          ]
+        },
+        "include": {
+          "description": "Files, directories and glob patterns to embed in addition to the modules the entrypoint loads.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "exclude": {
+          "description": "Files, directories and glob patterns to leave out of include and of copied packages.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "assets": {
+          "description": "Files for node:sea. An array of paths, directories or glob patterns uses their paths as keys. An object maps keys to paths.",
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "Settings for tuki compile. Paths are relative to this file. Command-line options take precedence."
+    }
+  },
+  "additionalProperties": false,
+  "$id": "https://tuki.js.org/schemas/tuki.json",
+  "title": "Tuki configuration",
+  "description": "Runtime and compilation settings for Tuki, read from tuki.json or tuki.jsonc."
+}

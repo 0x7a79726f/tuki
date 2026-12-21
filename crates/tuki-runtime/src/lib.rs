@@ -2,7 +2,7 @@
 
 pub use tuki_core::module_loader::syntax::eval_has_module_syntax;
 pub use tuki_core::runtime::tuki::{RuntimeBuilder, Tuki};
-pub use tuki_core::{engine, error, http, types, version};
+pub use tuki_core::{engine, error, http, module_loader, types, version, vfs};
 
 #[cfg(feature = "node")]
 pub use tuki_node::{
@@ -113,6 +113,7 @@ fn build_worker(
     let builder = builder()
         .sloppy_imports(context.sloppy_imports())
         .tsconfig_path(context.tsconfig_path())
+        .vfs(context.vfs())
         .state(context);
     #[cfg(feature = "node")]
     let builder = if let Some(initial) = initial {

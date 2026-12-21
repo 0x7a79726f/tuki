@@ -138,3 +138,28 @@ implicitly. JSX options come from a runtime pragma in the file or from the JSX c
 options of one project file per runtime, loaded through `oxc_resolver` on first use. Read no
 other compiler options and do not add a separate configuration system without a concrete
 request.
+
+## Embedded filesystem and `tuki compile`
+
+`tuki_core::vfs::Vfs` is the read-only filesystem of an executable built by `tuki compile`.
+It is passed to `RuntimeBuilder::vfs` and owned by that runtime and its workers
+(`WorkerContext::vfs`). Do not store it in process-wide state. Code with a `Ctx` gets it from
+`tuki_core::vfs::current`.
+
+Paths below `vfs::root()` (`/$tuki`, or `B:\$tuki` on Windows) never fall back to the host.
+Module resolution and loading read files through `ModuleFiles`, the `oxc_resolver::FileSystem`
+that overlays the VFS on the host. Do not call `std::fs` directly in the module loader. Use
+`resolution.files()`, or `vfs::read`/`vfs::real_path` with the runtime's VFS. Extensions that
+accept paths must check `vfs.contains(path)` before touching the host, and return `EROFS` for
+operations that would change an embedded path.
+
+`Tuki::collect_module_graph` walks the literal dependencies that `syntax::dependencies` finds
+and resolves them with the runtime's own resolver, so compilation and execution agree on every
+resolved file. A `FileAccessLog` passed to `RuntimeBuilder::file_access_log` records the
+package.json files and symbolic links that resolution reads, so that the executable can
+resolve the same way. `Tuki::compile_module_ahead` compiles TypeScript and JSX into the
+embedded module table. `source::javascript` prefers that code and its source map, and keeps
+the original path as the module identity.
+
+The payload format is documented in `crates/tuki-core/src/vfs.rs`. Parse it with bounds checks
+and never trust offsets, names or counts from it.

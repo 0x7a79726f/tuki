@@ -7,7 +7,7 @@ use std::{
     collections::HashMap,
     fs::{File, FileTimes},
     io::{self, Read, Seek, SeekFrom, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -15,9 +15,24 @@ use tuki_core::{
     bytes::Bytes,
     op, ops, state,
     values::{Ctx, Error, IntoJs, Promise, Result, Value},
+    vfs::Vfs,
 };
 
-type Entry = Arc<Mutex<File>>;
+use crate::{embedded, path_ops::Syscall};
+
+/// A read-only file of a standalone executable's embedded filesystem.
+struct EmbeddedFile {
+    vfs: Arc<Vfs>,
+    path: PathBuf,
+    position: u64,
+}
+
+enum Handle {
+    Host(File),
+    Embedded(EmbeddedFile),
+}
+
+type Entry = Arc<Mutex<Handle>>;
 struct Table {
     next: u32,
     entries: HashMap<u32, Entry>,
@@ -48,10 +63,14 @@ fn table(ctx: Ctx<'_>) -> Result<Descriptors> {
 }
 fn duplicate_for_child(ctx: Ctx<'_>, fd: u32) -> Result<File> {
     let entry = entry(&table(ctx)?, fd, "spawn").map_err(|e| e.throw(ctx))?;
-    let file = entry
+    let handle = entry
         .lock()
         .map_err(|_| err(io::Error::other("file lock poisoned"), "spawn").throw(ctx))?;
-    file.try_clone().map_err(|e| err(e, "spawn").throw(ctx))
+    match &*handle {
+        Handle::Host(file) => file.try_clone().map_err(|e| err(e, "spawn").throw(ctx)),
+        // Child processes cannot read the embedded filesystem.
+        Handle::Embedded(_) => Err(err(bad_fd(), "spawn").throw(ctx)),
+    }
 }
 
 fn bad_fd() -> io::Error {
@@ -67,7 +86,7 @@ fn bad_fd() -> io::Error {
 fn err(error: io::Error, operation: &'static str) -> FsError {
     FsError::without_path(error, operation)
 }
-fn insert(table: &Descriptors, file: File) -> FsResult<u32> {
+fn insert(table: &Descriptors, handle: Handle) -> FsResult<u32> {
     let mut table = table
         .0
         .lock()
@@ -77,7 +96,7 @@ fn insert(table: &Descriptors, file: File) -> FsResult<u32> {
         return Err(err(io::Error::other("descriptor table exhausted"), "open"));
     }
     table.next += 1;
-    table.entries.insert(fd, Arc::new(Mutex::new(file)));
+    table.entries.insert(fd, Arc::new(Mutex::new(handle)));
     Ok(fd)
 }
 fn standard(fd: u32) -> io::Result<File> {
@@ -112,7 +131,7 @@ fn standard(fd: u32) -> io::Result<File> {
 fn entry(table: &Descriptors, fd: u32, operation: &'static str) -> FsResult<Entry> {
     if fd <= 2 {
         return standard(fd)
-            .map(|f| Arc::new(Mutex::new(f)))
+            .map(|f| Arc::new(Mutex::new(Handle::Host(f))))
             .map_err(|e| err(e, operation));
     }
     table
@@ -134,11 +153,30 @@ fn remove(table: &Descriptors, fd: u32) -> FsResult<Entry> {
         .remove(&fd)
         .ok_or_else(|| err(bad_fd(), "close"))
 }
+/// Open a host file, or an embedded file for reading.
+fn open_handle(vfs: Option<Arc<Vfs>>, path: &Path, flags: i32, mode: u32) -> FsResult<Handle> {
+    let Some(vfs) = vfs.filter(|vfs| vfs.contains(path)) else {
+        return open(path, flags, mode).map(Handle::Host);
+    };
+    let canonical = vfs.canonicalize(path).syscall("open", path)?;
+
+    if embedded::writes(flags) {
+        return Err(FsError::new(tuki_core::vfs::read_only(), "open", path));
+    }
+
+    Ok(Handle::Embedded(EmbeddedFile {
+        vfs,
+        path: canonical,
+        position: 0,
+    }))
+}
+
 #[op]
 pub fn fd_open(ctx: Ctx<'_>, path: String, flags: i32, mode: u32) -> Result<u32> {
     let table = table(ctx)?;
-    open(Path::new(&path), flags, mode)
-        .and_then(|file| insert(&table, file))
+    let vfs = tuki_core::vfs::current(ctx)?;
+    open_handle(vfs, Path::new(&path), flags, mode)
+        .and_then(|handle| insert(&table, handle))
         .map_err(|e| e.throw(ctx))
 }
 #[op]
@@ -149,9 +187,13 @@ pub fn fd_open_async<'js>(
     mode: u32,
 ) -> Result<Promise<'js>> {
     let table = table(ctx)?;
+    let vfs = tuki_core::vfs::current(ctx)?;
     ops::spawn(ctx, async move {
         tokio::task::spawn_blocking(move || {
-            Outcome(open(Path::new(&path), flags, mode).and_then(|file| insert(&table, file)))
+            Outcome(
+                open_handle(vfs, Path::new(&path), flags, mode)
+                    .and_then(|handle| insert(&table, handle)),
+            )
         })
         .await
         .map_err(|e| e.to_string())
@@ -238,11 +280,61 @@ fn execute(
     b: f64,
     bytes: Bytes,
 ) -> io::Result<Output> {
-    let mut file = entry
+    let mut handle = entry
         .lock()
         .map_err(|_| io::Error::other("file lock poisoned"))?;
+    match &mut *handle {
+        Handle::Host(file) => execute_host(file, operation, pos, a, b, bytes),
+        Handle::Embedded(file) => execute_embedded(file, operation, pos, a),
+    }
+}
+
+/// Reads of an embedded file. Its descriptor is read-only, so writes fail with EBADF.
+fn execute_embedded(
+    file: &mut EmbeddedFile,
+    operation: &str,
+    pos: f64,
+    a: f64,
+) -> io::Result<Output> {
     match operation {
-        "read" => position(&mut file, pos, |file| {
+        "read" | "readFile" => {
+            let data = file.vfs.read(&file.path)?;
+            let start = if pos >= 0.0 && operation == "read" {
+                pos as u64
+            } else {
+                file.position
+            };
+            let start = usize::try_from(start).unwrap_or(usize::MAX).min(data.len());
+            let end = if operation == "read" {
+                start.saturating_add(a as usize).min(data.len())
+            } else {
+                data.len()
+            };
+
+            if pos < 0.0 || operation == "readFile" {
+                file.position = end as u64;
+            }
+
+            Ok(Output::Data(Bytes(data[start..end].to_vec())))
+        }
+        "fstat" => Ok(Output::Stat(embedded::stats(
+            &file.vfs.metadata(&file.path)?,
+        ))),
+        "fsync" | "fdatasync" => Ok(Output::Unit),
+        _ => Err(bad_fd()),
+    }
+}
+
+fn execute_host(
+    file: &mut File,
+    operation: &str,
+    pos: f64,
+    a: f64,
+    b: f64,
+    bytes: Bytes,
+) -> io::Result<Output> {
+    match operation {
+        "read" => position(file, pos, |file| {
             let mut data = Vec::new();
             data.try_reserve_exact(a as usize)
                 .map_err(|_| io::Error::other("read buffer too large"))?;
@@ -251,7 +343,7 @@ fn execute(
             data.truncate(n);
             Ok(Output::Data(Bytes(data)))
         }),
-        "write" => position(&mut file, pos, |file| {
+        "write" => position(file, pos, |file| {
             Ok(Output::Count(file.write(&bytes.0)? as u32))
         }),
         "readFile" => {
