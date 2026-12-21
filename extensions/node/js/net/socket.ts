@@ -681,6 +681,9 @@ export class Socket extends Duplex {
 
         this.#readBytes += tcpLength(event);
         this.#touch();
+        if (this.#pipeEndTimer !== undefined && this.#handle !== null) {
+            this.#startPipeEndTimer(this.#handle);
+        }
         // Each chunk is a new Uint8Array, so it can become a Buffer in place.
         this.push(fromBytes(event));
     }
@@ -758,17 +761,7 @@ export class Socket extends Duplex {
                             !this.destroyed &&
                             !this.readableEnded
                         ) {
-                            // Windows pipes have no shutdown(SHUT_WR). Give the
-                            // peer a short opportunity to respond, as libuv does,
-                            // then close the handle and report EOF.
-                            this.#pipeEndTimer = setTimeout(() => {
-                                this.#pipeEndTimer = undefined;
-                                if (this.destroyed) return;
-                                tcpCloseSocket(handle);
-                                this.#onRead(undefined);
-                            }, 50);
-                            // The socket's native hold owns runtime liveness.
-                            this.#pipeEndTimer.unref();
+                            this.#startPipeEndTimer(handle);
                         }
                     },
                     (error) => callback(systemError(error)),
@@ -776,6 +769,20 @@ export class Socket extends Duplex {
             },
             (error) => callback(error),
         );
+    }
+    // Windows pipes have no shutdown(SHUT_WR). After end(), wait until the peer
+    // has sent nothing for 50 ms, then close the handle and report EOF. This
+    // matches libuv's eof_timer, which restarts whenever data arrives.
+    #startPipeEndTimer(handle: unknown) {
+        if (this.#pipeEndTimer !== undefined) clearTimeout(this.#pipeEndTimer);
+        this.#pipeEndTimer = setTimeout(() => {
+            this.#pipeEndTimer = undefined;
+            if (this.destroyed) return;
+            tcpCloseSocket(handle);
+            this.#onRead(undefined);
+        }, 50);
+        // The socket's native hold owns runtime liveness.
+        this.#pipeEndTimer.unref();
     }
     _destroy(error: any, callback: Function) {
         this.#settleUpgradeWrites(error ?? closedError());

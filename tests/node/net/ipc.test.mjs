@@ -171,6 +171,73 @@ test('an HTTP request reaches a server listening on a socket path', async () => 
     }
 });
 
+test('a pipe client receives a slow response after ending its side', async () => {
+    const { path, cleanup } = socketPath('slow.sock');
+    const chunks = Array.from({ length: 10 }, (_, index) => `chunk ${index};`);
+    const server = createServer({ allowHalfOpen: true }, (socket) => {
+        socket.once('data', () => {
+            let index = 0;
+            const timer = setInterval(() => {
+                socket.write(chunks[index++]);
+                if (index === chunks.length) {
+                    clearInterval(timer);
+                    socket.end();
+                }
+            }, 10);
+        });
+    });
+
+    try {
+        await listen(server, path);
+        const client = connect(path);
+        await once(client, 'connect');
+        client.setEncoding('utf8');
+        let received = '';
+        client.on('data', (chunk) => (received += chunk));
+        client.end('request');
+        await once(client, 'close');
+        await close(server);
+
+        // Windows pipes cannot half-close, so the client keeps reading until
+        // the server has been silent for a while instead of a fixed delay.
+        equal(received, chunks.join(''));
+    } finally {
+        cleanup();
+    }
+});
+
+test('a pipe server keeps accepting after clients disconnect immediately', async () => {
+    const { path, cleanup } = socketPath('abrupt.sock');
+    const server = createServer((socket) => {
+        socket.on('error', () => {});
+        socket.end('ready');
+    });
+
+    try {
+        await listen(server, path);
+        await Promise.all(
+            Array.from({ length: 20 }, async () => {
+                const client = connect(path);
+                client.on('error', () => {});
+                client.destroy();
+                await once(client, 'close');
+            }),
+        );
+        const client = connect(path);
+        client.setEncoding('utf8');
+        let received = '';
+        client.on('data', (chunk) => (received += chunk));
+        await once(client, 'end');
+        const listening = server.listening;
+        await close(server);
+
+        equal(listening, true);
+        equal(received, 'ready');
+    } finally {
+        cleanup();
+    }
+});
+
 test(
     'Windows pipes carry concurrent byte streams and can listen again after close',
     async () => {

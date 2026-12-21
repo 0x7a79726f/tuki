@@ -204,7 +204,17 @@ impl Listener {
             #[cfg(windows)]
             Self::Pipe { listener, name, .. } => {
                 let mut listener = listener.lock().await;
-                listener.connect().await?;
+                loop {
+                    match listener.connect().await {
+                        Ok(()) => break,
+                        // The client disconnected before this instance accepted it.
+                        // libuv replaces the instance and keeps listening.
+                        Err(error) if pipe_eof(&error) => {
+                            *listener = ServerOptions::new().create(name)?;
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
                 // Keep at least one instance of the pipe available at all times.
                 // Only the first instance uses first_pipe_instance.
                 let next = ServerOptions::new().create(name)?;
@@ -341,7 +351,12 @@ fn pipe_path(path: &str) -> io::Result<String> {
 }
 
 #[cfg(windows)]
-pub fn bind_path(path: &str, _backlog: u32, readable: bool, writable: bool) -> io::Result<Listener> {
+pub fn bind_path(
+    path: &str,
+    _backlog: u32,
+    readable: bool,
+    writable: bool,
+) -> io::Result<Listener> {
     let name = pipe_path(path)?;
     // Do not silently broaden the operating system's default pipe ACL.
     if readable || writable {
