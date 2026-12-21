@@ -4034,6 +4034,7 @@ dependencies = [
  "tuki-core",
  "tuki-tls",
  "tuki-transpiler",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

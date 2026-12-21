@@ -14,7 +14,9 @@ or custom lookup, the transport alternates address families and applies the
 configured timeout to each attempt except the last. A per-connect option can
 override the timeout. This is not full Node autoSelectFamily parity.
 
-On Linux and macOS, servers and clients also support Unix domain sockets. Windows named pipes, inherited handles,
+Servers and clients support Unix domain sockets on Linux and macOS and local named pipes
+on Windows. Windows pipes use the default OS access controls. Custom pipe permissions and
+TCP-style half-close semantics are unsupported on Windows. Inherited handles,
 reconnecting the same Socket, onread, reusePort,
 server listen AbortSignal, and Node's exact autoSelectFamily race and
 connectionAttempt event semantics are unsupported. Resolver errors and callback ordering may differ from Node.

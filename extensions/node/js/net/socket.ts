@@ -114,6 +114,7 @@ export class Socket extends Duplex {
     #keepAlive: [boolean, number] | undefined;
     #timeout = 0;
     #timer: ReturnType<typeof setTimeout> | undefined;
+    #pipeEndTimer: ReturnType<typeof setTimeout> | undefined;
     #timerDue = 0;
     #timerContext: Context | undefined;
     #lastActivity = 0;
@@ -284,7 +285,6 @@ export class Socket extends Duplex {
     #connectPathWith(opts: any, callback: Function | undefined) {
         const path = opts.path;
         if (typeof path !== 'string') throw invalidArgType('options.path', 'of type string', path);
-        if (platform === 'win32') unsupported('Windows named pipes');
         if (this.#tls !== undefined) unsupported('TLS over IPC sockets');
         if (opts.onread !== undefined) unsupported('Socket onread');
         if (opts.timeout !== undefined) this.setTimeout(opts.timeout);
@@ -750,7 +750,27 @@ export class Socket extends Duplex {
             (handle) => {
                 PromisePrototypeThen(
                     tcpShutdown(handle),
-                    () => callback(),
+                    () => {
+                        callback();
+                        if (
+                            platform === 'win32' &&
+                            this.#local === undefined &&
+                            !this.destroyed &&
+                            !this.readableEnded
+                        ) {
+                            // Windows pipes have no shutdown(SHUT_WR). Give the
+                            // peer a short opportunity to respond, as libuv does,
+                            // then close the handle and report EOF.
+                            this.#pipeEndTimer = setTimeout(() => {
+                                this.#pipeEndTimer = undefined;
+                                if (this.destroyed) return;
+                                tcpCloseSocket(handle);
+                                this.#onRead(undefined);
+                            }, 50);
+                            // The socket's native hold owns runtime liveness.
+                            this.#pipeEndTimer.unref();
+                        }
+                    },
                     (error) => callback(systemError(error)),
                 );
             },
@@ -768,6 +788,8 @@ export class Socket extends Duplex {
         this.pending = false;
         if (this.#timer !== undefined) clearTimeout(this.#timer);
         this.#timer = undefined;
+        if (this.#pipeEndTimer !== undefined) clearTimeout(this.#pipeEndTimer);
+        this.#pipeEndTimer = undefined;
         if (this.#pendingConnect !== null) tcpCancelConnect(this.#pendingConnect);
         this.#pendingConnect = null;
         if (this.#handshake !== null) tcpCloseSocket(this.#handshake);

@@ -75,7 +75,7 @@ impl SocketHandle {
             let _ = secure.control.shutdown(Shutdown::Both);
         }
         if let Some(stream) = self.stream.take() {
-            let _ = stream.socket().shutdown(Shutdown::Both);
+            stream.close();
         }
     }
     fn stream(&self) -> Result<Arc<Stream>> {
@@ -156,6 +156,8 @@ impl<'js> IntoJs<'js> for Bound {
             }
             #[cfg(unix)]
             Listener::Unix { path, .. } => path.to_string_lossy().into_js(ctx)?,
+            #[cfg(windows)]
+            Listener::Pipe { path, .. } => path.as_str().into_js(ctx)?,
         };
         let handle = NativeObject::new(
             ctx,
@@ -527,6 +529,11 @@ fn tcp_tls_upgrade<'js>(
             Ok(Stream::Tcp(stream)) => stream,
             #[cfg(unix)]
             Ok(stream @ Stream::Unix(_)) => {
+                h.stream = Some(Arc::new(stream));
+                return Err(Error::message("TLS over IPC sockets is not supported"));
+            }
+            #[cfg(windows)]
+            Ok(stream @ (Stream::PipeServer(_) | Stream::PipeClient(_))) => {
                 h.stream = Some(Arc::new(stream));
                 return Err(Error::message("TLS over IPC sockets is not supported"));
             }
@@ -923,7 +930,7 @@ fn tcp_shutdown<'js>(
                     _ = closed.changed() => Ok(false),
                     result = async {
                         if let Some(secure) = secure { secure.shutdown().await.map(|_|true) }
-                        else { stream.ok_or_else(||io::Error::from(io::ErrorKind::NotConnected))?.socket().shutdown(Shutdown::Write).map(|_|true) }
+                        else { stream.ok_or_else(||io::Error::from(io::ErrorKind::NotConnected))?.shutdown().await.map(|_|true) }
                     } => result,
                 }
             };

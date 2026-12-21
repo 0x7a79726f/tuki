@@ -11,7 +11,7 @@ declare module 'tuki:tcp/ops' {
     }
     export type Connection = [unknown, Address, Address, TLSInfo?];
     export type Listener = [unknown, Address];
-    // Unix domain sockets have no IP addresses. A pipe server reports its path instead.
+    // IPC streams have no IP addresses. A pipe server reports its path instead.
     export type PipeConnection = [unknown, undefined, undefined];
     export type PipeListener = [unknown, string];
     export type Outcome<T> = [T, null] | [undefined, [string, number | undefined, string]];

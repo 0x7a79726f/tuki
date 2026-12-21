@@ -137,7 +137,6 @@ export class Server extends Emitter {
     #listenPath(opts: any, callback: Function | undefined) {
         const path = opts.path;
         if (typeof path !== 'string') throw invalidArgType('options.path', 'of type string', path);
-        if (platform === 'win32') unsupported('Windows named pipe servers');
         if (getWorker() !== undefined) unsupported('IPC servers in cluster workers');
         if (opts.signal !== undefined) unsupported('Server listen signal');
         const backlog = this.#backlog(opts.backlog);

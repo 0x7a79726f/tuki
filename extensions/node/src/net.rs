@@ -47,6 +47,8 @@ fn net_error<'js>(ctx: Ctx<'js>, raw: i32, kind: String, syscall: String) -> Res
             "BrokenPipe" => BrokenPipe,
             "TimedOut" => TimedOut,
             "InvalidInput" => InvalidInput,
+            "PermissionDenied" => PermissionDenied,
+            "Unsupported" => Unsupported,
             "NotFound" => NotFound,
             _ => Other,
         })

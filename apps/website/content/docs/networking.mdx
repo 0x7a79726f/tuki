@@ -65,12 +65,15 @@ behavior are not fully implemented. Node TLS includes an initial STARTTLS path f
 | node:http and node:https       | HTTP/1.1 adapters, streaming and server keep-alive |
 | node:http2                     | Initial HTTP/2 APIs, multiplexing and TLS ALPN     |
 
-On Linux and macOS, `node:net` IPC servers and sockets use Unix domain sockets.
-Pass a file path to `server.listen(path)` or `net.connect(path)`. The server
-reports the path from `server.address()`, honors `readableAll` and `writableAll`,
-and removes the socket file when it closes. HTTP clients accept the
-`socketPath` request option. Windows named pipes, TLS over IPC
-sockets and IPC servers in cluster workers are not supported yet.
+On Linux and macOS, node:net IPC servers and sockets use Unix domain sockets.
+On Windows, they use local named pipes. Pass a filesystem path on Unix or
+a path such as `\\.\pipe\my-app` on Windows to `server.listen(path)` or
+`net.connect(path)`. The server reports the path from `server.address()`.
+Unix servers honor `readableAll` and `writableAll` and remove the socket file
+when they close. Windows pipes use the default OS access controls and do not
+support those permission options or TCP-style half-close semantics.
+HTTP clients accept the `socketPath` request option. TLS over IPC sockets
+and IPC servers in cluster workers are not supported.
 
 These are compatibility subsets. Do not assume full Agent, socket handle transfer,
 HTTP/2 settings, push, trailers, timeout or lifecycle parity. See the
