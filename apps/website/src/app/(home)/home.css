@@ -16,12 +16,13 @@
 }
 .himalayas {
     position: absolute;
-    inset: 0 0 0 auto;
-    width: 74%;
+    inset: 0 max(0px, 50% - 730px) 0 auto;
+    width: min(74%, 1060px);
     z-index: -1;
-    background: url('../../art/dawn.webp') 70% 45% / cover;
+    background: url('../../art/dawn.webp') 55% 45% / cover;
     mask-image:
         linear-gradient(to right, transparent 7%, #0002 26%, black 58%),
+        linear-gradient(to left, transparent, black clamp(0px, 50vw - 660px, 190px)),
         linear-gradient(black 78%, transparent);
     mask-composite: intersect;
 }
