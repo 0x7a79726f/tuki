@@ -43,3 +43,13 @@ export function reportMetadata(key: keyof typeof reports): Metadata {
         twitter: { card: 'summary_large_image', title, description, images },
     };
 }
+
+export function reportDate(value: string) {
+    return (
+        new Date(value).toLocaleString('en-US', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: 'UTC',
+        }) + ' UTC'
+    );
+}

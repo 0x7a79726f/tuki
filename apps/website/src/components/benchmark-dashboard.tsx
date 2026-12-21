@@ -1,5 +1,7 @@
 'use client';
 
+import { reportDate } from '@/lib/reports';
+
 import { useEffect, useState } from 'react';
 import { HttpBenchmarkChart } from './http-benchmark-chart';
 import type { BenchmarkCatalog } from '@/lib/benchmarks';
@@ -92,7 +94,7 @@ export function BenchmarkDashboard() {
                             </select>
                         </label>
                         <label>
-                            Table connections
+                            Connections in table
                             <select
                                 value={operation.connections}
                                 onChange={(event) => setConnections(Number(event.target.value))}
@@ -127,7 +129,7 @@ export function BenchmarkDashboard() {
                     : 'Measured release binary.'}{' '}
                 {dataset.platform}. {dataset.rounds} workload rounds.{' '}
                 {dataset.recordedAt
-                    ? `Recorded ${dataset.recordedAt}.`
+                    ? `Recorded ${reportDate(dataset.recordedAt)}.`
                     : 'The original report does not record a measurement timestamp.'}
             </p>
             {dataset.tukiCommit && (
@@ -140,7 +142,11 @@ export function BenchmarkDashboard() {
                 </p>
             )}
             {http ? (
-                <HttpBenchmarkChart dataset={dataset} operation={operation} />
+                <HttpBenchmarkChart
+                    key={dataset.id + operation.metric}
+                    dataset={dataset}
+                    operation={operation}
+                />
             ) : (
                 <figure className="compatibility-chart">
                     <figcaption>
@@ -153,7 +159,7 @@ export function BenchmarkDashboard() {
                         aria-label={`${operation.label} medians in ${operation.unit}`}
                     >
                         {operation.values.map((value, index) => (
-                            <g key={value.runtime}>
+                            <g key={value.runtime} data-runtime={value.runtime}>
                                 <text x={0} y={index * 50 + 26}>
                                     {value.runtime}
                                 </text>
@@ -163,8 +169,11 @@ export function BenchmarkDashboard() {
                                     width={(value.median / maximum) * 450}
                                     height={22}
                                     fill="currentColor"
-                                    opacity={0.65}
-                                />
+                                >
+                                    <title>
+                                        {value.runtime}: {format(value.median)} {operation.unit}
+                                    </title>
+                                </rect>
                                 <text x={620} y={index * 50 + 26}>
                                     {format(value.median)} {operation.unit}
                                 </text>

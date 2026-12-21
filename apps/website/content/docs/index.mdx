@@ -1,19 +1,70 @@
 ---
 title: Introduction
-description: Learn how to install, run and embed Tuki.
+description: Install Tuki and run your first TypeScript file.
 ---
 
 Tuki is a JavaScript and TypeScript runtime written in Rust. It uses Ladybird's LibJS
 engine to execute JavaScript and Tokio for asynchronous I/O. You can use the standalone
 executable or embed the runtime in a Rust application.
 
-## Start here
+## Install Tuki
+
+On macOS or Linux, run the following command in your terminal.
+
+```sh
+curl -fsSL https://tuki.js.org/install.sh | sh
+```
+
+On Windows, open PowerShell and run this command.
+
+```powershell
+irm https://tuki.js.org/install.ps1 | iex
+```
+
+Follow any instructions to update your PATH, then open a new terminal and run
+`tuki --version`. See [installation](/docs/installation) for supported platforms and manual downloads.
+
+## Run a script
+
+Save this code as `hello.ts`.
+
+```ts
+const name: string = 'Tuki';
+console.log(`Hello, ${name}!`);
+```
+
+From the same directory, run the script.
+
+```sh
+tuki hello.ts
+```
+
+You should see `Hello, Tuki!`. Tuki removes the type annotation before running the
+script. Use a separate type checker if you need to catch type errors.
+
+## Next steps
 
 <Cards>
-  <Card title="Install Tuki" href="/docs/installation" description="Prebuilt binaries, supported platforms, Docker and upgrades." />
-  <Card title="Run your first script" href="/docs/getting-started" description="Run a TypeScript file, use the CLI and start package scripts." />
-  <Card title="Module loading" href="/docs/modules" description="ES modules, CommonJS, TypeScript and package resolution." />
-  <Card title="Embed in Rust" href="/docs/extensions" description="Construct a runtime and select its built-in extensions." />
+    <Card
+        title="Install Tuki"
+        href="/docs/installation"
+        description="Prebuilt binaries, supported platforms, Docker and upgrades."
+    />
+    <Card
+        title="Run your first script"
+        href="/docs/getting-started"
+        description="Run a TypeScript file, use the CLI and start package scripts."
+    />
+    <Card
+        title="Module loading"
+        href="/docs/modules"
+        description="ES modules, CommonJS, TypeScript and package resolution."
+    />
+    <Card
+        title="Embed in Rust"
+        href="/docs/extensions"
+        description="Construct a runtime and select its built-in extensions."
+    />
 </Cards>
 
 ## Coming from Node.js?
@@ -28,22 +79,22 @@ before relying on a particular API or package.
 
 ## Runtime APIs
 
-| I want to... | Read |
-| --- | --- |
-| Start an HTTP server | [HTTP server](/docs/http) |
-| Accept or connect to WebSockets | [WebSocket](/docs/websocket) |
-| Make HTTP requests | [Fetch](/docs/fetch) |
-| Open TCP, UDP or TLS connections | [Networking](/docs/networking) |
-| Run JavaScript on another thread | [Workers](/docs/workers) |
-| Keep request-local state | [Async context](/docs/async-context) |
-| Cancel asynchronous operations | [Events and abort signals](/docs/events) |
+| I want to...                             | Read                                         |
+| ---------------------------------------- | -------------------------------------------- |
+| Start an HTTP server                     | [HTTP server](/docs/http)                    |
+| Accept or connect to WebSockets          | [WebSocket](/docs/websocket)                 |
+| Make HTTP requests                       | [Fetch](/docs/fetch)                         |
+| Open TCP, UDP or TLS connections         | [Networking](/docs/networking)               |
+| Run JavaScript on another thread         | [Workers](/docs/workers)                     |
+| Keep request-local state                 | [Async context](/docs/async-context)         |
+| Cancel asynchronous operations           | [Events and abort signals](/docs/events)     |
 | Copy or transfer values between runtimes | [Structured cloning](/docs/structured-clone) |
-| Store data | [SQLite and Web Storage](/docs/storage) |
-| Hash, encrypt or sign data | [Cryptography](/docs/crypto) |
-| Use binary data | [Encoding and binary data](/docs/encoding) |
-| Parse a URL or match a route | [URLs](/docs/url) |
-| Find files by pattern | [Glob APIs](/docs/glob) |
-| Load WebAssembly | [WebAssembly](/docs/wasm) |
+| Store data                               | [SQLite and Web Storage](/docs/storage)      |
+| Hash, encrypt or sign data               | [Cryptography](/docs/crypto)                 |
+| Use binary data                          | [Encoding and binary data](/docs/encoding)   |
+| Parse a URL or match a route             | [URLs](/docs/url)                            |
+| Find files by pattern                    | [Glob APIs](/docs/glob)                      |
+| Load WebAssembly                         | [WebAssembly](/docs/wasm)                    |
 
 ## Embed JavaScript in Rust
 

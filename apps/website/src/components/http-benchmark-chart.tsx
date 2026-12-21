@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { BenchmarkDataset, BenchmarkOperation } from '@/lib/benchmarks';
 
 export function HttpBenchmarkChart({
@@ -7,6 +8,7 @@ export function HttpBenchmarkChart({
     dataset: BenchmarkDataset;
     operation: BenchmarkOperation;
 }) {
+    const [detail, setDetail] = useState('');
     const workloads = dataset.operations.filter((entry) => entry.metric === operation.metric);
     const connections = workloads.map((entry) => entry.connections ?? 1);
     const maximumConnections = Math.max(2, ...connections);
@@ -15,7 +17,7 @@ export function HttpBenchmarkChart({
         ...workloads.flatMap((entry) => entry.values.map((value) => value.maximum)),
     );
     const runtimes = Object.keys(dataset.binaries);
-    const x = (value: number) => 70 + (Math.log2(value) / Math.log2(maximumConnections)) * 650;
+    const x = (value: number) => 100 + (Math.log2(value) / Math.log2(maximumConnections)) * 650;
     const y = (value: number) => 300 - (value / maximum) * 240;
     const format = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
     const patterns = ['none', '8 4', '3 3', '8 3 2 3'];
@@ -30,13 +32,13 @@ export function HttpBenchmarkChart({
             </figcaption>
             <svg
                 viewBox="0 0 800 355"
-                role="img"
+                role="group"
                 aria-label={`${operation.metricLabel} in ${operation.unit}, by connections`}
             >
-                <line x1={70} y1={60} x2={70} y2={300} stroke="currentColor" />
-                <line x1={70} y1={300} x2={720} y2={300} stroke="currentColor" />
+                <line x1={100} y1={60} x2={100} y2={300} stroke="currentColor" />
+                <line x1={100} y1={300} x2={750} y2={300} stroke="currentColor" />
                 {[0, 1, 2, 3, 4].map((tick) => (
-                    <text key={tick} x={62} y={y((maximum * tick) / 4) + 4} textAnchor="end">
+                    <text key={tick} x={90} y={y((maximum * tick) / 4) + 4} textAnchor="end">
                         {format((maximum * tick) / 4)}
                     </text>
                 ))}
@@ -56,7 +58,7 @@ export function HttpBenchmarkChart({
                         return value ? [{ value, connections: entry.connections ?? 1 }] : [];
                     });
                     return (
-                        <g key={runtime}>
+                        <g key={runtime} data-runtime={runtime}>
                             <line
                                 x1={70 + index * 170}
                                 x2={100 + index * 170}
@@ -80,36 +82,51 @@ export function HttpBenchmarkChart({
                                 strokeWidth={2}
                                 strokeDasharray={patterns[index % patterns.length]}
                             />
-                            {points.map((point) => (
-                                <g key={point.connections}>
-                                    <line
-                                        x1={x(point.connections)}
-                                        x2={x(point.connections)}
-                                        y1={y(point.value.minimum)}
-                                        y2={y(point.value.maximum)}
-                                        stroke="currentColor"
-                                        opacity={0.35}
-                                    />
-                                    <circle
-                                        cx={x(point.connections)}
-                                        cy={y(point.value.median)}
-                                        r={4}
-                                        fill="currentColor"
-                                    >
-                                        <title>
-                                            {runtime}, {point.connections} connections:{' '}
-                                            {format(point.value.median)} {operation.unit}. Range{' '}
-                                            {format(point.value.minimum)} to{' '}
-                                            {format(point.value.maximum)}.
-                                            {point.value.clientLimited && ' Client-limited.'}
-                                        </title>
-                                    </circle>
-                                </g>
-                            ))}
+                            {points.map((point) => {
+                                const { median, minimum, maximum, clientLimited } = point.value;
+                                const range = `${format(minimum)} to ${format(maximum)}`;
+                                const label = [
+                                    runtime,
+                                    `${point.connections} connections`,
+                                    `${format(median)} ${operation.unit} (range ${range})`,
+                                    clientLimited && 'Client-limited',
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ');
+
+                                return (
+                                    <g key={point.connections}>
+                                        <line
+                                            x1={x(point.connections)}
+                                            x2={x(point.connections)}
+                                            y1={y(point.value.minimum)}
+                                            y2={y(point.value.maximum)}
+                                            stroke="currentColor"
+                                            opacity={0.35}
+                                        />
+                                        <circle
+                                            cx={x(point.connections)}
+                                            cy={y(point.value.median)}
+                                            r={5}
+                                            fill="currentColor"
+                                            role="img"
+                                            tabIndex={0}
+                                            aria-label={label}
+                                            onFocus={() => setDetail(label)}
+                                            onBlur={() => setDetail('')}
+                                            onPointerEnter={() => setDetail(label)}
+                                            onPointerLeave={() => setDetail('')}
+                                        />
+                                    </g>
+                                );
+                            })}
                         </g>
                     );
                 })}
             </svg>
+            <p className="chart-detail">
+                {detail || 'Hover over a point or focus it to see the measured range.'}
+            </p>
         </figure>
     );
 }

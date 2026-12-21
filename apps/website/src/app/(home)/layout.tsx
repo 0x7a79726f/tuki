@@ -1,29 +1,30 @@
 import Link from 'next/link';
+import { Wordmark } from '@/components/navigation';
 import './home.css';
-import { HomeLayout } from 'fumadocs-ui/layouts/home';
-import { baseOptions } from '@/lib/layout.shared';
 
 const repository = 'https://github.com/tukijs/tuki';
 
 export default function Layout({ children }: LayoutProps<'/'>) {
     return (
-        <HomeLayout {...baseOptions()}>
+        <>
             {children}
-            <div className="tuki-home">
-                <div className="tuki-frame">
-                    <footer className="tuki-footer">
-                        <Link href="/">Tuki</Link>
-                        <nav aria-label="Footer">
-                            <Link href="/docs">Docs</Link>
-                            <Link href="/compatibility">Compatibility</Link>
-                            <Link href="/benchmarks">Benchmarks</Link>
-                            <a href={repository + '/releases'}>Releases</a>
-                            <a href={repository}>GitHub</a>
-                        </nav>
-                        <span>MIT License</span>
-                    </footer>
+            <footer className="frame tuki-footer">
+                <div>
+                    <Wordmark />
+                    <p>Tuki (टुकी) takes its name from a traditional Nepali oil lamp.</p>
                 </div>
-            </div>
-        </HomeLayout>
+                <nav aria-label="Resources">
+                    <Link href="/docs">Documentation</Link>
+                    <Link href="/compatibility">Compatibility</Link>
+                    <Link href="/benchmarks">Benchmarks</Link>
+                </nav>
+                <nav aria-label="Project">
+                    <a href={repository}>GitHub ↗</a>
+                    <a href={repository + '/releases'}>Releases ↗</a>
+                    <a href={repository + '/blob/main/CONTRIBUTING.md'}>Contribute ↗</a>
+                    <a href={repository + '/blob/main/LICENSE'}>MIT License</a>
+                </nav>
+            </footer>
+        </>
     );
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { reportDate } from '@/lib/reports';
+
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { HistoryCharts, OutcomeDistribution } from './compatibility-charts';
@@ -157,7 +159,7 @@ export function CompatibilityDashboard({ suite }: { suite: 'node' | 'wpt' | 'npm
                     >
                         {[...history].reverse().map((report) => (
                             <option key={report.snapshotId} value={report.snapshotId}>
-                                {report.generatedAt} (
+                                {reportDate(report.generatedAt)} (
                                 {report.completeness.run ?? report.completeness.execution} run)
                             </option>
                         ))}
@@ -170,7 +172,7 @@ export function CompatibilityDashboard({ suite }: { suite: 'node' | 'wpt' | 'npm
                         Tuki {snapshot.commit.slice(0, 12)}
                     </a>
                     {' · '}
-                    {snapshot.generatedAt}
+                    {reportDate(snapshot.generatedAt)}
                     {' · '}
                     <a href={`${snapshot.source.repository}/tree/${snapshot.source.revision}`}>
                         {suite === 'node'

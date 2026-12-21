@@ -1,3 +1,4 @@
+import { Navigation } from '@/components/navigation';
 import type { Metadata } from 'next';
 import { Provider } from '@/components/provider';
 import { appDescription, appName } from '@/lib/shared';
@@ -13,11 +14,7 @@ export const metadata: Metadata = {
     },
     description: appDescription,
     icons: {
-        icon: [
-            { url: `${basePath}/favicon.ico`, sizes: '16x16 32x32 48x48 256x256' },
-            { url: `${basePath}/icon.webp`, type: 'image/webp', sizes: '1024x1024' },
-            { url: `${basePath}/icon.png`, type: 'image/png', sizes: '1024x1024' },
-        ],
+        icon: { url: `${basePath}/lamp.svg`, type: 'image/svg+xml' },
         apple: { url: `${basePath}/apple-icon.png`, sizes: '180x180' },
     },
     // Link previews need absolute image URLs, which require the site origin.
@@ -40,7 +37,10 @@ export default function Layout({ children }: LayoutProps<'/'>) {
     return (
         <html lang="en" suppressHydrationWarning>
             <body className="flex flex-col min-h-screen">
-                <Provider>{children}</Provider>
+                <Provider>
+                    <Navigation />
+                    {children}
+                </Provider>
             </body>
         </html>
     );

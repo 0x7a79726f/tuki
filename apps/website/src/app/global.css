@@ -9,42 +9,42 @@
     --font-mono: var(--font-geist-mono);
 }
 
-@theme {
-    --color-fd-background: #ffffff;
-    --color-fd-foreground: #171717;
-    --color-fd-muted: #f5f5f5;
-    --color-fd-muted-foreground: #666666;
-    --color-fd-popover: #ffffff;
-    --color-fd-card: #fafafa;
-    --color-fd-border: #e4e4e4;
-    --color-fd-primary: #171717;
-    --color-fd-primary-foreground: #ffffff;
-    --color-fd-secondary: #f5f5f5;
-    --color-fd-accent: #eeeeee;
-    --color-fd-ring: #737373;
+:root {
+    --color-fd-background: #fbf8f1;
+    --color-fd-foreground: #1d2839;
+    --color-fd-muted: #f0ece4;
+    --color-fd-muted-foreground: #556173;
+    --color-fd-popover: #fffcf7;
+    --color-fd-card: #fffdf8;
+    --color-fd-border: #ddd8ce;
+    --color-fd-primary: #a54b0b;
+    --color-fd-primary-foreground: white;
+    --color-fd-accent: #eae4d9;
+    --ice: #23698c;
 }
-
-.dark {
-    --color-fd-background: #0a0a0a;
-    --color-fd-foreground: #ededed;
-    --color-fd-muted: #171717;
-    --color-fd-muted-foreground: #a3a3a3;
-    --color-fd-popover: #141414;
-    --color-fd-card: #111111;
-    --color-fd-border: #292929;
-    --color-fd-primary: #ededed;
-    --color-fd-primary-foreground: #0a0a0a;
-    --color-fd-secondary: #171717;
-    --color-fd-accent: #242424;
-    --color-fd-ring: #a3a3a3;
+html.dark {
+    --color-fd-background: #0d1320;
+    --color-fd-foreground: #faf5eb;
+    --color-fd-muted: #182131;
+    --color-fd-muted-foreground: #b1bed1;
+    --color-fd-popover: #192335;
+    --color-fd-card: #131d2e;
+    --color-fd-border: #2b384d;
+    --color-fd-primary: #ffb759;
+    --color-fd-primary-foreground: #111723;
+    --color-fd-accent: #29374d;
+    --ice: #90cdeb;
 }
-
-.dark #nd-sidebar {
-    --color-fd-muted: #171717;
-    --color-fd-secondary: #171717;
-    --color-fd-muted-foreground: #a3a3a3;
+:root,
+html.dark {
+    --color-fd-ring: var(--color-fd-primary);
+    --color-fd-secondary: var(--color-fd-muted);
+    --color-fd-accent-foreground: var(--color-fd-foreground);
+    --color-fd-popover-foreground: var(--color-fd-foreground);
+    --color-fd-card-foreground: var(--color-fd-foreground);
+    --color-fd-secondary-foreground: var(--color-fd-foreground);
+    --fd-banner-height: 70px;
 }
-
 html {
     scrollbar-gutter: stable;
 }
@@ -58,31 +58,168 @@ body {
     font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+.frame {
+    width: min(88%, 1200px);
+    margin-inline: auto;
+}
+.masthead {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    background: var(--color-fd-background);
+    border-bottom: 1px solid var(--color-fd-border);
+}
+.masthead .frame,
+.masthead nav,
+.find,
 .tuki-wordmark {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 20px;
-    font-weight: 650;
-    letter-spacing: -0.045em;
 }
-.tuki-wordmark-icon {
-    display: grid;
-    place-items: center;
-    width: 29px;
-    height: 29px;
-    overflow: hidden;
+.masthead .frame {
+    height: 69px;
+    gap: 22px;
+    font-size: 14px;
+    font-weight: 500;
 }
-.tuki-wordmark-icon img {
-    width: 40px;
-    height: 40px;
-    max-width: none;
-    filter: invert(1);
-    mix-blend-mode: multiply;
+.tuki-wordmark {
+    gap: 8px;
+    font-size: 26px;
+    letter-spacing: -0.055em;
+    font-weight: 700;
+    width: fit-content;
 }
-.dark .tuki-wordmark-icon img {
-    filter: none;
-    mix-blend-mode: screen;
+.masthead nav {
+    gap: 26px;
+    margin-left: 24px;
+}
+.masthead a:hover,
+.masthead [data-active='true'],
+.find:hover {
+    color: var(--color-fd-primary);
+}
+.find {
+    gap: 9px;
+    background: var(--color-fd-muted);
+    border: 1px solid var(--color-fd-border);
+    border-radius: 7px;
+    margin-left: auto;
+    padding: 8px 12px;
+    color: var(--color-fd-muted-foreground);
+    font-size: 13px;
+}
+.find kbd {
+    margin-left: 24px;
+    font-size: 12px;
+    display: flex;
+    gap: 3px;
+}
+.menu-toggle {
+    display: none;
+}
+button:not(:disabled) {
+    cursor: pointer;
+}
+@media (max-width: 1100px) {
+    .find :is(span, kbd) {
+        display: none;
+    }
+    .find {
+        background: none;
+        border: none;
+        padding: 6px;
+    }
+    .masthead nav {
+        gap: 16px;
+        margin: 0;
+    }
+}
+@media (max-width: 900px) {
+    .frame {
+        width: 91%;
+    }
+    .masthead .frame {
+        gap: 12px;
+    }
+    .menu-toggle {
+        display: block;
+        padding: 8px;
+    }
+    .masthead nav {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        width: 100%;
+        padding: 24px 5%;
+        background: var(--color-fd-background);
+        border-bottom: 1px solid var(--color-fd-border);
+    }
+    .masthead nav[data-open='true'] {
+        display: grid;
+    }
+}
+@media (max-width: 400px) {
+    .masthead .frame {
+        gap: 6px;
+    }
+    .tuki-wordmark {
+        font-size: 22px;
+        gap: 4px;
+    }
+}
+.painting {
+    border-radius: 8px;
+    object-fit: cover;
+    width: 100%;
+}
+.lost-page {
+    text-align: center;
+}
+.lost-page img {
+    max-width: 650px;
+    margin: 0 auto 32px;
+}
+.trail {
+    height: clamp(130px, 15vw, 218px);
+    margin-bottom: 12px;
+}
+#nd-sidebar {
+    background: var(--color-fd-background);
+}
+:is(#nd-sidebar, #nd-sidebar-mobile) a {
+    border-radius: 0;
+}
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active='true'] {
+    font-weight: 600;
+}
+#nd-toc a[data-active='true'] {
+    font-weight: 600;
+    color: var(--color-fd-primary);
+}
+.tuki-doc-body :is(th, td) {
+    padding: 10px 14px;
+}
+.tuki-doc-body th,
+.tuki-doc-body tbody tr:hover {
+    background: var(--color-fd-muted);
+}
+.tuki-doc-body :not(pre) > code {
+    color: var(--color-fd-primary);
+    background: var(--color-fd-muted);
+}
+.tuki-doc-body figure {
+    border-radius: 8px;
+    background: var(--color-fd-card);
+}
+.tuki-doc-body a:hover {
+    color: var(--color-fd-primary);
+}
+.tuki-doc-body [role='note'] {
+    border-inline-start: 3px solid var(--ice);
+}
+[role='dialog'] input {
+    caret-color: var(--color-fd-primary);
 }
 .tuki-doc-title {
     font-size: clamp(30px, 3vw, 42px);
@@ -103,7 +240,7 @@ body {
     border-bottom: 1px solid var(--color-fd-border);
 }
 .tuki-doc-body {
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.75;
 }
 .tuki-doc-body :is(h2, h3, h4) {
@@ -111,7 +248,7 @@ body {
 }
 
 .site-content {
-    width: min(100% - 2.5rem, 76rem);
+    width: min(100% - 2.5rem, 70rem);
     margin: 3rem auto 5rem;
     line-height: 1.65;
 }
@@ -321,5 +458,31 @@ body {
     }
     .compatibility-controls label {
         width: 100%;
+    }
+}
+/* Map Shiki's paired GitHub theme tokens to the site palette. */
+.tuki-doc-body .line [style*='#F97583'] {
+    color: var(--color-fd-primary);
+}
+.tuki-doc-body .line [style*='#9ECBFF'] {
+    color: var(--ice);
+}
+.tuki-doc-body .line [style*='#B392F0'] {
+    color: light-dark(#75428b, #ddaff4);
+}
+.tuki-doc-body .line [style*='#79B8FF'] {
+    color: light-dark(#166757, #89d8c7);
+}
+[role='dialog']:has([data-fd-search-dialog-input]) {
+    border-radius: 10px;
+    border-top: 3px solid var(--color-fd-primary);
+}
+[role='dialog'] [data-fd-search-dialog-input] {
+    padding-block: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation: none;
     }
 }

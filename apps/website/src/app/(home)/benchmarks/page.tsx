@@ -1,4 +1,4 @@
-import { Lamp } from '@/components/lamp';
+import { Painting } from '@/components/painting';
 import { reportMetadata } from '@/lib/reports';
 import Link from 'next/link';
 import { BenchmarkDashboard } from '@/components/benchmark-dashboard';
@@ -16,7 +16,7 @@ export default function BenchmarksPage() {
                         the runtime versions, tested commit and workload.
                     </p>
                 </div>
-                <Lamp />
+                <Painting name="river" />
             </header>
             <BenchmarkDashboard />
             <Link href="/docs/benchmarks">Benchmark methods, results, and reproduction</Link>

@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ImageResponse } from 'next/og';
@@ -15,8 +16,10 @@ interface OgImage {
     home?: boolean;
 }
 
-// Satori accepts JPEG. Keep the larger WebP out of the social image renderer.
-const artwork = readFile(path.join(process.cwd(), 'src/lib/tuki-og.jpg'), 'base64');
+// The SVG rasterizer used by ImageResponse drops WebP backgrounds.
+const artwork = sharp(path.join(process.cwd(), 'src/lib/social.webp'))
+    .jpeg({ quality: 92 })
+    .toBuffer();
 
 export async function createOgImage({ title, description, section, home = false }: OgImage) {
     const iconUrl = `data:image/png;base64,${await icon}`;
@@ -28,85 +31,72 @@ export async function createOgImage({ title, description, section, home = false 
                 height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
-                justifyContent: 'space-between',
-                background: '#000000',
-                color: '#ededed',
+                padding: '56px 62px',
                 fontFamily: 'Geist',
-                padding: '42px 60px',
-                border: '1px solid #292929',
+                color: '#fff9ee',
+                background: '#0d111c',
             }}
         >
+            {/* oxlint-disable-next-line next/no-img-element */}
+            <img
+                src={`data:image/jpeg;base64,${(await artwork).toString('base64')}`}
+                width={1200}
+                height={630}
+                alt=""
+                style={{ position: 'absolute', top: 0, left: 0 }}
+            />
             <div
                 style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    borderBottom: '1px solid #343434',
-                    paddingBottom: 14,
-                    fontSize: 25,
-                    color: '#a3a3a3',
+                    fontSize: 44,
+                    fontWeight: 600,
+                    gap: 12,
                 }}
             >
-                <div style={{ display: 'flex', alignItems: 'center', color: '#ededed' }}>
-                    {/* ImageResponse renders plain elements, not next/image. */}
-                    {/* oxlint-disable-next-line next/no-img-element */}
-                    <img src={iconUrl} alt="" width={66} height={66} />
-                    <span style={{ fontSize: 37, fontWeight: 600, letterSpacing: '-0.04em' }}>
-                        {appName}
-                    </span>
-                </div>
-                <span>{section}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-                <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
-                    <div
-                        style={{
-                            display: 'block',
-                            wordBreak: 'break-word',
-                            fontSize: home ? 68 : title.length > 35 ? 46 : 59,
-                            fontWeight: 600,
-                            lineHeight: 1.06,
-                            letterSpacing: '-0.055em',
-                            lineClamp: 3,
-                        }}
-                    >
-                        {title}
-                    </div>
-                    {description ? (
-                        <div
-                            style={{
-                                display: 'block',
-                                color: '#a3a3a3',
-                                fontSize: 26,
-                                lineHeight: 1.4,
-                                marginTop: 24,
-                                lineClamp: 3,
-                            }}
-                        >
-                            {description}
-                        </div>
-                    ) : null}
-                </div>
                 {/* oxlint-disable-next-line next/no-img-element */}
-                <img
-                    src={`data:image/jpeg;base64,${await artwork}`}
-                    alt=""
-                    width={510}
-                    height={340}
-                />
+                <img src={iconUrl} width={62} height={62} alt="" />
+                {appName}
             </div>
             <div
                 style={{
                     display: 'flex',
-                    justifyContent: 'space-between',
-                    borderTop: '1px solid #343434',
-                    paddingTop: 21,
-                    color: '#a3a3a3',
-                    fontSize: 23,
+                    flexDirection: 'column',
+                    flex: 1,
+                    justifyContent: 'center',
+                    width: 660,
                 }}
             >
-                <span>tuki.js.org</span>
-                <span>github.com/tukijs/tuki</span>
+                <div
+                    style={{
+                        display: 'block',
+                        fontSize: home ? 76 : title.length > 36 ? 50 : 64,
+                        fontWeight: 600,
+                        letterSpacing: '-0.045em',
+                        lineHeight: 1.08,
+                        lineClamp: 3,
+                    }}
+                >
+                    {title}
+                </div>
+                {description && (
+                    <div
+                        style={{
+                            display: 'block',
+                            color: '#dae4f0',
+                            fontSize: 26,
+                            lineHeight: 1.4,
+                            marginTop: 22,
+                            lineClamp: 3,
+                            width: 590,
+                        }}
+                    >
+                        {description}
+                    </div>
+                )}
+            </div>
+            <div style={{ display: 'flex', color: '#ffbf69', fontSize: 24 }}>
+                tuki.js.org · {section}
             </div>
         </div>,
         {

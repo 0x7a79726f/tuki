@@ -1,3 +1,4 @@
+import { reportDate } from '@/lib/reports';
 import { formatRatio, outcomeLabels, type Snapshot, type Totals } from '@/lib/compatibility';
 
 export function OutcomeDistribution({ totals }: { totals: Totals }) {
@@ -78,7 +79,7 @@ export function HistoryCharts({ history }: { history: Snapshot[] }) {
                         />
                         <polyline
                             fill="none"
-                            stroke="currentColor"
+                            stroke="var(--color-fd-primary)"
                             strokeWidth={2}
                             points={points
                                 .flatMap((point, index) => {
@@ -104,10 +105,10 @@ export function HistoryCharts({ history }: { history: Snapshot[] }) {
                                     cx={position(index)}
                                     cy={170 - (value / chart.maximum) * 150}
                                     r={point.upstreamChanged || point.denominatorChanged ? 5 : 3}
-                                    fill="currentColor"
+                                    fill="var(--color-fd-primary)"
                                 >
                                     <title>
-                                        {point.generatedAt}:{' '}
+                                        {reportDate(point.generatedAt)}:{' '}
                                         {point.totals.metrics.overallProgress.numerator}/{' '}
                                         {point.totals.metrics.overallProgress.denominator} files
                                         {point.upstreamChanged ? '; upstream revision changed' : ''}
@@ -144,7 +145,7 @@ export function HistoryCharts({ history }: { history: Snapshot[] }) {
                     <tbody>
                         {points.map((point) => (
                             <tr key={point.snapshotId}>
-                                <td>{point.generatedAt.slice(0, 10)}</td>
+                                <td>{reportDate(point.generatedAt)}</td>
                                 <td>{formatRatio(point.totals.metrics.overallProgress)}</td>
                                 <td>
                                     {[
