@@ -87,8 +87,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-26, windows-2025]
-        profile: [debug, release]
+        profile: [release]
         features: [default, javascript-only]
+        # One debug build keeps Rust's overflow checks and debug assertions covered and
+        # keeps contributor builds working. The LibJS build does not depend on the profile.
+        include:
+          - os: ubuntu-24.04
+            profile: debug
+            features: default
     env:
       PROFILE_FLAG: ${{ matrix.profile == 'release' && '--release' || '' }}
       FEATURE_FLAG: ${{ matrix.features == 'javascript-only' && '--no-default-features' || '' }}

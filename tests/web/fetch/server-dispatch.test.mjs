@@ -121,10 +121,10 @@ test('timers and immediates keep running while native HTTP requests arrive conti
     }
 
     // An event loop that only serves requests runs timers and immediates once or never.
-    // The thresholds stay well below what debug builds reach on CI runners, and below the
-    // roughly 19 runs that a 5 ms interval gets from Windows' 15.6 ms timer resolution in
-    // 300 ms. The request count only shows that the server was busy.
+    // Each runs about once per loop iteration, and an iteration that handles many HTTP
+    // events in a debug build on a CI runner can take over 15 ms. Windows' 15.6 ms timer
+    // resolution also limits a 5 ms interval to about 19 runs in 300 ms.
     equal(requests >= 10, true, `requests ${requests}`);
     equal(intervals >= 5, true, `intervals ${intervals}`);
-    equal(immediates >= 20, true, `immediates ${immediates}`);
+    equal(immediates >= 5, true, `immediates ${immediates}`);
 });
