@@ -1,7 +1,7 @@
 // META: {"runtimes":["tuki"]}
 import { test, assert, assertStrictEquals as equal } from '../../harness/mod.mjs';
 import { throwsLike, rejectsLike, ascii, hex } from '../../web/crypto/helpers.mjs';
-import crypto, { createHash, createHmac, getHashes, Hash } from 'node:crypto';
+import crypto, { createHash, createHmac, getHashes, hash, Hash } from 'node:crypto';
 
 test('hashes and hmacs match published vectors', async () => {
     const vectors = [
@@ -112,4 +112,51 @@ test('hashes and hmacs match published vectors', async () => {
     }
 
     equal(crypto.createHash, createHash);
+
+    equal(hash('sha256', 'abc'), vectors[2][2]);
+    equal(hash('sha256', 'abc', 'hex'), vectors[2][2]);
+    equal(hash('sha256', 'abc', 'base64'), Buffer.from(vectors[2][2], 'hex').toString('base64'));
+    equal(hash('sha256', 'abc', 'buffer').toString('hex'), vectors[2][2]);
+    equal(hash('SHA-256', 'abc', { outputEncoding: 'HEX' }), vectors[2][2]);
+    equal(
+        hash('sha1', Buffer.from('abc'), { outputEncoding: 'buffer' }).toString('hex'),
+        vectors[1][2],
+    );
+    equal(hash('md5', new DataView(Uint8Array.from([97, 98, 99]).buffer), 'hex'), vectors[0][2]);
+    equal(hash('sha256', 'abc', { outputLength: 32 }), vectors[2][2]);
+    equal(hash('sha256', 'abc', { outputEncoding: null }), vectors[2][2]);
+    throwsLike(() => hash('nope', 'abc'), {
+        name: 'Error',
+        message: 'Digest method nope is not supported',
+    });
+    throwsLike(() => hash(1, 'abc'), { code: 'ERR_INVALID_ARG_TYPE' });
+    throwsLike(() => hash('sha256', new ArrayBuffer(1)), { code: 'ERR_INVALID_ARG_TYPE' });
+    throwsLike(() => hash('sha256', 'abc', 1), { code: 'ERR_INVALID_ARG_TYPE' });
+    throwsLike(() => hash('sha256', 'abc', 'nope'), {
+        name: 'TypeError',
+        code: 'ERR_INVALID_ARG_VALUE',
+    });
+    throwsLike(() => hash('sha256', 'abc', { outputEncoding: 1 }), {
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hash('sha256', 'abc', { outputLength: 16 }), {
+        name: 'Error',
+        message: 'Output length 16 is invalid for sha256, which does not support XOF',
+    });
+    throwsLike(() => hash('sha256', 'abc', { functionName: 'x' }), {
+        name: 'Error',
+        message: 'Digest options are not supported',
+    });
+    throwsLike(() => hash('sha256', 'abc', { functionName: 1 }), {
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hash('sha256', 'abc', { customization: 1 }), {
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+    throwsLike(() => hash('sha256', 'abc', { functionName: 'a\0b' }), {
+        code: 'ERR_INVALID_ARG_VALUE',
+    });
+    throwsLike(() => hash('sha256', 'abc', { customization: new Uint8Array([0]) }), {
+        code: 'ERR_INVALID_ARG_VALUE',
+    });
 });

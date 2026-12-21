@@ -5,6 +5,8 @@ import {
     digestFinal,
     digestLength,
     digestUpdate,
+    keyDeriveHkdf,
+    keyFromBytes,
     pbkdf2Async,
     pbkdf2Sync as derivePbkdf2,
     primeCheckAsync,
@@ -44,6 +46,7 @@ import {
     validateUint32,
 } from 'tuki:node/errors';
 import { queueNextTick } from 'tuki:node/ops';
+import { isKeyObject } from 'tuki:node/util-brands';
 import {
     KeyObject,
     constants,
@@ -89,10 +92,14 @@ const {
     ArrayBufferIsView,
     ArrayBufferByteLength,
     BigIntPrototypeToString,
+    DateNow,
+    MathCeil,
     MathClz32,
+    MathFloor,
     MathMin,
     NumberIsNaN,
     NumberIsSafeInteger,
+    NumberPrototypeToString,
     ObjectFreeze,
     PromisePrototypeThen,
     ReflectApply,
@@ -104,6 +111,7 @@ const {
     TypedArrayByteLength,
     TypedArrayLength,
     TypedArraySet,
+    TypedArraySubarray,
     TypedArrayTag,
 } = primordials;
 
@@ -359,6 +367,113 @@ export function createHash(algorithm: string, options?: unknown): Hash {
 
 export function createHmac(hmac: string, key: unknown, options?: { encoding?: string }): Hmac {
     return new Hmac(hmac, key, options);
+}
+
+function digestOptionBytes(value: unknown, name: string): unknown {
+    const bytes = getArrayBufferOrView(value, name);
+
+    for (let index = 0; index < TypedArrayByteLength(bytes); index++) {
+        if (bytes[index] === 0) {
+            const reported = typeof value === 'string' ? fromBytes(bufferFrom(value)) : value;
+
+            throw invalidArgValue(name, reported, 'must not contain NUL bytes');
+        }
+    }
+
+    return value;
+}
+
+function hashOutputEncoding(encoding: unknown): string {
+    if (encoding === undefined || encoding === null) {
+        return 'hex';
+    }
+
+    validateString(encoding, 'outputEncoding');
+
+    const lower = StringPrototypeToLowerCase(encoding);
+
+    if (lower === 'buffer') {
+        return 'buffer';
+    }
+
+    if (encoding === '') {
+        return 'utf8';
+    }
+
+    if (!isEncoding(encoding)) {
+        throw invalidArgValue('outputEncoding', encoding, 'is invalid');
+    }
+
+    return lower;
+}
+
+export function hash(algorithm: unknown, input: unknown, options?: unknown): Buffer | string {
+    validateString(algorithm, 'algorithm');
+
+    if (typeof input !== 'string' && !ArrayBufferIsView(input)) {
+        throw invalidArgType('input', DATA_INPUT, input);
+    }
+
+    let outputLength: unknown;
+    let outputEncoding: unknown;
+    let functionName: unknown;
+    let customization: unknown;
+
+    if (typeof options === 'string') {
+        outputEncoding = options;
+    } else if (options !== undefined) {
+        validateObject(options, 'options');
+        outputLength = options['outputLength'];
+        outputEncoding = options['outputEncoding'];
+        functionName = options['functionName'];
+
+        if (functionName !== undefined) {
+            functionName = digestOptionBytes(functionName, 'options.functionName');
+        }
+
+        customization = options['customization'];
+
+        if (customization !== undefined) {
+            customization = digestOptionBytes(customization, 'options.customization');
+        }
+    }
+
+    const encoding = hashOutputEncoding(outputEncoding);
+
+    if (outputLength !== undefined) {
+        validateUint32(outputLength, 'outputLength');
+        outputLength += 0;
+    }
+
+    if (digestLength(algorithm) === 0) {
+        throw new Error(`Digest method ${algorithm} is not supported`);
+    }
+
+    if (functionName !== undefined || customization !== undefined) {
+        throw new Error('Digest options are not supported');
+    }
+
+    if (outputLength !== undefined && outputLength !== digestLength(algorithm)) {
+        throw new Error(
+            `Output length ${outputLength} is invalid for ${algorithm}, which does not support XOF`,
+        );
+    }
+
+    const handle = createNativeHash(algorithm);
+
+    if (typeof input === 'string') {
+        digestUpdate(handle, StringPrototypeToWellFormed(input));
+    } else {
+        digestUpdate(handle, nativeBytes(input, true));
+    }
+
+    const bytes = digestFinal(handle);
+
+    if (encoding === 'buffer') {
+        return fromBytes(bytes);
+    }
+
+    return ReflectApply(bufferToString, fromBytes(bytes), [encoding]);
 }
 
 const hashNames = ObjectFreeze([
@@ -673,6 +788,67 @@ export function randomUUID(options?: unknown): string {
     return randomUuid();
 }
 
+function formatUuidV7(bytes: Uint8Array): string {
+    let result = '';
+
+    for (let index = 0; index < 16; index++) {
+        if (index === 4 || index === 6 || index === 8 || index === 10) {
+            result += '-';
+        }
+
+        result += StringPrototypePadStart(NumberPrototypeToString(bytes[index], 16), 2, '0');
+    }
+
+    return result;
+}
+
+const UUID_V7_BATCH_SIZE = 128;
+let uuidV7Entropy: Uint8Array | undefined;
+let uuidV7Offset = UUID_V7_BATCH_SIZE;
+
+function uuidV7RandomBytes(disableEntropyCache: boolean): Uint8Array {
+    if (disableEntropyCache) {
+        return nativeRandomBytes(16);
+    }
+
+    if (uuidV7Entropy === undefined || uuidV7Offset >= UUID_V7_BATCH_SIZE) {
+        uuidV7Entropy = nativeRandomBytes(16 * UUID_V7_BATCH_SIZE);
+        uuidV7Offset = 0;
+    }
+
+    const bytes = TypedArraySubarray(uuidV7Entropy, uuidV7Offset * 16, (uuidV7Offset + 1) * 16);
+
+    uuidV7Offset++;
+
+    return bytes;
+}
+
+export function randomUUIDv7(options?: unknown): string {
+    if (options !== undefined) {
+        validateObject(options, 'options');
+    }
+
+    const disableEntropyCache = options === undefined ? false : options['disableEntropyCache'];
+
+    if (disableEntropyCache !== undefined) {
+        validateBoolean(disableEntropyCache, 'options.disableEntropyCache');
+    }
+
+    const bytes = uuidV7RandomBytes(disableEntropyCache === true);
+    const now = MathFloor(DateNow());
+
+    bytes[0] = MathFloor(now / 2 ** 40) % 256;
+    bytes[1] = MathFloor(now / 2 ** 32) % 256;
+    bytes[2] = MathFloor(now / 2 ** 24) % 256;
+    bytes[3] = MathFloor(now / 2 ** 16) % 256;
+    bytes[4] = MathFloor(now / 2 ** 8) % 256;
+    bytes[5] = now % 256;
+    bytes[6] = (bytes[6] & 0x0f) | 0x70;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+    return formatUuidV7(bytes);
+}
+
 interface Pbkdf2Arguments {
     password: Uint8Array;
     salt: Uint8Array;
@@ -921,6 +1097,219 @@ export function scrypt(
         },
         (error) => {
             callback(error);
+        },
+    );
+}
+
+const HKDF_KEY_INPUT = [
+    'string',
+    'SecretKeyObject',
+    'ArrayBuffer',
+    'TypedArray',
+    'DataView',
+    'Buffer',
+];
+const HKDF_BYTE_INPUT = ['string', 'ArrayBuffer', 'TypedArray', 'DataView', 'Buffer'];
+
+function hkdfByteSource(value: unknown, name: string): Uint8Array {
+    if (typeof value === 'string') {
+        return bufferFrom(value);
+    }
+
+    if (ArrayBufferIsView(value) || isArrayBuffer(value)) {
+        return nativeBytes(value, true);
+    }
+
+    throw invalidArgType(name, HKDF_BYTE_INPUT, value);
+}
+
+function hkdfKeyBytes(key: unknown): Uint8Array {
+    if (isKeyObject(key)) {
+        const bytes = secretKeyMaterial(key);
+
+        if (bytes === undefined) {
+            throw codedError(
+                TypeError,
+                'ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE',
+                `Invalid key object type ${(key as KeyObject).type}, expected secret.`,
+            );
+        }
+
+        return bytes;
+    }
+
+    if (typeof key === 'string') {
+        return bufferFrom(key);
+    }
+
+    if (ArrayBufferIsView(key) || isArrayBuffer(key)) {
+        return nativeBytes(key, true);
+    }
+
+    throw invalidArgType('ikm', HKDF_KEY_INPUT, key);
+}
+
+interface HkdfArguments {
+    digest: string;
+    key: Uint8Array;
+    salt: Uint8Array;
+    info: Uint8Array;
+    length: number;
+}
+
+function checkHkdf(
+    digest: unknown,
+    key: unknown,
+    salt: unknown,
+    info: unknown,
+    length: unknown,
+): HkdfArguments {
+    validateString(digest, 'digest');
+
+    const keyBytes = hkdfKeyBytes(key);
+    const saltBytes = hkdfByteSource(salt, 'salt');
+    const infoBytes = hkdfByteSource(info, 'info');
+
+    validateInteger(length, 'length', 0);
+
+    const keylen = length + 0;
+    const infoLength = TypedArrayByteLength(infoBytes);
+
+    if (infoLength > 1024) {
+        throw outOfRange('info', 'must not contain more than 1024 bytes', infoLength);
+    }
+
+    checkDigest(digest);
+
+    if (keylen > 255 * digestLength(digest)) {
+        throw codedError(RangeError, 'ERR_CRYPTO_INVALID_KEYLEN', 'Invalid key length');
+    }
+
+    return {
+        digest,
+        key: keyBytes,
+        salt: saltBytes,
+        info: infoBytes,
+        length: keylen,
+    };
+}
+
+function isMd5Digest(digest: string): boolean {
+    const name = StringPrototypeToLowerCase(digest);
+
+    return (
+        name === 'md5' ||
+        name === 'rsa-md5' ||
+        name === 'md5withrsaencryption' ||
+        name === 'ssl3-md5'
+    );
+}
+
+function hkdfDerive(options: HkdfArguments): Uint8Array {
+    const hashLength = digestLength(options.digest);
+    const salt =
+        TypedArrayByteLength(options.salt) === 0 ? new Uint8Array(hashLength) : options.salt;
+    const extract = createNativeHmac(options.digest, salt);
+
+    digestUpdate(extract, options.key);
+
+    const prk = digestFinal(extract);
+    const output = new Uint8Array(options.length);
+    const blocks = MathCeil(options.length / hashLength);
+    const counter = new Uint8Array(1);
+    let previous: Uint8Array = new Uint8Array(0);
+    let offset = 0;
+
+    for (let block = 1; block <= blocks; block++) {
+        counter[0] = block;
+
+        const expand = createNativeHmac(options.digest, prk);
+
+        digestUpdate(expand, previous);
+        digestUpdate(expand, options.info);
+        digestUpdate(expand, counter);
+        previous = digestFinal(expand);
+
+        const take = MathMin(hashLength, options.length - offset);
+
+        TypedArraySet(
+            TypedArraySubarray(output, offset, offset + take),
+            TypedArraySubarray(previous, 0, take),
+        );
+        offset += take;
+    }
+
+    return output;
+}
+
+export function hkdfSync(
+    digest: unknown,
+    key: unknown,
+    salt: unknown,
+    info: unknown,
+    length: unknown,
+): ArrayBuffer {
+    const options = checkHkdf(digest, key, salt, info, length);
+
+    if (options.length === 0) {
+        throw new Error('Deriving bits failed');
+    }
+
+    return TypedArrayBuffer(hkdfDerive(options));
+}
+
+export function hkdf(
+    digest: unknown,
+    key: unknown,
+    salt: unknown,
+    info: unknown,
+    length: unknown,
+    callback: unknown,
+): void {
+    const options = checkHkdf(digest, key, salt, info, length);
+
+    validateFunction(callback, 'callback');
+
+    const done = callback as Function;
+
+    if (options.length === 0) {
+        queueNextTick(done, [new Error('Deriving bits failed')]);
+
+        return;
+    }
+
+    // The native HKDF operation rejects MD5, so derive it on the JavaScript thread.
+    if (isMd5Digest(options.digest)) {
+        queueNextTick(() => {
+            let derived: ArrayBuffer;
+
+            try {
+                derived = TypedArrayBuffer(hkdfDerive(options));
+            } catch (error) {
+                done(error);
+
+                return;
+            }
+
+            done(null, derived);
+        });
+
+        return;
+    }
+
+    PromisePrototypeThen(
+        keyDeriveHkdf(
+            options.digest,
+            keyFromBytes(options.key),
+            options.salt,
+            options.info,
+            options.length,
+        ),
+        (bits) => {
+            done(null, bits);
+        },
+        (error) => {
+            done(error);
         },
     );
 }
@@ -1185,6 +1574,9 @@ export default {
     getDiffieHellman,
     getHashes,
     getRandomValues,
+    hash,
+    hkdf,
+    hkdfSync,
     pbkdf2,
     pbkdf2Sync,
     privateDecrypt,
@@ -1196,6 +1588,7 @@ export default {
     randomFillSync,
     randomInt,
     randomUUID,
+    randomUUIDv7,
     scrypt,
     scryptSync,
     sign,

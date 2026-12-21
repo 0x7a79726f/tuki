@@ -8,6 +8,7 @@ import {
     randomFillSync,
     randomInt,
     randomUUID,
+    randomUUIDv7,
 } from 'node:crypto';
 
 test('random apis validate ranges and fill view bounds', async () => {
@@ -88,6 +89,30 @@ test('random apis validate ranges and fill view bounds', async () => {
     assert(uuid.test(randomUUID({ disableEntropyCache: true })), 'UUID option');
     throwsLike(() => randomUUID(1), { code: 'ERR_INVALID_ARG_TYPE' });
     throwsLike(() => randomUUID({ disableEntropyCache: 1 }), {
+        code: 'ERR_INVALID_ARG_TYPE',
+    });
+
+    const uuidV7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const version7 = randomUUIDv7();
+
+    assert(uuidV7.test(version7), 'UUIDv7 format');
+    assert(uuidV7.test(randomUUIDv7({ disableEntropyCache: true })), 'UUIDv7 option');
+
+    const timestamp = parseInt(version7.slice(0, 8) + version7.slice(9, 13), 16);
+    const batch = new Set([version7]);
+
+    assert(Math.abs(timestamp - Date.now()) < 5000, 'UUIDv7 timestamp');
+
+    for (let index = 0; index < 200; index++) {
+        const value = randomUUIDv7();
+
+        assert(uuidV7.test(value), 'UUIDv7 batch format');
+        assert(!batch.has(value), 'UUIDv7 batch uniqueness');
+        batch.add(value);
+    }
+
+    throwsLike(() => randomUUIDv7(1), { code: 'ERR_INVALID_ARG_TYPE' });
+    throwsLike(() => randomUUIDv7({ disableEntropyCache: 1 }), {
         code: 'ERR_INVALID_ARG_TYPE',
     });
 
