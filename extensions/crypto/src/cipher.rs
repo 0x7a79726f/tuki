@@ -198,10 +198,6 @@ fn gcm_data_too_long() -> Fault {
     )
 }
 
-fn gcm_counter_wrapped() -> Fault {
-    Fault::error("ERR_CRYPTO_OPERATION_FAILED", "The AES-GCM counter wrapped")
-}
-
 fn copy(array: &Uint8Array<'_>) -> Result<Vec<u8>> {
     // SAFETY: Callers pass private views of unshared memory, and copying runs Rust only.
     unsafe { with_bytes(array, <[u8]>::to_vec) }
@@ -706,30 +702,26 @@ impl GcmState {
         })
     }
 
-    fn next_keystream(&mut self) -> std::result::Result<(), Fault> {
+    fn next_keystream(&mut self) {
         let counter = u32::from_be_bytes([
             self.counter[12],
             self.counter[13],
             self.counter[14],
             self.counter[15],
-        ]);
-        let Some(counter) = counter.checked_add(1) else {
-            return Err(gcm_counter_wrapped());
-        };
+        ])
+        .wrapping_add(1);
         self.counter[12..].copy_from_slice(&counter.to_be_bytes());
         self.keystream = self.counter;
         self.cipher.encrypt(&mut self.keystream);
         self.keystream_pos = 0;
-
-        Ok(())
     }
 
-    fn apply_keystream(&mut self, data: &mut [u8]) -> std::result::Result<(), Fault> {
+    fn apply_keystream(&mut self, data: &mut [u8]) {
         let mut offset = 0;
 
         while offset < data.len() {
             if self.keystream_pos == BLOCK {
-                self.next_keystream()?;
+                self.next_keystream();
             }
 
             let available = BLOCK - self.keystream_pos;
@@ -742,8 +734,6 @@ impl GcmState {
             self.keystream_pos += take;
             offset += take;
         }
-
-        Ok(())
     }
 
     fn set_aad(&mut self, data: &[u8]) -> bool {
@@ -786,7 +776,7 @@ impl GcmState {
         let mut output = data.to_vec();
 
         if self.encrypt {
-            self.apply_keystream(&mut output)?;
+            self.apply_keystream(&mut output);
             let Some(hash) = self.hash.as_mut() else {
                 return Err(unsupported_state());
             };
@@ -796,7 +786,7 @@ impl GcmState {
                 return Err(unsupported_state());
             };
             hash.update(&output);
-            self.apply_keystream(&mut output)?;
+            self.apply_keystream(&mut output);
         }
 
         self.data_len = new_data_len;
@@ -1416,19 +1406,23 @@ mod tests {
     }
 
     #[test]
-    fn gcm_counter_wrap_is_rejected_instead_of_reusing_keystream() {
+    fn gcm_counter_wraps_modulo_32_bits_within_payload_limit() {
         let key = [7u8; 16];
         let iv = [3u8; 12];
         let mut state = GcmState::new(true, &key, &iv, 16).unwrap();
 
         state.counter[12..].copy_from_slice(&u32::MAX.to_be_bytes());
         state.keystream_pos = BLOCK;
-        let error = state.next_keystream().unwrap_err();
+        let output = state.update(&[0u8; 1]).unwrap();
 
-        assert_eq!(error.code, Some("ERR_CRYPTO_OPERATION_FAILED"));
-        assert_eq!(&state.counter[12..], &u32::MAX.to_be_bytes());
-        assert_eq!(state.keystream_pos, BLOCK);
-        assert_eq!(state.keystream, [0u8; BLOCK]);
+        assert_eq!(&state.counter[12..], &0u32.to_be_bytes());
+        assert_eq!(state.data_len, 1);
+        assert_eq!(state.keystream_pos, 1);
+
+        let mut expected = state.counter;
+        state.cipher.encrypt(&mut expected);
+        assert_eq!(state.keystream, expected);
+        assert_eq!(output, vec![expected[0]]);
     }
 
     #[test]

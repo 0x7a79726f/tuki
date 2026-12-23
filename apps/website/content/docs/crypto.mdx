@@ -217,8 +217,9 @@ cipher, and require `setAuthTag()` before `final()` when decrypting. GCM accepts
 lengths 4, 8, 12, 13, 14, 15, or 16 bytes and any non-empty IV length; ChaCha20-Poly1305
 uses a 12-byte nonce and supports truncated tags from 1 to 16 bytes through
 `authTagLength`. Streaming GCM enforces the SP 800-38D payload limit of `2^39 - 256`
-bits across updates before generating keystream, and forbids counter wrap.
-Authentication failures report `Unsupported state or unable to authenticate data`. Output
+bits across updates before generating keystream; inc32 wraps modulo 2^32 as specified, and
+the payload limit prevents counter reuse. Authentication failures report `Unsupported
+state or unable to authenticate data`. Output
 encodings for `update()` and `final()` use the shared `StringDecoder` implementation, and
 invalid encodings, state changes, and argument errors
 match Node's classes, codes, and ordering. `getCipherInfo()` returns Node-compatible
