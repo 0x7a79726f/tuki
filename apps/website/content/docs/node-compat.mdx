@@ -323,7 +323,9 @@ Some modules exist only so that imports resolve. The `node:test/reporters` funct
 are available, including Tuki's existing instance `snapshot()` alias. `createHook()`,
 `executionAsyncId()`, `triggerAsyncId()`, `executionAsyncResource()` and `asyncWrapProviders`
 are available, but only `AsyncResource` instances get their own IDs and emit hook events.
-Promises, timers and I/O do not. See [async context](/docs/async-context)
+Promises, timers and I/O do not. Hook enable and disable calls made during a callback
+apply after that dispatch finishes. A throwing hook callback ends the process with
+status 1. See [async context](/docs/async-context)
 for scope behavior and validation boundaries.
 
 ### `node:stream`
@@ -530,7 +532,7 @@ The Node Streams descriptor provides `readline` and `readline/promises`, includi
 UTF-8 and CRLF line splitting, callback and promise questions, AbortSignal cancellation,
 async iteration, prompts, basic terminal editing and history, keypress events, ANSI
 cursor helpers and the promise `Readline` action queue. The interface uses existing
-Node streams and TTY raw mode. Wrapped and wide-character redraw, escape-key timing,
+Node streams and TTY raw mode. Wide-character redraw, escape-key timing,
 advanced shortcuts, completion behavior, iterator backpressure and legacy callable
 constructors remain incomplete.
 

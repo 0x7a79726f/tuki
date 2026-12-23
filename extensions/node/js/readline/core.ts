@@ -312,6 +312,7 @@ export class InterfaceCore extends Emitter {
     #signal: AbortSignal | undefined;
     #raw = false;
     #savedLine = '';
+    #prevRows = 0;
 
     constructor(input: any, output?: any, completer?: any, terminal?: boolean) {
         super();
@@ -413,6 +414,7 @@ export class InterfaceCore extends Emitter {
             this.cursor = 0;
             this.historyIndex = -1;
             this.#savedLine = '';
+            this.#prevRows = 0;
             if (line && this.historySize > 0 && line !== this.history[0]) {
                 if (this.removeHistoryDuplicates) {
                     let index = ArrayPrototypeIndexOf(this.history, line);
@@ -437,12 +439,56 @@ export class InterfaceCore extends Emitter {
         }
     }
 
+    #columns(): number | undefined {
+        const columns = this.output?.columns;
+        return typeof columns === 'number' && columns > 0 ? columns : undefined;
+    }
+
+    #displayPos(width: number): { rows: number; cols: number } {
+        const columns = this.#columns();
+        if (columns === undefined) return { rows: 0, cols: width };
+        return { rows: MathTrunc(width / columns), cols: width % columns };
+    }
+
     #refresh() {
         if (!this.output) return;
-        const position = this.getCursorPos();
-        this.output.write(
-            '\r' + clearLineSequence(0) + this.#prompt + this.line + cursorSequence(position.cols),
-        );
+        const columns = this.#columns();
+        const cursorPos = this.getCursorPos();
+
+        if (columns === undefined) {
+            this.output.write(
+                '\r' +
+                    clearLineSequence(0) +
+                    this.#prompt +
+                    this.line +
+                    cursorSequence(cursorPos.cols),
+            );
+            this.#prevRows = 0;
+            return;
+        }
+
+        const line = this.#prompt + this.line;
+        const linePos = this.#displayPos(line.length);
+
+        if (this.#prevRows > 0) {
+            this.output.write(moveSequence(0, -this.#prevRows));
+        }
+
+        this.output.write(cursorSequence(0) + clearScreenSequence + line);
+
+        // Force the terminal to allocate the next row when the line fills the width.
+        if (linePos.cols === 0 && line.length > 0) {
+            this.output.write(' ');
+        }
+
+        this.output.write(cursorSequence(cursorPos.cols));
+        const rowsBelow = linePos.rows - cursorPos.rows;
+
+        if (rowsBelow > 0) {
+            this.output.write(moveSequence(0, -rowsBelow));
+        }
+
+        this.#prevRows = cursorPos.rows;
     }
 
     #insert(text: string) {
@@ -485,6 +531,7 @@ export class InterfaceCore extends Emitter {
                 let display = '\r\n';
                 for (let i = 0; i < matches.length; i++) display += matches[i] + '\t';
                 this.output.write(display + '\r\n');
+                this.#prevRows = 0;
                 this.#refresh();
             }
         };
@@ -592,10 +639,7 @@ export class InterfaceCore extends Emitter {
     }
 
     getCursorPos(): { rows: number; cols: number } {
-        const columns = this.output?.columns;
-        const width = this.#prompt.length + (this.cursor ?? 0);
-        if (typeof columns !== 'number' || columns <= 0) return { rows: 0, cols: width };
-        return { rows: MathTrunc(width / columns), cols: width % columns };
+        return this.#displayPos(this.#prompt.length + (this.cursor ?? 0));
     }
 
     pause(): this {

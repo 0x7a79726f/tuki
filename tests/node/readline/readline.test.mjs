@@ -98,6 +98,102 @@ test('async iteration stops on early return and removes line listeners', async (
     equal(input.isPaused(), true);
 });
 
+function applyTerminalOutput(columns, output) {
+    const rows = [''];
+    let row = 0;
+    let col = 0;
+
+    function ensure(target) {
+        while (rows.length <= target) rows.push('');
+    }
+
+    function writeText(text) {
+        for (const character of text) {
+            if (character === '\r') {
+                col = 0;
+                continue;
+            }
+            if (character === '\n') {
+                row++;
+                col = 0;
+                ensure(row);
+                continue;
+            }
+            ensure(row);
+            const current = rows[row];
+            rows[row] = current.slice(0, col) + character + current.slice(col + 1);
+            col++;
+            if (col >= columns) {
+                row++;
+                col = 0;
+                ensure(row);
+            }
+        }
+    }
+
+    for (let index = 0; index < output.length;) {
+        if (output[index] === '\x1b' && output[index + 1] === '[') {
+            let cursor = index + 2;
+            while (cursor < output.length && (output[cursor] < '@' || output[cursor] > '~')) {
+                cursor++;
+            }
+            const body = output.slice(index + 2, cursor);
+            const command = output[cursor];
+            const amount = body === '' ? 1 : Number(body.split(';')[0] || '1');
+            if (command === 'A') row = Math.max(0, row - amount);
+            else if (command === 'B') {
+                row += amount;
+                ensure(row);
+            } else if (command === 'G') col = Math.max(0, amount - 1);
+            else if (command === 'K') {
+                ensure(row);
+                if (body === '2' || body === '') rows[row] = '';
+                else if (body === '0') rows[row] = rows[row].slice(0, col);
+                else if (body === '1') rows[row] = ' '.repeat(col) + rows[row].slice(col);
+            } else if (command === 'J') {
+                ensure(row);
+                rows[row] = rows[row].slice(0, col);
+                rows.length = row + 1;
+            }
+            index = cursor + 1;
+            continue;
+        }
+        writeText(output[index]);
+        index++;
+    }
+
+    const visible = [];
+    for (let index = 0; index < rows.length; index++) {
+        visible.push(rows[index].replace(/\s+$/u, ''));
+    }
+    while (visible.length > 1 && visible[visible.length - 1] === '') {
+        visible.pop();
+    }
+    return visible;
+}
+
+test('wrapped terminal input redraws without duplicating the prompt', async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let written = '';
+    output.columns = 20;
+    output.resume();
+    output.on('data', (chunk) => {
+        written += chunk.toString();
+    });
+    const rl = createInterface({ input, output, terminal: true, prompt: '> ' });
+    rl.prompt();
+    const pasted =
+        "const { AsyncLocalStorage } = require('node:async_hooks'); const s = new AsyncLocalStorage();";
+    rl.write(pasted);
+    await new Promise((resolve) => setImmediate(resolve));
+    const visible = applyTerminalOutput(20, written).join('\n');
+    equal(visible.split('> ').length - 1, 1, visible);
+    assert(visible.replaceAll('\n', '').includes('AsyncLocalStorage'), visible);
+    equal(rl.line, pasted);
+    rl.close();
+});
+
 test('terminal editing and history', () => {
     const input = new PassThrough();
     const output = new PassThrough();
