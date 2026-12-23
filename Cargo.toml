@@ -10,9 +10,6 @@ publish = false
 
 [workspace.dependencies]
 # Pin the engine sources and native build recipe together.
-# After libjs-sys 0.1.3 is on crates.io, replace this Git pin with:
-# libjs-sys = { version = "=0.1.3", default-features = false }
-# and set the flapc profile package names to libjs-sys-flapc.
 libjs-sys = { git = "https://github.com/tukijs/libjs-sys", rev = "493f9f41fe644ffb511303a994e48e018c154499", default-features = false }
 tokio = { version = "1.54.1" }
 
