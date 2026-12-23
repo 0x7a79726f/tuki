@@ -1,15 +1,26 @@
 // X.509 certificate wrapper for node:crypto.
 import {
     asymmetricKeyFromDer,
+    x509Asn1Curve,
+    x509Bits,
     x509Ca,
     x509CheckIp,
     x509CheckIssued,
+    x509Exponent,
     x509Fingerprint,
     x509InfoAccess,
     x509Issuer,
+    x509IssuerEntries,
     x509KeyUsage,
+    x509LegacyPubkey,
+    x509Modulus,
+    x509NistCurve,
     x509Parse,
     x509Pem,
+    x509PublicKeyKind,
+    x509PssHash,
+    x509PssMgfHash,
+    x509PssSaltLength,
     x509Raw,
     x509SanDns,
     x509SanEmails,
@@ -20,8 +31,9 @@ import {
     x509Spki,
     x509Subject,
     x509SubjectAltName,
-    x509SubjectCn,
+    x509SubjectCns,
     x509SubjectEmails,
+    x509SubjectEntries,
     x509Tbs,
     x509ValidFrom,
     x509ValidFromMs,
@@ -32,6 +44,7 @@ import type { NativeX509 } from 'tuki:crypto/ops';
 import { primordials } from 'tuki:core/primordials';
 import { bufferFrom, fromBytes } from 'tuki:node/buffer';
 import {
+    codedError,
     invalidArgType,
     invalidArgValue,
     validateBoolean,
@@ -51,10 +64,14 @@ const {
     ArrayPrototypePush,
     ArrayPrototypeSlice,
     Date: DateCtor,
+    JSONParse,
     ObjectDefineProperty,
     StringPrototypeCharCodeAt,
+    StringPrototypeIndexOf,
     StringPrototypeSlice,
+    StringPrototypeSplit,
     SymbolToStringTag,
+    TypeError,
     WeakMap,
     WeakMapPrototypeGet,
     WeakMapPrototypeSet,
@@ -363,6 +380,78 @@ function matchesEmail(pattern: string, email: string): boolean {
     return true;
 }
 
+function invalidName(): Error {
+    return codedError(TypeError, 'ERR_INVALID_ARG_VALUE', 'Invalid name');
+}
+
+/** OpenSSL strips one trailing NUL from host and email names. */
+function validateName(value: string): string {
+    let end = value.length;
+
+    if (end > 0 && charCodeAt(value, end - 1) === 0) {
+        end--;
+    }
+
+    for (let index = 0; index < end; index++) {
+        if (charCodeAt(value, index) === 0) {
+            throw invalidName();
+        }
+    }
+
+    return end === value.length ? value : StringPrototypeSlice(value, 0, end);
+}
+
+function nameObject(entries: string[]): Record<string, string | string[]> {
+    const result: Record<string, string | string[]> = { __proto__: null };
+
+    for (let index = 0; index < entries.length; index += 2) {
+        const key = entries[index];
+        const value = entries[index + 1];
+        const existing = result[key];
+
+        if (existing === undefined) {
+            result[key] = value;
+        } else if (typeof existing === 'string') {
+            result[key] = [existing, value];
+        } else {
+            ArrayPrototypePush(existing, value);
+        }
+    }
+
+    return result;
+}
+
+function infoAccessObject(text: string): Record<string, string[]> {
+    const result: Record<string, string[]> = { __proto__: null };
+    const lines = StringPrototypeSplit(text, '\n');
+
+    for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
+        const colon = StringPrototypeIndexOf(line, ':');
+
+        if (colon < 0) {
+            continue;
+        }
+
+        const key = StringPrototypeSlice(line, 0, colon);
+        let value = StringPrototypeSlice(line, colon + 1);
+
+        if (charCodeAt(value, 0) === 34) {
+            value = JSONParse(value);
+        }
+
+        const existing = result[key];
+
+        if (existing === undefined) {
+            result[key] = [value];
+        } else {
+            ArrayPrototypePush(existing, value);
+        }
+    }
+
+    return result;
+}
+
 const signatureDigests: Record<string, string | null> = {
     __proto__: null,
     '1.2.840.113549.1.1.4': 'md5',
@@ -411,27 +500,8 @@ export class X509Certificate {
         return undefined;
     }
 
-    get infoAccess(): Record<string, string[]> | undefined {
-        const pairs = x509InfoAccess(this.#handle);
-
-        if (pairs === undefined) {
-            return undefined;
-        }
-
-        const result: Record<string, string[]> = { __proto__: null };
-
-        for (let index = 0; index < pairs.length; index += 2) {
-            const key = pairs[index];
-            const value = pairs[index + 1];
-
-            if (result[key] === undefined) {
-                result[key] = [value];
-            } else {
-                ArrayPrototypePush(result[key], value);
-            }
-        }
-
-        return result;
+    get infoAccess(): string | undefined {
+        return x509InfoAccess(this.#handle);
     }
 
     get validFrom(): string {
@@ -513,18 +583,21 @@ export class X509Certificate {
     checkHost(name: unknown, options?: unknown): string | undefined {
         validateString(name, 'name');
         const flags = getFlags(options);
+        const host = validateName(name);
         const patterns = x509SanDns(this.#handle);
-        const commonName = x509SubjectCn(this.#handle);
+        const commonNames = x509SubjectCns(this.#handle);
 
-        if (flags.subject !== 'never' && (patterns.length === 0 || flags.subject === 'always')) {
-            if (commonName !== undefined && matchesHost(commonName, name, flags)) {
-                return commonName;
+        for (let index = 0; index < patterns.length; index++) {
+            if (matchesHost(patterns[index], host, flags)) {
+                return patterns[index];
             }
         }
 
-        for (let index = 0; index < patterns.length; index++) {
-            if (matchesHost(patterns[index], name, flags)) {
-                return patterns[index];
+        if (flags.subject !== 'never' && (patterns.length === 0 || flags.subject === 'always')) {
+            for (let index = 0; index < commonNames.length; index++) {
+                if (matchesHost(commonNames[index], host, flags)) {
+                    return commonNames[index];
+                }
             }
         }
 
@@ -534,18 +607,19 @@ export class X509Certificate {
     checkEmail(email: unknown, options?: unknown): string | undefined {
         validateString(email, 'email');
         const flags = getFlags(options);
+        const candidate = validateName(email);
         const patterns = x509SanEmails(this.#handle);
         const subjectEmails = x509SubjectEmails(this.#handle);
 
         for (let index = 0; index < patterns.length; index++) {
-            if (matchesEmail(patterns[index], email)) {
+            if (matchesEmail(patterns[index], candidate)) {
                 return email;
             }
         }
 
         if (flags.subject !== 'never' && (patterns.length === 0 || flags.subject === 'always')) {
             for (let index = 0; index < subjectEmails.length; index++) {
-                if (matchesEmail(subjectEmails[index], email)) {
+                if (matchesEmail(subjectEmails[index], candidate)) {
                     return email;
                 }
             }
@@ -607,6 +681,28 @@ export class X509Certificate {
         }
 
         const oid = x509SignatureAlgorithmOid(this.#handle);
+
+        if (oid === '1.2.840.113549.1.1.10') {
+            const digest = x509PssHash(this.#handle);
+            const mgfHash = x509PssMgfHash(this.#handle);
+            const saltLength = x509PssSaltLength(this.#handle);
+
+            if (digest === undefined || mgfHash !== digest || saltLength === undefined) {
+                return false;
+            }
+
+            try {
+                return verifySignature(
+                    digest,
+                    fromBytes(x509Tbs(this.#handle)),
+                    { key: pkey, padding: 6, saltLength },
+                    fromBytes(x509Signature(this.#handle)),
+                ) as boolean;
+            } catch {
+                return false;
+            }
+        }
+
         const digest = signatureDigests[oid];
 
         if (digest === undefined) {
@@ -626,22 +722,65 @@ export class X509Certificate {
     }
 
     toLegacyObject(): Record<string, unknown> {
-        const result: Record<string, unknown> = {
-            __proto__: null,
-            subject: this.subject,
-            issuer: this.issuer,
-            subjectaltname: this.subjectAltName,
-            infoAccess: this.infoAccess,
-            ca: this.ca,
-            valid_from: this.validFrom,
-            valid_to: this.validTo,
-            fingerprint: this.fingerprint,
-            fingerprint256: this.fingerprint256,
-            fingerprint512: this.fingerprint512,
-            ext_key_usage: this.keyUsage,
-            serialNumber: this.serialNumber,
-            raw: this.raw,
-        };
+        const handle = this.#handle;
+        const result: Record<string, unknown> = { __proto__: null };
+
+        result.subject = nameObject(x509SubjectEntries(handle));
+        result.issuer = nameObject(x509IssuerEntries(handle));
+
+        const subjectAltName = this.subjectAltName;
+
+        if (subjectAltName !== undefined) {
+            result.subjectaltname = subjectAltName;
+        }
+
+        const infoAccess = this.infoAccess;
+
+        if (infoAccess !== undefined) {
+            result.infoAccess = infoAccessObject(infoAccess);
+        }
+
+        result.ca = this.ca;
+
+        const kind = x509PublicKeyKind(handle);
+
+        if (kind === 'rsa') {
+            result.modulus = x509Modulus(handle);
+            result.exponent = x509Exponent(handle);
+            result.pubkey = fromBytes(x509LegacyPubkey(handle));
+            result.bits = x509Bits(handle);
+        } else if (kind === 'ec') {
+            result.pubkey = fromBytes(x509LegacyPubkey(handle));
+            result.bits = x509Bits(handle);
+        }
+
+        result.valid_from = this.validFrom;
+        result.valid_to = this.validTo;
+        result.fingerprint = this.fingerprint;
+        result.fingerprint256 = this.fingerprint256;
+        result.fingerprint512 = this.fingerprint512;
+
+        const keyUsage = this.keyUsage;
+
+        if (keyUsage !== undefined) {
+            result.ext_key_usage = keyUsage;
+        }
+
+        result.serialNumber = this.serialNumber;
+        result.raw = this.raw;
+
+        if (kind === 'ec') {
+            const asn1Curve = x509Asn1Curve(handle);
+            const nistCurve = x509NistCurve(handle);
+
+            if (asn1Curve !== undefined) {
+                result.asn1Curve = asn1Curve;
+            }
+
+            if (nistCurve !== undefined) {
+                result.nistCurve = nistCurve;
+            }
+        }
 
         return result;
     }

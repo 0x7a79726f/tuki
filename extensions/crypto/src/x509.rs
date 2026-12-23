@@ -3,6 +3,8 @@
 use std::net::IpAddr;
 use std::str::FromStr;
 
+use rsa::pkcs1::RsaPssParamsOwned;
+use rsa::traits::PublicKeyParts;
 use sha1::Sha1;
 use sha2::{Digest as _, Sha256, Sha512};
 use tuki_core::bytes::with_bytes;
@@ -13,17 +15,24 @@ use x509_cert::der::asn1::Any;
 use x509_cert::der::{Decode, DecodePem, Encode, Tag, Tagged as _, pem};
 use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::ext::pkix::{
-    AuthorityInfoAccessSyntax, BasicConstraints, ExtendedKeyUsage, SubjectAltName,
+    AuthorityInfoAccessSyntax, AuthorityKeyIdentifier, BasicConstraints, ExtendedKeyUsage,
+    KeyUsage, SubjectAltName, SubjectKeyIdentifier,
 };
+
+use crate::asymmetric::{Curve, Key};
+
+type CanonicalName = Vec<Vec<(String, Vec<u8>)>>;
 
 pub struct X509State {
     raw: Vec<u8>,
     subject: String,
-    subject_cn: Option<String>,
+    subject_cns: Vec<String>,
     subject_emails: Vec<String>,
+    subject_entries: Vec<String>,
     issuer: String,
-    issuer_der: Vec<u8>,
-    subject_der: Vec<u8>,
+    issuer_entries: Vec<String>,
+    subject_canon: CanonicalName,
+    issuer_canon: CanonicalName,
     subject_alt_name: Option<String>,
     san_dns: Vec<String>,
     san_emails: Vec<String>,
@@ -33,18 +42,46 @@ pub struct X509State {
     valid_from_ms: f64,
     valid_to_ms: f64,
     serial_number: String,
+    serial_bytes: Vec<u8>,
     signature_algorithm: String,
     signature_algorithm_oid: String,
     key_usage: Option<Vec<String>>,
-    info_access: Option<Vec<String>>,
+    key_cert_sign_allowed: bool,
+    subject_key_id: Option<Vec<u8>>,
+    authority_key_id: Option<Vec<u8>>,
+    authority_serial: Option<Vec<u8>>,
+    authority_issuer_name: Option<CanonicalName>,
+    info_access: Option<String>,
     ca: bool,
     spki_der: Vec<u8>,
     tbs_der: Vec<u8>,
     signature: Vec<u8>,
+    public_key_kind: String,
+    modulus: Option<String>,
+    exponent: Option<String>,
+    legacy_pubkey: Vec<u8>,
+    bits: Option<u32>,
+    asn1_curve: Option<String>,
+    nist_curve: Option<String>,
+    pss_hash: Option<String>,
+    pss_mgf_hash: Option<String>,
+    pss_salt_length: Option<u32>,
+}
+
+struct ParsedName {
+    display: String,
+    cns: Vec<String>,
+    emails: Vec<String>,
+    entries: Vec<String>,
+    canonical: CanonicalName,
 }
 
 fn parse_error() -> Error {
     Error::message("no start line").with_code("ERR_OSSL_PEM_NO_START_LINE")
+}
+
+fn bad_end_line() -> Error {
+    Error::message("bad end line").with_code("ERR_OSSL_PEM_BAD_END_LINE")
 }
 
 /// The DER-encoded SubjectPublicKeyInfo of a certificate's public key.
@@ -59,9 +96,55 @@ pub fn public_key_spki(data: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn parse_certificate(data: &[u8]) -> Result<Certificate> {
-    if data.starts_with(b"-----BEGIN") {
-        Certificate::from_pem(data).map_err(|_| parse_error())
-    } else if data.first().copied() == Some(0x30) {
+    const BEGIN: &[u8] = b"-----BEGIN CERTIFICATE-----";
+    const END: &[u8] = b"-----END CERTIFICATE-----";
+
+    let mut begin = None;
+    let mut end = None;
+    let mut position = 0usize;
+
+    while position < data.len() {
+        let line_end = data[position..]
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .map_or(data.len(), |offset| position + offset);
+        let mut content_end = line_end;
+
+        if content_end > position && data[content_end - 1] == b'\r' {
+            content_end -= 1;
+        }
+
+        let line = &data[position..content_end];
+
+        if begin.is_none() {
+            if let Some(rest) = line.strip_prefix(BEGIN)
+                && rest.iter().all(|byte| *byte == b' ' || *byte == b'\t')
+            {
+                begin = Some(position);
+            }
+        } else if end.is_none()
+            && let Some(rest) = line.strip_prefix(END)
+            && rest.iter().all(|byte| *byte == b' ' || *byte == b'\t')
+        {
+            end = Some(content_end);
+        }
+
+        if line_end == data.len() {
+            break;
+        }
+
+        position = line_end + 1;
+    }
+
+    if let Some(start) = begin {
+        let Some(finish) = end else {
+            return Err(bad_end_line());
+        };
+
+        return Certificate::from_pem(&data[start..finish]).map_err(|_| parse_error());
+    }
+
+    if data.first().copied() == Some(0x30) {
         Certificate::from_der(data).map_err(|_| parse_error())
     } else {
         Err(parse_error())
@@ -109,9 +192,81 @@ fn value_string(value: &Any) -> String {
     }
 }
 
-fn name_string(name: &x509_cert::name::Name) -> (String, Option<String>, Vec<String>) {
+fn canonicalize_name_string(value: &str) -> String {
+    let mut result = String::new();
+    let mut pending_space = false;
+
+    for character in value.chars() {
+        if character.is_ascii_whitespace() {
+            if !result.is_empty() {
+                pending_space = true;
+            }
+
+            continue;
+        }
+
+        if pending_space {
+            result.push(' ');
+            pending_space = false;
+        }
+
+        if character.is_ascii_uppercase() {
+            result.push(character.to_ascii_lowercase());
+        } else {
+            result.push(character);
+        }
+    }
+
+    result
+}
+
+fn canonical_attribute_value(value: &Any) -> Vec<u8> {
+    let canonical = matches!(
+        value.tag(),
+        Tag::Utf8String
+            | Tag::PrintableString
+            | Tag::TeletexString
+            | Tag::Ia5String
+            | Tag::VisibleString
+            | Tag::BmpString
+    );
+
+    if canonical {
+        let text = canonicalize_name_string(&value_string(value));
+        let mut encoded = vec![0];
+        encoded.extend_from_slice(text.as_bytes());
+        encoded
+    } else {
+        let mut encoded = vec![1];
+        encoded.extend_from_slice(&value.to_der().unwrap_or_else(|_| value.value().to_vec()));
+        encoded
+    }
+}
+
+fn canonical_name(name: &x509_cert::name::Name) -> CanonicalName {
+    let mut rdns = Vec::new();
+
+    for rdn in name.iter_rdn() {
+        let mut entries = Vec::new();
+
+        for attribute in rdn.iter() {
+            entries.push((
+                attribute.oid.to_string(),
+                canonical_attribute_value(&attribute.value),
+            ));
+        }
+
+        entries.sort();
+        rdns.push(entries);
+    }
+
+    rdns
+}
+
+fn parse_name(name: &x509_cert::name::Name) -> ParsedName {
     let mut parts = Vec::new();
-    let mut common_name = None;
+    let mut entries = Vec::new();
+    let mut cns = Vec::new();
     let mut emails = Vec::new();
 
     for attribute in name.iter() {
@@ -124,8 +279,8 @@ fn name_string(name: &x509_cert::name::Name) -> (String, Option<String>, Vec<Str
         };
         let value = value_string(&attribute.value);
 
-        if key == "CN" && common_name.is_none() {
-            common_name = Some(value.clone());
+        if key == "CN" {
+            cns.push(value.clone());
         }
 
         if key == "emailAddress" {
@@ -133,9 +288,17 @@ fn name_string(name: &x509_cert::name::Name) -> (String, Option<String>, Vec<Str
         }
 
         parts.push(format!("{key}={value}"));
+        entries.push(key.to_owned());
+        entries.push(value);
     }
 
-    (parts.join("\n"), common_name, emails)
+    ParsedName {
+        display: parts.join("\n"),
+        cns,
+        emails,
+        entries,
+        canonical: canonical_name(name),
+    }
 }
 
 fn format_time(time: &x509_cert::time::Time) -> String {
@@ -160,6 +323,7 @@ fn format_time(time: &x509_cert::time::Time) -> String {
 
 fn signature_name(oid: &str) -> String {
     match oid {
+        "1.2.840.10045.4.1" => "ecdsa-with-SHA1",
         "1.2.840.10045.4.3.1" => "ecdsa-with-SHA224",
         "1.2.840.10045.4.3.2" => "ecdsa-with-SHA256",
         "1.2.840.10045.4.3.3" => "ecdsa-with-SHA384",
@@ -177,18 +341,6 @@ fn signature_name(oid: &str) -> String {
     .to_owned()
 }
 
-fn general_name_ip(bytes: &[u8]) -> Option<IpAddr> {
-    match bytes.len() {
-        4 => Some(IpAddr::from([bytes[0], bytes[1], bytes[2], bytes[3]])),
-        16 => {
-            let mut octets = [0u8; 16];
-            octets.copy_from_slice(bytes);
-            Some(IpAddr::from(octets))
-        }
-        _ => None,
-    }
-}
-
 fn ip_bytes(input: &str) -> Option<Vec<u8>> {
     let address = IpAddr::from_str(input).ok()?;
 
@@ -198,20 +350,185 @@ fn ip_bytes(input: &str) -> Option<Vec<u8>> {
     })
 }
 
-fn serialize_ip(bytes: &[u8]) -> String {
-    general_name_ip(bytes)
-        .map(|address| address.to_string())
-        .unwrap_or_else(|| "IP Address".to_owned())
+fn is_safe_alt_name(name: &[u8], utf8: bool) -> bool {
+    for &byte in name {
+        match byte {
+            b'"' | b'\\' | b',' | b'\'' => return false,
+            _ if utf8 => {
+                if byte < b' ' || byte == 0x7f {
+                    return false;
+                }
+            }
+            _ if !(b' '..=b'~').contains(&byte) => return false,
+            _ => {}
+        }
+    }
+
+    true
+}
+
+fn print_alt_name(out: &mut Vec<u8>, name: &[u8], utf8: bool) {
+    if is_safe_alt_name(name, utf8) {
+        out.extend_from_slice(name);
+        return;
+    }
+
+    out.push(b'"');
+
+    for &byte in name {
+        if byte == b'\\' {
+            out.extend_from_slice(b"\\\\");
+        } else if byte == b'"' {
+            out.extend_from_slice(b"\\\"");
+        } else if (byte >= b' ' && byte != b',' && byte <= b'~') || (utf8 && byte >= 0x80) {
+            out.push(byte);
+        } else {
+            const HEX: &[u8; 16] = b"0123456789abcdef";
+            out.extend_from_slice(b"\\u00");
+            out.push(HEX[(byte >> 4) as usize]);
+            out.push(HEX[(byte & 0xf) as usize]);
+        }
+    }
+
+    out.push(b'"');
+}
+
+fn append_ip(out: &mut Vec<u8>, bytes: &[u8]) {
+    if bytes.len() == 4 {
+        out.extend_from_slice(
+            format!("{}.{}.{}.{}", bytes[0], bytes[1], bytes[2], bytes[3]).as_bytes(),
+        );
+    } else if bytes.len() == 16 {
+        for index in 0..8 {
+            let pair = u16::from_be_bytes([bytes[2 * index], bytes[2 * index + 1]]);
+            if index == 0 {
+                out.extend_from_slice(format!("{pair:X}").as_bytes());
+            } else {
+                out.extend_from_slice(format!(":{pair:X}").as_bytes());
+            }
+        }
+    } else {
+        out.extend_from_slice(b"<invalid>");
+    }
+}
+
+fn append_general_name(out: &mut Vec<u8>, name: &GeneralName) {
+    match name {
+        GeneralName::DnsName(name) => {
+            out.extend_from_slice(b"DNS:");
+            print_alt_name(out, name.as_str().as_bytes(), false);
+        }
+        GeneralName::Rfc822Name(name) => {
+            out.extend_from_slice(b"email:");
+            print_alt_name(out, name.as_str().as_bytes(), false);
+        }
+        GeneralName::UniformResourceIdentifier(name) => {
+            out.extend_from_slice(b"URI:");
+            print_alt_name(out, name.as_str().as_bytes(), false);
+        }
+        GeneralName::IpAddress(address) => {
+            out.extend_from_slice(b"IP Address:");
+            append_ip(out, address.as_bytes());
+        }
+        GeneralName::DirectoryName(name) => {
+            out.extend_from_slice(b"DirName:");
+            let text = parse_name(name).display.replace('\n', ", ");
+            print_alt_name(out, text.as_bytes(), true);
+        }
+        GeneralName::RegisteredId(oid) => {
+            out.extend_from_slice(b"Registered ID:");
+            out.extend_from_slice(oid.to_string().as_bytes());
+        }
+        _ => out.extend_from_slice(b"othername:<unsupported>"),
+    }
+}
+
+fn format_general_name(name: &GeneralName) -> String {
+    let mut out = Vec::new();
+    append_general_name(&mut out, name);
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn digest_name_for_oid(oid: &str) -> Option<&'static str> {
+    match oid {
+        "1.2.840.113549.2.5" => Some("md5"),
+        "1.3.14.3.2.26" => Some("sha1"),
+        "2.16.840.1.101.3.4.2.1" => Some("sha256"),
+        "2.16.840.1.101.3.4.2.2" => Some("sha384"),
+        "2.16.840.1.101.3.4.2.3" => Some("sha512"),
+        _ => None,
+    }
+}
+
+fn parse_pss_params(params: Option<&Any>) -> (Option<String>, Option<String>, Option<u32>) {
+    let Some(params) = params else {
+        return (Some("sha1".to_owned()), Some("sha1".to_owned()), Some(20));
+    };
+    let Ok(der) = params.to_der() else {
+        return (None, None, None);
+    };
+    let Ok(pss) = RsaPssParamsOwned::from_der(&der) else {
+        return (None, None, None);
+    };
+    let hash = digest_name_for_oid(&pss.hash.oid.to_string()).map(str::to_owned);
+    let mgf = if pss.mask_gen.oid.to_string() == "1.2.840.113549.1.1.8" {
+        pss.mask_gen
+            .parameters
+            .as_ref()
+            .and_then(|inner| digest_name_for_oid(&inner.oid.to_string()))
+            .map(str::to_owned)
+    } else {
+        None
+    };
+
+    (hash, mgf, Some(u32::from(pss.salt_len)))
+}
+
+fn signature_key_family(oid: &str) -> &'static str {
+    if oid.starts_with("1.2.840.113549.1.1.") {
+        "rsa"
+    } else if oid.starts_with("1.2.840.10045.4.") {
+        "ec"
+    } else if oid == "1.3.101.112" {
+        "ed25519"
+    } else if oid == "1.3.101.113" {
+        "ed448"
+    } else {
+        "other"
+    }
+}
+
+fn hex_upper(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02X}")).collect()
+}
+
+fn hex_upper_trimmed(bytes: &[u8]) -> String {
+    let text = hex_upper(bytes);
+    let trimmed = text.trim_start_matches('0');
+
+    if trimmed.is_empty() {
+        "0".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn access_method_name(oid: &str) -> String {
+    match oid {
+        "1.3.6.1.5.5.7.48.1" => "OCSP".to_owned(),
+        "1.3.6.1.5.5.7.48.2" => "CA Issuers".to_owned(),
+        "1.3.6.1.5.5.7.48.3" => "Time Stamping".to_owned(),
+        "1.3.6.1.5.5.7.48.5" => "CA Repository".to_owned(),
+        other => other.to_owned(),
+    }
 }
 
 fn parse_state(data: &[u8]) -> Result<X509State> {
     let certificate = parse_certificate(data)?;
     let raw = certificate.to_der().map_err(|_| parse_error())?;
     let tbs = certificate.tbs_certificate();
-    let (subject, subject_cn, subject_emails) = name_string(tbs.subject());
-    let (issuer, _, _) = name_string(tbs.issuer());
-    let subject_der = tbs.subject().to_der().map_err(|_| parse_error())?;
-    let issuer_der = tbs.issuer().to_der().map_err(|_| parse_error())?;
+    let subject = parse_name(tbs.subject());
+    let issuer = parse_name(tbs.issuer());
     let mut san_dns = Vec::new();
     let mut san_emails = Vec::new();
     let mut san_ips = Vec::new();
@@ -226,34 +543,20 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
         for name in &san.0 {
             match name {
                 GeneralName::DnsName(name) => {
-                    let text = name.as_str().to_owned();
-                    san_parts.push(format!("DNS:{text}"));
-                    san_dns.push(text);
+                    san_dns.push(name.as_str().to_owned());
                 }
                 GeneralName::Rfc822Name(name) => {
-                    let text = name.as_str().to_owned();
-                    san_parts.push(format!("email:{text}"));
-                    san_emails.push(text);
+                    san_emails.push(name.as_str().to_owned());
                 }
                 GeneralName::IpAddress(address) => {
-                    let bytes = address.as_bytes().to_vec();
-                    san_parts.push(format!("IP Address:{}", serialize_ip(&bytes)));
-                    san_ips.push(bytes);
-                }
-                GeneralName::UniformResourceIdentifier(uri) => {
-                    san_parts.push(format!("URI:{}", uri.as_str()));
-                }
-                GeneralName::DirectoryName(name) => {
-                    san_parts.push(format!(
-                        "DirName:{}",
-                        name_string(name).0.replace('\n', ", ")
-                    ));
-                }
-                GeneralName::RegisteredId(oid) => {
-                    san_parts.push(format!("Registered ID:{oid}"));
+                    san_ips.push(address.as_bytes().to_vec());
                 }
                 _ => {}
             }
+
+            let mut formatted = Vec::new();
+            append_general_name(&mut formatted, name);
+            san_parts.push(String::from_utf8_lossy(&formatted).into_owned());
         }
     }
 
@@ -268,12 +571,8 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
     let valid_to = format_time(&validity.not_after);
     let valid_from_ms = validity.not_before.to_unix_duration().as_millis() as f64;
     let valid_to_ms = validity.not_after.to_unix_duration().as_millis() as f64;
-    let serial_number = tbs
-        .serial_number()
-        .as_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02X}"))
-        .collect::<String>();
+    let serial_bytes = tbs.serial_number().as_bytes().to_vec();
+    let serial_number = hex_upper(&serial_bytes);
     let signature_algorithm_oid = certificate.signature_algorithm().oid.to_string();
     let signature_algorithm = signature_name(&signature_algorithm_oid);
     let key_usage = tbs
@@ -281,50 +580,131 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
         .ok()
         .flatten()
         .map(|(_, usage)| usage.0.iter().map(ToString::to_string).collect());
+    let key_usage_bits = tbs
+        .get_extension::<KeyUsage>()
+        .ok()
+        .flatten()
+        .map(|(_, usage)| usage);
+    let key_cert_sign_allowed = key_usage_bits.is_none_or(|usage| usage.key_cert_sign());
+    let subject_key_id = tbs
+        .get_extension::<SubjectKeyIdentifier>()
+        .ok()
+        .flatten()
+        .map(|(_, value)| value.0.as_bytes().to_vec());
+    let authority_key = tbs
+        .get_extension::<AuthorityKeyIdentifier>()
+        .ok()
+        .flatten()
+        .map(|(_, value)| value);
+    let authority_key_id = authority_key
+        .as_ref()
+        .and_then(|value| value.key_identifier.as_ref())
+        .map(|value| value.as_bytes().to_vec());
+    let authority_serial = authority_key
+        .as_ref()
+        .and_then(|value| value.authority_cert_serial_number.as_ref())
+        .map(|value| value.as_bytes().to_vec());
+    let authority_issuer_name = authority_key
+        .as_ref()
+        .and_then(|value| value.authority_cert_issuer.as_ref())
+        .and_then(|names| {
+            names.iter().find_map(|name| match name {
+                GeneralName::DirectoryName(name) => Some(canonical_name(name)),
+                _ => None,
+            })
+        });
     let info_access = tbs
         .get_extension::<AuthorityInfoAccessSyntax>()
         .ok()
         .flatten()
         .and_then(|(_, access)| {
-            let mut pairs = Vec::new();
+            let mut lines = Vec::new();
 
             for description in &access.0 {
-                let method = match description.access_method.to_string().as_str() {
-                    "1.3.6.1.5.5.7.48.1" => "OCSP - URI".to_owned(),
-                    "1.3.6.1.5.5.7.48.2" => "CA Issuers - URI".to_owned(),
-                    other => other.to_owned(),
-                };
-                let location = match &description.access_location {
-                    GeneralName::UniformResourceIdentifier(uri) => uri.as_str().to_owned(),
-                    other => format!("{other:?}"),
-                };
-
-                pairs.push(method);
-                pairs.push(location);
+                let method = access_method_name(&description.access_method.to_string());
+                let location = format_general_name(&description.access_location);
+                lines.push(format!("{method} - {location}"));
             }
 
-            (!pairs.is_empty()).then_some(pairs)
+            (!lines.is_empty()).then(|| lines.join("\n"))
         });
-    let ca = tbs
+    let basic_constraints = tbs
         .get_extension::<BasicConstraints>()
         .ok()
         .flatten()
-        .is_some_and(|(_, constraints)| constraints.ca);
-    let spki_der = tbs
-        .subject_public_key_info()
-        .to_der()
-        .map_err(|_| parse_error())?;
+        .map(|(_, constraints)| constraints.ca);
+    let ca = match basic_constraints {
+        Some(ca) => ca && key_cert_sign_allowed,
+        None => key_usage_bits.is_some() && key_cert_sign_allowed,
+    };
+    let spki = tbs.subject_public_key_info();
+    let spki_der = spki.to_der().map_err(|_| parse_error())?;
+    let spki_key_bytes = spki.subject_public_key.raw_bytes().to_vec();
     let tbs_der = tbs.to_der().map_err(|_| parse_error())?;
     let signature = certificate.signature().raw_bytes().to_vec();
+    let parsed_key = Key::from_spki(&spki_der).ok();
+    let (public_key_kind, modulus, exponent, legacy_pubkey, bits, asn1_curve, nist_curve) =
+        match &parsed_key {
+            Some(Key::RsaPublic(key)) => (
+                "rsa".to_owned(),
+                Some(hex_upper_trimmed(&key.n_bytes())),
+                Some(format!("0x{}", hex_upper_trimmed(&key.e_bytes()))),
+                spki_der.clone(),
+                Some(key.n().bit_width_vartime()),
+                None,
+                None,
+            ),
+            Some(Key::EcPublic(_)) => {
+                let curve = parsed_key.as_ref().and_then(Key::curve);
+                let asn1_curve = curve.map(|curve| curve.openssl_name().to_owned());
+                let nist_curve = curve.map(|curve| match curve {
+                    Curve::P256 => "P-256",
+                    Curve::P384 => "P-384",
+                    Curve::P521 => "P-521",
+                });
+                let bits = curve.map(|curve| match curve {
+                    Curve::P256 => 256,
+                    Curve::P384 => 384,
+                    Curve::P521 => 521,
+                });
+
+                (
+                    "ec".to_owned(),
+                    None,
+                    None,
+                    spki_key_bytes,
+                    bits,
+                    asn1_curve,
+                    nist_curve.map(str::to_owned),
+                )
+            }
+            Some(key) => (
+                key.kind().to_owned(),
+                None,
+                None,
+                Vec::new(),
+                None,
+                None,
+                None,
+            ),
+            None => ("other".to_owned(), None, None, Vec::new(), None, None, None),
+        };
+    let pss_params = if signature_algorithm_oid == "1.2.840.113549.1.1.10" {
+        parse_pss_params(certificate.signature_algorithm().parameters.as_ref())
+    } else {
+        (None, None, None)
+    };
 
     Ok(X509State {
         raw,
-        subject,
-        subject_cn,
-        subject_emails,
-        issuer,
-        issuer_der,
-        subject_der,
+        subject: subject.display,
+        subject_cns: subject.cns,
+        subject_emails: subject.emails,
+        subject_entries: subject.entries,
+        issuer: issuer.display,
+        issuer_entries: issuer.entries,
+        subject_canon: subject.canonical,
+        issuer_canon: issuer.canonical,
         subject_alt_name,
         san_dns,
         san_emails,
@@ -334,14 +714,30 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
         valid_from_ms,
         valid_to_ms,
         serial_number,
+        serial_bytes,
         signature_algorithm,
         signature_algorithm_oid,
         key_usage,
+        key_cert_sign_allowed,
+        subject_key_id,
+        authority_key_id,
+        authority_serial,
+        authority_issuer_name,
         info_access,
         ca,
         spki_der,
         tbs_der,
         signature,
+        public_key_kind,
+        modulus,
+        exponent,
+        legacy_pubkey,
+        bits,
+        asn1_curve,
+        nist_curve,
+        pss_hash: pss_params.0,
+        pss_mgf_hash: pss_params.1,
+        pss_salt_length: pss_params.2,
     })
 }
 
@@ -373,6 +769,16 @@ pub fn x509_subject(state: NativeObject<'_, X509State>) -> Result<String> {
 #[op]
 pub fn x509_issuer(state: NativeObject<'_, X509State>) -> Result<String> {
     Ok(state.borrow()?.issuer.clone())
+}
+
+#[op]
+pub fn x509_subject_entries(state: NativeObject<'_, X509State>) -> Result<Vec<String>> {
+    Ok(state.borrow()?.subject_entries.clone())
+}
+
+#[op]
+pub fn x509_issuer_entries(state: NativeObject<'_, X509State>) -> Result<Vec<String>> {
+    Ok(state.borrow()?.issuer_entries.clone())
 }
 
 #[op]
@@ -421,7 +827,7 @@ pub fn x509_key_usage(state: NativeObject<'_, X509State>) -> Result<Option<Vec<S
 }
 
 #[op]
-pub fn x509_info_access(state: NativeObject<'_, X509State>) -> Result<Option<Vec<String>>> {
+pub fn x509_info_access(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
     Ok(state.borrow()?.info_access.clone())
 }
 
@@ -479,8 +885,8 @@ pub fn x509_pem(state: NativeObject<'_, X509State>) -> Result<String> {
 }
 
 #[op]
-pub fn x509_subject_cn(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
-    Ok(state.borrow()?.subject_cn.clone())
+pub fn x509_subject_cns(state: NativeObject<'_, X509State>) -> Result<Vec<String>> {
+    Ok(state.borrow()?.subject_cns.clone())
 }
 
 #[op]
@@ -518,7 +924,7 @@ pub fn x509_fingerprint(state: NativeObject<'_, X509State>, algorithm: String) -
 #[op]
 pub fn x509_check_ip(state: NativeObject<'_, X509State>, ip: String) -> Result<Option<String>> {
     let Some(address) = ip_bytes(&ip) else {
-        return Ok(None);
+        return Err(Error::type_error("Invalid name").with_code("ERR_INVALID_ARG_VALUE"));
     };
     let state = state.borrow()?;
 
@@ -534,10 +940,102 @@ pub fn x509_check_issued(
     state: NativeObject<'_, X509State>,
     other: NativeObject<'_, X509State>,
 ) -> Result<bool> {
-    let state = state.borrow()?;
-    let other = other.borrow()?;
+    let subject = state.borrow()?;
+    let issuer = other.borrow()?;
 
-    Ok(state.issuer_der == other.subject_der)
+    if issuer.subject_canon != subject.issuer_canon {
+        return Ok(false);
+    }
+
+    if let Some(akid) = &subject.authority_key_id
+        && let Some(skid) = &issuer.subject_key_id
+        && akid != skid
+    {
+        return Ok(false);
+    }
+
+    if let Some(serial) = &subject.authority_serial
+        && serial != &issuer.serial_bytes
+    {
+        return Ok(false);
+    }
+
+    if let Some(name) = &subject.authority_issuer_name
+        && name != &issuer.issuer_canon
+    {
+        return Ok(false);
+    }
+
+    if !issuer.key_cert_sign_allowed {
+        return Ok(false);
+    }
+
+    let signature_family = signature_key_family(&subject.signature_algorithm_oid);
+    let key_kind = issuer.public_key_kind.as_str();
+    let matches = match signature_family {
+        "rsa" => key_kind == "rsa",
+        "ec" => key_kind == "ec",
+        "ed25519" => key_kind == "ed25519",
+        "ed448" => key_kind == "ed448",
+        _ => false,
+    };
+
+    Ok(matches)
+}
+
+#[op]
+pub fn x509_public_key_kind(state: NativeObject<'_, X509State>) -> Result<String> {
+    Ok(state.borrow()?.public_key_kind.clone())
+}
+
+#[op]
+pub fn x509_modulus(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
+    Ok(state.borrow()?.modulus.clone())
+}
+
+#[op]
+pub fn x509_exponent(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
+    Ok(state.borrow()?.exponent.clone())
+}
+
+#[op]
+pub fn x509_legacy_pubkey<'js>(
+    ctx: Ctx<'js>,
+    state: NativeObject<'js, X509State>,
+) -> Result<Uint8Array<'js>> {
+    let value = state.borrow()?.legacy_pubkey.clone();
+
+    bytes(ctx, value)
+}
+
+#[op]
+pub fn x509_bits(state: NativeObject<'_, X509State>) -> Result<Option<u32>> {
+    Ok(state.borrow()?.bits)
+}
+
+#[op]
+pub fn x509_asn1_curve(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
+    Ok(state.borrow()?.asn1_curve.clone())
+}
+
+#[op]
+pub fn x509_nist_curve(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
+    Ok(state.borrow()?.nist_curve.clone())
+}
+
+#[op]
+pub fn x509_pss_hash(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
+    Ok(state.borrow()?.pss_hash.clone())
+}
+
+#[op]
+pub fn x509_pss_mgf_hash(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
+    Ok(state.borrow()?.pss_mgf_hash.clone())
+}
+
+#[op]
+pub fn x509_pss_salt_length(state: NativeObject<'_, X509State>) -> Result<Option<u32>> {
+    Ok(state.borrow()?.pss_salt_length)
 }
 
 #[cfg(test)]

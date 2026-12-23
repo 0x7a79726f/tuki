@@ -361,7 +361,6 @@ test('getCiphers and getCipherInfo agree with implemented ciphers', () => {
     });
 });
 
-
 test('cipher creation validates IV, tag length, then key length like Node', () => {
     const shortKey = Buffer.alloc(15);
     const goodKey = Buffer.alloc(16);
@@ -402,14 +401,14 @@ test('cipher creation validates IV, tag length, then key length like Node', () =
         name: 'TypeError',
         code: 'ERR_CRYPTO_INVALID_IV',
     });
-    throwsLike(
-        () => createCipheriv('chacha20-poly1305', shortKey, gcmIv, { authTagLength: 0 }),
-        { name: 'TypeError', code: 'ERR_CRYPTO_INVALID_AUTH_TAG' },
-    );
-    throwsLike(
-        () => createCipheriv('chacha20-poly1305', shortKey, gcmIv, { authTagLength: 16 }),
-        { name: 'RangeError', code: 'ERR_CRYPTO_INVALID_KEYLEN' },
-    );
+    throwsLike(() => createCipheriv('chacha20-poly1305', shortKey, gcmIv, { authTagLength: 0 }), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_AUTH_TAG',
+    });
+    throwsLike(() => createCipheriv('chacha20-poly1305', shortKey, gcmIv, { authTagLength: 16 }), {
+        name: 'RangeError',
+        code: 'ERR_CRYPTO_INVALID_KEYLEN',
+    });
     throwsLike(() => createCipheriv('aes-128-ecb', shortKey, goodIv), {
         name: 'TypeError',
         code: 'ERR_CRYPTO_INVALID_IV',
@@ -517,5 +516,8 @@ test('getCipherInfo treats options as capability queries like Node', () => {
     equal(getCipherInfo('aes-128-cbc', { ivLength: 0 }), undefined);
     equal(getCipherInfo('aes-128-ecb', { ivLength: 0 }).ivLength, undefined);
     equal(getCipherInfo('chacha20-poly1305', { ivLength: 0 }), undefined);
-    equal(Object.keys(getCipherInfo('chacha20-poly1305')).join(','), 'mode,name,nid,ivLength,keyLength');
+    equal(
+        Object.keys(getCipherInfo('chacha20-poly1305')).join(','),
+        'mode,name,nid,ivLength,keyLength',
+    );
 });
