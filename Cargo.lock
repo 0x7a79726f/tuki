@@ -55,7 +55,7 @@ dependencies = [
 [[package]]
 name = "ak"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "cc",
  "ladybird_build_support",
@@ -892,7 +892,7 @@ checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 [[package]]
 name = "flapc"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "smallvec",
 ]
@@ -1632,7 +1632,7 @@ dependencies = [
 [[package]]
 name = "ladybird_build_support"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "cbindgen",
 ]
@@ -1652,7 +1652,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 [[package]]
 name = "libcompress_rust"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "brotli",
  "flate2",
@@ -1661,7 +1661,7 @@ dependencies = [
 [[package]]
 name = "libcore_rust"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 
 [[package]]
 name = "libffi"
@@ -1685,7 +1685,7 @@ dependencies = [
 [[package]]
 name = "libgc_api"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "libgc_api_macros",
@@ -1694,7 +1694,7 @@ dependencies = [
 [[package]]
 name = "libgc_api_macros"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1704,7 +1704,7 @@ dependencies = [
 [[package]]
 name = "libgc_rust"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "crossbeam-deque",
@@ -1717,7 +1717,7 @@ dependencies = [
 [[package]]
 name = "libjs-sys"
 version = "0.1.2"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "flate2",
@@ -1741,12 +1741,12 @@ dependencies = [
 [[package]]
 name = "libjs_abi"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 
 [[package]]
 name = "libjs_jit"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "fARM64",
@@ -1758,7 +1758,7 @@ dependencies = [
 [[package]]
 name = "libjs_parser"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "libunicode_rust",
@@ -1767,7 +1767,7 @@ dependencies = [
 [[package]]
 name = "libjs_runtime_macros"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1777,7 +1777,7 @@ dependencies = [
 [[package]]
 name = "libjs_rust"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "cc",
@@ -1826,7 +1826,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 [[package]]
 name = "libregex_compiler"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "libunicode_rust",
@@ -1835,7 +1835,7 @@ dependencies = [
 [[package]]
 name = "libregex_rust"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "ladybird_build_support",
@@ -1875,7 +1875,7 @@ dependencies = [
 [[package]]
 name = "libtextcodec_rust"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "encoding_rs",
@@ -1886,7 +1886,7 @@ dependencies = [
 [[package]]
 name = "libunicode_rust"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "calendrical_calculations",
@@ -1898,7 +1898,7 @@ dependencies = [
 [[package]]
 name = "libwasm_engine"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "cc",
@@ -1915,7 +1915,7 @@ dependencies = [
 [[package]]
 name = "libwasm_jit"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 dependencies = [
  "ak",
  "fARM64",
@@ -1927,7 +1927,7 @@ dependencies = [
 [[package]]
 name = "libwasm_module"
 version = "0.1.0"
-source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
+source = "git+https://github.com/tukijs/libjs-sys?rev=493f9f41fe644ffb511303a994e48e018c154499#493f9f41fe644ffb511303a994e48e018c154499"
 
 [[package]]
 name = "link_args"
