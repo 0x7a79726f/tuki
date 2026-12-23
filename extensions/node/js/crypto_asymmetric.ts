@@ -1,6 +1,7 @@
 // Parsing, signing, encryption and key pair generation for RSA, EC and Ed25519 keys.
 import {
     asymmetricDecrypt,
+    asymmetricDiffieHellman,
     asymmetricEncrypt,
     asymmetricGenerate,
     asymmetricGenerateAsync,
@@ -9,6 +10,8 @@ import {
     asymmetricKeyFromPem,
     asymmetricKeyIsPrivate,
     asymmetricKeyPublic,
+    asymmetricPrivateEncrypt,
+    asymmetricPublicDecrypt,
     asymmetricSign,
     asymmetricVerify,
     digestLength,
@@ -63,7 +66,7 @@ const RSA_PKCS1_PSS_PADDING = 6;
 const RSA_PSS_SALTLEN_MAX_SIGN = -2;
 
 // Key types Node supports that Tuki cannot generate or use yet.
-const UNSUPPORTED_KEY_TYPES = ['rsa-pss', 'dsa', 'dh', 'ed448', 'x25519', 'x448'];
+const UNSUPPORTED_KEY_TYPES = ['rsa-pss', 'dsa', 'dh', 'ed448', 'x448'];
 
 type Purpose = 'public' | 'private';
 
@@ -572,6 +575,107 @@ export function privateDecrypt(key: unknown, buffer: unknown): Uint8Array {
     return fromBytes(asymmetricDecrypt(requirePrivate(native), data, oaep, oaepHash, oaepLabel));
 }
 
+interface RawEncryptionOptions {
+    pkcs1: boolean;
+}
+
+function rawEncryptionOptions(options: object | undefined): RawEncryptionOptions {
+    let padding: unknown = RSA_PKCS1_PADDING;
+    let oaepHash: unknown;
+    let oaepLabel: unknown;
+
+    if (options !== undefined) {
+        if (options['padding'] !== undefined) {
+            padding = options['padding'];
+            validateInt32(padding, 'options.padding');
+        }
+
+        if (options['oaepHash'] !== undefined) {
+            oaepHash = options['oaepHash'];
+            validateString(oaepHash, 'key.oaepHash');
+        }
+
+        if (options['oaepLabel'] !== undefined) {
+            oaepLabel = binaryInput(options['oaepLabel'], 'key.oaepLabel');
+        }
+    }
+
+    if (padding !== RSA_PKCS1_PADDING && padding !== 3) {
+        throw codedError(
+            Error,
+            'ERR_OSSL_ILLEGAL_OR_UNSUPPORTED_PADDING_MODE',
+            'illegal or unsupported padding mode',
+        );
+    }
+
+    if (oaepHash !== undefined || oaepLabel !== undefined) {
+        throw codedError(Error, 'ERR_OSSL_EVP_INVALID_OPERATION', 'invalid operation');
+    }
+
+    return { pkcs1: padding === RSA_PKCS1_PADDING };
+}
+
+export function publicDecrypt(key: unknown, buffer: unknown): Uint8Array {
+    const { native, options } = prepareKey(key, 'public', 'key');
+    const { pkcs1 } = rawEncryptionOptions(options);
+    const data = binaryInput(buffer, 'buffer');
+
+    return fromBytes(asymmetricPublicDecrypt(native, data, pkcs1));
+}
+
+export function privateEncrypt(key: unknown, buffer: unknown): Uint8Array {
+    const { native, options } = prepareKey(key, 'private', 'key');
+    const requiresPrivate = requirePrivate(native);
+    const { pkcs1 } = rawEncryptionOptions(options);
+    const data = binaryInput(buffer, 'buffer');
+
+    return fromBytes(asymmetricPrivateEncrypt(requiresPrivate, data, pkcs1));
+}
+
+export function diffieHellman(options: unknown, callback?: unknown): Uint8Array | undefined {
+    validateObject(options, 'options');
+
+    if (callback !== undefined) {
+        validateFunction(callback, 'callback');
+    }
+
+    const { privateKey, publicKey } = options as {
+        privateKey?: unknown;
+        publicKey?: unknown;
+    };
+
+    if (privateKey === undefined) {
+        throw invalidArgValue('options.privateKey', privateKey, 'is invalid');
+    }
+
+    if (publicKey === undefined) {
+        throw invalidArgValue('options.publicKey', publicKey, 'is invalid');
+    }
+
+    const privateNative = requirePrivate(
+        prepareKey(privateKey, 'private', 'options.privateKey').native,
+    );
+    const publicNative = prepareKey(publicKey, 'public', 'options.publicKey').native;
+
+    if (callback === undefined) {
+        return fromBytes(asymmetricDiffieHellman(privateNative, publicNative));
+    }
+
+    let secret: Uint8Array;
+
+    try {
+        secret = fromBytes(asymmetricDiffieHellman(privateNative, publicNative));
+    } catch (error) {
+        queueNextTick(() => (callback as Function)(error));
+
+        return undefined;
+    }
+
+    queueNextTick(() => (callback as Function)(null, secret));
+
+    return undefined;
+}
+
 interface KeyPairSpec {
     type: string;
     modulusLength: number;
@@ -629,11 +733,11 @@ function keyPairSpec(type: unknown, options: unknown): KeyPairSpec {
         }
     }
 
-    if (type !== 'rsa' && type !== 'ec' && type !== 'ed25519') {
+    if (type !== 'rsa' && type !== 'ec' && type !== 'ed25519' && type !== 'x25519') {
         throw invalidArgValue('type', type, 'must be a supported key type');
     }
 
-    if (type !== 'ed25519' || options !== undefined) {
+    if ((type !== 'ed25519' && type !== 'x25519') || options !== undefined) {
         validateObject(options, 'options');
     }
 

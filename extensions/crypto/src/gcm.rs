@@ -8,16 +8,16 @@ use ghash::GHash;
 use ghash::universal_hash::UniversalHash;
 use zeroize::Zeroizing;
 
-const BLOCK: usize = 16;
+pub(crate) const BLOCK: usize = 16;
 
-enum Cipher {
+pub(crate) enum Cipher {
     Aes128(Aes128),
     Aes192(Aes192),
     Aes256(Aes256),
 }
 
 impl Cipher {
-    fn new(key: &[u8]) -> Result<Self, String> {
+    pub(crate) fn new(key: &[u8]) -> Result<Self, String> {
         let invalid = |_| "Invalid AES key length".to_owned();
 
         match key.len() {
@@ -34,7 +34,7 @@ impl Cipher {
         }
     }
 
-    fn encrypt(&self, block: &mut [u8; BLOCK]) {
+    pub(crate) fn encrypt(&self, block: &mut [u8; BLOCK]) {
         let block = block.into();
 
         match self {

@@ -1,6 +1,4 @@
-// Node's KeyObject classes for secret, RSA, EC and Ed25519 keys. Diffie-Hellman, ECDH,
-// raw RSA and cipher functions are not implemented. They exist so that packages which
-// reference them while loading still load, and they throw ERR_NOT_IMPLEMENTED when called.
+// Node's KeyObject classes for secret, RSA, EC, Ed25519 and X25519 keys.
 import {
     asymmetricKeyCurve,
     asymmetricKeyEquals,
@@ -425,50 +423,9 @@ export function generateKey(
     queueNextTick(() => callback(null, key));
 }
 
-function notImplemented(name: string): never {
-    throw codedError(Error, 'ERR_NOT_IMPLEMENTED', `crypto.${name} is not implemented`);
-}
-
-export function publicDecrypt(): never {
-    notImplemented('publicDecrypt');
-}
-
-export function privateEncrypt(): never {
-    notImplemented('privateEncrypt');
-}
-
-export function diffieHellman(): never {
-    notImplemented('diffieHellman');
-}
-
-export function createECDH(): never {
-    notImplemented('createECDH');
-}
-
-export function createDiffieHellman(): never {
-    notImplemented('createDiffieHellman');
-}
-
-export function getDiffieHellman(): never {
-    notImplemented('getDiffieHellman');
-}
-
-export function createCipheriv(): never {
-    notImplemented('createCipheriv');
-}
-
-export function createDecipheriv(): never {
-    notImplemented('createDecipheriv');
-}
-
 /** The curves that EC keys can use, by their OpenSSL names. */
 export function getCurves(): string[] {
     return ['prime256v1', 'secp384r1', 'secp521r1'];
-}
-
-// Empty because no cipher can be used through node:crypto.
-export function getCiphers(): string[] {
-    return [];
 }
 
 // Values from OpenSSL, as Node exposes them. Packages read these when choosing padding.

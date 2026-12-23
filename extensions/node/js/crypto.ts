@@ -1,4 +1,6 @@
 import {
+    argon2Async,
+    argon2Sync as deriveArgon2,
     createHash as createNativeHash,
     createHmac as createNativeHmac,
     digestCopy,
@@ -43,6 +45,7 @@ import {
     validateInteger,
     validateNumber,
     validateObject,
+    validateOneOf,
     validateString,
     validateUint32,
 } from 'tuki:node/errors';
@@ -51,21 +54,28 @@ import { isKeyObject } from 'tuki:node/util-brands';
 import {
     KeyObject,
     constants,
-    createCipheriv,
-    createDecipheriv,
-    createDiffieHellman,
-    createECDH,
     createSecretKey,
-    diffieHellman,
     generateKey,
     generateKeySync,
-    getCiphers,
     getCurves,
-    getDiffieHellman,
-    privateEncrypt,
-    publicDecrypt,
     secretKeyMaterial,
 } from 'tuki:node-crypto/keys';
+import {
+    Cipheriv,
+    Decipheriv,
+    createCipheriv,
+    createDecipheriv,
+    getCipherInfo,
+    getCiphers,
+} from 'tuki:node-crypto/cipher';
+import { ECDH, createECDH } from 'tuki:node-crypto/ecdh';
+import {
+    DiffieHellman,
+    DiffieHellmanGroup,
+    createDiffieHellman,
+    createDiffieHellmanGroup,
+    getDiffieHellman,
+} from 'tuki:node-crypto/dh';
 import {
     Sign,
     Verify,
@@ -73,13 +83,17 @@ import {
     createPublicKey,
     createSign,
     createVerify,
+    diffieHellman,
     generateKeyPair,
     generateKeyPairSync,
     privateDecrypt,
+    privateEncrypt,
+    publicDecrypt,
     publicEncrypt,
     sign,
     verify,
 } from 'tuki:node-crypto/asymmetric';
+import { X509Certificate } from 'tuki:node-crypto/x509';
 import { byteView, isArrayBuffer, nativeBytes } from 'tuki:encoding/bytes';
 import { primordials } from 'tuki:core/primordials';
 
@@ -100,6 +114,7 @@ const {
     NumberIsNaN,
     NumberIsSafeInteger,
     NumberPrototypeToString,
+    ObjectDefineProperty,
     ObjectFreeze,
     PromisePrototypeThen,
     ReflectApply,
@@ -1467,15 +1482,243 @@ export function checkPrimeSync(candidate: unknown, options: unknown = {}): boole
     return primeCheckSync(bytes, primeChecks(options));
 }
 
+export function getFips(): number {
+    return 0;
+}
+
+export function setFips(_value: unknown): void {
+    // Tuki has no OpenSSL FIPS provider; FIPS mode cannot be enabled.
+}
+
+export function secureHeapUsed(): {
+    total: number;
+    used: number;
+    utilization: number;
+    min: number;
+} {
+    return {
+        total: 0,
+        used: 0,
+        utilization: 0 / 0,
+        min: 2,
+    };
+}
+
+function notImplemented(name: string): never {
+    throw codedError(Error, 'ERR_NOT_IMPLEMENTED', `crypto.${name} is not implemented`);
+}
+
+function certificateNotImplemented(name: string): never {
+    throw codedError(Error, 'ERR_NOT_IMPLEMENTED', `Certificate.${name} is not implemented`);
+}
+
+export class Certificate {
+    verifySpkac(_spkac: unknown, _encoding?: unknown): never {
+        return certificateNotImplemented('verifySpkac');
+    }
+
+    exportPublicKey(_spkac: unknown, _encoding?: unknown): never {
+        return certificateNotImplemented('exportPublicKey');
+    }
+
+    exportChallenge(_spkac: unknown, _encoding?: unknown): never {
+        return certificateNotImplemented('exportChallenge');
+    }
+
+    static verifySpkac(_spkac: unknown, _encoding?: unknown): never {
+        return certificateNotImplemented('verifySpkac');
+    }
+
+    static exportPublicKey(_spkac: unknown, _encoding?: unknown): never {
+        return certificateNotImplemented('exportPublicKey');
+    }
+
+    static exportChallenge(_spkac: unknown, _encoding?: unknown): never {
+        return certificateNotImplemented('exportChallenge');
+    }
+}
+
+export function setEngine(_id: unknown, _flags?: unknown): never {
+    throw codedError(
+        Error,
+        'ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED',
+        'Custom engine not supported',
+    );
+}
+
+export function parsePKCS12(_bundle: unknown, _options: unknown = undefined): never {
+    return notImplemented('parsePKCS12');
+}
+
+export function createMac(_algorithm: unknown, _key: unknown, _options?: unknown): never {
+    return notImplemented('createMac');
+}
+
+export function getMacs(): string[] {
+    return [];
+}
+
+const MAX_ARGON2_UINT32 = 2 ** 32 - 1;
+
+interface Argon2Parameters {
+    message: Uint8Array;
+    nonce: Uint8Array;
+    parallelism: number;
+    tagLength: number;
+    memory: number;
+    passes: number;
+    secret: Uint8Array;
+    associatedData: Uint8Array;
+}
+
+function checkArgon2(algorithm: unknown, parameters: unknown): Argon2Parameters {
+    validateString(algorithm, 'algorithm');
+    validateOneOf(algorithm, 'algorithm', ['argon2d', 'argon2i', 'argon2id']);
+    validateObject(parameters, 'parameters');
+
+    const parallelism = parameters['parallelism'];
+    const tagLength = parameters['tagLength'];
+    const memory = parameters['memory'];
+    const passes = parameters['passes'];
+    const message = getArrayBufferOrView(parameters['message'], 'parameters.message');
+
+    validateInteger(
+        TypedArrayByteLength(message),
+        'parameters.message.byteLength',
+        0,
+        MAX_ARGON2_UINT32,
+    );
+
+    const nonce = getArrayBufferOrView(parameters['nonce'], 'parameters.nonce');
+
+    validateInteger(
+        TypedArrayByteLength(nonce),
+        'parameters.nonce.byteLength',
+        8,
+        MAX_ARGON2_UINT32,
+    );
+
+    validateInteger(parallelism, 'parameters.parallelism', 1, 2 ** 24 - 1);
+    validateInteger(tagLength, 'parameters.tagLength', 4, MAX_ARGON2_UINT32);
+    validateInteger(memory, 'parameters.memory', 8 * (parallelism as number), MAX_ARGON2_UINT32);
+    validateUint32(passes, 'parameters.passes', true);
+
+    let secret: Uint8Array;
+
+    if (parameters['secret'] === undefined) {
+        secret = new Uint8Array(0);
+    } else {
+        secret = getArrayBufferOrView(parameters['secret'], 'parameters.secret');
+        validateInteger(
+            TypedArrayByteLength(secret),
+            'parameters.secret.byteLength',
+            0,
+            MAX_ARGON2_UINT32,
+        );
+    }
+
+    let associatedData: Uint8Array;
+
+    if (parameters['associatedData'] === undefined) {
+        associatedData = new Uint8Array(0);
+    } else {
+        associatedData = getArrayBufferOrView(
+            parameters['associatedData'],
+            'parameters.associatedData',
+        );
+        validateInteger(
+            TypedArrayByteLength(associatedData),
+            'parameters.associatedData.byteLength',
+            0,
+            MAX_ARGON2_UINT32,
+        );
+    }
+
+    return {
+        message,
+        nonce,
+        secret,
+        associatedData,
+        tagLength: tagLength as number,
+        passes: passes as number,
+        parallelism: parallelism as number,
+        memory: memory as number,
+    };
+}
+
+export function argon2Sync(algorithm: unknown, parameters: unknown): Buffer {
+    const checked = checkArgon2(algorithm, parameters);
+
+    return fromBytes(
+        deriveArgon2(
+            algorithm as string,
+            checked.message,
+            checked.nonce,
+            checked.secret,
+            checked.associatedData,
+            checked.parallelism,
+            checked.tagLength,
+            checked.memory,
+            checked.passes,
+        ),
+    );
+}
+
+export function argon2(algorithm: unknown, parameters: unknown, callback: unknown): void {
+    const checked = checkArgon2(algorithm, parameters);
+
+    validateFunction(callback, 'callback');
+
+    PromisePrototypeThen(
+        argon2Async(
+            algorithm as string,
+            checked.message,
+            checked.nonce,
+            checked.secret,
+            checked.associatedData,
+            checked.parallelism,
+            checked.tagLength,
+            checked.memory,
+            checked.passes,
+        ),
+        (bytes) => {
+            callback(null, fromBytes(bytes));
+        },
+        (error) => {
+            callback(error);
+        },
+    );
+}
+
+export function encapsulate(_key: unknown, _callback?: unknown): never {
+    return notImplemented('encapsulate');
+}
+
+export function decapsulate(_key: unknown, _ciphertext: unknown, _callback?: unknown): never {
+    return notImplemented('decapsulate');
+}
+
+export const pseudoRandomBytes = randomBytes;
+export const prng = randomBytes;
+export const rng = randomBytes;
+export const fips = 0;
+
 export { webcrypto, subtle, getRandomValues };
 export {
+    Cipheriv,
+    Decipheriv,
+    DiffieHellman,
+    DiffieHellmanGroup,
+    ECDH,
     KeyObject,
     Sign,
     Verify,
+    X509Certificate,
     constants,
     createCipheriv,
     createDecipheriv,
     createDiffieHellman,
+    createDiffieHellmanGroup,
     createECDH,
     createPrivateKey,
     createPublicKey,
@@ -1487,6 +1730,7 @@ export {
     generateKeyPair,
     generateKeyPairSync,
     generateKeySync,
+    getCipherInfo,
     getCiphers,
     getCurves,
     getDiffieHellman,
@@ -1498,41 +1742,58 @@ export {
     verify,
 };
 
-export default {
+const cryptoExports = {
+    Certificate,
+    Cipheriv,
+    Decipheriv,
+    DiffieHellman,
+    DiffieHellmanGroup,
+    ECDH,
     Hash,
     Hmac,
     KeyObject,
     Sign,
     Verify,
+    X509Certificate,
+    argon2,
+    argon2Sync,
     checkPrime,
     checkPrimeSync,
     constants,
     createCipheriv,
     createDecipheriv,
     createDiffieHellman,
+    createDiffieHellmanGroup,
     createECDH,
     createHash,
     createHmac,
+    createMac,
     createPrivateKey,
     createPublicKey,
     createSecretKey,
     createSign,
     createVerify,
+    decapsulate,
     diffieHellman,
+    encapsulate,
     generateKey,
     generateKeyPair,
     generateKeyPairSync,
     generateKeySync,
     generatePrime,
     generatePrimeSync,
+    getCipherInfo,
     getCiphers,
     getCurves,
     getDiffieHellman,
+    getFips,
     getHashes,
+    getMacs,
     getRandomValues,
     hash,
     hkdf,
     hkdfSync,
+    parsePKCS12,
     pbkdf2,
     pbkdf2Sync,
     privateDecrypt,
@@ -1547,9 +1808,29 @@ export default {
     randomUUIDv7,
     scrypt,
     scryptSync,
+    secureHeapUsed,
+    setEngine,
+    setFips,
     sign,
     subtle,
     timingSafeEqual,
     verify,
     webcrypto,
 };
+
+for (const alias of ['prng', 'pseudoRandomBytes', 'rng']) {
+    ObjectDefineProperty(cryptoExports, alias, {
+        get: () => randomBytes,
+        enumerable: false,
+        configurable: true,
+    });
+}
+
+ObjectDefineProperty(cryptoExports, 'fips', {
+    get: getFips,
+    set: setFips,
+    enumerable: false,
+    configurable: false,
+});
+
+export default cryptoExports;

@@ -3,8 +3,11 @@
 //! The extension has no Node.js dependency. `node:crypto` lives in the `node-crypto`
 //! extension, which reuses these operations through a private-access grant.
 
+pub mod argon2;
 pub mod asymmetric;
+pub mod cipher;
 pub mod digest;
+pub mod ecdh;
 pub mod gcm;
 mod jobs;
 pub mod kdf;
@@ -13,14 +16,25 @@ mod ops;
 pub mod prime;
 pub mod random;
 mod shared;
+pub mod x509;
 
+use argon2::{argon2_async, argon2_sync};
+use cipher::{
+    cipher_create, cipher_final, cipher_get_auth_tag, cipher_set_aad, cipher_set_auth_tag,
+    cipher_set_auto_padding, cipher_update,
+};
+use ecdh::{
+    ecdh_compute_secret, ecdh_convert_key, ecdh_create, ecdh_generate_keys, ecdh_get_private_key,
+    ecdh_get_public_key, ecdh_set_private_key, ecdh_set_public_key,
+};
 use key_ops::{
-    asymmetric_decrypt, asymmetric_encrypt, asymmetric_generate, asymmetric_generate_async,
-    asymmetric_key_curve, asymmetric_key_equals, asymmetric_key_export_der,
-    asymmetric_key_export_jwk, asymmetric_key_export_pem, asymmetric_key_from_der,
-    asymmetric_key_from_jwk, asymmetric_key_from_pem, asymmetric_key_is_private,
-    asymmetric_key_modulus_length, asymmetric_key_public, asymmetric_key_public_exponent,
-    asymmetric_key_type, asymmetric_sign, asymmetric_verify,
+    asymmetric_decrypt, asymmetric_diffie_hellman, asymmetric_encrypt, asymmetric_generate,
+    asymmetric_generate_async, asymmetric_key_curve, asymmetric_key_equals,
+    asymmetric_key_export_der, asymmetric_key_export_jwk, asymmetric_key_export_pem,
+    asymmetric_key_from_der, asymmetric_key_from_jwk, asymmetric_key_from_pem,
+    asymmetric_key_is_private, asymmetric_key_modulus_length, asymmetric_key_public,
+    asymmetric_key_public_exponent, asymmetric_key_type, asymmetric_private_encrypt,
+    asymmetric_public_decrypt, asymmetric_sign, asymmetric_verify,
 };
 use ops::{
     aes_gcm_decrypt, aes_gcm_encrypt, create_hash, create_hmac, digest_async, digest_copy,
@@ -34,6 +48,13 @@ use ops::{
 use shared::key_register_shared;
 use tuki_core::values::{self, Ctx};
 use tuki_core::{extension, state};
+use x509::{
+    x509_ca, x509_check_ip, x509_check_issued, x509_fingerprint, x509_info_access, x509_issuer,
+    x509_key_usage, x509_parse, x509_pem, x509_raw, x509_san_dns, x509_san_emails,
+    x509_serial_number, x509_signature, x509_signature_algorithm, x509_signature_algorithm_oid,
+    x509_spki, x509_subject, x509_subject_alt_name, x509_subject_cn, x509_subject_emails, x509_tbs,
+    x509_valid_from, x509_valid_from_ms, x509_valid_to, x509_valid_to_ms,
+};
 
 fn initialize(ctx: Ctx<'_>) -> values::Result<()> {
     state::with_state(ctx, |state| {
@@ -104,6 +125,52 @@ extension! {
         asymmetric_decrypt,
         asymmetric_generate,
         asymmetric_generate_async,
+        cipher_create,
+        cipher_update,
+        cipher_final,
+        cipher_set_auto_padding,
+        cipher_set_aad,
+        cipher_set_auth_tag,
+        cipher_get_auth_tag,
+        asymmetric_private_encrypt,
+        asymmetric_public_decrypt,
+        asymmetric_diffie_hellman,
+        ecdh_create,
+        ecdh_generate_keys,
+        ecdh_get_public_key,
+        ecdh_get_private_key,
+        ecdh_set_private_key,
+        ecdh_set_public_key,
+        ecdh_compute_secret,
+        ecdh_convert_key,
+        x509_parse,
+        x509_subject,
+        x509_issuer,
+        x509_subject_alt_name,
+        x509_valid_from,
+        x509_valid_to,
+        x509_valid_from_ms,
+        x509_valid_to_ms,
+        x509_serial_number,
+        x509_signature_algorithm,
+        x509_signature_algorithm_oid,
+        x509_key_usage,
+        x509_info_access,
+        x509_ca,
+        x509_raw,
+        x509_spki,
+        x509_tbs,
+        x509_signature,
+        x509_pem,
+        x509_subject_cn,
+        x509_san_dns,
+        x509_san_emails,
+        x509_subject_emails,
+        x509_fingerprint,
+        x509_check_ip,
+        x509_check_issued,
+        argon2_sync,
+        argon2_async,
     ],
     modules = {
         tuki {

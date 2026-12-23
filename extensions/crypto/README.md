@@ -4,7 +4,7 @@ Native cryptographic operations and a subset of Web Crypto.
 
 ## API
 
-The extension provides the global `crypto` object and the `Crypto`, `SubtleCrypto` and `CryptoKey` interfaces. It supports secure randomness, digests, HMAC, AES-GCM and key derivation. Native operations also supply PBKDF2, scrypt and HKDF to the Node compatibility extension.
+The extension provides the global `crypto` object and the `Crypto`, `SubtleCrypto` and `CryptoKey` interfaces. It supports secure randomness, digests, HMAC, AES-GCM, cipher modes, key derivation, symmetric and asymmetric key operations, X.509 parsing and Argon2. Native operations also supply these primitives to the Node compatibility extension.
 
 ## Integration
 

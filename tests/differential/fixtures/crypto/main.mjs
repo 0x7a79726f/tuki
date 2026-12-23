@@ -504,3 +504,102 @@ await recordAsync('subtle HKDF MD5 rejected', async () => {
         128,
     );
 });
+
+const cipherKey = Buffer.from('000102030405060708090a0b0c0d0e0f', 'hex');
+const cipherIv = Buffer.from('101112131415161718191a1b1c1d1e1f', 'hex');
+
+for (const mode of [
+    'aes-128-cbc',
+    'aes-192-ctr',
+    'aes-128-ecb',
+    'aes-256-gcm',
+    'chacha20-poly1305',
+]) {
+    record(`cipher ${mode}`, () => {
+        const length = mode.includes('192')
+            ? 24
+            : mode.includes('256') || mode.includes('chacha')
+              ? 32
+              : 16;
+        const key = Buffer.alloc(length, 7);
+        const iv = mode.endsWith('ecb')
+            ? null
+            : mode.endsWith('gcm') || mode.includes('chacha')
+              ? Buffer.alloc(12, 5)
+              : Buffer.alloc(16, 5);
+        const cipher = crypto.createCipheriv(mode, key, iv);
+
+        if (mode.endsWith('gcm') || mode === 'chacha20-poly1305') {
+            cipher.setAAD(Buffer.from('aad'));
+        }
+
+        const ciphertext = Buffer.concat([cipher.update('hello world'), cipher.final()]);
+        const tag =
+            mode.endsWith('gcm') || mode === 'chacha20-poly1305' ? cipher.getAuthTag() : undefined;
+
+        return ciphertext.toString('hex') + (tag === undefined ? '' : ':' + tag.toString('hex'));
+    });
+}
+record('cipher unknown', () => crypto.createCipheriv('nope', cipherKey, cipherIv));
+record('cipher bad key length', () =>
+    crypto.createCipheriv('aes-128-cbc', Buffer.alloc(15), cipherIv),
+);
+record('cipher bad iv length', () =>
+    crypto.createCipheriv('aes-128-cbc', cipherKey, Buffer.alloc(15)),
+);
+record('cipher information', () => crypto.getCipherInfo('aes-128-cbc'));
+record('cipher information alias', () => crypto.getCipherInfo('aes128'));
+record('cipher information gcm', () => crypto.getCipherInfo('aes-128-gcm'));
+record('cipher information missing', () => crypto.getCipherInfo('nope'));
+record('cipher list contains supported', () => {
+    const ciphers = crypto.getCiphers();
+
+    return ['aes-128-cbc', 'aes-256-gcm', 'chacha20-poly1305'].every((name) =>
+        ciphers.includes(name),
+    );
+});
+record('cipher gcm tag length', () => {
+    return crypto.createCipheriv('aes-128-gcm', cipherKey, Buffer.alloc(12), { authTagLength: 5 });
+});
+record('cipher gcm tag option type', () => {
+    return crypto.createCipheriv('aes-128-gcm', cipherKey, Buffer.alloc(12), {
+        authTagLength: '8',
+    });
+});
+
+record('ecdh fixed public key', () => {
+    const ecdh = crypto.createECDH('prime256v1');
+    const privateKey = Buffer.alloc(32);
+
+    privateKey[31] = 1;
+    ecdh.setPrivateKey(privateKey);
+
+    return [ecdh.getPublicKey('hex'), ecdh.getPublicKey('hex', 'compressed')];
+});
+record('ecdh invalid curve', () => crypto.createECDH('x25519'));
+record('ecdh invalid format', () => crypto.createECDH('prime256v1').getPublicKey(null, 'nope'));
+
+record('argon2 vector', () => {
+    return crypto.argon2Sync('argon2id', {
+        message: 'password',
+        nonce: Buffer.from('000102030405060708090a0b0c0d0e0f', 'hex'),
+        parallelism: 1,
+        tagLength: 32,
+        memory: 16,
+        passes: 2,
+        secret: 'secret',
+        associatedData: 'data',
+    });
+});
+record('argon2 bad algorithm', () => crypto.argon2Sync('nope', {}));
+
+record('fips and secure heap', () => {
+    return [crypto.getFips(), crypto.secureHeapUsed()];
+});
+record('random aliases', () => {
+    return [
+        crypto.pseudoRandomBytes === crypto.randomBytes,
+        crypto.prng === crypto.randomBytes,
+        crypto.rng === crypto.randomBytes,
+    ];
+});
