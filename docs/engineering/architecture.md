@@ -30,13 +30,11 @@ adapter, native archives, ICU, and native build and link configuration. Tuki con
 its engine crate re-exports and callback ABI. Update the engine in `libjs-sys`, then
 update Tuki's dependency after the matching native archives pass their platform matrix.
 
-The workspace currently pins `libjs-sys` to an exact Git revision until the matching
-crates.io release is published. After `libjs-sys` 0.1.3 is available, depend on that
-registry version and keep the setup action in `.github/actions/libjs` at the commit
-that published it. The action selects source mode when the pinned crate has no native
-archive for the host, and owns all native tooling and caching. For local development,
-temporarily replace the dependency with a sibling path, then restore the reviewed pin
-before committing.
+The workspace pins `libjs-sys` to an exact Git revision. Keep the setup action in
+`.github/actions/libjs` at that same revision. It selects source mode when the pinned
+commit has no native archive for the host, and owns all native tooling and caching.
+For local development, temporarily replace the Git dependency with a sibling path,
+then restore the reviewed Git pin before committing.
 
 Use `libjs_sys::libjs_rust::api` to embed LibJS. Tokio scheduling and runtime lifecycle
 remain in Tuki. Do not add native engine build logic or C++ bindings to this repository.
