@@ -4,7 +4,8 @@ description: 'Random values, hashing, keys, signatures and encryption.'
 ---
 
 The `crypto` extension provides random number generation, message digests, HMAC,
-PBKDF2, scrypt, RSA, ECDSA and Ed25519 keys, and a Web Crypto subset. The `node-crypto` extension in `tuki-node`
+PBKDF2, scrypt, Argon2, AES and ChaCha20-Poly1305 ciphers, RSA, ECDSA, Ed25519 and X25519
+keys, X.509 parsing, and a Web Crypto subset. The `node-crypto` extension in `tuki-node`
 exposes the Node.js `node:crypto` module on top of the same native operations.
 
 ```js
@@ -132,33 +133,45 @@ DOMException messages are implementation defined and differ from Node's.
 and `subtle` exports are the global objects. Its `getRandomValues` is a separate function
 that works without a receiver.
 
-| API                                             | Notes                                               |
-| ----------------------------------------------- | --------------------------------------------------- |
-| `randomBytes(size[, callback])`                 | Returns a `Buffer`                                  |
-| `randomFill(buffer[, offset][, size], cb)`      | Any `ArrayBuffer` or view                           |
-| `randomFillSync(buffer[, offset][, size])`      | Any `ArrayBuffer` or view                           |
-| `randomInt([min, ]max[, callback])`             | Rejection sampling over a 48-bit range, as in Node  |
-| `randomUUID([options])`                         | Version 4 UUIDs                                     |
-| `randomUUIDv7([options])`                       | Version 7 UUIDs with a millisecond timestamp        |
-| `createHash(algorithm[, options])`, `Hash`      | `update()`, `digest()`, and `copy()`                |
-| `hash(algorithm, data[, options])`              | One-shot digest, `'hex'` output by default          |
-| `createHmac(algorithm, key[, options])`, `Hmac` | `update()` and `digest()`                           |
-| `getHashes()`                                   | Names of the supported digests                      |
-| `timingSafeEqual(a, b)`                         | Constant-time comparison                            |
-| `pbkdf2(...)`, `pbkdf2Sync(...)`                | HMAC with any supported digest                      |
-| `hkdf(...)`, `hkdfSync(...)`                    | HKDF with any supported digest                      |
-| `scrypt(...)`, `scryptSync(...)`                | Node's defaults, option aliases, and `maxmem` check |
-| `generatePrime(...)`, `generatePrimeSync(...)`  | `safe`, `add`, `rem`, and `bigint` options          |
-| `checkPrime(...)`, `checkPrimeSync(...)`        | Miller-Rabin with `checks` rounds                   |
-| `webcrypto`, `subtle`, `getRandomValues`        | The Web Crypto objects                              |
-| `createSecretKey(key[, encoding])`, `KeyObject` | Secret keys                                         |
-| `createPublicKey(key)`, `createPrivateKey(key)` | RSA, EC and Ed25519 keys in PEM, DER or JWK         |
-| `generateKey(...)`, `generateKeySync(...)`      | `hmac` and `aes` secret keys                        |
-| `generateKeyPair(...)`, `generateKeyPairSync()` | `rsa`, `ec` and `ed25519` key pairs                 |
-| `sign(...)`, `verify(...)`                      | RSA PKCS#1 v1.5 and PSS, ECDSA, Ed25519             |
-| `createSign(...)`, `createVerify(...)`          | `update()`, `sign()` and `verify()`                 |
-| `publicEncrypt(...)`, `privateDecrypt(...)`     | RSA with OAEP or PKCS#1 v1.5 padding                |
-| `constants`                                     | The RSA, DH, and point conversion constants         |
+| API                                             | Notes                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------- |
+| `randomBytes(size[, callback])`                 | Returns a `Buffer`                                                  |
+| `randomFill(buffer[, offset][, size], cb)`      | Any `ArrayBuffer` or view                                           |
+| `randomFillSync(buffer[, offset][, size])`      | Any `ArrayBuffer` or view                                           |
+| `randomInt([min, ]max[, callback])`             | Rejection sampling over a 48-bit range, as in Node                  |
+| `randomUUID([options])`                         | Version 4 UUIDs                                                     |
+| `randomUUIDv7([options])`                       | Version 7 UUIDs with a millisecond timestamp                        |
+| `pseudoRandomBytes()`, `prng()`, `rng()`        | Aliases of `randomBytes()`                                          |
+| `createHash(algorithm[, options])`, `Hash`      | `update()`, `digest()`, and `copy()`                                |
+| `hash(algorithm, data[, options])`              | One-shot digest, `'hex'` output by default                          |
+| `createHmac(algorithm, key[, options])`, `Hmac` | `update()` and `digest()`                                           |
+| `getHashes()`                                   | Names of the supported digests                                      |
+| `timingSafeEqual(a, b)`                         | Constant-time comparison                                            |
+| `pbkdf2(...)`, `pbkdf2Sync(...)`                | HMAC with any supported digest                                      |
+| `hkdf(...)`, `hkdfSync(...)`                    | HKDF with any supported digest                                      |
+| `scrypt(...)`, `scryptSync(...)`                | Node's defaults, option aliases, and `maxmem` check                 |
+| `argon2(...)`, `argon2Sync(...)`                | Argon2d, Argon2i, and Argon2id version 19                           |
+| `generatePrime(...)`, `generatePrimeSync(...)`  | `safe`, `add`, `rem`, and `bigint` options                          |
+| `checkPrime(...)`, `checkPrimeSync(...)`        | Miller-Rabin with `checks` rounds                                   |
+| `webcrypto`, `subtle`, `getRandomValues`        | The Web Crypto objects                                              |
+| `createCipheriv(...)`, `Cipheriv`               | AES cipher modes and ChaCha20-Poly1305 encryption                   |
+| `createDecipheriv(...)`, `Decipheriv`           | Matching decryption, authenticated tag and AAD handling             |
+| `getCiphers()`                                  | Names accepted by `createCipheriv()`                                |
+| `getCipherInfo(nameOrNid[, options])`           | Node-shaped metadata for supported ciphers                          |
+| `createSecretKey(key[, encoding])`, `KeyObject` | Secret keys                                                         |
+| `createPublicKey(key)`, `createPrivateKey(key)` | RSA, EC, Ed25519 and X25519 keys in PEM, DER or JWK                 |
+| `generateKey(...)`, `generateKeySync(...)`      | `hmac` and `aes` secret keys                                        |
+| `generateKeyPair(...)`, `generateKeyPairSync()` | `rsa`, `ec`, `ed25519` and `x25519` key pairs                       |
+| `sign(...)`, `verify(...)`                      | RSA PKCS#1 v1.5 and PSS, ECDSA, Ed25519                             |
+| `createSign(...)`, `createVerify(...)`          | `update()`, `sign()` and `verify()`                                 |
+| `publicEncrypt(...)`, `privateDecrypt(...)`     | RSA with OAEP or PKCS#1 v1.5 padding                                |
+| `publicDecrypt(...)`, `privateEncrypt(...)`     | RSA private and public operations with PKCS#1 v1.5 or no padding    |
+| `createECDH(curve)`, `ECDH`                     | Prime-curve key agreement, public key formats, and `convertKey()`   |
+| `diffieHellman(options[, callback])`            | EC and X25519 key agreement using `KeyObject`s or key material      |
+| `X509Certificate`                               | Certificate metadata, fingerprints, host/IP checks and verification |
+| `getFips()`, `setFips()`, `fips`                | FIPS status (zero) and explicit rejection of enabling FIPS          |
+| `secureHeapUsed()`                              | Node-shaped zero statistics for the unused secure heap              |
+| `constants`                                     | The RSA, DH, and point conversion constants                         |
 
 The supported digests are MD5, SHA-1, SHA-256, SHA-384, and SHA-512. Names are matched
 without regard to case and include OpenSSL's aliases that Node accepts, such as
@@ -188,17 +201,43 @@ bits). `checkPrime()` uses the same default when `checks` is 0. As in Node, `add
 routines, so generating a 2048-bit prime takes roughly two to three times as long as in
 Node.
 
+### Ciphers
+
+`createCipheriv()` and `createDecipheriv()` support the following 19 cipher names:
+`aes-{128,192,256}-{cbc,ctr,gcm,ecb,cfb,ofb}` and `chacha20-poly1305`. The bare aliases
+`aes128`, `aes192`, and `aes256` select the corresponding CBC cipher, as in Node.
+`getCiphers()` returns the 19 supported names and the three bare aliases `aes128`,
+`aes192`, and `aes256`; every listed name can be passed to `createCipheriv()`. Unsupported OpenSSL ciphers, such as CCM, OCB, CTS, SIV, XTS, wrap,
+DES, ARIA, Camellia, SM4, and plain ChaCha20, are not listed or accepted.
+
+Block ciphers buffer partial blocks in `update()` and apply PKCS#7 padding in `final()`
+unless `setAutoPadding(false)` is used. Stream modes return bytes as they are updated.
+GCM and ChaCha20-Poly1305 accept AAD through `setAAD()`, expose `getAuthTag()` on the
+cipher, and require `setAuthTag()` before `final()` when decrypting. GCM accepts tag
+lengths 4, 8, 12, 13, 14, 15, or 16 bytes and any non-empty IV length; ChaCha20-Poly1305
+uses a 12-byte nonce and supports truncated tags from 1 to 16 bytes through
+`authTagLength`. Streaming GCM enforces the SP 800-38D payload limit of `2^39 - 256`
+bits across updates before generating keystream; inc32 wraps modulo 2^32 as specified, and
+the payload limit prevents counter reuse. Authentication failures report `Unsupported
+state or unable to authenticate data`. Output
+encodings for `update()` and `final()` use the shared `StringDecoder` implementation, and
+invalid encodings, state changes, and argument errors
+match Node's classes, codes, and ordering. `getCipherInfo()` returns Node-compatible
+`mode`, canonical `name`, `nid`, `blockSize`, `ivLength` (when used), and `keyLength`
+fields for accepted names and numeric NIDs.
+
 ### Keys
 
 Secret `KeyObject`s support `type`, `symmetricKeySize`, `equals()`, and `export()` with the
-`buffer` and `jwk` formats. `createHmac()` accepts them as keys.
+`buffer` and `jwk` formats. `createHmac()` and the cipher APIs accept them as keys.
 
-Public and private `KeyObject`s hold RSA keys, EC keys on P-256, P-384 and P-521, or
-Ed25519 keys. They report `asymmetricKeyType` and `asymmetricKeyDetails`, compare with
-`equals()`, and export to PEM or DER as `spki`, `pkcs1`, `pkcs8` or `sec1`, or to a JWK.
-`createPublicKey()` and `createPrivateKey()` read the same formats. A PEM string may have
-text around the key block, as OpenSSL allows. `createPublicKey()` derives the public key
-when it is given a private key. `util.types.isKeyObject()` recognizes every kind of key.
+Public and private `KeyObject`s hold RSA keys, EC keys on P-256, P-384 and P-521, Ed25519
+keys, or X25519 keys. They report `asymmetricKeyType` and `asymmetricKeyDetails`, compare
+with `equals()`, and export to PEM or DER as `spki`, `pkcs1`, `pkcs8` or `sec1`, or to a
+JWK. `createPublicKey()` and `createPrivateKey()` read the same formats. A PEM string may
+have text around the key block, as OpenSSL allows. `createPublicKey()` derives the public
+key when it is given a private key, and reads the public key from a PEM X.509 certificate.
+`util.types.isKeyObject()` recognizes every kind of key.
 
 ```js
 import { generateKeyPairSync, sign, verify } from 'node:crypto';
@@ -212,35 +251,84 @@ verify('sha256', Buffer.from('message'), publicKey, signature); // true
 `sign()` and `verify()` accept the `padding`, `saltLength` and `dsaEncoding` options.
 Without a digest, RSA and ECDSA use SHA-256, as OpenSSL does, and Ed25519 signs the
 message directly. Ed25519 rejects a digest with `ERR_OSSL_INVALID_DIGEST`. Exported keys
-match OpenSSL's bytes, including version 1 PKCS#8 for Ed25519 keys, and RSA PKCS#1 v1.5
-and Ed25519 signatures are identical to Node's because they are deterministic. ECDSA
-signatures use RFC 6979 deterministic nonces, so they differ from OpenSSL's random ones
-but verify the same way. Keys generated by `generateKeyPair()` are created on the blocking
-pool. `promisify(generateKeyPair)` resolves to `{ publicKey, privateKey }`.
+match OpenSSL's bytes, including version 1 PKCS#8 for Ed25519 and X25519 keys, and RSA
+PKCS#1 v1.5 and Ed25519 signatures are identical to Node's because they are
+deterministic. ECDSA signatures use RFC 6979 deterministic nonces, so they differ from
+OpenSSL's random ones but verify the same way. Keys generated by `generateKeyPair()` are
+created on the blocking pool. `promisify(generateKeyPair)` resolves to
+`{ publicKey, privateKey }`.
 
-The implementation uses the RustCrypto `rsa`, `p256`, `p384`, `p521` and `ed25519-dalek`
-crates. Signing and verifying take about three times as long as Node's OpenSSL build.
-`rsa` 0.10 uses constant-time arithmetic, which fixes the Marvin timing attack
-(RUSTSEC-2023-0071). Decryption with `RSA_PKCS1_PADDING` is still exposed to padding
-oracle attacks when an attacker can tell whether decryption failed, so prefer the default
-OAEP padding. OpenSSL reduces this risk with implicit rejection, which Tuki does not do.
+`privateEncrypt()` performs an RSA private-key operation with PKCS#1 v1.5 type 1 padding
+or, with `RSA_NO_PADDING`, no padding. `publicDecrypt()` reverses it with the public key.
+Both accept private keys for the public operation, as Node does. OAEP and other padding
+modes are rejected with `ERR_OSSL_ILLEGAL_OR_UNSUPPORTED_PADDING_MODE`. Decryption with
+`RSA_PKCS1_PADDING` is exposed to padding oracle attacks when an attacker can tell
+whether decryption failed, so prefer OAEP for new protocols. OpenSSL reduces this risk
+with implicit rejection, which Tuki does not do.
+
+The implementation uses the RustCrypto `rsa`, `p256`, `p384`, `p521`, `ed25519-dalek` and
+`x25519-dalek` crates. Signing and verifying take about three times as long as Node's
+OpenSSL build. `rsa` 0.10 uses constant-time arithmetic, which fixes the Marvin timing
+attack (RUSTSEC-2023-0071).
+
+### Key agreement and certificates
+
+`createECDH(curve)` supports the OpenSSL curve names `prime256v1`, `secp384r1`, and
+`secp521r1`. `generateKeys()`, `getPublicKey()`, `getPrivateKey()`, `setPrivateKey()`,
+`setPublicKey()`, `computeSecret()`, and `ECDH.convertKey()` match Node's byte formats,
+including uncompressed, compressed, and hybrid SEC 1 points and input/output encodings.
+Short private scalars are normalized to the curve field width, and zero or out-of-range
+scalars are rejected. `diffieHellman()` supports EC keys on the same three curves and
+X25519 keys, with either `KeyObject` or key material inputs and an optional callback.
+Mismatched key types report `ERR_CRYPTO_INCOMPATIBLE_KEY`, and X25519 exchanges with
+non-contributory (low-order) public keys fail with `ERR_OSSL_FAILED_DURING_DERIVATION`.
+
+Finite-field Diffie-Hellman is not implemented. `createDiffieHellman()`,
+`getDiffieHellman()`, `createDiffieHellmanGroup()`, `DiffieHellman`, and
+`DiffieHellmanGroup` exist and throw `ERR_NOT_IMPLEMENTED`. Tuki's big-integer arithmetic
+is variable-time and does not provide a maintained constant-time modular exponentiation
+matching OpenSSL's finite-field DH semantics, so exposing a non-constant-time
+implementation would be worse than leaving the API unsupported.
+
+`X509Certificate` parses DER and PEM certificates with the RustCrypto `x509-cert` parser.
+It exposes `subject`, `subjectAltName`, `issuer`, `validFrom`, `validTo`,
+`validFromDate`, `validToDate`, `fingerprint`, `fingerprint256`, `fingerprint512`,
+`keyUsage`, `serialNumber`, `signatureAlgorithm`, `signatureAlgorithmOid`, `raw`,
+`publicKey`, `ca`, `infoAccess`, `toString()`, `toJSON()`, `toLegacyObject()`,
+`checkHost()`, `checkEmail()`, `checkIP()`, `checkIssued()`, `checkPrivateKey()`, and
+`verify()`. Host wildcard options, IP address comparison, issuer/subject matching, public
+key extraction, and certificate signature verification use the certificate's parsed
+fields. `checkHost()` implements OpenSSL-compatible wildcard validation and options, and
+`checkEmail()` compares email local-parts case-sensitively without DNS wildcards or subject
+fallback when an email SAN exists. `issuerCertificate` is always `undefined` because Tuki
+has no certificate store or issuer lookup. `Certificate` (SPKAC), X.509 creation, and
+signing are not implemented and their methods throw `ERR_NOT_IMPLEMENTED`.
+
+`getFips()` returns `0`, `fips` reads as `0`, and `setFips(false)` is a no-op.
+`setFips(true)` and assigning `true` to `fips` throw `ERR_CRYPTO_FIPS_UNAVAILABLE` because
+Tuki has no FIPS backend. `secureHeapUsed()` returns Node's disabled-heap shape with
+`total: 0`, `used: 0`, `utilization: NaN`, and the default `min: 2`. Tuki has no OpenSSL
+FIPS provider, secure heap, or engine API.
+`setEngine()`, `parsePKCS12()`, KEM `encapsulate()` and `decapsulate()`, and provider MAC
+helpers `createMac()` and `getMacs()` are present as explicit stubs or empty listings and
+report `ERR_NOT_IMPLEMENTED` or `ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED` where applicable.
+
+`argon2()` and `argon2Sync()` use the RustCrypto `argon2` crate with Node's parameter
+validation, asynchronous callback behavior, secret and associated-data inputs, and
+Argon2 v19 output semantics. Associated data is limited to 32 bytes by the crate's
+parameter representation; Node's OpenSSL provider accepts larger inputs. Parameter memory
+is allocated infallibly by the `argon2` crate, unlike scrypt's preflight reservation.
 
 These parts of Node's key API are not supported:
 
 - Encrypted private keys, both when reading them with a `passphrase` and when exporting
   them with a `cipher`.
-- Reading public keys from X.509 certificates.
-- `rsa-pss`, `dsa`, `dh`, `x25519`, `ed448` and `x448` keys, and the secp256k1 curve.
+- `rsa-pss`, `dsa`, `dh`, `x448` keys, and the secp256k1 curve.
+- ASN.1 key export formats beyond PEM, DER and JWK, including `raw-public` and
+  `raw-private`.
 - `KeyObject.from()`, `toCryptoKey()`, and asymmetric keys in Web Crypto.
 - `Sign` and `Verify` are not streams. They have `update()`, `sign()` and `verify()`, but no
   `write()` or `pipe()`.
-
-These functions throw an `Error` with code `ERR_NOT_IMPLEMENTED`:
-`privateEncrypt()`, `publicDecrypt()`, `diffieHellman()`, `createECDH()`,
-`createDiffieHellman()`, `getDiffieHellman()`, `createCipheriv()` and
-`createDecipheriv()`. They exist so that packages which reference them while loading
-still load. `getCiphers()` returns an empty array, and `getCurves()` lists the three
-supported curves.
 
 ## Asynchronous work
 
@@ -293,42 +381,55 @@ or retain any value passed to these APIs.
 
 ## Dependencies
 
-| Crate                      | Use                                            |
-| -------------------------- | ---------------------------------------------- |
-| `getrandom`                | Operating system randomness                    |
-| `md-5`, `sha1`, `sha2`     | Digests                                        |
-| `hmac`, `pbkdf2`, `scrypt` | HMAC and key derivation                        |
-| `aes`, `ghash`             | AES-GCM                                        |
-| `num-bigint`               | Prime generation and testing                   |
-| `subtle`                   | Constant-time comparison                       |
-| `zeroize`                  | Clearing native secret buffers                 |
-| `uuid`                     | UUID formatting, without its RNG features      |
-| `base64`                   | JWK encoding, the version `tuki-encoding` uses |
+| Crate                                                          | Use                                            |
+| -------------------------------------------------------------- | ---------------------------------------------- |
+| `getrandom`                                                    | Operating system randomness                    |
+| `md-5`, `sha1`, `sha2`                                         | Digests                                        |
+| `hmac`, `pbkdf2`, `scrypt`, `hkdf`, `argon2`                   | HMAC and key derivation                        |
+| `aes`, `cbc`, `ctr`, `cfb-mode`, `ofb`, `ecb`, `ghash`         | AES cipher modes and GCM                       |
+| `chacha20`, `chacha20poly1305`, `poly1305`                     | ChaCha20-Poly1305                              |
+| `rsa`, `p256`, `p384`, `p521`, `ed25519-dalek`, `x25519-dalek` | Asymmetric keys, signatures and key agreement  |
+| `x509-cert`                                                    | X.509 certificate parsing                      |
+| `num-bigint`                                                   | Prime generation and testing                   |
+| `subtle`                                                       | Constant-time comparison                       |
+| `zeroize`                                                      | Clearing native secret buffers                 |
+| `uuid`                                                         | UUID formatting, without its RNG features      |
+| `base64`                                                       | JWK encoding, the version `tuki-encoding` uses |
 
 The RustCrypto crates share one `digest` version. `uuid` is used only to set version bits
 and format text, because `Uuid::new_v4()` panics when the RNG fails.
 
 ## Not implemented
 
-- Node streams. `Hash` and `Hmac` have no `Transform` stream methods such as `write()`,
-  `end()`, `pipe()`, or `read()`.
+- Node streams. `Hash`, `Hmac`, `Cipheriv`, and `Decipheriv` have no complete `Transform`
+  stream methods such as `pipe()` or `read()`, though cipher objects provide `update()` and
+  `final()`.
 - Calling `Hash` or `Hmac` without `new`, which Node deprecates.
 - Passing a `KeyObject` or `CryptoKey` to `createHmac()`.
 - Extendable-output digests and `outputLength` values other than the digest size.
 - SHA-224, SHA-3, BLAKE2, RIPEMD, and other OpenSSL digests.
-- Algorithms and Node-specific APIs outside the supported operations listed above, including ECDH, X25519 and Diffie-Hellman.
+- Finite-field Diffie-Hellman (`createDiffieHellman`, `getDiffieHellman`, and their
+  classes), which throw `ERR_NOT_IMPLEMENTED`. Tuki has no constant-time finite-field
+  modular exponentiation matching OpenSSL's validation and side-channel behavior.
+- Ciphers outside the 19 AES and ChaCha20-Poly1305 names listed above, including CCM, OCB,
+  CTS, SIV, XTS, wrap modes, DES, ARIA, Camellia, SM4, and plain ChaCha20.
+- X.509 certificate creation, CSRs, SPKAC (`Certificate`), and certificate stores or
+  issuer chain lookup. `X509Certificate` parses and verifies individual certificates.
+- PKCS#12 parsing (`parsePKCS12`), provider MACs (`createMac`, `getMacs`), KEM
+  encapsulation (`encapsulate`, `decapsulate`), and custom engines (`setEngine`).
 - Web Crypto algorithms other than those listed above, including AES-CBC, AES-CTR, AES-KW,
   RSA and elliptic curves, and `wrapKey` and `unwrapKey`. These validate arguments and
   reject with `NotSupportedError`.
-- `spki` and `pkcs8` key formats.
-- FIPS mode, engines, and secure heap APIs.
+- FIPS mode, secure heap behavior, and OpenSSL-specific constants such as `SSL_OP_*`,
+  `ENGINE_METHOD_*`, `OPENSSL_VERSION_NUMBER`, and the default cipher lists.
 
 ## Testing
 
 Standalone tests in `tests/node/crypto` and `tests/web/crypto` cover published
-vectors (FIPS 180, RFC 1321, RFC 2202, RFC 4231, RFC 6070, and RFC 7914), validation,
-key handling, and modified intrinsics. Rust tests retain extension selection,
-cancellation, independent runtimes, module declaration, and native primitive checks.
+vectors (FIPS 180, RFC 1321, RFC 2202, RFC 4231, RFC 6070, RFC 7914, and Node cipher and
+Argon2 vectors), validation, key handling, X.509 parsing, ciphers, key agreement, and
+modified intrinsics. Rust tests retain extension selection, cancellation, independent
+runtimes, module declaration, and native primitive checks.
 
 The differential fixture `tests/differential/fixtures/crypto/main.mjs` compares
 deterministic results and errors with Node.js 24.22.1:

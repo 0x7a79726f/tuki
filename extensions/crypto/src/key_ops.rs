@@ -8,7 +8,8 @@ use tuki_core::values::{
 };
 
 use crate::asymmetric::{
-    self, Curve, Encoding, EncryptionPadding, Jwk, Key, SaltLength, SignaturePadding,
+    self, Curve, Encoding, EncryptionPadding, Jwk, Key, RawEncryptionPadding, SaltLength,
+    SignaturePadding,
 };
 use crate::digest::Algorithm;
 use crate::jobs;
@@ -324,7 +325,72 @@ pub fn asymmetric_decrypt<'js>(
     Uint8Array::new(ctx, &output)
 }
 
-/// Describes a key pair to generate. `kind` is `rsa`, `ec` or `ed25519`.
+#[op]
+pub fn asymmetric_private_encrypt<'js>(
+    ctx: Ctx<'js>,
+    key: Handle<'js>,
+    data: Uint8Array<'js>,
+    pkcs1: bool,
+) -> Result<Uint8Array<'js>> {
+    let data = copy(&data)?;
+    let padding = if pkcs1 {
+        RawEncryptionPadding::Pkcs1
+    } else {
+        RawEncryptionPadding::None
+    };
+    let output = key
+        .borrow()?
+        .0
+        .private_encrypt(&data, padding)
+        .map_err(key_error)?;
+
+    Uint8Array::new(ctx, &output)
+}
+
+#[op]
+pub fn asymmetric_public_decrypt<'js>(
+    ctx: Ctx<'js>,
+    key: Handle<'js>,
+    data: Uint8Array<'js>,
+    pkcs1: bool,
+) -> Result<Uint8Array<'js>> {
+    let data = copy(&data)?;
+    let padding = if pkcs1 {
+        RawEncryptionPadding::Pkcs1
+    } else {
+        RawEncryptionPadding::None
+    };
+    let output = key
+        .borrow()?
+        .0
+        .public_decrypt(&data, padding)
+        .map_err(key_error)?;
+
+    Uint8Array::new(ctx, &output)
+}
+
+#[op]
+pub fn asymmetric_diffie_hellman<'js>(
+    ctx: Ctx<'js>,
+    private: Handle<'js>,
+    public: Handle<'js>,
+) -> Result<Uint8Array<'js>> {
+    let private = private.borrow()?;
+    let public = public.borrow()?;
+
+    if !private.0.is_private() {
+        return Err(
+            Error::type_error("Invalid key object type public, expected private.")
+                .with_code("ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE"),
+        );
+    }
+
+    let output = private.0.diffie_hellman(&public.0).map_err(key_error)?;
+
+    Uint8Array::new(ctx, &output)
+}
+
+/// Describes a key pair to generate. `kind` is `rsa`, `ec`, `ed25519` or `x25519`.
 fn generate(kind: &str, bits: u32, exponent: &[u8], curve: &str) -> asymmetric::Result<Key> {
     match kind {
         "rsa" => Key::generate_rsa(bits as usize, exponent),
@@ -337,6 +403,7 @@ fn generate(kind: &str, bits: u32, exponent: &[u8], curve: &str) -> asymmetric::
             Key::generate_ec(curve)
         }
         "ed25519" => Key::generate_ed25519(),
+        "x25519" => Key::generate_x25519(),
         _ => Err(asymmetric::Error {
             code: "ERR_INVALID_ARG_VALUE",
             message: format!("Unsupported key type {kind}"),

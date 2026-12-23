@@ -203,3 +203,111 @@ declare module 'tuki:crypto/ops' {
     export function primeCheckSync(candidate: Uint8Array, checks: number): boolean;
     export function primeCheckAsync(candidate: Uint8Array, checks: number): Promise<boolean>;
 }
+
+declare module 'tuki:crypto/ops' {
+    const cipherBrand: unique symbol;
+    const ecdhBrand: unique symbol;
+    const x509Brand: unique symbol;
+
+    export interface NativeCipher {
+        readonly [cipherBrand]: true;
+    }
+
+    export interface NativeEcdh {
+        readonly [ecdhBrand]: true;
+    }
+
+    export interface NativeX509 {
+        readonly [x509Brand]: true;
+    }
+
+    export function cipherCreate(
+        encrypt: boolean,
+        name: string,
+        key: Uint8Array,
+        iv: Uint8Array | undefined,
+        authTagLength: number,
+    ): NativeCipher;
+    export function cipherUpdate(handle: NativeCipher, data: Uint8Array): Uint8Array;
+    export function cipherFinal(handle: NativeCipher): Uint8Array;
+    export function cipherSetAutoPadding(handle: NativeCipher, autoPadding: boolean): boolean;
+    export function cipherSetAad(handle: NativeCipher, data: Uint8Array): boolean;
+    export function cipherSetAuthTag(handle: NativeCipher, tag: Uint8Array): boolean;
+    export function cipherGetAuthTag(handle: NativeCipher): Uint8Array;
+
+    export function asymmetricPrivateEncrypt(
+        key: NativeAsymmetricKey,
+        data: Uint8Array,
+        pkcs1: boolean,
+    ): Uint8Array;
+    export function asymmetricPublicDecrypt(
+        key: NativeAsymmetricKey,
+        data: Uint8Array,
+        pkcs1: boolean,
+    ): Uint8Array;
+    export function asymmetricDiffieHellman(
+        privateKey: NativeAsymmetricKey,
+        publicKey: NativeAsymmetricKey,
+    ): Uint8Array;
+
+    export function ecdhCreate(curve: string): NativeEcdh;
+    export function ecdhGenerateKeys(handle: NativeEcdh): void;
+    export function ecdhGetPublicKey(handle: NativeEcdh, format: string): Uint8Array;
+    export function ecdhGetPrivateKey(handle: NativeEcdh): Uint8Array;
+    export function ecdhSetPrivateKey(handle: NativeEcdh, key: Uint8Array): void;
+    export function ecdhSetPublicKey(handle: NativeEcdh, key: Uint8Array): void;
+    export function ecdhComputeSecret(handle: NativeEcdh, key: Uint8Array): Uint8Array;
+    export function ecdhConvertKey(key: Uint8Array, curve: string, format: string): Uint8Array;
+
+    export function x509Parse(data: Uint8Array): NativeX509;
+    export function x509Subject(state: NativeX509): string;
+    export function x509Issuer(state: NativeX509): string;
+    export function x509SubjectAltName(state: NativeX509): string | undefined;
+    export function x509ValidFrom(state: NativeX509): string;
+    export function x509ValidTo(state: NativeX509): string;
+    export function x509ValidFromMs(state: NativeX509): number;
+    export function x509ValidToMs(state: NativeX509): number;
+    export function x509SerialNumber(state: NativeX509): string;
+    export function x509SignatureAlgorithm(state: NativeX509): string;
+    export function x509SignatureAlgorithmOid(state: NativeX509): string;
+    export function x509KeyUsage(state: NativeX509): string[] | undefined;
+    export function x509InfoAccess(state: NativeX509): string[] | undefined;
+    export function x509Ca(state: NativeX509): boolean;
+    export function x509Raw(state: NativeX509): Uint8Array;
+    export function x509Spki(state: NativeX509): Uint8Array;
+    export function x509Tbs(state: NativeX509): Uint8Array;
+    export function x509Signature(state: NativeX509): Uint8Array;
+    export function x509Pem(state: NativeX509): string;
+    export function x509SubjectCn(state: NativeX509): string | undefined;
+    export function x509SanDns(state: NativeX509): string[];
+    export function x509SanEmails(state: NativeX509): string[];
+    export function x509SubjectEmails(state: NativeX509): string[];
+    export function x509Fingerprint(state: NativeX509, algorithm: string): string;
+    export function x509CheckIp(state: NativeX509, ip: string): string | undefined;
+    export function x509CheckIssued(state: NativeX509, other: NativeX509): boolean;
+}
+
+declare module 'tuki:crypto/ops' {
+    export function argon2Sync(
+        algorithm: string,
+        message: Uint8Array,
+        nonce: Uint8Array,
+        secret: Uint8Array,
+        associatedData: Uint8Array,
+        parallelism: number,
+        tagLength: number,
+        memory: number,
+        passes: number,
+    ): Uint8Array;
+    export function argon2Async(
+        algorithm: string,
+        message: Uint8Array,
+        nonce: Uint8Array,
+        secret: Uint8Array,
+        associatedData: Uint8Array,
+        parallelism: number,
+        tagLength: number,
+        memory: number,
+        passes: number,
+    ): Promise<Uint8Array>;
+}

@@ -7,6 +7,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signer as _, Verifier as _};
 use getrandom::SysRng;
 use md5::Md5;
+use rsa::hazmat::{rsa_decrypt_and_check, rsa_encrypt};
 use rsa::pkcs1::{
     DecodeRsaPrivateKey, DecodeRsaPublicKey, EncodeRsaPrivateKey, EncodeRsaPublicKey,
 };
@@ -19,6 +20,7 @@ use rsa::{
 };
 use sha1::Sha1;
 use sha2::{Sha256, Sha384, Sha512};
+use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret as X25519StaticSecret};
 
 use crate::digest::Algorithm;
 
@@ -160,6 +162,8 @@ pub enum Key {
     EcPrivate(EcPrivate),
     Ed25519Public(ed25519_dalek::VerifyingKey),
     Ed25519Private(Box<ed25519_dalek::SigningKey>),
+    X25519Public(X25519PublicKey),
+    X25519Private(Box<X25519StaticSecret>),
 }
 
 /// DER and PEM encodings, named by Node's `type` option.
@@ -203,6 +207,12 @@ pub enum SaltLength {
 pub enum EncryptionPadding {
     Pkcs1,
     Oaep,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RawEncryptionPadding {
+    Pkcs1,
+    None,
 }
 
 /// A JSON Web Key's members, decoded from base64url. Absent members are `None`.
@@ -253,7 +263,10 @@ impl Key {
     pub fn is_private(&self) -> bool {
         matches!(
             self,
-            Self::RsaPrivate(_) | Self::EcPrivate(_) | Self::Ed25519Private(_)
+            Self::RsaPrivate(_)
+                | Self::EcPrivate(_)
+                | Self::Ed25519Private(_)
+                | Self::X25519Private(_)
         )
     }
 
@@ -263,6 +276,7 @@ impl Key {
             Self::RsaPublic(_) | Self::RsaPrivate(_) => "rsa",
             Self::EcPublic(_) | Self::EcPrivate(_) => "ec",
             Self::Ed25519Public(_) | Self::Ed25519Private(_) => "ed25519",
+            Self::X25519Public(_) | Self::X25519Private(_) => "x25519",
         }
     }
 
@@ -311,6 +325,11 @@ impl Key {
             })),
             Self::Ed25519Public(key) => Self::Ed25519Public(*key),
             Self::Ed25519Private(key) => Self::Ed25519Public(key.verifying_key()),
+            Self::X25519Public(key) => Self::X25519Public(*key),
+            Self::X25519Private(key) => {
+                let secret = X25519StaticSecret::from(key.to_bytes());
+                Self::X25519Public(X25519PublicKey::from(&secret))
+            }
         }
     }
 
@@ -331,9 +350,13 @@ impl Key {
             return Ok(Self::EcPublic(EcPublic::P521(key)));
         }
 
-        ed25519_dalek::VerifyingKey::from_public_key_der(der)
-            .map(Self::Ed25519Public)
-            .map_err(|_| Error::unsupported())
+        if let Ok(key) = ed25519_dalek::VerifyingKey::from_public_key_der(der) {
+            return Ok(Self::Ed25519Public(key));
+        }
+
+        parse_x25519_spki(der)
+            .map(Self::X25519Public)
+            .ok_or_else(Error::unsupported)
     }
 
     pub fn from_pkcs8(der: &[u8]) -> Result<Self> {
@@ -353,9 +376,13 @@ impl Key {
             return Ok(Self::EcPrivate(EcPrivate::P521(key)));
         }
 
-        ed25519_dalek::SigningKey::from_pkcs8_der(der)
-            .map(|key| Self::Ed25519Private(Box::new(key)))
-            .map_err(|_| Error::unsupported())
+        if let Ok(key) = ed25519_dalek::SigningKey::from_pkcs8_der(der) {
+            return Ok(Self::Ed25519Private(Box::new(key)));
+        }
+
+        parse_x25519_pkcs8(der)
+            .map(|key| Self::X25519Private(Box::new(key)))
+            .ok_or_else(Error::unsupported)
     }
 
     pub fn from_sec1(der: &[u8]) -> Result<Self> {
@@ -402,10 +429,10 @@ impl Key {
                 "ERR_NOT_IMPLEMENTED",
                 "Encrypted private keys are not supported",
             )),
-            "CERTIFICATE" => Err(Error::new(
-                "ERR_NOT_IMPLEMENTED",
-                "Reading public keys from X.509 certificates is not supported",
-            )),
+            "CERTIFICATE" => {
+                let spki = crate::x509::public_key_spki(&der).ok_or_else(Error::unsupported)?;
+                Self::from_spki(&spki)
+            }
             _ => Err(Error::unsupported()),
         }
     }
@@ -476,6 +503,16 @@ impl Key {
                     .as_bytes()
                     .to_vec()
             }
+            (Self::X25519Public(key), Encoding::Spki) => {
+                let mut der = X25519_SPKI_PREFIX.to_vec();
+                der.extend_from_slice(key.as_bytes());
+                der
+            }
+            (Self::X25519Private(key), Encoding::Pkcs8) => {
+                let mut der = X25519_PKCS8_PREFIX.to_vec();
+                der.extend_from_slice(&key.to_bytes());
+                der
+            }
             _ => return Err(incompatible()),
         };
 
@@ -531,6 +568,20 @@ impl Key {
                 members.push(("crv", "Ed25519".to_owned()));
                 members.push(("x", base64url(key.verifying_key().as_bytes())));
                 members.push(("d", base64url(key.as_bytes())));
+            }
+            Self::X25519Public(key) => {
+                members.push(("kty", "OKP".to_owned()));
+                members.push(("crv", "X25519".to_owned()));
+                members.push(("x", base64url(key.as_bytes())));
+            }
+            Self::X25519Private(key) => {
+                let secret = X25519StaticSecret::from(key.to_bytes());
+                let public = X25519PublicKey::from(&secret);
+
+                members.push(("kty", "OKP".to_owned()));
+                members.push(("crv", "X25519".to_owned()));
+                members.push(("x", base64url(public.as_bytes())));
+                members.push(("d", base64url(&key.to_bytes())));
             }
         }
 
@@ -673,6 +724,199 @@ impl Key {
         result.map_err(|_| Error::new("ERR_OSSL_RSA_OAEP_DECODING_ERROR", "oaep decoding error"))
     }
 
+    /// Raw RSA private-key operation with PKCS#1 v1.5 type 1 padding or no padding.
+    pub fn private_encrypt(&self, data: &[u8], padding: RawEncryptionPadding) -> Result<Vec<u8>> {
+        let Self::RsaPrivate(key) = self else {
+            return Err(Error::new(
+                "ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE",
+                "This operation requires an RSA private key",
+            ));
+        };
+        let k = key.size();
+
+        match padding {
+            RawEncryptionPadding::Pkcs1 => {
+                if k < 11 || data.len() > k - 11 {
+                    return Err(data_too_large());
+                }
+
+                let mut em = vec![0u8; k];
+                em[1] = 1;
+                let start = 2;
+                let end = k - data.len() - 1;
+                em[start..end].fill(0xff);
+                em[end] = 0;
+                em[end + 1..].copy_from_slice(data);
+                let value = boxed_uint(&em, key.n().bits_precision())?;
+                let output = rsa_decrypt_and_check(key.as_ref(), Some(&mut SysRng), &value)
+                    .map_err(|_| data_too_large())?;
+
+                i2osp(&output, k)
+            }
+            RawEncryptionPadding::None => {
+                if data.len() != k {
+                    return Err(if data.len() > k {
+                        data_too_large()
+                    } else {
+                        data_too_small()
+                    });
+                }
+
+                let value = boxed_uint(data, key.n().bits_precision())?;
+                if value >= *key.n().as_ref() {
+                    return Err(data_too_large_for_modulus());
+                }
+
+                let output = rsa_decrypt_and_check(key.as_ref(), Some(&mut SysRng), &value)
+                    .map_err(|_| data_too_large_for_modulus())?;
+
+                i2osp(&output, k)
+            }
+        }
+    }
+
+    /// Raw RSA public-key operation used by `publicDecrypt()`.
+    pub fn public_decrypt(&self, data: &[u8], padding: RawEncryptionPadding) -> Result<Vec<u8>> {
+        let key = self.rsa_public().ok_or_else(rsa_only)?;
+        let k = key.size();
+
+        match padding {
+            RawEncryptionPadding::None => {
+                if data.len() > k {
+                    return Err(data_greater_than_mod_len());
+                }
+
+                let value = boxed_uint(data, key.n().bits_precision())?;
+                if value >= *key.n().as_ref() {
+                    return Err(data_too_large_for_modulus());
+                }
+
+                let output =
+                    rsa_encrypt(key, &value).map_err(|_| Error::failed("RSA operation failed"))?;
+
+                i2osp(&output, k)
+            }
+            RawEncryptionPadding::Pkcs1 => {
+                if data.len() > k {
+                    return Err(data_greater_than_mod_len());
+                }
+
+                let value = boxed_uint(data, key.n().bits_precision())?;
+                if value >= *key.n().as_ref() {
+                    return Err(data_too_large_for_modulus());
+                }
+
+                let output = rsa_encrypt(key, &value).map_err(|_| block_type_not_01())?;
+                let em = i2osp(&output, k)?;
+
+                if em.len() < 2 || em[0] != 0 || em[1] != 1 {
+                    return Err(block_type_not_01());
+                }
+
+                let mut separator = None;
+
+                for (index, byte) in em.iter().enumerate().skip(2) {
+                    if *byte == 0 {
+                        separator = Some(index);
+                        break;
+                    }
+                }
+
+                let Some(index) = separator else {
+                    return Err(invalid_padding());
+                };
+
+                if index < 10 {
+                    return Err(invalid_padding());
+                }
+
+                Ok(em[index + 1..].to_vec())
+            }
+        }
+    }
+
+    /// X25519 or ECDH shared secret between a private key and the other party's public key.
+    pub fn diffie_hellman(&self, other: &Key) -> Result<Vec<u8>> {
+        if self.kind() != other.kind() {
+            return Err(Error::new(
+                "ERR_CRYPTO_INCOMPATIBLE_KEY",
+                format!(
+                    "Incompatible key types for Diffie-Hellman: {} and {}",
+                    self.kind(),
+                    other.kind()
+                ),
+            ));
+        }
+
+        let other_owned;
+        let other = if other.is_private() {
+            other_owned = other.public();
+            &other_owned
+        } else {
+            other
+        };
+
+        match (self, other) {
+            (Self::EcPrivate(EcPrivate::P256(key)), Self::EcPublic(EcPublic::P256(public))) => {
+                let shared = p256::elliptic_curve::ecdh::diffie_hellman(
+                    key.to_nonzero_scalar(),
+                    public.as_affine(),
+                );
+                Ok(shared.raw_secret_bytes().as_slice().to_vec())
+            }
+            (Self::EcPrivate(EcPrivate::P384(key)), Self::EcPublic(EcPublic::P384(public))) => {
+                let shared = p384::elliptic_curve::ecdh::diffie_hellman(
+                    key.to_nonzero_scalar(),
+                    public.as_affine(),
+                );
+                Ok(shared.raw_secret_bytes().as_slice().to_vec())
+            }
+            (Self::EcPrivate(EcPrivate::P521(key)), Self::EcPublic(EcPublic::P521(public))) => {
+                let shared = p521::elliptic_curve::ecdh::diffie_hellman(
+                    key.to_nonzero_scalar(),
+                    public.as_affine(),
+                );
+                Ok(shared.raw_secret_bytes().as_slice().to_vec())
+            }
+            (Self::EcPrivate(_), _) => Err(incompatible_keys(self.kind(), other.kind())),
+            (Self::X25519Private(key), other) => {
+                let public = match other {
+                    Self::X25519Public(public) => *public,
+                    Self::X25519Private(other) => {
+                        let secret = X25519StaticSecret::from(other.to_bytes());
+                        X25519PublicKey::from(&secret)
+                    }
+                    _ => return Err(incompatible_keys(self.kind(), other.kind())),
+                };
+                let secret = X25519StaticSecret::from(key.to_bytes());
+                let shared = secret.diffie_hellman(&public);
+
+                if !shared.was_contributory() {
+                    return Err(Error::new(
+                        "ERR_OSSL_FAILED_DURING_DERIVATION",
+                        "error:1C8000A4:Provider routines::failed during derivation",
+                    ));
+                }
+
+                Ok(shared.to_bytes().to_vec())
+            }
+            _ => Err(Error::new(
+                "ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE",
+                "Invalid key object type",
+            )),
+        }
+    }
+
+    pub fn generate_x25519() -> Result<Self> {
+        let mut seed = zeroize::Zeroizing::new([0u8; 32]);
+
+        getrandom::fill(seed.as_mut()).map_err(|_| Error::failed("Key generation failed"))?;
+
+        Ok(Self::X25519Private(Box::new(X25519StaticSecret::from(
+            *seed,
+        ))))
+    }
+
     pub fn generate_rsa(bits: usize, exponent: &[u8]) -> Result<Self> {
         RsaPrivateKey::new_with_exp(&mut SysRng, bits, uint(exponent))
             .map(|key| Self::RsaPrivate(Box::new(key)))
@@ -725,6 +969,95 @@ impl From<p521::PublicKey> for EcPublic {
     fn from(key: p521::PublicKey) -> Self {
         Self::P521(key)
     }
+}
+
+const X25519_SPKI_PREFIX: [u8; 12] = [
+    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00,
+];
+const X25519_PKCS8_PREFIX: [u8; 16] = [
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20,
+];
+
+fn parse_x25519_spki(der: &[u8]) -> Option<X25519PublicKey> {
+    if der.len() != X25519_SPKI_PREFIX.len() + 32 || !der.starts_with(&X25519_SPKI_PREFIX) {
+        return None;
+    }
+
+    let mut bytes = [0u8; 32];
+    bytes.copy_from_slice(&der[X25519_SPKI_PREFIX.len()..]);
+
+    Some(X25519PublicKey::from(bytes))
+}
+
+fn parse_x25519_pkcs8(der: &[u8]) -> Option<X25519StaticSecret> {
+    if der.len() != X25519_PKCS8_PREFIX.len() + 32 || !der.starts_with(&X25519_PKCS8_PREFIX) {
+        return None;
+    }
+
+    let mut bytes = [0u8; 32];
+    bytes.copy_from_slice(&der[X25519_PKCS8_PREFIX.len()..]);
+
+    Some(X25519StaticSecret::from(bytes))
+}
+
+fn boxed_uint(bytes: &[u8], precision: u32) -> Result<BoxedUint> {
+    BoxedUint::from_be_slice(bytes, precision).map_err(|_| Error::failed("Invalid RSA integer"))
+}
+
+fn i2osp(value: &BoxedUint, len: usize) -> Result<Vec<u8>> {
+    let bytes = value.to_be_bytes_trimmed_vartime();
+
+    if bytes.len() > len {
+        return Err(Error::failed("Invalid RSA integer"));
+    }
+
+    let mut output = vec![0u8; len];
+    output[len - bytes.len()..].copy_from_slice(&bytes);
+
+    Ok(output)
+}
+
+fn data_too_large() -> Error {
+    Error::new(
+        "ERR_OSSL_RSA_DATA_TOO_LARGE_FOR_KEY_SIZE",
+        "data too large for key size",
+    )
+}
+
+fn data_too_small() -> Error {
+    Error::new(
+        "ERR_OSSL_RSA_DATA_TOO_SMALL_FOR_KEY_SIZE",
+        "data too small for key size",
+    )
+}
+
+fn data_greater_than_mod_len() -> Error {
+    Error::new(
+        "ERR_OSSL_RSA_DATA_GREATER_THAN_MOD_LEN",
+        "data greater than mod len",
+    )
+}
+
+fn data_too_large_for_modulus() -> Error {
+    Error::new(
+        "ERR_OSSL_RSA_DATA_TOO_LARGE_FOR_MODULUS",
+        "data too large for modulus",
+    )
+}
+
+fn block_type_not_01() -> Error {
+    Error::new("ERR_OSSL_RSA_BLOCK_TYPE_IS_NOT_01", "block type is not 01")
+}
+
+fn invalid_padding() -> Error {
+    Error::new("ERR_OSSL_RSA_INVALID_PADDING", "invalid padding")
+}
+
+fn incompatible_keys(left: &str, right: &str) -> Error {
+    Error::new(
+        "ERR_CRYPTO_INCOMPATIBLE_KEY",
+        format!("Incompatible key types for Diffie-Hellman: {left} and {right}"),
+    )
 }
 
 fn encode_failed<E>(_: E) -> Error {
@@ -827,6 +1160,25 @@ fn ec_from_jwk(jwk: &Jwk) -> Result<Key> {
 
 fn okp_from_jwk(jwk: &Jwk) -> Result<Key> {
     let invalid = || Error::invalid_jwk("OKP");
+
+    if jwk.crv == "X25519" {
+        if let Some(d) = jwk.d.as_deref() {
+            let bytes: [u8; 32] = d.try_into().map_err(|_| invalid())?;
+
+            return Ok(Key::X25519Private(Box::new(X25519StaticSecret::from(
+                bytes,
+            ))));
+        }
+
+        let bytes: [u8; 32] = jwk
+            .x
+            .as_deref()
+            .ok_or_else(invalid)?
+            .try_into()
+            .map_err(|_| invalid())?;
+
+        return Ok(Key::X25519Public(X25519PublicKey::from(bytes)));
+    }
 
     if jwk.crv != "Ed25519" {
         return Err(Error::new(

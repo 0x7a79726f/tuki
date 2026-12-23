@@ -8,16 +8,16 @@ use ghash::GHash;
 use ghash::universal_hash::UniversalHash;
 use zeroize::Zeroizing;
 
-const BLOCK: usize = 16;
+pub(crate) const BLOCK: usize = 16;
 
-enum Cipher {
+pub(crate) enum Cipher {
     Aes128(Aes128),
     Aes192(Aes192),
     Aes256(Aes256),
 }
 
 impl Cipher {
-    fn new(key: &[u8]) -> Result<Self, String> {
+    pub(crate) fn new(key: &[u8]) -> Result<Self, String> {
         let invalid = |_| "Invalid AES key length".to_owned();
 
         match key.len() {
@@ -34,7 +34,7 @@ impl Cipher {
         }
     }
 
-    fn encrypt(&self, block: &mut [u8; BLOCK]) {
+    pub(crate) fn encrypt(&self, block: &mut [u8; BLOCK]) {
         let block = block.into();
 
         match self {
@@ -130,7 +130,7 @@ impl Gcm {
 }
 
 /// The largest plaintext SP 800-38D allows, 2^39 - 256 bits.
-const MAX_PLAINTEXT: u64 = ((1 << 39) - 256) / 8;
+pub(crate) const MAX_PLAINTEXT: u64 = ((1 << 39) - 256) / 8;
 
 /// Returns the ciphertext followed by a `tag_len`-byte tag.
 pub fn encrypt(
@@ -170,6 +170,10 @@ pub fn decrypt(
     let Some(ciphertext_len) = data.len().checked_sub(tag_len) else {
         return Err("The data is shorter than the AES-GCM tag".into());
     };
+
+    if ciphertext_len as u64 > MAX_PLAINTEXT {
+        return Err("The plaintext is too long for AES-GCM".into());
+    }
 
     let gcm = Gcm::new(key, iv)?;
     let (ciphertext, tag) = data.split_at(ciphertext_len);
