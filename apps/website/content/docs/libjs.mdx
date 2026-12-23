@@ -24,9 +24,10 @@ archives are SHA-256 verified and cached under `$CARGO_HOME/libjs-cache` (or
 `LIBJS_OFFLINE=1` prevents archive downloads, provided the cache is populated.
 Cargo's own offline mode also requires its Rust dependencies to be cached.
 
-When the pinned `libjs-sys` commit has no published archive for your target, use the
+When the pinned `libjs-sys` release has no published archive for your target, use the
 source build below and install its native toolchain. CI selects that mode through the
-setup action maintained in `libjs-sys`.
+setup action maintained in `libjs-sys`. External consumers should install the engine
+with `cargo add libjs-sys` once that crates.io release is published.
 
 ## Building native dependencies from source
 
@@ -81,6 +82,8 @@ workspaces need no Ladybird checkout or Cargo patch table. Supply the Rust toolc
 and platform linker described above. On Windows, reserve an 8 MiB executable stack
 with `-C link-arg=/STACK:8388608`. Set `[profile.dev.package.flapc]` and
 `[profile.release.package.flapc]` to `opt-level = 3` for faster interpreter generation.
+Registry builds of `libjs-sys` use the namespaced package `libjs-sys-flapc` for that
+profile setting.
 
 ## Version reporting
 
