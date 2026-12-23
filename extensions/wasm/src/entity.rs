@@ -5,8 +5,8 @@
 //! is collectible, unlike independent persistent roots.
 
 use crate::agent::vm;
-use libjs_rust::api::{self, DeferGc, Gc, NativeFunction, Trace, Visitor};
-use libwasm_engine::runtime::{ExternValue, InstanceAddress, heap};
+use libjs_sys::libjs_rust::api::{self, DeferGc, Gc, NativeFunction, Trace, Visitor};
+use libjs_sys::libwasm_engine::runtime::{ExternValue, InstanceAddress, heap};
 use std::{ffi::c_void, ptr::NonNull};
 use tuki_core::values::{Ctx, Error, Result, Value, engine};
 

@@ -7,8 +7,8 @@
 
 use std::{ffi::c_void, ptr::NonNull};
 
-use ak::Utf16String;
-use libjs_rust::api::{
+use libjs_sys::ak::Utf16String;
+use libjs_sys::libjs_rust::api::{
     self, Gc, ImportedModulePayload, ImportedModuleReferrer, MarkedVec, Module, ModuleRequest,
     PropertyKey, ScriptOrModule, SourceTextModule, Utf16View, Vm, finish_loading_imported_module,
 };

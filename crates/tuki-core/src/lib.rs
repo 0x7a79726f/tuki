@@ -1,9 +1,9 @@
 extern crate self as tuki_core;
 
 // These crates provide symbols that LibJS links against without naming them in Rust.
-use libgc_rust as _;
-use libtextcodec_rust as _;
-use libunicode_rust as _;
+use libjs_sys::libgc_rust as _;
+use libjs_sys::libtextcodec_rust as _;
+use libjs_sys::libunicode_rust as _;
 
 pub use tuki_macros::{builtin_modules, extension, generate_ops_module, op};
 

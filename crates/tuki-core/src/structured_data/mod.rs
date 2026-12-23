@@ -24,8 +24,8 @@ mod shared;
 
 use std::collections::HashMap;
 
-use ak::Utf16String;
-use libjs_rust::api::{
+use libjs_sys::ak::Utf16String;
+use libjs_sys::libjs_rust::api::{
     self, Array, ArrayBuffer, ArrayBufferOrder, ArrayBufferShared, BigIntObject, BooleanObject,
     ByteLength, DataBlock, DataBlockStorage, DataView, Date, ErrorKind, ErrorType,
     ExternalPrimitiveStorage, ForeignCellSlot, GC_PRIMITIVE_STORAGE_NULL_HANDLE, Gc, Map,

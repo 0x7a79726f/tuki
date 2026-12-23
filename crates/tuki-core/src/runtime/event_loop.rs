@@ -12,7 +12,9 @@ use std::{
     time::Duration,
 };
 
-use libjs_rust::api::{self, AsyncWaitHostHooks, AsyncWaitQueue, Gc, HeapFunction, Realm, Vm};
+use libjs_sys::libjs_rust::api::{
+    self, AsyncWaitHostHooks, AsyncWaitQueue, Gc, HeapFunction, Realm, Vm,
+};
 use tokio::{
     sync::{Notify, mpsc},
     task::JoinHandle,
@@ -1598,7 +1600,7 @@ mod tests {
         },
     };
 
-    use libjs_rust::api::{
+    use libjs_sys::libjs_rust::api::{
         ImportedModulePayload, ImportedModuleReferrer, ModuleRequest, SourceCode, SourceTextModule,
         Utf16View, finish_loading_imported_module,
     };

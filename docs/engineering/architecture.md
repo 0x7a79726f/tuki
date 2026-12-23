@@ -25,15 +25,19 @@ Do not claim full compatibility when only a subset of an API is implemented.
 
 ## JavaScript engine
 
-LibJS Rust crates come from the pinned Ladybird revision prepared by
-`tools/libjs/prepare_sources.py`, with the tracked Rust-only `fast-native.patch` overlay.
-`libjs-sys` provides matching immutable native archives. Keep the base revision, overlay,
-archive pin and `apps/website/content/docs/libjs.mdx` aligned. Preserve the native C++ ABI
-when updating the overlay. Do not add unrelated engine patches. Native dependency source
-builds remain explicit opt-in.
+`libjs-sys` owns the pinned Ladybird source, Rust overlay, raw FFI, C++ host
+adapter, native archives, ICU, and native build and link configuration. Tuki consumes
+its engine crate re-exports and callback ABI. Update the engine in `libjs-sys`, then
+update Tuki's dependency after the matching native archives pass their platform matrix.
 
-Use only `libjs_rust::api` to embed LibJS. The LibCore event-loop adapter in
-`crates/tuki-core/native` is the only C++ in Tuki. Do not add other C++ engine bindings.
+The workspace pins `libjs-sys` to an exact Git revision. Keep the setup action in
+`.github/actions/libjs` at that same revision. It selects source mode when the pinned
+commit has no native archive for the host, and owns all native tooling and caching.
+For local development, temporarily replace the Git dependency with a sibling path,
+then restore the reviewed Git pin before committing.
+
+Use `libjs_sys::libjs_rust::api` to embed LibJS. Tokio scheduling and runtime lifecycle
+remain in Tuki. Do not add native engine build logic or C++ bindings to this repository.
 Keep engine types behind `tuki_core::values` and core internals. There is one engine: do
 not add a second backend or a generic engine abstraction.
 

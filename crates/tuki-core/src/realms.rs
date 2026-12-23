@@ -5,7 +5,9 @@ use crate::{
     runtime::host::HostState,
     values::{Ctx, Error, Object, Result, Value, utf16},
 };
-use libjs_rust::api::{self, ForeignCellSlot, Gc, NativeFunction, Realm, Script, Trace, Visitor};
+use libjs_sys::libjs_rust::api::{
+    self, ForeignCellSlot, Gc, NativeFunction, Realm, Script, Trace, Visitor,
+};
 
 pub(crate) const SCRIPT_PREFIX: &str = "tuki:vm-script:";
 

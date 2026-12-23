@@ -3,8 +3,8 @@
 
 use std::cell::Cell;
 
-use ak::Utf16FlyString;
-use libjs_rust::api::{self, Gc, Module, SyntheticModule, Trace, Visitor};
+use libjs_sys::ak::Utf16FlyString;
+use libjs_sys::libjs_rust::api::{self, Gc, Module, SyntheticModule, Trace, Visitor};
 
 use super::registry::ModuleRecord;
 

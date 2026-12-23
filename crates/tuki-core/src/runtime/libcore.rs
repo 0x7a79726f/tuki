@@ -1,7 +1,7 @@
 //! Services LibCore's event loop from Tuki's Tokio event loop.
 //!
 //! LibGC schedules collector maintenance, such as idle sweeping, through LibCore timers
-//! and deferred calls. `native/core_tokio.cpp` installs a LibCore event loop
+//! and deferred calls. The host adapter in `libjs-sys` installs a LibCore event loop
 //! implementation that forwards timer registrations here and wakes this thread when
 //! another thread posts an event. Tuki's event loop dispatches that work between host
 //! tasks and while it waits. LibCore work never keeps a runtime alive on its own.
@@ -24,21 +24,7 @@ use tokio::{sync::Notify, time::Instant};
 
 use crate::error::TukiError;
 
-#[repr(C)]
-struct Callbacks {
-    schedule: extern "C" fn(*mut c_void, isize, u64, bool),
-    cancel: extern "C" fn(*mut c_void, isize),
-    wake: extern "C" fn(*mut c_void),
-    unsupported: extern "C" fn(*mut c_void, u32),
-}
-
-unsafe extern "C" {
-    fn tuki_core_attach(callbacks: Callbacks, context: *mut c_void, wake: *mut c_void) -> bool;
-    fn tuki_core_detach();
-    fn tuki_core_fire_timer(id: isize) -> bool;
-    fn tuki_core_dispatch_events() -> usize;
-    fn tuki_core_has_events() -> bool;
-}
+use libjs_sys::ffi::{self, Callbacks};
 
 // Timers fired per dispatch. Bounds the time LibCore work takes from host tasks.
 const TIMER_BATCH: usize = 64;
@@ -188,7 +174,7 @@ impl Adapter {
         // SAFETY: The state box and the Notify inside the Arc keep their addresses until
         // Drop detaches the bridge, and the adapter cannot leave this thread.
         let attached = unsafe {
-            tuki_core_attach(
+            ffi::tuki_core_attach(
                 callbacks,
                 (&raw mut *state).cast(),
                 Arc::as_ptr(&notify).cast_mut().cast(),
@@ -227,13 +213,13 @@ impl Adapter {
 
             // SAFETY: Called on the owning thread with no Rust borrow held. The bridge
             // checks the receiver's weak reference and timer generation.
-            if unsafe { tuki_core_fire_timer(id) } {
+            if unsafe { ffi::tuki_core_fire_timer(id) } {
                 dispatched += 1;
             }
         }
 
         // SAFETY: The queue belongs to this thread, and no Rust borrow is held.
-        dispatched += unsafe { tuki_core_dispatch_events() };
+        dispatched += unsafe { ffi::tuki_core_dispatch_events() };
 
         Ok(dispatched)
     }
@@ -247,7 +233,7 @@ impl Adapter {
         notified.as_mut().enable();
 
         // SAFETY: Reading the queue state runs no callbacks.
-        if unsafe { tuki_core_has_events() } {
+        if unsafe { ffi::tuki_core_has_events() } {
             return;
         }
 
@@ -270,6 +256,6 @@ impl Drop for Adapter {
         // SAFETY: Runtimes hold the adapter until their VMs are destroyed, so no LibGC
         // receiver remains. Detach cancels timers and revokes cross-thread posting before
         // the callback contexts are freed.
-        unsafe { tuki_core_detach() };
+        unsafe { ffi::tuki_core_detach() };
     }
 }

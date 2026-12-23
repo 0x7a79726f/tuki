@@ -16,7 +16,7 @@ use base64::{
     Engine,
     engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
 };
-use libjs_rust::api::{self, ErrorDataCell, Gc};
+use libjs_sys::libjs_rust::api::{self, ErrorDataCell, Gc};
 use oxc_sourcemap::SourceMap;
 use tuki_url_native::Url;
 

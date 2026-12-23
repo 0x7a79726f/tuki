@@ -5,12 +5,11 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-patterns = ["dep:libregex_rust", "dep:libregex_compiler"]
+patterns = ["dep:libjs-sys", "libjs-sys/regex"]
 
 [dependencies]
+libjs-sys = { workspace = true, optional = true }
 ada-url = { version = "=4.0.0", default-features = false, features = ["std"] }
-libregex_rust = { workspace = true, optional = true }
-libregex_compiler = { workspace = true, optional = true }
 
 [build-dependencies]
 cc = "1.13.0"
@@ -18,5 +17,4 @@ serde_json = "1"
 sha2 = "0.10.9"
 
 [dev-dependencies]
-libjs-sys = { workspace = true, features = ["link"] }
-libunicode_rust.workspace = true
+libjs-sys = { workspace = true, features = ["link", "unicode"] }

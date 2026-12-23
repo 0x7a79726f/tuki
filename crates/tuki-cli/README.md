@@ -7,7 +7,6 @@ The standalone `tuki` executable. It uses the standard runtime, creates a curren
 From the repository root, after preparing the [native build prerequisites](../../apps/website/content/docs/libjs.mdx):
 
 ```sh
-python3 tools/libjs/prepare_sources.py
 cargo build --release --locked -p tuki-cli
 ./target/release/tuki example.ts arg1 arg2
 ```

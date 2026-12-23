@@ -15,7 +15,7 @@
 //! }
 //! ```
 
-use libjs_rust::api::{self, Vm};
+use libjs_sys::libjs_rust::api::{self, Vm};
 
 use super::{Arguments, Result, Value};
 

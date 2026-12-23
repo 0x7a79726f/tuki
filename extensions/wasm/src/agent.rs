@@ -9,8 +9,8 @@ use std::{
     sync::Arc,
 };
 
-use libjs_rust::api::{self, ArrayBuffer, GcWeak, Vm};
-use libwasm_engine::runtime::{MemoryAddress, Store, Trap};
+use libjs_sys::libjs_rust::api::{self, ArrayBuffer, GcWeak, Vm};
+use libjs_sys::libwasm_engine::runtime::{MemoryAddress, Store, Trap};
 use tokio::sync::Semaphore;
 use tuki_core::{
     state,
@@ -172,7 +172,7 @@ pub(crate) fn cache_buffer(
     vm: &Vm,
     buffers: &Buffers,
     memory: MemoryAddress,
-    buffer: libjs_rust::api::Gc<ArrayBuffer>,
+    buffer: libjs_sys::libjs_rust::api::Gc<ArrayBuffer>,
 ) {
     let mut buffers = buffers.borrow_mut();
     if buffers.len() == buffers.capacity() {

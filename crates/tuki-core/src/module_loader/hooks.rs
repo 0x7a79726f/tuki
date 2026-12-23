@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 
-use libjs_rust::api::{Gc, Module};
+use libjs_sys::libjs_rust::api::{Gc, Module};
 
 use super::{
     identity, loader,

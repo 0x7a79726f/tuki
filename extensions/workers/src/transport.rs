@@ -1,6 +1,6 @@
 //! Native worker ownership and message queues. Only owned serialization records, and
 //! the shared memory they name, cross OS threads; VM-local handles stay on the owner thread.
-use libjs_rust::api;
+use libjs_sys::libjs_rust::api;
 use std::{
     any::Any,
     collections::{HashMap, HashSet, VecDeque},

@@ -11,7 +11,7 @@ use std::{
     rc::Rc,
 };
 
-use libjs_rust::api::{Gc, Module, Script};
+use libjs_sys::libjs_rust::api::{Gc, Module, Script};
 
 use super::{
     analysis::{MediaType, ModuleFormat},

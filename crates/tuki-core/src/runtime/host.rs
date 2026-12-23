@@ -16,7 +16,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use libjs_rust::api::{
+use libjs_sys::libjs_rust::api::{
     self, CellRoot, EmbedderCell, EmbedderClass, EmbedderValue, ForeignCellSlot, FunctionObject,
     Gc, GcRefCell, HeapFunction, JobCallback, Module, Object, Promise, Realm, RejectionOperation,
     ThrowCompletionOr, Trace, Visitor, Vm, WeakMap,

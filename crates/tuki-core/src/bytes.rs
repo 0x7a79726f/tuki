@@ -1,4 +1,4 @@
-use libjs_rust::api::{ArrayBuffer, DataBlock, Gc};
+use libjs_sys::libjs_rust::api::{ArrayBuffer, DataBlock, Gc};
 
 use crate::values::{Ctx, Error, FromJs, IntoJs, Result, Uint8Array, Value};
 

@@ -4,7 +4,7 @@ use std::{
     marker::PhantomData,
 };
 
-use libjs_rust::api::{self, Gc, NativeFunction, Trace, Visitor};
+use libjs_sys::libjs_rust::api::{self, Gc, NativeFunction, Trace, Visitor};
 
 use super::persistent::RootedValue;
 use super::{Ctx, Error, FromJs, Result, Value};

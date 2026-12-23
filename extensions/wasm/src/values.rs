@@ -4,8 +4,8 @@ use crate::{
     agent::{ActiveStore, vm},
     entity::{self, Entity},
 };
-use libjs_rust::api::{self, BigInt, Gc, Vm};
-use libwasm_engine::{
+use libjs_sys::libjs_rust::api::{self, BigInt, Gc, Vm};
+use libjs_sys::libwasm_engine::{
     runtime::{
         self, ExternValue, HostFunction, HostOutcome, MarkedValues, Store, Trap, Value as WasmValue,
     },

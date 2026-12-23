@@ -245,7 +245,12 @@ pub fn capture_async_context(ctx: Ctx<'_>) -> Result<AsyncContextSnapshot> {
     let host = crate::runtime::host::HostState::get(ctx.vm())?;
     let value = host.async_context.get().map_or_else(
         || ctx.undefined(),
-        |object| crate::values::Value::from_raw(ctx, libjs_rust::api::Value::from_object(object)),
+        |object| {
+            crate::values::Value::from_raw(
+                ctx,
+                libjs_sys::libjs_rust::api::Value::from_object(object),
+            )
+        },
     );
     Ok(AsyncContextSnapshot(crate::values::Persistent::save(value)))
 }

@@ -6,7 +6,7 @@
 
 use std::{any::Any, rc::Rc, sync::Arc};
 
-use libjs_rust::api::{ArrayBuffer, Gc, SharedBackingStore};
+use libjs_sys::libjs_rust::api::{ArrayBuffer, Gc, SharedBackingStore};
 
 use crate::values::{Ctx, Error, Object, Result, Value};
 
@@ -169,7 +169,7 @@ impl Transferable {
 /// The state that a SharedArrayBuffer shares with another runtime, if it can be shared.
 pub(super) fn share_buffer(ctx: Ctx<'_>, buffer: Gc<ArrayBuffer>) -> Result<Option<Carried>> {
     let store = buffer.with_data_block(|block| match &block.byte_buffer {
-        libjs_rust::api::DataBlockStorage::Shared(store) => Some(Arc::clone(store)),
+        libjs_sys::libjs_rust::api::DataBlockStorage::Shared(store) => Some(Arc::clone(store)),
         _ => None,
     });
 

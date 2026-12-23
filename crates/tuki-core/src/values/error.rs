@@ -1,6 +1,6 @@
 use std::fmt;
 
-use libjs_rust::api::{self, ErrorKind, Throw};
+use libjs_sys::libjs_rust::api::{self, ErrorKind, Throw};
 
 use super::{Ctx, Value, persistent::RootedValue, utf16};
 

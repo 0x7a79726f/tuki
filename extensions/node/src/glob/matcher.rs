@@ -3,8 +3,8 @@
 
 use std::collections::HashSet;
 
-use libregex_compiler::ast::Flags;
-use libregex_rust::{regex::Regex, vm::VmResult};
+use libjs_sys::libregex_compiler::ast::Flags;
+use libjs_sys::libregex_rust::{regex::Regex, vm::VmResult};
 
 use super::{
     GlobError, MAX_PATTERN_LENGTH, Units,

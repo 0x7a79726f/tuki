@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use libjs_rust::api::{CellRoot, OwnedExecutionContext, Realm, Vm};
+use libjs_sys::libjs_rust::api::{CellRoot, OwnedExecutionContext, Realm, Vm};
 
 use super::{host::HostState, libcore::Adapter};
 use crate::{error::TukiError, values::Ctx};

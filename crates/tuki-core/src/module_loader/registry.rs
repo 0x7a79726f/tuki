@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use libjs_rust::api::{Gc, Module};
+use libjs_sys::libjs_rust::api::{Gc, Module};
 
 use crate::values::{Ctx, Result, persistent::ModuleRoot};
 

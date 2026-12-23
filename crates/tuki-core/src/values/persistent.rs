@@ -3,7 +3,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use libjs_rust::api::{self, CellHeader, CellRoot, Gc, GcWeak, Module};
+use libjs_sys::libjs_rust::api::{self, CellHeader, CellRoot, Gc, GcWeak, Module};
 use rustc_hash::FxHashMap;
 
 use super::{Ctx, Error, FromJs, Result, Value};

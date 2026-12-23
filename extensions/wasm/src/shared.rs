@@ -4,11 +4,11 @@
 
 use std::{ptr::NonNull, sync::Arc};
 
-use libjs_rust::api::{
+use libjs_sys::libjs_rust::api::{
     self, ArrayBuffer, ArrayBufferShared, DataBlock, DataBlockStorage, DeferGc,
     ExternalPrimitiveStorage, ForeignCellSlot, Gc, IntegrityLevel, Must,
 };
-use libwasm_engine::{
+use libjs_sys::libwasm_engine::{
     Module,
     runtime::{ExternValue, MemoryAddress, memory::SharedMemory},
 };

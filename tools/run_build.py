@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one incremental build with four jobs and a system memory cutoff.
 
-Usage: python tools/libjs/run_build.py cargo check --workspace
+Usage: python tools/run_build.py cargo check --workspace
 On Windows the supervisor and all descendants belong to a kill-on-close Job Object.
 Cancellation uses that job, never taskkill or a subprocess tree walk.
 """
@@ -88,7 +88,7 @@ def main(repository=None):
     command = sys.argv[1:]
     if not command:
         raise SystemExit(__doc__)
-    repository = repository or Path(__file__).resolve().parents[2]
+    repository = repository or Path(__file__).resolve().parents[1]
     target = repository / "target"
     target.mkdir(exist_ok=True)
     # OS locks release even after a crash. Never delete artifacts or trust a stale PID.

@@ -10,7 +10,7 @@ tools/*-probe
 # Package fixtures are source, independent of installed npm smoke dependencies.
 !tests/modules/**/fixtures/**/node_modules/
 !tests/differential/fixtures/**/node_modules/
-# Pinned LibJS sources fetched by tools/libjs/bootstrap.py.
+# Historical engine checkouts are not part of the runtime build.
 /third_party/
 # This resolver fixture is an npm package named target, not Cargo output.
 !tests/modules/packages/fixtures/package-failures-retain-node-error-codes/node_modules/target/

@@ -1,6 +1,6 @@
 //! JSON is parsed as data and exported through a synthetic module, never evaluated as source.
 
-use libjs_rust::api::{self, Gc, JSONObject, Module};
+use libjs_sys::libjs_rust::api::{self, Gc, JSONObject, Module};
 
 use super::synthetic;
 use crate::{

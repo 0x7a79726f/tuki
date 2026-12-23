@@ -44,8 +44,6 @@ jobs:
           standalone: true
           cache: true
       - run: pnpm install --frozen-lockfile
-      - name: Prepare engine manifests for Cargo formatting
-        run: python tools/libjs/prepare_sources.py
       - if: ${{ !cancelled() }}
         run: tuki run typecheck
       # The harness self-tests require real Node.js as an independent reference.
@@ -60,7 +58,7 @@ jobs:
         run: pnpm --dir apps/website schemas:check
       - if: ${{ !cancelled() }}
         run: |
-          python3 -m unittest discover -s tools/libjs -p 'test_*.py'
+          python3 -m unittest discover -s tools -p 'test_run_build.py'
           python3 -m unittest discover -s tests/compatibility -p 'test_wpt_tools.py'
       - uses: ./.github/actions/libjs
         if: ${{ !cancelled() }}
@@ -115,28 +113,6 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: cargo check --workspace ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
-      # A standalone engine build has no native archive to provide AK's math symbols. Compile them
-      # from the LLVM libc headers that the engine pins. Run outside the repository because its
-      # Cargo config sets LADYBIRD_LINKS_AK, which skips that compilation.
-      # Windows would also need the rest of AK's C++ to link. The workspace tests still run
-      # JIT-compiled native calls there.
-      - name: Typed native call code generation
-        if: matrix.os != 'windows-2025'
-        run: |
-          port=third_party/ladybird/Meta/CMake/vcpkg/overlay-ports/llvm-libc
-          revision=$(jq -r '."version-string"' "$port/vcpkg.json")
-          llvm="$RUNNER_TEMP/llvm"
-          git init --quiet "$llvm"
-          git -C "$llvm" remote add origin https://github.com/llvm/llvm-project
-          git -C "$llvm" sparse-checkout set libc
-          git -C "$llvm" fetch --quiet --depth=1 --filter=blob:none origin "$revision"
-          git -C "$llvm" checkout --quiet FETCH_HEAD
-          workspace="$PWD"
-          cd "$RUNNER_TEMP"
-          LLVM_LIBC_INCLUDE_DIR="$llvm/libc" cargo test \
-            --manifest-path "$workspace/third_party/ladybird/Cargo.toml" \
-            -p libjs_jit --lib fast_native_calls ${{ env.PROFILE_FLAG }} \
-            --target-dir "$workspace/target"
       - run: cargo test --workspace --no-fail-fast ${{ env.PROFILE_FLAG }} ${{ env.FEATURE_FLAG }}
         shell: bash
       - name: Typed native calls without JIT
@@ -280,6 +256,4 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.0
-      - name: Prepare the engine manifests referenced by Cargo
-        run: python tools/libjs/prepare_sources.py
       - run: cargo metadata --locked --format-version 1 > /dev/null

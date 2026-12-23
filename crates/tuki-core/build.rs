@@ -1,8 +1,5 @@
-mod libjs_link;
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     emit_release_version()?;
-    libjs_link::link_native_libraries()?;
     tuki_transpiler::build::emit_commit_hash()?;
     emit_dependency_versions()?;
     tuki_transpiler::build::compile_directory("src/js")

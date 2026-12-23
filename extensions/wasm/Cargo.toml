@@ -5,9 +5,8 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+libjs-sys = { workspace = true, features = ["wasm"] }
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
-libjs_rust.workspace = true
-libwasm_engine = { workspace = true, features = ["libgc"] }
 tokio = { workspace = true, features = ["rt", "sync"] }
 
 [build-dependencies]

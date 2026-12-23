@@ -1,4 +1,4 @@
-use libjs_rust::api::{
+use libjs_sys::libjs_rust::api::{
     self, Gc, NativeFunction, PropertyKey, ThrowCompletionOr, Trace, Visitor, Vm,
 };
 

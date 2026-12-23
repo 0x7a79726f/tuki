@@ -55,6 +55,7 @@ dependencies = [
 [[package]]
 name = "ak"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "cc",
  "ladybird_build_support",
@@ -891,6 +892,7 @@ checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 [[package]]
 name = "flapc"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "smallvec",
 ]
@@ -1630,6 +1632,7 @@ dependencies = [
 [[package]]
 name = "ladybird_build_support"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "cbindgen",
 ]
@@ -1649,6 +1652,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 [[package]]
 name = "libcompress_rust"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "brotli",
  "flate2",
@@ -1657,6 +1661,7 @@ dependencies = [
 [[package]]
 name = "libcore_rust"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 
 [[package]]
 name = "libffi"
@@ -1680,6 +1685,7 @@ dependencies = [
 [[package]]
 name = "libgc_api"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "libgc_api_macros",
@@ -1688,6 +1694,7 @@ dependencies = [
 [[package]]
 name = "libgc_api_macros"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1697,6 +1704,7 @@ dependencies = [
 [[package]]
 name = "libgc_rust"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "crossbeam-deque",
@@ -1708,12 +1716,19 @@ dependencies = [
 
 [[package]]
 name = "libjs-sys"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "887b028abf96205af5608cd3cda03e26564c1c172cc2381a8b58d791e4be357e"
+version = "0.1.2"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
+ "ak",
  "flate2",
  "fs2",
+ "libgc_rust",
+ "libjs_rust",
+ "libregex_compiler",
+ "libregex_rust",
+ "libtextcodec_rust",
+ "libunicode_rust",
+ "libwasm_engine",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -1726,10 +1741,12 @@ dependencies = [
 [[package]]
 name = "libjs_abi"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 
 [[package]]
 name = "libjs_jit"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "fARM64",
@@ -1741,6 +1758,7 @@ dependencies = [
 [[package]]
 name = "libjs_parser"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "libunicode_rust",
@@ -1749,6 +1767,7 @@ dependencies = [
 [[package]]
 name = "libjs_runtime_macros"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1758,6 +1777,7 @@ dependencies = [
 [[package]]
 name = "libjs_rust"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "cc",
@@ -1806,6 +1826,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 [[package]]
 name = "libregex_compiler"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "libunicode_rust",
@@ -1814,6 +1835,7 @@ dependencies = [
 [[package]]
 name = "libregex_rust"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "ladybird_build_support",
@@ -1853,6 +1875,7 @@ dependencies = [
 [[package]]
 name = "libtextcodec_rust"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "encoding_rs",
@@ -1863,6 +1886,7 @@ dependencies = [
 [[package]]
 name = "libunicode_rust"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "calendrical_calculations",
@@ -1874,6 +1898,7 @@ dependencies = [
 [[package]]
 name = "libwasm_engine"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "cc",
@@ -1890,6 +1915,7 @@ dependencies = [
 [[package]]
 name = "libwasm_jit"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 dependencies = [
  "ak",
  "fARM64",
@@ -1901,6 +1927,7 @@ dependencies = [
 [[package]]
 name = "libwasm_module"
 version = "0.1.0"
+source = "git+https://github.com/tukijs/libjs-sys?rev=ffe7717c72bdfcb29982c93467036bbc6abb8b7f#ffe7717c72bdfcb29982c93467036bbc6abb8b7f"
 
 [[package]]
 name = "link_args"
@@ -3949,16 +3976,10 @@ dependencies = [
 name = "tuki-core"
 version = "0.1.0"
 dependencies = [
- "ak",
  "base64 0.23.1",
- "cc",
  "http",
  "libc",
- "libgc_rust",
  "libjs-sys",
- "libjs_rust",
- "libtextcodec_rust",
- "libunicode_rust",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
@@ -3988,7 +4009,7 @@ dependencies = [
  "ghash",
  "hkdf",
  "hmac",
- "libjs_rust",
+ "libjs-sys",
  "md-5",
  "num-bigint",
  "p256",
@@ -4107,9 +4128,8 @@ dependencies = [
  "idna",
  "libc",
  "libffi",
+ "libjs-sys",
  "libloading",
- "libregex_compiler",
- "libregex_rust",
  "libsqlite3-sys",
  "serde_json",
  "socket2",
@@ -4260,9 +4280,6 @@ dependencies = [
  "ada-url",
  "cc",
  "libjs-sys",
- "libregex_compiler",
- "libregex_rust",
- "libunicode_rust",
  "serde_json",
  "sha2 0.10.9",
 ]
@@ -4271,8 +4288,7 @@ dependencies = [
 name = "tuki-wasm"
 version = "0.1.0"
 dependencies = [
- "libjs_rust",
- "libwasm_engine",
+ "libjs-sys",
  "tokio",
  "tuki-core",
  "tuki-transpiler",
@@ -4290,7 +4306,7 @@ dependencies = [
 name = "tuki-workers"
 version = "0.1.0"
 dependencies = [
- "libjs_rust",
+ "libjs-sys",
  "tokio",
  "tuki-core",
  "tuki-transpiler",

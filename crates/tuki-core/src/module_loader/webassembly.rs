@@ -8,7 +8,7 @@
 
 use std::{fs::File, io::Read, path::Path};
 
-use libjs_rust::api::{Gc, Module};
+use libjs_sys::libjs_rust::api::{Gc, Module};
 
 use super::{analysis::PackageType, identity, resolver::ModuleResolution, source, synthetic};
 use crate::{

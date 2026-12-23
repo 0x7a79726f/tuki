@@ -49,7 +49,7 @@ impl InterruptHandle {
         if let Some(address) = *slot {
             // SAFETY: Tuki revokes the slot under this same lock before destroying
             // the VM. LibJS explicitly permits request_interrupt on other threads.
-            unsafe { (&*(address as *const libjs_rust::api::Vm)).request_interrupt() };
+            unsafe { (&*(address as *const libjs_sys::libjs_rust::api::Vm)).request_interrupt() };
         }
     }
 }
@@ -458,8 +458,8 @@ impl Tuki {
             .files()
             .read_to_string(&crate::module_loader::identity::file_path(&identity)?)?;
         let evaluation = self.engine.with(|ctx| -> Result<Persistent> {
-            let source = ak::Utf16String::from_utf8(&code);
-            let script = libjs_rust::api::Script::parse_with_filename(
+            let source = libjs_sys::ak::Utf16String::from_utf8(&code);
+            let script = libjs_sys::libjs_rust::api::Script::parse_with_filename(
                 ctx.vm(),
                 &source,
                 ctx.realm()?,

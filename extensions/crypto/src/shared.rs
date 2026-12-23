@@ -7,7 +7,7 @@
 
 use std::{rc::Rc, sync::Arc};
 
-use libjs_rust::api;
+use libjs_sys::libjs_rust::api;
 use tuki_core::{
     op,
     structured_data::{

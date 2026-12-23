@@ -1,7 +1,7 @@
 //! Access to the bytes of a `WebAssembly.Memory` for host APIs such as `node:wasi`, which
 //! read and write guest memory during the host calls of an instance.
 
-use libwasm_engine::runtime::{ExternValue, MemoryAddress};
+use libjs_sys::libwasm_engine::runtime::{ExternValue, MemoryAddress};
 use tuki_core::values::Value;
 
 use crate::entity::{self, Entity};

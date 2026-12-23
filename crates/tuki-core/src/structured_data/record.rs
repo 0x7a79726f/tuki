@@ -18,8 +18,8 @@
 //! Adapted from the `writer.rs` and `reader.rs` files of Ladybird's `structured_serialize`
 //! module at revision 6a723286c2e4fe07ae6b2029812530e47e8799e7.
 
-use ak::Utf16String;
-use libjs_rust::api::{BigInt, Gc, PrimitiveString, Utf16View, Vm};
+use libjs_sys::ak::Utf16String;
+use libjs_sys::libjs_rust::api::{BigInt, Gc, PrimitiveString, Utf16View, Vm};
 
 /// A string is stored as one byte per code unit when every unit fits in a byte.
 const LATIN1_STRING: u8 = 0;

@@ -7,23 +7,11 @@ pub const ENGINE_NAME: &str = "LibJS";
 
 /// The Ladybird commit that provides LibJS in this build.
 pub const fn version() -> &'static str {
-    env!("TUKI_LIBJS_REVISION")
+    libjs_sys::LADYBIRD_REVISION
 }
 
-/// Allocated GC cell bytes and backing storage, sampled on the VM's thread.
-/// External bytes are the allocations reported by LibGC's cell callbacks.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct HeapStatistics {
-    pub total: u64,
-    pub used: u64,
-    pub external: u64,
-    pub array_buffers: u64,
-}
-
-unsafe extern "C" {
-    fn tuki_heap_statistics(heap: *mut std::ffi::c_void, out: *mut HeapStatistics);
-}
+pub use libjs_sys::ffi::HeapStatistics;
+use libjs_sys::ffi::tuki_heap_statistics;
 
 impl crate::values::Ctx<'_> {
     /// Sample this VM's heap. This is a diagnostic walk, not a constant-time counter.

@@ -20,8 +20,8 @@ use std::rc::Rc;
 
 use persistent::RootedValue;
 
-use ak::Utf16String;
-use libjs_rust::api::{
+use libjs_sys::ak::Utf16String;
+use libjs_sys::libjs_rust::api::{
     self, Array as RawArray, ArrayBuffer as RawArrayBuffer, DEFAULT_ATTRIBUTES, Gc, MarkedVec,
     PrimitiveString, Promise as RawPromise, PromiseState, PropertyKey, Realm, TypedArrayBase,
     Utf16View, Vm,
@@ -111,7 +111,7 @@ impl<'js> Ctx<'js> {
     }
 
     pub fn symbol(&self, description: Option<&[u16]>) -> Value<'js> {
-        use libjs_rust::runtime::symbol::{Kind, Symbol};
+        use libjs_sys::libjs_rust::runtime::symbol::{Kind, Symbol};
         let symbol = Symbol::create(
             self.vm,
             description.map(Utf16String::from_utf16),
@@ -261,7 +261,7 @@ impl<'js> Value<'js> {
 
     pub fn instance_of(&self, constructor: &Value<'js>) -> Result<bool> {
         self.ctx.ensure_same_vm(constructor.ctx())?;
-        libjs_rust::runtime::value::instance_of(self.ctx.vm, self.raw, constructor.raw)
+        libjs_sys::libjs_rust::runtime::value::instance_of(self.ctx.vm, self.raw, constructor.raw)
             .map(|value| value.to_boolean())
             .map_err(|error| Error::from_throw(self.ctx, error))
     }
@@ -320,11 +320,11 @@ impl<'js> Value<'js> {
 
     /// Internal brand checks for node:util/types. Do not run JS or unwrap proxies.
     pub fn has_util_brand(&self, kind: &str) -> bool {
-        use libjs_rust::api::{
+        use libjs_sys::libjs_rust::api::{
             AsyncGenerator, EcmascriptFunctionObject, FunctionKind, GeneratorObject, MapIterator,
             Promise, ProxyObject, SetIterator,
         };
-        use libjs_rust::runtime::module_namespace_object::ModuleNamespaceObject;
+        use libjs_sys::libjs_rust::runtime::module_namespace_object::ModuleNamespaceObject;
         let Some(object) = self.as_object() else {
             return false;
         };
@@ -359,7 +359,7 @@ impl<'js> Value<'js> {
     /// The entries a Map or Set iterator has yet to produce, read without advancing it or
     /// running user code, and whether they are interleaved key and value pairs.
     pub fn collection_iterator_preview(&self) -> Option<(Vec<Value<'js>>, bool)> {
-        use libjs_rust::api::{MapIterator, SetIterator};
+        use libjs_sys::libjs_rust::api::{MapIterator, SetIterator};
 
         let object = self.as_object()?;
         let (raw_values, is_key_value) =
@@ -379,7 +379,7 @@ impl<'js> Value<'js> {
     /// The target and handler of a proxy, read without running traps. A revoked proxy
     /// reports `null` for both, as V8 does.
     pub fn proxy_details(&self) -> Option<(Value<'js>, Value<'js>)> {
-        use libjs_rust::api::ProxyObject;
+        use libjs_sys::libjs_rust::api::ProxyObject;
 
         let object = self.as_object()?;
         let proxy = object.raw.downcast::<ProxyObject>()?;
@@ -535,7 +535,7 @@ impl<'js> Object<'js> {
     }
 
     pub fn set_integrity(&self, freeze: bool) -> Result<()> {
-        use libjs_rust::runtime::object::IntegrityLevel;
+        use libjs_sys::libjs_rust::runtime::object::IntegrityLevel;
         let level = if freeze {
             IntegrityLevel::Frozen
         } else {

@@ -1,5 +1,5 @@
-use libregex_compiler::ast::Flags;
-use libregex_rust::{regex::Regex, vm::VmResult};
+use libjs_sys::libregex_compiler::ast::Flags;
+use libjs_sys::libregex_rust::{regex::Regex, vm::VmResult};
 use std::{
     ffi::c_void,
     marker::PhantomData,
@@ -395,7 +395,7 @@ mod tests {
     use super::{Input, LIVE_REGEXES, Pattern, PatternError};
     // Link the pinned native Unicode archives without linking another copy of this crate.
     use libjs_sys as _;
-    use libunicode_rust as _;
+    use libjs_sys::libunicode_rust as _;
 
     // AK prints and aborts after this optional embedding hook returns.
     #[unsafe(no_mangle)]

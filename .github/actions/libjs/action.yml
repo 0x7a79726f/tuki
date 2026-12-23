@@ -1,48 +1,7 @@
 name: Prepare LibJS toolchain
-description: Install the compiler and cache for Cargo's prebuilt LibJS dependency.
+description: Prepare the compiler, source build tools, and cache from the pinned engine dependency.
 
 runs:
   using: composite
   steps:
-    - name: Use short Cargo paths on Windows
-      if: runner.os == 'Windows'
-      shell: pwsh
-      run: |
-        New-Item -ItemType Directory -Path C:\c -Force | Out-Null
-        "CARGO_HOME=C:\c" >> $env:GITHUB_ENV
-        "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> $env:GITHUB_ENV
-        git config --global core.longpaths true
-
-    - name: Prepare pinned Rust engine
-      shell: bash
-      run: python tools/libjs/prepare_sources.py
-
-    - name: Configure Windows SDK and MSVC
-      if: runner.os == 'Windows'
-      uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: x64
-
-    - name: Install Windows LLVM
-      if: runner.os == 'Windows'
-      shell: pwsh
-      run: |
-        choco install llvm --version=22.1.8 --allow-downgrade --yes --no-progress
-        "C:/Program Files/LLVM/bin" >> $env:GITHUB_PATH
-
-    - name: Install Clang 22 and LLD
-      if: runner.os == 'Linux'
-      shell: bash
-      run: |
-        curl -sSfL https://apt.llvm.org/llvm.sh -o "$RUNNER_TEMP/llvm.sh"
-        sudo bash "$RUNNER_TEMP/llvm.sh" 22
-        sudo ln -sf /usr/bin/clang-22 /usr/local/bin/clang
-        sudo ln -sf /usr/bin/clang++-22 /usr/local/bin/clang++
-        sudo ln -sf /usr/bin/ld.lld-22 /usr/local/bin/ld.lld
-        clang --version
-
-    - name: Cache immutable native archives
-      uses: actions/cache@v4
-      with:
-        path: ${{ runner.os == 'Windows' && 'C:/c/libjs-cache' || '~/.cargo/libjs-cache' }}
-        key: libjs-prebuilt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml') }}
+    - uses: tukijs/libjs-sys/.github/actions/setup@ffe7717c72bdfcb29982c93467036bbc6abb8b7f

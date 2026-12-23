@@ -4,7 +4,7 @@
 //! are for engine integrations that implement their own collector-visible cells.
 
 use super::{Ctx, Error, Result, Value};
-use libjs_rust::api;
+use libjs_sys::libjs_rust::api;
 
 /// # Safety
 /// Do not retain the VM beyond runtime shutdown. All engine access must occur

@@ -1,11 +1,8 @@
 [build]
-# Bound top-level Cargo builds and the native bridge build.
+# Bound top-level Cargo builds and runtime native dependencies.
 jobs = 4
 
 [env]
-# LibJS's Rust crates expect AK's C++ archive to be linked by the final executable, which
-# tuki-core's build script provides.
-LADYBIRD_LINKS_AK = "1"
 # Matches the deployment target of the native archives from libjs-sys.
 MACOSX_DEPLOYMENT_TARGET = "14.4"
 

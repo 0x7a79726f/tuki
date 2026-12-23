@@ -1,6 +1,6 @@
 //! Conversions between Rust and JavaScript values at native call boundaries.
 
-use libjs_rust::api::{self, Utf16View};
+use libjs_sys::libjs_rust::api::{self, Utf16View};
 
 use super::{
     ArrayBuffer, Ctx, Error, Function, NativeObject, Object, Promise, Result, Uint8Array, Value,

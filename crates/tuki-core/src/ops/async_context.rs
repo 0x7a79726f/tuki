@@ -9,7 +9,9 @@ use crate::{
 #[op]
 pub fn get_async_context(ctx: Ctx<'_>) -> Result<Value<'_>> {
     Ok(match HostState::get(ctx.vm())?.async_context.get() {
-        Some(context) => Value::from_raw(ctx, libjs_rust::api::Value::from_object(context)),
+        Some(context) => {
+            Value::from_raw(ctx, libjs_sys::libjs_rust::api::Value::from_object(context))
+        }
         None => ctx.undefined(),
     })
 }

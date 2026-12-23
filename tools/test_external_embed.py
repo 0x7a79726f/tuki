@@ -24,8 +24,8 @@ with tempfile.TemporaryDirectory(prefix="tuki-embed-") as directory:
         '}\n'
     )
     env = os.environ.copy()
-    for name in ("LADYBIRD_LINKS_AK", "LIBJS_FROM_SOURCE", "LIBJS_ARCHIVE", "LIBJS_ARCHIVE_SHA256",
-                 "LLVM_LIBC_INCLUDE_DIR", "CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS"):
+    for name in ("LADYBIRD_LINKS_AK", "LLVM_LIBC_INCLUDE_DIR",
+                 "CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS"):
         env.pop(name, None)
     env["CARGO_TARGET_DIR"] = str(root / "target/external-embed")
     if os.name == "nt":

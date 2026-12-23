@@ -8,11 +8,11 @@ pub mod memory;
 mod shared;
 mod values;
 
-use libjs_rust::api::{
+use libjs_sys::libjs_rust::api::{
     self, ArrayBuffer as RawArrayBuffer, ArrayBufferShared, DataBlock, DeferGc,
     ExternalPrimitiveStorage, ForeignCellSlot, GcWeak, PrimitiveString,
 };
-use libwasm_engine::{
+use libjs_sys::libwasm_engine::{
     Module,
     module::{ExternalKind, ImportDescription},
     runtime::{ExternValue, InstantiationError},
@@ -80,7 +80,7 @@ fn wasm_register_shared(
 struct Compiled(std::result::Result<Arc<Module>, String>);
 fn compile(bytes: Bytes) -> Compiled {
     Compiled(
-        libwasm_engine::compile(&bytes.0)
+        libjs_sys::libwasm_engine::compile(&bytes.0)
             .map(Arc::new)
             .map_err(|error| error.to_string()),
     )
@@ -119,7 +119,7 @@ fn wasm_compile_async<'js>(ctx: Ctx<'js>, bytes: Bytes) -> Result<Promise<'js>> 
 
 #[op]
 fn wasm_validate(bytes: Bytes) -> bool {
-    libwasm_engine::compile(&bytes.0).is_ok()
+    libjs_sys::libwasm_engine::compile(&bytes.0).is_ok()
 }
 
 #[op]
@@ -526,7 +526,7 @@ fn wasm_table_length(table: Value<'_>) -> Result<u32> {
     Ok(unsafe { address.get() }.elements.len() as u32)
 }
 
-fn table_address(table: &Value<'_>) -> Result<libwasm_engine::runtime::TableAddress> {
+fn table_address(table: &Value<'_>) -> Result<libjs_sys::libwasm_engine::runtime::TableAddress> {
     match entity::external(table)? {
         ExternValue::Table(address) => Ok(address),
         _ => Err(Error::type_error("Expected WebAssembly.Table")),

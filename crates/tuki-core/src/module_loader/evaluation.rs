@@ -11,7 +11,7 @@
 
 use std::collections::HashSet;
 
-use libjs_rust::api::{self, ForeignCellSlot, Gc, Module, SourceCode, SourceTextModule};
+use libjs_sys::libjs_rust::api::{self, ForeignCellSlot, Gc, Module, SourceCode, SourceTextModule};
 
 use super::{loader, resolver::ResolutionError};
 use crate::{
@@ -329,7 +329,7 @@ pub(crate) fn import_module<'js>(
 mod tests {
     use std::{ffi::c_void, ptr::NonNull};
 
-    use libjs_rust::api::{
+    use libjs_sys::libjs_rust::api::{
         Gc, ImportedModulePayload, ImportedModuleReferrer, Module, ModuleRequest, SourceCode,
         SourceTextModule, Utf16View, Vm, finish_loading_imported_module,
     };

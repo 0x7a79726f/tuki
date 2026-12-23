@@ -9,18 +9,9 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-# Exact: each libjs-sys release is built for one Ladybird revision.
-libjs-sys = { version = "=0.1.0", default-features = false }
+# Pin the engine sources and native build recipe together.
+libjs-sys = { git = "https://github.com/tukijs/libjs-sys", rev = "ffe7717c72bdfcb29982c93467036bbc6abb8b7f", default-features = false }
 tokio = { version = "1.54.1" }
-# Prepared from the pinned upstream revision by tools/libjs/prepare_sources.py.
-ak = { path = "third_party/ladybird/AK/Rust" }
-libjs_rust = { path = "third_party/ladybird/Libraries/LibJS/Rust" }
-libwasm_engine = { path = "third_party/ladybird/Libraries/LibWasm/Engine" }
-libgc_rust = { path = "third_party/ladybird/Libraries/LibGC/Rust" }
-libtextcodec_rust = { path = "third_party/ladybird/Libraries/LibTextCodec/Rust" }
-libunicode_rust = { path = "third_party/ladybird/Libraries/LibUnicode/Rust" }
-libregex_rust = { path = "third_party/ladybird/Libraries/LibRegex/Rust" }
-libregex_compiler = { path = "third_party/ladybird/Libraries/LibRegex/Compiler/Rust" }
 
 # LibJS generates its bytecode interpreter with flapc at build time. Ladybird builds it
 # optimized in every profile because an unoptimized flapc is very slow.

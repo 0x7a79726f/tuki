@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-libjs_rust.workspace = true
+libjs-sys.workspace = true
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
 aes = "0.9.4"
 base64 = "0.23.1"

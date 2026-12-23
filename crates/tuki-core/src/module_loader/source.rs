@@ -2,7 +2,7 @@ use std::{borrow::Cow, path::Path};
 
 use oxc_resolver::FileSystem;
 
-use libjs_rust::api::{Gc, Module, SourceCode, SourceTextModule};
+use libjs_sys::libjs_rust::api::{Gc, Module, SourceCode, SourceTextModule};
 
 use super::{
     analysis::{MediaType, ModuleAnalysis, ModuleFormat},

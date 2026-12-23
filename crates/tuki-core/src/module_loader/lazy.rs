@@ -6,7 +6,7 @@
 //! registry's ownership metadata and never from a string supplied by JavaScript.
 //! Userland cannot name a provider because unregistered `tuki:` names fail resolution.
 
-use libjs_rust::api::{Gc, Module};
+use libjs_sys::libjs_rust::api::{Gc, Module};
 
 use super::{
     evaluation::{self, SyncLoad},
