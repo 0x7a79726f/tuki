@@ -1,8 +1,9 @@
 import { primordials } from 'tuki:core/primordials';
+import { commonjsBuiltin } from 'tuki:core/ops';
 import { capture, get, has, install, inContext, withValue, disable } from 'tuki:core/async_context';
 import type { Context } from 'tuki:core/async_context';
 import { codedError, invalidArgType } from 'tuki:node/errors';
-import { queueNextTick } from 'tuki:node/ops';
+import { processExit, queueNextTick } from 'tuki:node/ops';
 import { emitWarning } from 'tuki:node/warnings';
 
 const {
@@ -12,6 +13,7 @@ const {
     ArrayPrototypePush,
     ArrayPrototypeSlice,
     ArrayPrototypeSplice,
+    Error,
     NumberIsSafeInteger,
     ObjectDefineProperties,
     ObjectDefineProperty,
@@ -19,6 +21,8 @@ const {
     ObjectIs,
     RangeError,
     ReflectApply,
+    StringPrototypeEndsWith,
+    StringPrototypeStartsWith,
     TypeError,
 } = primordials;
 type Callback<T, A extends unknown[]> = (...args: A) => T;
@@ -219,16 +223,168 @@ interface HookCallbacks {
 
 const enabledHooks: AsyncHook[] = [];
 let callbacksOf: (hook: AsyncHook) => HookCallbacks;
+let hookCallDepth = 0;
+let pendingHooks: AsyncHook[] | null = null;
+let inspectThrown: ((value: unknown) => string) | undefined;
+
+function mutableHooks(): AsyncHook[] {
+    if (hookCallDepth === 0) {
+        return enabledHooks;
+    }
+
+    if (pendingHooks === null) {
+        pendingHooks = ArrayPrototypeSlice(enabledHooks);
+    }
+
+    return pendingHooks;
+}
+
+function restorePendingHooks(): void {
+    if (pendingHooks === null) {
+        return;
+    }
+
+    ArrayPrototypeSplice(enabledHooks, 0, enabledHooks.length);
+
+    for (let index = 0; index < pendingHooks.length; index++) {
+        ArrayPrototypePush(enabledHooks, pendingHooks[index]);
+    }
+
+    pendingHooks = null;
+}
+
+function thrownStack(error: unknown): string | undefined {
+    try {
+        if (error !== null && (typeof error === 'object' || typeof error === 'function')) {
+            const stack = (error as { stack?: unknown }).stack;
+
+            if (typeof stack === 'string') {
+                return stack;
+            }
+        }
+    } catch {
+        // A throwing stack getter must not keep the process alive.
+    }
+
+    return undefined;
+}
+
+function formatThrown(error: unknown): string {
+    try {
+        inspectThrown ??= (commonjsBuiltin('node:util') as { inspect: (value: unknown) => string })
+            .inspect;
+        return inspectThrown(error);
+    } catch {
+        return 'thrown value';
+    }
+}
+
+function thrownHeading(error: unknown): string {
+    try {
+        if (error !== null && (typeof error === 'object' || typeof error === 'function')) {
+            const name = (error as { name?: unknown }).name;
+            const message = (error as { message?: unknown }).message;
+
+            if (typeof message === 'string') {
+                const prefix = typeof name === 'string' && name.length > 0 ? name : 'Error';
+                return message.length > 0 ? prefix + ': ' + message : prefix;
+            }
+        }
+    } catch {
+        // Fall through to a safe inspection of the thrown value.
+    }
+
+    return 'Error: ' + formatThrown(error);
+}
+
+function formatFatal(error: unknown): string {
+    const heading = thrownHeading(error);
+    let stack = thrownStack(error);
+
+    if (stack === undefined) {
+        try {
+            const wrapped = new Error(formatThrown(error));
+            stack = typeof wrapped.stack === 'string' ? wrapped.stack : undefined;
+        } catch {
+            stack = undefined;
+        }
+    }
+
+    if (stack === undefined) {
+        return heading;
+    }
+
+    if (StringPrototypeStartsWith(stack, heading)) {
+        return stack;
+    }
+
+    return heading + '\n' + stack;
+}
+
+function loadProcess(): {
+    stderr?: { write?: (message: string) => void };
+    exit?: (code: number) => never;
+} {
+    return commonjsBuiltin('node:process') as {
+        stderr?: { write?: (message: string) => void };
+        exit?: (code: number) => never;
+    };
+}
+
+function writeFatal(message: string): void {
+    try {
+        const process = loadProcess();
+        const text = StringPrototypeEndsWith(message, '\n') ? message : message + '\n';
+        process.stderr?.write?.(text);
+    } catch {
+        // Exit even if reporting the hook failure fails.
+    }
+}
+
+function fatalHookError(error: unknown): never {
+    let message = 'Uncaught exception in async hook';
+
+    try {
+        message = formatFatal(error);
+    } catch {
+        // Keep the fallback message and still exit.
+    }
+
+    writeFatal(message);
+
+    try {
+        const exit = loadProcess().exit;
+        if (typeof exit === 'function') {
+            exit(1);
+        }
+    } catch {
+        // Fall through to the native exit request.
+    }
+
+    processExit(1);
+    throw error;
+}
 
 function emitHook(name: HookName, args: unknown[]): void {
-    // A hook enabled or disabled by another hook takes effect from the next event.
-    const hooks = ArrayPrototypeSlice(enabledHooks);
+    // Membership changes during dispatch apply after the outermost hook call returns.
+    const hooks = enabledHooks;
+    hookCallDepth++;
 
-    for (let index = 0; index < hooks.length; index++) {
-        const callback = callbacksOf(hooks[index])[name];
+    try {
+        for (let index = 0; index < hooks.length; index++) {
+            const callback = callbacksOf(hooks[index])[name];
 
-        if (callback !== undefined) {
-            ReflectApply(callback, hooks[index], args);
+            if (callback !== undefined) {
+                ReflectApply(callback, hooks[index], args);
+            }
+        }
+    } catch (error) {
+        fatalHookError(error);
+    } finally {
+        hookCallDepth--;
+
+        if (hookCallDepth === 0) {
+            restorePendingHooks();
         }
     }
 }
@@ -272,18 +428,21 @@ class AsyncHook {
     }
 
     enable(): this {
-        if (ArrayPrototypeIndexOf(enabledHooks, this) === -1) {
-            ArrayPrototypePush(enabledHooks, this);
+        const hooks = mutableHooks();
+
+        if (ArrayPrototypeIndexOf(hooks, this) === -1) {
+            ArrayPrototypePush(hooks, this);
         }
 
         return this;
     }
 
     disable(): this {
-        const index = ArrayPrototypeIndexOf(enabledHooks, this);
+        const hooks = mutableHooks();
+        const index = ArrayPrototypeIndexOf(hooks, this);
 
         if (index !== -1) {
-            ArrayPrototypeSplice(enabledHooks, index, 1);
+            ArrayPrototypeSplice(hooks, index, 1);
         }
 
         return this;

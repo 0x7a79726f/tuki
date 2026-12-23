@@ -73,7 +73,9 @@ emitter.emitDestroy();
 ```
 
 Hooks from `createHook()` receive `init`, `before`, `after` and `destroy` events for
-`AsyncResource` instances. `destroy` is emitted only from `emitDestroy()`, because Tuki does
+`AsyncResource` instances. Enabling or disabling a hook while a hook callback is running
+takes effect after the outermost dispatch finishes. If a hook callback throws, Tuki prints
+the error and exits with status 1. `destroy` is emitted only from `emitDestroy()`, because Tuki does
 not track when a resource is garbage collected, so `requireManualDestroy` has no effect.
 Built-in resources such as promises, timers, sockets and file operations get no IDs of their
 own and emit no events, and `promiseResolve` is never called. Outside an `AsyncResource`
