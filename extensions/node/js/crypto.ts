@@ -1486,8 +1486,14 @@ export function getFips(): number {
     return 0;
 }
 
-export function setFips(_value: unknown): void {
-    // Tuki has no OpenSSL FIPS provider; FIPS mode cannot be enabled.
+export function setFips(value: unknown): void {
+    if (value) {
+        throw codedError(
+            Error,
+            'ERR_CRYPTO_FIPS_UNAVAILABLE',
+            'Cannot set FIPS mode in a non-FIPS build.',
+        );
+    }
 }
 
 export function secureHeapUsed(): {

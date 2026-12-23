@@ -199,13 +199,22 @@ impl EcdhState {
 
     fn set_private_key(&mut self, data: &[u8]) -> Result<()> {
         let curve = self.curve;
+        let field_size = curve.field_size();
+        let trimmed = data
+            .iter()
+            .position(|&byte| byte != 0)
+            .map_or(&[][..], |index| &data[index..]);
 
-        if data.len() != curve.field_size() {
+        if trimmed.is_empty() || trimmed.len() > field_size {
             return Err(invalid_private_key());
         }
 
+        let mut normalized = vec![0u8; field_size];
+        normalized[field_size - trimmed.len()..].copy_from_slice(trimmed);
+
         let private = with_curve!(curve, |module| {
-            let secret = module::SecretKey::from_slice(data).map_err(|_| invalid_private_key())?;
+            let secret =
+                module::SecretKey::from_slice(&normalized).map_err(|_| invalid_private_key())?;
 
             Ok::<Zeroizing<Vec<u8>>, Error>(Zeroizing::new(secret.to_bytes().to_vec()))
         })?;

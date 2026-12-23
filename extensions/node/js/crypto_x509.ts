@@ -52,13 +52,8 @@ const {
     ArrayPrototypeSlice,
     Date: DateCtor,
     ObjectDefineProperty,
-    StringPrototypeEndsWith,
-    StringPrototypeIncludes,
-    StringPrototypeIndexOf,
+    StringPrototypeCharCodeAt,
     StringPrototypeSlice,
-    StringPrototypeSplit,
-    StringPrototypeStartsWith,
-    StringPrototypeToLowerCase,
     SymbolToStringTag,
     WeakMap,
     WeakMapPrototypeGet,
@@ -110,104 +105,45 @@ function getFlags(options?: unknown): X509Flags {
     };
 }
 
-function wildcardLabel(label: string, pattern: string, multiLabel: boolean): boolean {
-    if (pattern === '*') {
-        return label.length > 0 && (multiLabel || !StringPrototypeIncludes(label, '.'));
-    }
+const LABEL_START = 1;
+const LABEL_HYPHEN = 2;
+const LABEL_IDNA = 4;
 
-    let labelIndex = 0;
-    let patternIndex = 0;
-
-    while (patternIndex < pattern.length) {
-        const character = pattern[patternIndex];
-
-        if (character === '*') {
-            patternIndex++;
-
-            if (patternIndex === pattern.length) {
-                return (
-                    labelIndex <= label.length &&
-                    (multiLabel ||
-                        !StringPrototypeIncludes(StringPrototypeSlice(label, labelIndex), '.'))
-                );
-            }
-
-            const next = pattern[patternIndex];
-
-            while (labelIndex < label.length) {
-                if (multiLabel || label[labelIndex] === next) {
-                    const rest = StringPrototypeSlice(label, labelIndex);
-
-                    if (
-                        wildcardLabel(rest, StringPrototypeSlice(pattern, patternIndex), multiLabel)
-                    ) {
-                        return true;
-                    }
-                }
-
-                if (!multiLabel && label[labelIndex] === '.') {
-                    return false;
-                }
-
-                labelIndex++;
-            }
-
-            return false;
-        }
-
-        if (labelIndex >= label.length || label[labelIndex] !== character) {
-            return false;
-        }
-
-        labelIndex++;
-        patternIndex++;
-    }
-
-    return labelIndex === label.length;
+function charCodeAt(value: string, index: number): number {
+    return StringPrototypeCharCodeAt(value, index);
 }
 
-function matchesHost(pattern: string, host: string, flags: X509Flags): boolean {
-    const candidate = StringPrototypeToLowerCase(pattern);
-    const target = StringPrototypeToLowerCase(host);
+function isAsciiDigit(code: number): boolean {
+    return code >= 48 && code <= 57;
+}
 
-    if (candidate === target) {
-        return true;
-    }
+function isAsciiUpper(code: number): boolean {
+    return code >= 65 && code <= 90;
+}
 
-    if (!flags.wildcards || !StringPrototypeIncludes(candidate, '*')) {
-        return false;
-    }
+function isAsciiLower(code: number): boolean {
+    return code >= 97 && code <= 122;
+}
 
-    if (StringPrototypeStartsWith(candidate, '*.')) {
-        const suffix = StringPrototypeSlice(candidate, 1);
+function isAsciiAlphanumeric(code: number): boolean {
+    return isAsciiDigit(code) || isAsciiUpper(code) || isAsciiLower(code);
+}
 
-        if (!StringPrototypeEndsWith(target, suffix) || target.length <= suffix.length) {
-            return false;
-        }
+function lowerAscii(code: number): number {
+    return isAsciiUpper(code) ? code + 32 : code;
+}
 
-        const prefix = StringPrototypeSlice(target, 0, target.length - suffix.length);
-
-        if (prefix.length === 0) {
-            return false;
-        }
-
-        return flags.multiLabelWildcards || !StringPrototypeIncludes(prefix, '.');
-    }
-
-    if (!flags.partialWildcards) {
-        return false;
-    }
-
-    const candidateLabels = StringPrototypeSplit(candidate, '.');
-    const targetLabels = StringPrototypeSplit(target, '.');
-
-    if (candidateLabels.length !== targetLabels.length) {
-        return false;
-    }
-
-    for (let index = 0; index < candidateLabels.length; index++) {
+function equalNocaseRange(
+    left: string,
+    leftStart: number,
+    right: string,
+    rightStart: number,
+    length: number,
+): boolean {
+    for (let index = 0; index < length; index++) {
         if (
-            !wildcardLabel(targetLabels[index], candidateLabels[index], flags.multiLabelWildcards)
+            lowerAscii(charCodeAt(left, leftStart + index)) !==
+            lowerAscii(charCodeAt(right, rightStart + index))
         ) {
             return false;
         }
@@ -216,28 +152,215 @@ function matchesHost(pattern: string, host: string, flags: X509Flags): boolean {
     return true;
 }
 
-function matchesEmail(pattern: string, email: string, flags: X509Flags): boolean {
-    const candidate = StringPrototypeToLowerCase(pattern);
-    const target = StringPrototypeToLowerCase(email);
+function hasCasePrefix(value: string, index: number, prefix: string): boolean {
+    if (value.length - index < prefix.length) {
+        return false;
+    }
 
-    if (candidate === target) {
+    for (let offset = 0; offset < prefix.length; offset++) {
+        if (lowerAscii(charCodeAt(value, index + offset)) !== charCodeAt(prefix, offset)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function equalNocase(
+    pattern: string,
+    subject: string,
+    flags: X509Flags,
+    dotSubdomains: boolean,
+): boolean {
+    let patternStart = 0;
+    let patternLength = pattern.length;
+
+    if (dotSubdomains) {
+        while (patternLength > subject.length) {
+            const code = charCodeAt(pattern, patternStart);
+
+            if (code === 0 || (flags.singleLabelSubdomains && code === 46)) {
+                break;
+            }
+
+            patternStart++;
+            patternLength--;
+        }
+    }
+
+    if (patternLength !== subject.length) {
+        return false;
+    }
+
+    return equalNocaseRange(pattern, patternStart, subject, 0, patternLength);
+}
+
+function validStar(pattern: string, flags: X509Flags): number {
+    let star = -1;
+    let state = LABEL_START;
+    let dots = 0;
+
+    for (let index = 0; index < pattern.length; index++) {
+        const code = charCodeAt(pattern, index);
+
+        if (code === 42) {
+            const atStart = (state & LABEL_START) !== 0;
+            const atEnd = index === pattern.length - 1 || charCodeAt(pattern, index + 1) === 46;
+
+            if (star !== -1 || (state & LABEL_IDNA) !== 0 || dots > 0) {
+                return -1;
+            }
+
+            if (!flags.partialWildcards && (!atStart || !atEnd)) {
+                return -1;
+            }
+
+            if (!atStart && !atEnd) {
+                return -1;
+            }
+
+            star = index;
+            state &= ~LABEL_START;
+        } else if (isAsciiAlphanumeric(code)) {
+            if ((state & LABEL_START) !== 0 && hasCasePrefix(pattern, index, 'xn--')) {
+                state |= LABEL_IDNA;
+            }
+
+            state &= ~(LABEL_HYPHEN | LABEL_START);
+        } else if (code === 46) {
+            if ((state & (LABEL_HYPHEN | LABEL_START)) !== 0) {
+                return -1;
+            }
+
+            state = LABEL_START;
+            dots++;
+        } else if (code === 45) {
+            if ((state & LABEL_START) !== 0) {
+                return -1;
+            }
+
+            state |= LABEL_HYPHEN;
+        } else {
+            return -1;
+        }
+    }
+
+    if ((state & (LABEL_START | LABEL_HYPHEN)) !== 0 || dots < 2) {
+        return -1;
+    }
+
+    return star;
+}
+
+function wildcardMatch(prefix: string, suffix: string, subject: string, flags: X509Flags): boolean {
+    const prefixLength = prefix.length;
+    const suffixLength = suffix.length;
+
+    if (subject.length < prefixLength + suffixLength) {
+        return false;
+    }
+
+    if (!equalNocaseRange(prefix, 0, subject, 0, prefixLength)) {
+        return false;
+    }
+
+    const wildcardStart = prefixLength;
+    const wildcardEnd = subject.length - suffixLength;
+
+    if (!equalNocaseRange(subject, wildcardEnd, suffix, 0, suffixLength)) {
+        return false;
+    }
+
+    let allowMulti = false;
+    let allowIdna = false;
+
+    if (prefixLength === 0 && suffixLength > 0 && charCodeAt(suffix, 0) === 46) {
+        if (wildcardStart === wildcardEnd) {
+            return false;
+        }
+
+        allowIdna = true;
+        allowMulti = flags.multiLabelWildcards;
+    }
+
+    if (!allowIdna && hasCasePrefix(subject, 0, 'xn--')) {
+        return false;
+    }
+
+    if (wildcardEnd === wildcardStart + 1 && charCodeAt(subject, wildcardStart) === 42) {
         return true;
     }
 
-    if (!StringPrototypeIncludes(candidate, '@') || !StringPrototypeIncludes(target, '@')) {
+    for (let index = wildcardStart; index < wildcardEnd; index++) {
+        const code = charCodeAt(subject, index);
+
+        if (!(isAsciiAlphanumeric(code) || code === 45 || (allowMulti && code === 46))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function equalWildcard(pattern: string, subject: string, flags: X509Flags): boolean {
+    const dotSubdomains = subject.length > 1 && charCodeAt(subject, 0) === 46;
+
+    if (!flags.wildcards) {
+        return equalNocase(pattern, subject, flags, dotSubdomains);
+    }
+
+    if (!dotSubdomains) {
+        const star = validStar(pattern, flags);
+
+        if (star !== -1) {
+            return wildcardMatch(
+                StringPrototypeSlice(pattern, 0, star),
+                StringPrototypeSlice(pattern, star + 1),
+                subject,
+                flags,
+            );
+        }
+    }
+
+    return equalNocase(pattern, subject, flags, dotSubdomains);
+}
+
+function matchesHost(pattern: string, host: string, flags: X509Flags): boolean {
+    return equalWildcard(pattern, host, flags);
+}
+
+function matchesEmail(pattern: string, email: string): boolean {
+    if (pattern.length !== email.length) {
         return false;
     }
 
-    const candidateAt = StringPrototypeIndexOf(candidate, '@');
-    const targetAt = StringPrototypeIndexOf(target, '@');
-    const candidateLocal = StringPrototypeSlice(candidate, 0, candidateAt);
-    const candidateDomain = StringPrototypeSlice(candidate, candidateAt + 1);
+    let separator = pattern.length;
 
-    if (StringPrototypeSlice(target, 0, targetAt) !== candidateLocal) {
-        return false;
+    while (separator > 0) {
+        separator--;
+
+        if (charCodeAt(pattern, separator) === 64 || charCodeAt(email, separator) === 64) {
+            if (
+                !equalNocaseRange(pattern, separator, email, separator, pattern.length - separator)
+            ) {
+                return false;
+            }
+
+            break;
+        }
     }
 
-    return matchesHost(candidateDomain, StringPrototypeSlice(target, targetAt + 1), flags);
+    if (separator === 0) {
+        separator = pattern.length;
+    }
+
+    for (let index = 0; index < separator; index++) {
+        if (charCodeAt(pattern, index) !== charCodeAt(email, index)) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 const signatureDigests: Record<string, string | null> = {
@@ -415,15 +538,15 @@ export class X509Certificate {
         const subjectEmails = x509SubjectEmails(this.#handle);
 
         for (let index = 0; index < patterns.length; index++) {
-            if (matchesEmail(patterns[index], email, flags)) {
-                return patterns[index];
+            if (matchesEmail(patterns[index], email)) {
+                return email;
             }
         }
 
-        if (flags.subject !== 'never') {
+        if (flags.subject !== 'never' && (patterns.length === 0 || flags.subject === 'always')) {
             for (let index = 0; index < subjectEmails.length; index++) {
-                if (matchesEmail(subjectEmails[index], email, flags)) {
-                    return subjectEmails[index];
+                if (matchesEmail(subjectEmails[index], email)) {
+                    return email;
                 }
             }
         }

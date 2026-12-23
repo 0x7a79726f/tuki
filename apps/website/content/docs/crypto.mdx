@@ -169,7 +169,7 @@ that works without a receiver.
 | `createECDH(curve)`, `ECDH`                     | Prime-curve key agreement, public key formats, and `convertKey()`   |
 | `diffieHellman(options[, callback])`            | EC and X25519 key agreement using `KeyObject`s or key material      |
 | `X509Certificate`                               | Certificate metadata, fingerprints, host/IP checks and verification |
-| `getFips()`, `setFips()`, `fips`                | FIPS status, always zero because Tuki has no FIPS provider          |
+| `getFips()`, `setFips()`, `fips`                | FIPS status (zero) and explicit rejection of enabling FIPS          |
 | `secureHeapUsed()`                              | Node-shaped zero statistics for the unused secure heap              |
 | `constants`                                     | The RSA, DH, and point conversion constants                         |
 
@@ -216,9 +216,11 @@ GCM and ChaCha20-Poly1305 accept AAD through `setAAD()`, expose `getAuthTag()` o
 cipher, and require `setAuthTag()` before `final()` when decrypting. GCM accepts tag
 lengths 4, 8, 12, 13, 14, 15, or 16 bytes and any non-empty IV length; ChaCha20-Poly1305
 uses a 12-byte nonce and supports truncated tags from 1 to 16 bytes through
-`authTagLength`. Authentication failures report `Unsupported state or unable to
-authenticate data`. Output encodings for `update()` and `final()` use the shared
-`StringDecoder` implementation, and invalid encodings, state changes, and argument errors
+`authTagLength`. Streaming GCM enforces the SP 800-38D payload limit of `2^39 - 256`
+bits across updates before generating keystream, and forbids counter wrap.
+Authentication failures report `Unsupported state or unable to authenticate data`. Output
+encodings for `update()` and `final()` use the shared `StringDecoder` implementation, and
+invalid encodings, state changes, and argument errors
 match Node's classes, codes, and ordering. `getCipherInfo()` returns Node-compatible
 `mode`, canonical `name`, `nid`, `blockSize`, `ivLength` (when used), and `keyLength`
 fields for accepted names and numeric NIDs.
@@ -274,9 +276,11 @@ attack (RUSTSEC-2023-0071).
 `secp521r1`. `generateKeys()`, `getPublicKey()`, `getPrivateKey()`, `setPrivateKey()`,
 `setPublicKey()`, `computeSecret()`, and `ECDH.convertKey()` match Node's byte formats,
 including uncompressed, compressed, and hybrid SEC 1 points and input/output encodings.
-`diffieHellman()` supports EC keys on the same three curves and X25519 keys, with either
-`KeyObject` or key material inputs and an optional callback. Mismatched key types report
-`ERR_CRYPTO_INCOMPATIBLE_KEY`.
+Short private scalars are normalized to the curve field width, and zero or out-of-range
+scalars are rejected. `diffieHellman()` supports EC keys on the same three curves and
+X25519 keys, with either `KeyObject` or key material inputs and an optional callback.
+Mismatched key types report `ERR_CRYPTO_INCOMPATIBLE_KEY`, and X25519 exchanges with
+non-contributory (low-order) public keys fail with `ERR_OSSL_FAILED_DURING_DERIVATION`.
 
 Finite-field Diffie-Hellman is not implemented. `createDiffieHellman()`,
 `getDiffieHellman()`, `createDiffieHellmanGroup()`, `DiffieHellman`, and
@@ -293,13 +297,17 @@ It exposes `subject`, `subjectAltName`, `issuer`, `validFrom`, `validTo`,
 `checkHost()`, `checkEmail()`, `checkIP()`, `checkIssued()`, `checkPrivateKey()`, and
 `verify()`. Host wildcard options, IP address comparison, issuer/subject matching, public
 key extraction, and certificate signature verification use the certificate's parsed
-fields. `issuerCertificate` is always `undefined` because Tuki has no certificate store or
-issuer lookup. `Certificate` (SPKAC), X.509 creation, and signing are not implemented and
-their methods throw `ERR_NOT_IMPLEMENTED`.
+fields. `checkHost()` implements OpenSSL-compatible wildcard validation and options, and
+`checkEmail()` compares email local-parts case-sensitively without DNS wildcards or subject
+fallback when an email SAN exists. `issuerCertificate` is always `undefined` because Tuki
+has no certificate store or issuer lookup. `Certificate` (SPKAC), X.509 creation, and
+signing are not implemented and their methods throw `ERR_NOT_IMPLEMENTED`.
 
-`getFips()` returns `0`, `setFips()` is a no-op, and `fips` reads as `0`. `secureHeapUsed()`
-returns Node's disabled-heap shape with `total: 0`, `used: 0`, `utilization: NaN`, and the
-default `min: 2`. Tuki has no OpenSSL FIPS provider, secure heap, or engine API.
+`getFips()` returns `0`, `fips` reads as `0`, and `setFips(false)` is a no-op.
+`setFips(true)` and assigning `true` to `fips` throw `ERR_CRYPTO_FIPS_UNAVAILABLE` because
+Tuki has no FIPS backend. `secureHeapUsed()` returns Node's disabled-heap shape with
+`total: 0`, `used: 0`, `utilization: NaN`, and the default `min: 2`. Tuki has no OpenSSL
+FIPS provider, secure heap, or engine API.
 `setEngine()`, `parsePKCS12()`, KEM `encapsulate()` and `decapsulate()`, and provider MAC
 helpers `createMac()` and `getMacs()` are present as explicit stubs or empty listings and
 report `ERR_NOT_IMPLEMENTED` or `ERR_CRYPTO_CUSTOM_ENGINE_NOT_SUPPORTED` where applicable.

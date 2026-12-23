@@ -889,8 +889,16 @@ impl Key {
                     _ => return Err(incompatible_keys(self.kind(), other.kind())),
                 };
                 let secret = X25519StaticSecret::from(key.to_bytes());
+                let shared = secret.diffie_hellman(&public);
 
-                Ok(secret.diffie_hellman(&public).to_bytes().to_vec())
+                if !shared.was_contributory() {
+                    return Err(Error::new(
+                        "ERR_OSSL_FAILED_DURING_DERIVATION",
+                        "error:1C8000A4:Provider routines::failed during derivation",
+                    ));
+                }
+
+                Ok(shared.to_bytes().to_vec())
             }
             _ => Err(Error::new(
                 "ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE",

@@ -19,6 +19,7 @@ use tuki_core::values::{self, Ctx, Error, NativeObject, Result, Uint8Array};
 use zeroize::Zeroizing;
 
 use crate::digest::constant_time_eq;
+use crate::gcm::MAX_PLAINTEXT as MAX_GCM_DATA;
 
 const BLOCK: usize = 16;
 
@@ -188,6 +189,17 @@ fn auth_failed() -> Fault {
 
 fn bad_decrypt() -> Fault {
     Fault::error("ERR_OSSL_BAD_DECRYPT", "bad decrypt")
+}
+
+fn gcm_data_too_long() -> Fault {
+    Fault::error(
+        "ERR_CRYPTO_OPERATION_FAILED",
+        "The plaintext is too long for AES-GCM",
+    )
+}
+
+fn gcm_counter_wrapped() -> Fault {
+    Fault::error("ERR_CRYPTO_OPERATION_FAILED", "The AES-GCM counter wrapped")
 }
 
 fn copy(array: &Uint8Array<'_>) -> Result<Vec<u8>> {
@@ -694,26 +706,30 @@ impl GcmState {
         })
     }
 
-    fn next_keystream(&mut self) {
+    fn next_keystream(&mut self) -> std::result::Result<(), Fault> {
         let counter = u32::from_be_bytes([
             self.counter[12],
             self.counter[13],
             self.counter[14],
             self.counter[15],
-        ])
-        .wrapping_add(1);
+        ]);
+        let Some(counter) = counter.checked_add(1) else {
+            return Err(gcm_counter_wrapped());
+        };
         self.counter[12..].copy_from_slice(&counter.to_be_bytes());
         self.keystream = self.counter;
         self.cipher.encrypt(&mut self.keystream);
         self.keystream_pos = 0;
+
+        Ok(())
     }
 
-    fn apply_keystream(&mut self, data: &mut [u8]) {
+    fn apply_keystream(&mut self, data: &mut [u8]) -> std::result::Result<(), Fault> {
         let mut offset = 0;
 
         while offset < data.len() {
             if self.keystream_pos == BLOCK {
-                self.next_keystream();
+                self.next_keystream()?;
             }
 
             let available = BLOCK - self.keystream_pos;
@@ -726,6 +742,8 @@ impl GcmState {
             self.keystream_pos += take;
             offset += take;
         }
+
+        Ok(())
     }
 
     fn set_aad(&mut self, data: &[u8]) -> bool {
@@ -747,6 +765,16 @@ impl GcmState {
             return Err(unsupported_state());
         }
 
+        let data_len = u64::try_from(data.len()).map_err(|_| gcm_data_too_long())?;
+        let new_data_len = self
+            .data_len
+            .checked_add(data_len)
+            .ok_or_else(gcm_data_too_long)?;
+
+        if new_data_len > MAX_GCM_DATA {
+            return Err(gcm_data_too_long());
+        }
+
         if !self.aad_finished {
             let Some(hash) = self.hash.as_mut() else {
                 return Err(unsupported_state());
@@ -758,7 +786,7 @@ impl GcmState {
         let mut output = data.to_vec();
 
         if self.encrypt {
-            self.apply_keystream(&mut output);
+            self.apply_keystream(&mut output)?;
             let Some(hash) = self.hash.as_mut() else {
                 return Err(unsupported_state());
             };
@@ -768,10 +796,10 @@ impl GcmState {
                 return Err(unsupported_state());
             };
             hash.update(&output);
-            self.apply_keystream(&mut output);
+            self.apply_keystream(&mut output)?;
         }
 
-        self.data_len = self.data_len.wrapping_add(data.len() as u64);
+        self.data_len = new_data_len;
 
         Ok(output)
     }
@@ -1363,6 +1391,44 @@ mod tests {
         let mut plain = dec.update(&out).unwrap();
         plain.extend(dec.finalize().unwrap());
         assert_eq!(plain, b"hello world");
+    }
+
+    #[test]
+    fn gcm_streaming_enforces_cumulative_payload_limit_before_keystream() {
+        let key = [7u8; 16];
+        let iv = [3u8; 12];
+        let mut state = GcmState::new(true, &key, &iv, 16).unwrap();
+
+        state.data_len = MAX_GCM_DATA - 16;
+        state.counter[12..].copy_from_slice(&(u32::MAX - 1).to_be_bytes());
+        state.keystream_pos = BLOCK;
+
+        assert_eq!(state.update(&[0u8; 16]).unwrap().len(), 16);
+        assert_eq!(state.data_len, MAX_GCM_DATA);
+
+        let counter = state.counter;
+        let keystream_pos = state.keystream_pos;
+        let error = state.update(&[0u8; 1]).unwrap_err();
+
+        assert_eq!(error.code, Some("ERR_CRYPTO_OPERATION_FAILED"));
+        assert_eq!(state.counter, counter);
+        assert_eq!(state.keystream_pos, keystream_pos);
+    }
+
+    #[test]
+    fn gcm_counter_wrap_is_rejected_instead_of_reusing_keystream() {
+        let key = [7u8; 16];
+        let iv = [3u8; 12];
+        let mut state = GcmState::new(true, &key, &iv, 16).unwrap();
+
+        state.counter[12..].copy_from_slice(&u32::MAX.to_be_bytes());
+        state.keystream_pos = BLOCK;
+        let error = state.next_keystream().unwrap_err();
+
+        assert_eq!(error.code, Some("ERR_CRYPTO_OPERATION_FAILED"));
+        assert_eq!(&state.counter[12..], &u32::MAX.to_be_bytes());
+        assert_eq!(state.keystream_pos, BLOCK);
+        assert_eq!(state.keystream, [0u8; BLOCK]);
     }
 
     #[test]

@@ -130,7 +130,7 @@ impl Gcm {
 }
 
 /// The largest plaintext SP 800-38D allows, 2^39 - 256 bits.
-const MAX_PLAINTEXT: u64 = ((1 << 39) - 256) / 8;
+pub(crate) const MAX_PLAINTEXT: u64 = ((1 << 39) - 256) / 8;
 
 /// Returns the ciphertext followed by a `tag_len`-byte tag.
 pub fn encrypt(
@@ -170,6 +170,10 @@ pub fn decrypt(
     let Some(ciphertext_len) = data.len().checked_sub(tag_len) else {
         return Err("The data is shorter than the AES-GCM tag".into());
     };
+
+    if ciphertext_len as u64 > MAX_PLAINTEXT {
+        return Err("The plaintext is too long for AES-GCM".into());
+    }
 
     let gcm = Gcm::new(key, iv)?;
     let (ciphertext, tag) = data.split_at(ciphertext_len);

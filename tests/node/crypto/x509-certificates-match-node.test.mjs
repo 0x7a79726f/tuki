@@ -7,6 +7,7 @@ import {
     clientCertificatePem,
     otherCertificatePem,
     otherPrivateKeyPem,
+    patternCertificatePem,
     serverCertificatePem,
     wildcardCertificatePem,
     wildcardPrivateKeyPem,
@@ -104,6 +105,63 @@ test('X509Certificate host, IP, issuer and key checks', () => {
         createPublicKey(wildcardCertificatePem).equals(wildcard.publicKey),
         'public key from certificate',
     );
+});
+
+test('X509Certificate matches OpenSSL wildcard patterns and email rules', () => {
+    const certificate = new X509Certificate(patternCertificatePem);
+
+    // Invalid wildcard positions are literal names, not wildcards, and fall through to later SANs.
+    equal(certificate.checkHost('foo.example.com'), '*.example.com');
+    equal(certificate.checkHost('foo.bar.com'), undefined);
+    equal(certificate.checkHost('foo.test.com'), undefined);
+    equal(certificate.checkHost('fxxo.example.com'), '*.example.com');
+    equal(certificate.checkHost('aXbXc.example.com'), '*.example.com');
+    equal(certificate.checkHost('foo.barx.example.com'), undefined);
+    equal(
+        certificate.checkHost('foo.barx.example.com', { multiLabelWildcards: true }),
+        '*.example.com',
+    );
+    equal(certificate.checkHost('a.b.example.com'), undefined);
+    equal(certificate.checkHost('a.b.example.com', { multiLabelWildcards: true }), '*.example.com');
+
+    // Partial wildcards are only allowed at the edge of the first label.
+    equal(certificate.checkHost('barx.example.com'), 'bar*.example.com');
+    equal(certificate.checkHost('barx.example.com', { partialWildcards: false }), '*.example.com');
+    equal(certificate.checkHost('xbar.example.com'), '*bar.example.com');
+    equal(certificate.checkHost('xbar.example.com', { partialWildcards: false }), '*.example.com');
+    equal(certificate.checkHost('fxxo.example.com', { partialWildcards: false }), '*.example.com');
+
+    equal(certificate.checkHost('test.example.com'), '*.example.com');
+    equal(certificate.checkHost('test.example.com', { wildcards: false }), 'test.example.com');
+    equal(certificate.checkHost('foo.example.com', { wildcards: false }), undefined);
+    equal(
+        certificate.checkHost('foo.example.com', { singleLabelSubdomains: true }),
+        '*.example.com',
+    );
+    equal(certificate.checkHost('foo.example.com', { subject: 'never' }), '*.example.com');
+
+    // Email local-parts are case-sensitive, domains are case-insensitive, and DNS wildcards do
+    // not apply to email addresses.
+    equal(certificate.checkEmail('b@example.com'), 'b@example.com');
+    equal(certificate.checkEmail('b@EXAMPLE.COM'), 'b@EXAMPLE.COM');
+    equal(certificate.checkEmail('B@example.com'), undefined);
+    equal(certificate.checkEmail('b@foo.example.com'), undefined);
+    equal(certificate.checkEmail('x@a.b.example.com'), undefined);
+    equal(certificate.checkEmail('axb@example.org'), undefined);
+    equal(certificate.checkEmail('a*b@example.org'), 'a*b@example.org');
+
+    // An email SAN suppresses subject fallback unless subject: 'always' is requested.
+    equal(certificate.checkEmail('subject@example.com'), undefined);
+    equal(certificate.checkEmail('subject@example.com', { subject: 'never' }), undefined);
+    equal(
+        certificate.checkEmail('subject@example.com', { subject: 'always' }),
+        'subject@example.com',
+    );
+    equal(
+        certificate.checkEmail('subject@EXAMPLE.COM', { subject: 'always' }),
+        'subject@EXAMPLE.COM',
+    );
+    equal(certificate.checkEmail('SUBJECT@example.com', { subject: 'always' }), undefined);
 });
 
 test('X509Certificate validates types and certificate encoding', () => {

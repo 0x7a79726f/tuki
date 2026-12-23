@@ -171,6 +171,41 @@ test('ECDH key setters, errors and conversions match Node', () => {
         name: 'Error',
         code: 'ERR_CRYPTO_ECDH_INVALID_PUBLIC_KEY',
     });
+    const scalarOne = createECDH('prime256v1');
+
+    scalarOne.setPrivateKey(Buffer.from([1]));
+    equal(scalarOne.getPrivateKey().length, 32);
+    equal(
+        scalarOne.getPublicKey('hex'),
+        '046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296' +
+            '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
+    );
+    scalarOne.setPrivateKey(Buffer.from([0, 0, 0, 0, 1]));
+    equal(scalarOne.getPrivateKey().length, 32);
+
+    const paddedScalar = createECDH('prime256v1');
+
+    paddedScalar.setPrivateKey(
+        Buffer.concat([Buffer.from([0]), Buffer.alloc(31), Buffer.from([1])]),
+    );
+    equal(paddedScalar.getPrivateKey().length, 32);
+    assert(paddedScalar.getPublicKey().equals(scalarOne.getPublicKey()), 'leading zero scalar');
+
+    for (const [curve, fieldSize] of [
+        ['secp384r1', 48],
+        ['secp521r1', 66],
+    ]) {
+        const short = createECDH(curve);
+
+        short.setPrivateKey(Buffer.from([1]));
+        equal(short.getPrivateKey().length, fieldSize, curve);
+        equal(short.getPublicKey().length, 1 + 2 * fieldSize, curve);
+    }
+
+    throwsLike(() => createECDH('prime256v1').setPrivateKey(Buffer.alloc(1)), {
+        name: 'RangeError',
+        code: 'ERR_CRYPTO_INVALID_KEYTYPE',
+    });
     throwsLike(() => createECDH('prime256v1').setPrivateKey(Buffer.alloc(5)), {
         name: 'RangeError',
         code: 'ERR_CRYPTO_INVALID_KEYTYPE',
@@ -179,6 +214,20 @@ test('ECDH key setters, errors and conversions match Node', () => {
         name: 'RangeError',
         code: 'ERR_CRYPTO_INVALID_KEYTYPE',
     });
+    throwsLike(() => createECDH('prime256v1').setPrivateKey(Buffer.alloc(32, 0xff)), {
+        name: 'RangeError',
+        code: 'ERR_CRYPTO_INVALID_KEYTYPE',
+    });
+    throwsLike(
+        () =>
+            createECDH('prime256v1').setPrivateKey(
+                Buffer.concat([Buffer.from([1]), Buffer.alloc(32)]),
+            ),
+        {
+            name: 'RangeError',
+            code: 'ERR_CRYPTO_INVALID_KEYTYPE',
+        },
+    );
     throwsLike(() => ECDH.convertKey(Buffer.alloc(10), 'prime256v1'), {
         name: 'Error',
         code: 'ERR_CRYPTO_OPERATION_FAILED',
@@ -219,6 +268,30 @@ test('diffieHellman supports EC and X25519 KeyObjects', async () => {
 
     equal(xShared.length, 32);
     assert(xShared.equals(xReverse), 'X25519 shared secret');
+
+    const spki = xAlice.publicKey.export({ format: 'der', type: 'spki' });
+    const lowOrderKeys = [
+        '0000000000000000000000000000000000000000000000000000000000000000',
+        '0100000000000000000000000000000000000000000000000000000000000000',
+        'e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800',
+        '5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157',
+        'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+        'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+        'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+    ];
+
+    for (const hex of lowOrderKeys) {
+        const lowOrder = createPublicKey({
+            key: Buffer.concat([spki.subarray(0, 12), Buffer.from(hex, 'hex')]),
+            format: 'der',
+            type: 'spki',
+        });
+
+        throwsLike(() => diffieHellman({ privateKey: xAlice.privateKey, publicKey: lowOrder }), {
+            name: 'Error',
+            code: 'ERR_OSSL_FAILED_DURING_DERIVATION',
+        });
+    }
 
     const imported = createPrivateKey({
         key: xAlice.privateKey.export({ format: 'jwk' }),

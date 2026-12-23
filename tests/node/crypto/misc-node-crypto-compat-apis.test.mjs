@@ -32,8 +32,23 @@ test('FIPS and secure heap accessors follow the supported no-op behavior', () =>
     equal(crypto.fips, 0);
     equal(getFips.length, 0);
     equal(setFips(false), undefined);
-    equal(setFips(true), undefined);
+    throwsLike(() => setFips(true), {
+        name: 'Error',
+        code: 'ERR_CRYPTO_FIPS_UNAVAILABLE',
+    });
     equal(getFips(), 0);
+    equal(crypto.fips, 0);
+    throwsLike(
+        () => {
+            crypto.fips = true;
+        },
+        {
+            name: 'Error',
+            code: 'ERR_CRYPTO_FIPS_UNAVAILABLE',
+        },
+    );
+    crypto.fips = false;
+    equal(crypto.fips, 0);
     equal(setFips.length, 1);
 
     const heap = secureHeapUsed();

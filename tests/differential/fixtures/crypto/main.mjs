@@ -576,6 +576,13 @@ record('ecdh fixed public key', () => {
 
     return [ecdh.getPublicKey('hex'), ecdh.getPublicKey('hex', 'compressed')];
 });
+record('ecdh short private scalar', () => {
+    const ecdh = crypto.createECDH('prime256v1');
+
+    ecdh.setPrivateKey(Buffer.from([1]));
+
+    return ecdh.getPublicKey('hex');
+});
 record('ecdh invalid curve', () => crypto.createECDH('x25519'));
 record('ecdh invalid format', () => crypto.createECDH('prime256v1').getPublicKey(null, 'nope'));
 
