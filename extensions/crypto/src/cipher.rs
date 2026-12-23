@@ -22,6 +22,10 @@ use crate::digest::constant_time_eq;
 use crate::gcm::MAX_PLAINTEXT as MAX_GCM_DATA;
 
 const BLOCK: usize = 16;
+const CHACHA_BLOCK: usize = 64;
+// The cipher crate reserves block counter 0 for the Poly1305 key and requires a free
+// counter block to detect the end of the IETF ChaCha20 keystream.
+const MAX_CHACHA_DATA: u64 = ((u32::MAX as u64) - 1) * CHACHA_BLOCK as u64;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -195,6 +199,13 @@ fn gcm_data_too_long() -> Fault {
     Fault::error(
         "ERR_CRYPTO_OPERATION_FAILED",
         "The plaintext is too long for AES-GCM",
+    )
+}
+
+fn chacha_data_too_long() -> Fault {
+    Fault::error(
+        "ERR_CRYPTO_OPERATION_FAILED",
+        "The plaintext is too long for ChaCha20-Poly1305",
     )
 }
 
@@ -755,6 +766,11 @@ impl GcmState {
             return Err(unsupported_state());
         }
 
+        // Node keeps the AAD phase open for zero-length updates, so setAAD() may follow.
+        if data.is_empty() {
+            return Ok(Vec::new());
+        }
+
         let data_len = u64::try_from(data.len()).map_err(|_| gcm_data_too_long())?;
         let new_data_len = self
             .data_len
@@ -908,10 +924,12 @@ impl ChachaState {
     ) -> std::result::Result<Self, Fault> {
         let mut cipher = ChaCha20::new_from_slices(key, iv)
             .map_err(|_| Fault::range_error("ERR_CRYPTO_INVALID_KEYLEN", "Invalid key length"))?;
-        let mut mac_key = poly1305::Key::default();
-        cipher.apply_keystream(&mut mac_key);
-        let hash = Some(BlockHash::new(Poly1305::new(&mac_key)));
-        cipher.seek(64u64);
+        let mut mac_key = Zeroizing::new(poly1305::Key::default());
+        cipher
+            .try_apply_keystream(&mut mac_key[..])
+            .map_err(|_| chacha_data_too_long())?;
+        let hash = Some(BlockHash::new(Poly1305::new(&*mac_key)));
+        cipher.try_seek(64u64).map_err(|_| chacha_data_too_long())?;
 
         Ok(Self {
             cipher,
@@ -946,6 +964,25 @@ impl ChachaState {
             return Err(unsupported_state());
         }
 
+        // Node keeps the AAD phase open for zero-length updates, so setAAD() may follow.
+        if data.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let data_len = u64::try_from(data.len()).map_err(|_| chacha_data_too_long())?;
+        let new_data_len = self
+            .data_len
+            .checked_add(data_len)
+            .ok_or_else(chacha_data_too_long)?;
+
+        if new_data_len > MAX_CHACHA_DATA {
+            return Err(chacha_data_too_long());
+        }
+
+        self.cipher
+            .check_remaining(data.len())
+            .map_err(|_| chacha_data_too_long())?;
+
         if !self.aad_finished {
             let Some(hash) = self.hash.as_mut() else {
                 return Err(unsupported_state());
@@ -957,7 +994,9 @@ impl ChachaState {
         let mut output = data.to_vec();
 
         if self.encrypt {
-            self.cipher.apply_keystream(&mut output);
+            self.cipher
+                .try_apply_keystream(&mut output)
+                .map_err(|_| chacha_data_too_long())?;
             let Some(hash) = self.hash.as_mut() else {
                 return Err(unsupported_state());
             };
@@ -967,10 +1006,12 @@ impl ChachaState {
                 return Err(unsupported_state());
             };
             hash.update(&output);
-            self.cipher.apply_keystream(&mut output);
+            self.cipher
+                .try_apply_keystream(&mut output)
+                .map_err(|_| chacha_data_too_long())?;
         }
 
-        self.data_len = self.data_len.wrapping_add(data.len() as u64);
+        self.data_len = new_data_len;
 
         Ok(output)
     }
@@ -1075,11 +1116,30 @@ impl CipherState {
             return Err(Fault::error("ERR_CRYPTO_UNKNOWN_CIPHER", "Unknown cipher"));
         };
 
-        if key.len() != spec.key_len {
-            return Err(Fault::range_error(
-                "ERR_CRYPTO_INVALID_KEYLEN",
-                "Invalid key length",
-            ));
+        let invalid_iv =
+            || Fault::type_error("ERR_CRYPTO_INVALID_IV", "Invalid initialization vector");
+
+        match spec.mode {
+            Mode::Ecb => {
+                if iv.is_some_and(|iv| !iv.is_empty()) {
+                    return Err(invalid_iv());
+                }
+            }
+            Mode::Cbc | Mode::Ctr | Mode::Ofb | Mode::Cfb => {
+                if !matches!(iv, Some(iv) if iv.len() == 16) {
+                    return Err(invalid_iv());
+                }
+            }
+            Mode::Gcm => {
+                if !matches!(iv, Some(iv) if !iv.is_empty()) {
+                    return Err(invalid_iv());
+                }
+            }
+            Mode::Chacha20Poly1305 => {
+                if !matches!(iv, Some(iv) if iv.len() == 12) {
+                    return Err(invalid_iv());
+                }
+            }
         }
 
         let tag_len = match spec.mode {
@@ -1118,15 +1178,15 @@ impl CipherState {
             _ => 0,
         };
 
-        let invalid_iv =
-            || Fault::type_error("ERR_CRYPTO_INVALID_IV", "Invalid initialization vector");
+        if key.len() != spec.key_len {
+            return Err(Fault::range_error(
+                "ERR_CRYPTO_INVALID_KEYLEN",
+                "Invalid key length",
+            ));
+        }
 
         let engine = match spec.mode {
             Mode::Ecb => {
-                if iv.is_some() {
-                    return Err(invalid_iv());
-                }
-
                 let cipher = if encrypt {
                     BlockCipher::EcbEncrypt(EcbEncrypt::new(key)?)
                 } else {
@@ -1278,7 +1338,7 @@ pub fn cipher_create<'js>(
     iv: Option<Uint8Array<'js>>,
     auth_tag_length: i32,
 ) -> Result<NativeObject<'js, CipherState>> {
-    let key = copy(&key)?;
+    let key = crate::ops::secret(&key)?;
     let iv = iv.as_ref().map(copy).transpose()?;
     let state = CipherState::create(encrypt, &name, &key, iv.as_deref(), auth_tag_length)
         .map_err(Fault::into_js)?;
@@ -1423,6 +1483,69 @@ mod tests {
         state.cipher.encrypt(&mut expected);
         assert_eq!(state.keystream, expected);
         assert_eq!(output, vec![expected[0]]);
+    }
+
+    #[test]
+    fn chacha_keystream_exhaustion_returns_error_without_mutating_state() {
+        let key = [7u8; 32];
+        let iv = [3u8; 12];
+        let mut state = ChachaState::new(true, &key, &iv, 16).unwrap();
+
+        // Start one block before the crate refuses to generate more keystream.
+        state
+            .cipher
+            .seek((u32::MAX as u64 - 1) * CHACHA_BLOCK as u64);
+        assert_eq!(
+            state.update(&[0u8; CHACHA_BLOCK]).unwrap().len(),
+            CHACHA_BLOCK
+        );
+
+        let data_len = state.data_len;
+        let error = state.update(&[0u8; 1]).unwrap_err();
+
+        assert_eq!(error.code, Some("ERR_CRYPTO_OPERATION_FAILED"));
+        assert_eq!(
+            error.message,
+            "The plaintext is too long for ChaCha20-Poly1305"
+        );
+        assert_eq!(state.data_len, data_len);
+
+        let mut state = ChachaState::new(false, &key, &iv, 16).unwrap();
+        state.data_len = MAX_CHACHA_DATA;
+        let before = state.data_len;
+        let error = state.update(&[0u8; 1]).unwrap_err();
+
+        assert_eq!(error.code, Some("ERR_CRYPTO_OPERATION_FAILED"));
+        assert_eq!(state.data_len, before);
+    }
+
+    #[test]
+    fn zero_length_updates_keep_aad_phase_open() {
+        let key = [7u8; 16];
+        let iv = [3u8; 12];
+        let mut state = GcmState::new(true, &key, &iv, 16).unwrap();
+
+        assert!(state.update(&[]).unwrap().is_empty());
+        assert!(!state.aad_finished);
+        assert!(state.set_aad(b"aad"));
+        assert!(!state.aad_finished);
+
+        let key = [7u8; 32];
+        let mut state = ChachaState::new(true, &key, &iv, 16).unwrap();
+
+        assert!(state.update(&[]).unwrap().is_empty());
+        assert!(!state.aad_finished);
+        assert!(state.set_aad(b"aad"));
+    }
+
+    #[test]
+    fn cipher_crates_zeroize_state_on_drop() {
+        fn assert_zeroize_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+
+        assert_zeroize_on_drop::<aes::Aes128>();
+        assert_zeroize_on_drop::<aes::Aes192>();
+        assert_zeroize_on_drop::<aes::Aes256>();
+        assert_zeroize_on_drop::<chacha20::ChaChaCore<chacha20::R20, chacha20::variants::Ietf>>();
     }
 
     #[test]

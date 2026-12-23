@@ -360,3 +360,162 @@ test('getCiphers and getCipherInfo agree with implemented ciphers', () => {
         code: 'ERR_OUT_OF_RANGE',
     });
 });
+
+
+test('cipher creation validates IV, tag length, then key length like Node', () => {
+    const shortKey = Buffer.alloc(15);
+    const goodKey = Buffer.alloc(16);
+    const goodIv = Buffer.alloc(16);
+    const shortIv = Buffer.alloc(15);
+    const gcmIv = Buffer.alloc(12);
+    const chachaKey = Buffer.alloc(32);
+
+    throwsLike(() => createCipheriv('nope', shortKey, shortIv), {
+        name: 'Error',
+        code: 'ERR_CRYPTO_UNKNOWN_CIPHER',
+    });
+    throwsLike(() => createCipheriv('aes-128-cbc', shortKey, shortIv), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_IV',
+    });
+    throwsLike(() => createCipheriv('aes-128-cbc', shortKey, goodIv), {
+        name: 'RangeError',
+        code: 'ERR_CRYPTO_INVALID_KEYLEN',
+    });
+    throwsLike(() => createCipheriv('aes-128-gcm', shortKey, null, { authTagLength: 5 }), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_IV',
+    });
+    throwsLike(() => createCipheriv('aes-128-gcm', shortKey, gcmIv, { authTagLength: 5 }), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_AUTH_TAG',
+    });
+    throwsLike(() => createCipheriv('aes-128-gcm', shortKey, gcmIv, { authTagLength: 8 }), {
+        name: 'RangeError',
+        code: 'ERR_CRYPTO_INVALID_KEYLEN',
+    });
+    throwsLike(() => createDecipheriv('aes-128-gcm', shortKey, gcmIv, { authTagLength: 5 }), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_AUTH_TAG',
+    });
+    throwsLike(() => createCipheriv('chacha20-poly1305', shortKey, shortIv), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_IV',
+    });
+    throwsLike(
+        () => createCipheriv('chacha20-poly1305', shortKey, gcmIv, { authTagLength: 0 }),
+        { name: 'TypeError', code: 'ERR_CRYPTO_INVALID_AUTH_TAG' },
+    );
+    throwsLike(
+        () => createCipheriv('chacha20-poly1305', shortKey, gcmIv, { authTagLength: 16 }),
+        { name: 'RangeError', code: 'ERR_CRYPTO_INVALID_KEYLEN' },
+    );
+    throwsLike(() => createCipheriv('aes-128-ecb', shortKey, goodIv), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_IV',
+    });
+    throwsLike(() => createCipheriv('aes-128-ecb', shortKey, Buffer.alloc(0)), {
+        name: 'RangeError',
+        code: 'ERR_CRYPTO_INVALID_KEYLEN',
+    });
+    throwsLike(() => createCipheriv('aes-128-ecb', goodKey, 'a'), {
+        name: 'TypeError',
+        code: 'ERR_CRYPTO_INVALID_IV',
+    });
+
+    const ecbKey = Buffer.alloc(16, 7);
+
+    for (const emptyIv of [Buffer.alloc(0), '']) {
+        const encryptor = createCipheriv('aes-128-ecb', ecbKey, emptyIv);
+        const encrypted = Buffer.concat([encryptor.update(message), encryptor.final()]);
+
+        equal(encrypted.toString('hex'), blockVectors['aes-128-ecb']);
+
+        const decryptor = createDecipheriv('aes-128-ecb', ecbKey, emptyIv);
+
+        equal(
+            Buffer.concat([decryptor.update(encrypted), decryptor.final()]).toString(),
+            message.toString(),
+        );
+    }
+
+    const chacha = createCipheriv('chacha20-poly1305', chachaKey, gcmIv);
+
+    chacha.update('x');
+    throwsLike(() => chacha.setAAD('aad'), { code: 'ERR_CRYPTO_INVALID_STATE' });
+});
+
+test('zero-length updates keep AAD open for GCM and ChaCha20-Poly1305', () => {
+    const vectors = [
+        ['aes-128-gcm', Buffer.alloc(16, 3)],
+        ['chacha20-poly1305', Buffer.alloc(32, 3)],
+    ];
+    const nonce = Buffer.alloc(12, 5);
+    const aad = Buffer.from('aad');
+
+    for (const [name, cipherKey] of vectors) {
+        const reference = createCipheriv(name, cipherKey, nonce);
+
+        reference.setAAD(aad);
+        const ciphertext = Buffer.concat([reference.update(message), reference.final()]);
+        const tag = reference.getAuthTag();
+        const expected = Buffer.concat([ciphertext, tag]);
+
+        for (const empty of [Buffer.alloc(0), '']) {
+            const encryptor = createCipheriv(name, cipherKey, nonce);
+
+            encryptor.update(empty);
+            encryptor.setAAD(aad);
+            encryptor.setAAD(Buffer.alloc(0));
+            const actual = Buffer.concat([
+                encryptor.update(message),
+                encryptor.final(),
+                encryptor.getAuthTag(),
+            ]);
+
+            equal(actual.toString('hex'), expected.toString('hex'), name);
+
+            const decryptor = createDecipheriv(name, cipherKey, nonce);
+
+            decryptor.update(empty);
+            decryptor.setAAD(aad);
+            decryptor.setAAD(Buffer.alloc(0));
+            decryptor.setAuthTag(tag);
+            equal(
+                Buffer.concat([decryptor.update(ciphertext), decryptor.final()]).toString(),
+                message.toString(),
+                name,
+            );
+        }
+    }
+});
+
+test('getCipherInfo treats options as capability queries like Node', () => {
+    const gcm = getCipherInfo('aes-128-gcm', { ivLength: 16 });
+
+    assert(gcm !== undefined, 'GCM accepts any IV length');
+    equal(gcm.ivLength, 16);
+    equal(gcm.keyLength, 16);
+    equal(Object.keys(gcm).join(','), 'mode,name,nid,blockSize,ivLength,keyLength');
+
+    const gcmOmitted = getCipherInfo('aes-128-gcm', { ivLength: 0 });
+
+    assert(gcmOmitted !== undefined, 'GCM ivLength 0 keeps info');
+    equal(Object.hasOwn(gcmOmitted, 'ivLength'), false);
+    equal(Object.keys(gcmOmitted).join(','), 'mode,name,nid,blockSize,keyLength');
+
+    const gcmNegative = getCipherInfo('aes-128-gcm', { ivLength: -1 });
+
+    equal(gcmNegative.ivLength, -1);
+    equal(getCipherInfo('aes-128-gcm', { ivLength: 16, keyLength: 12 }), undefined);
+    equal(getCipherInfo('aes-128-gcm', { ivLength: 16, keyLength: 16 }).ivLength, 16);
+
+    const cbc = getCipherInfo('aes-128-cbc');
+
+    equal(Object.keys(cbc).join(','), 'mode,name,nid,blockSize,ivLength,keyLength');
+    equal(getCipherInfo('aes-128-cbc', { ivLength: 16 }).ivLength, 16);
+    equal(getCipherInfo('aes-128-cbc', { ivLength: 0 }), undefined);
+    equal(getCipherInfo('aes-128-ecb', { ivLength: 0 }).ivLength, undefined);
+    equal(getCipherInfo('chacha20-poly1305', { ivLength: 0 }), undefined);
+    equal(Object.keys(getCipherInfo('chacha20-poly1305')).join(','), 'mode,name,nid,ivLength,keyLength');
+});

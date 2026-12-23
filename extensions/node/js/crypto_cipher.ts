@@ -617,8 +617,14 @@ export function getCipherInfo(nameOrNid: unknown, options?: unknown): CipherInfo
         return undefined;
     }
 
-    if (ivLength !== undefined && ivLength !== (info.ivLength ?? 0)) {
-        return undefined;
+    let resultIvLength = info.ivLength;
+
+    if (ivLength !== undefined) {
+        if (info.mode === 'gcm') {
+            resultIvLength = ivLength === 0 ? undefined : ivLength;
+        } else if (ivLength !== (info.ivLength ?? 0)) {
+            return undefined;
+        }
     }
 
     const result: Record<string, unknown> = {
@@ -632,8 +638,8 @@ export function getCipherInfo(nameOrNid: unknown, options?: unknown): CipherInfo
         result.blockSize = info.blockSize;
     }
 
-    if (info.ivLength !== undefined) {
-        result.ivLength = info.ivLength;
+    if (resultIvLength !== undefined) {
+        result.ivLength = resultIvLength;
     }
 
     result.keyLength = info.keyLength;

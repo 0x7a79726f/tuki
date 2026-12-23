@@ -361,9 +361,12 @@ The callback order relative to other asynchronous crypto work can therefore diff
   throw instead of falling back to a weaker source.
 - `timingSafeEqual()` and HMAC verification compare in constant time with `subtle` and
   the `digest` crate's MAC verification.
-- Native copies of HMAC keys, `CryptoKey` material, and PBKDF2 and scrypt passwords use
+- Native copies of HMAC keys, `CryptoKey` material, symmetric cipher key inputs, ChaCha20-Poly1305
+  MAC keys, ECDH private scalar inputs, and PBKDF2, scrypt and Argon2 passwords use
   `zeroize` and are cleared when dropped. Digest and HMAC states, including the keyed HMAC
-  state, are cleared on drop through the hash crates' `zeroize` features.
+  state, are cleared on drop through the hash crates' `zeroize` features. Enabled `zeroize`
+  features clear AES round-key state, ChaCha20 state, Poly1305 state and GHASH state when
+  their cipher objects are dropped.
 - Secret data that reaches JavaScript cannot be reliably erased. Strings, `Buffer`
   objects, and exported key material live in the LibJS heap until the garbage collector
   reclaims them, and the collector does not clear freed memory. Intermediate copies made
@@ -387,7 +390,7 @@ or retain any value passed to these APIs.
 | `md-5`, `sha1`, `sha2`                                         | Digests                                        |
 | `hmac`, `pbkdf2`, `scrypt`, `hkdf`, `argon2`                   | HMAC and key derivation                        |
 | `aes`, `cbc`, `ctr`, `cfb-mode`, `ofb`, `ecb`, `ghash`         | AES cipher modes and GCM                       |
-| `chacha20`, `chacha20poly1305`, `poly1305`                     | ChaCha20-Poly1305                              |
+| `chacha20`, `poly1305`                                          | ChaCha20-Poly1305                              |
 | `rsa`, `p256`, `p384`, `p521`, `ed25519-dalek`, `x25519-dalek` | Asymmetric keys, signatures and key agreement  |
 | `x509-cert`                                                    | X.509 certificate parsing                      |
 | `num-bigint`                                                   | Prime generation and testing                   |

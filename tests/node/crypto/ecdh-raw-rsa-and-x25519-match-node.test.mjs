@@ -75,6 +75,99 @@ test('privateEncrypt and publicDecrypt match Node raw RSA vectors', () => {
     });
 });
 
+test('publicDecrypt rejects malformed PKCS#1 v1.5 type-1 padding', () => {
+    const privateKey = createPrivateKey(rsaPrivateKeyPem);
+    const publicKey = createPublicKey(privateKey);
+    const jwk = privateKey.export({ format: 'jwk' });
+    const n = BigInt(`0x${Buffer.from(jwk.n, 'base64url').toString('hex')}`);
+    const d = BigInt(`0x${Buffer.from(jwk.d, 'base64url').toString('hex')}`);
+    const size = (n.toString(2).length + 7) >> 3;
+
+    function modPow(base, exponent, modulus) {
+        let result = 1n;
+
+        base %= modulus;
+
+        while (exponent > 0n) {
+            if (exponent & 1n) {
+                result = (result * base) % modulus;
+            }
+
+            exponent >>= 1n;
+            base = (base * base) % modulus;
+        }
+
+        return result;
+    }
+
+    function privateEncodedMessage(em) {
+        let value = 0n;
+
+        for (const byte of em) {
+            value = (value << 8n) | BigInt(byte);
+        }
+
+        let output = modPow(value, d, n);
+        const bytes = Buffer.alloc(size);
+
+        for (let index = size - 1; index >= 0; index--) {
+            bytes[index] = Number(output & 0xffn);
+            output >>= 8n;
+        }
+
+        return bytes;
+    }
+
+    const malformed = Buffer.alloc(size, 0xff);
+
+    malformed[0] = 0;
+    malformed[1] = 1;
+    malformed[2] = 0x01; // not 0xff in the fixed header
+    malformed[10] = 0; // separator at an otherwise valid position
+    malformed[11] = 0x41;
+
+    throwsLike(() => publicDecrypt(publicKey, privateEncodedMessage(malformed)), {
+        name: 'Error',
+        code: 'ERR_OSSL_RSA_BAD_FIXED_HEADER_DECRYPT',
+        message: 'bad fixed header decrypt',
+    });
+
+    const short = Buffer.alloc(size, 0xff);
+
+    short[0] = 0;
+    short[1] = 1;
+    short[2] = 0x01;
+    short[3] = 0x41;
+
+    throwsLike(() => publicDecrypt(publicKey, privateEncodedMessage(short)), {
+        name: 'Error',
+        code: 'ERR_OSSL_RSA_BAD_FIXED_HEADER_DECRYPT',
+    });
+
+    const early = Buffer.alloc(size, 0xff);
+
+    early[0] = 0;
+    early[1] = 1;
+    early[9] = 0;
+    early[10] = 0x41;
+
+    throwsLike(() => publicDecrypt(publicKey, privateEncodedMessage(early)), {
+        name: 'Error',
+        code: 'ERR_OSSL_RSA_BAD_PAD_BYTE_COUNT',
+    });
+
+    const valid = Buffer.alloc(size, 0xff);
+
+    valid[0] = 0;
+    valid[1] = 1;
+    valid[size - 4] = 0;
+    valid[size - 3] = 0x41;
+    valid[size - 2] = 0x42;
+    valid[size - 1] = 0x43;
+
+    equal(publicDecrypt(publicKey, privateEncodedMessage(valid)).toString(), 'ABC');
+});
+
 test('ECDH derives matching secrets on each supported curve', () => {
     for (const [curve, fieldSize, publicSize] of [
         ['prime256v1', 32, 65],
