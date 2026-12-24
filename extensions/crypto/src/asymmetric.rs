@@ -809,28 +809,45 @@ impl Key {
                 let output = rsa_encrypt(key, &value).map_err(|_| block_type_not_01())?;
                 let em = i2osp(&output, k)?;
 
-                if em.len() < 2 || em[0] != 0 || em[1] != 1 {
+                if em.first().copied() != Some(0) {
+                    return Err(invalid_padding());
+                }
+
+                if em.get(1).copied() != Some(1) {
                     return Err(block_type_not_01());
                 }
 
-                let mut separator = None;
+                // Scan the whole block with masks so malformed padding is rejected like
+                // OpenSSL's RSA_padding_check_PKCS1_type_1 without stopping early.
+                let mut seen_zero = 0u8;
+                let mut separator = 0usize;
+                let mut bad_header = 0u8;
 
-                for (index, byte) in em.iter().enumerate().skip(2) {
-                    if *byte == 0 {
-                        separator = Some(index);
-                        break;
-                    }
+                for (offset, &byte) in em.iter().enumerate().skip(2) {
+                    let is_zero = equal_mask(byte, 0);
+                    let is_ff = equal_mask(byte, 0xff);
+                    let before_zero = 1 ^ seen_zero;
+                    let first_zero = before_zero & is_zero;
+                    let select = 0usize.wrapping_sub(first_zero as usize);
+
+                    separator = (separator & !select) | (offset & select);
+                    bad_header |= before_zero & (1 ^ is_zero) & (1 ^ is_ff);
+                    seen_zero |= is_zero;
                 }
 
-                let Some(index) = separator else {
-                    return Err(invalid_padding());
-                };
-
-                if index < 10 {
-                    return Err(invalid_padding());
+                if bad_header != 0 {
+                    return Err(bad_fixed_header());
                 }
 
-                Ok(em[index + 1..].to_vec())
+                if seen_zero == 0 {
+                    return Err(null_before_block_missing());
+                }
+
+                if separator < 10 {
+                    return Err(bad_pad_byte_count());
+                }
+
+                Ok(em[separator + 1..].to_vec())
             }
         }
     }
@@ -1051,6 +1068,31 @@ fn block_type_not_01() -> Error {
 
 fn invalid_padding() -> Error {
     Error::new("ERR_OSSL_RSA_INVALID_PADDING", "invalid padding")
+}
+
+fn bad_fixed_header() -> Error {
+    Error::new(
+        "ERR_OSSL_RSA_BAD_FIXED_HEADER_DECRYPT",
+        "bad fixed header decrypt",
+    )
+}
+
+fn null_before_block_missing() -> Error {
+    Error::new(
+        "ERR_OSSL_RSA_NULL_BEFORE_BLOCK_MISSING",
+        "null before block missing",
+    )
+}
+
+fn bad_pad_byte_count() -> Error {
+    Error::new("ERR_OSSL_RSA_BAD_PAD_BYTE_COUNT", "bad pad byte count")
+}
+
+fn equal_mask(value: u8, expected: u8) -> u8 {
+    let difference = value ^ expected;
+    let nonzero = (difference | difference.wrapping_neg()) >> 7;
+
+    1 ^ nonzero
 }
 
 fn incompatible_keys(left: &str, right: &str) -> Error {

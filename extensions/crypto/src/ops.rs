@@ -26,7 +26,7 @@ fn copy(array: &Uint8Array<'_>) -> Result<Vec<u8>> {
     unsafe { with_bytes(array, <[u8]>::to_vec) }
 }
 
-fn secret(array: &Uint8Array<'_>) -> Result<Zeroizing<Vec<u8>>> {
+pub(crate) fn secret(array: &Uint8Array<'_>) -> Result<Zeroizing<Vec<u8>>> {
     copy(array).map(Zeroizing::new)
 }
 

@@ -209,7 +209,7 @@ impl EcdhState {
             return Err(invalid_private_key());
         }
 
-        let mut normalized = vec![0u8; field_size];
+        let mut normalized = Zeroizing::new(vec![0u8; field_size]);
         normalized[field_size - trimmed.len()..].copy_from_slice(trimmed);
 
         let private = with_curve!(curve, |module| {
@@ -289,7 +289,7 @@ pub fn ecdh_get_private_key<'js>(
 
 #[op]
 pub fn ecdh_set_private_key(state: NativeObject<'_, EcdhState>, key: Uint8Array<'_>) -> Result<()> {
-    let key = copy(&key)?;
+    let key = crate::ops::secret(&key)?;
 
     state.borrow_mut()?.set_private_key(&key)
 }

@@ -262,6 +262,9 @@ declare module 'tuki:crypto/ops' {
     export function x509Parse(data: Uint8Array): NativeX509;
     export function x509Subject(state: NativeX509): string;
     export function x509Issuer(state: NativeX509): string;
+    /** Alternating attribute names and values, in certificate order. */
+    export function x509SubjectEntries(state: NativeX509): string[];
+    export function x509IssuerEntries(state: NativeX509): string[];
     export function x509SubjectAltName(state: NativeX509): string | undefined;
     export function x509ValidFrom(state: NativeX509): string;
     export function x509ValidTo(state: NativeX509): string;
@@ -271,20 +274,30 @@ declare module 'tuki:crypto/ops' {
     export function x509SignatureAlgorithm(state: NativeX509): string;
     export function x509SignatureAlgorithmOid(state: NativeX509): string;
     export function x509KeyUsage(state: NativeX509): string[] | undefined;
-    export function x509InfoAccess(state: NativeX509): string[] | undefined;
+    export function x509InfoAccess(state: NativeX509): string | undefined;
     export function x509Ca(state: NativeX509): boolean;
     export function x509Raw(state: NativeX509): Uint8Array;
     export function x509Spki(state: NativeX509): Uint8Array;
     export function x509Tbs(state: NativeX509): Uint8Array;
     export function x509Signature(state: NativeX509): Uint8Array;
     export function x509Pem(state: NativeX509): string;
-    export function x509SubjectCn(state: NativeX509): string | undefined;
+    export function x509SubjectCns(state: NativeX509): string[];
     export function x509SanDns(state: NativeX509): string[];
     export function x509SanEmails(state: NativeX509): string[];
     export function x509SubjectEmails(state: NativeX509): string[];
     export function x509Fingerprint(state: NativeX509, algorithm: string): string;
     export function x509CheckIp(state: NativeX509, ip: string): string | undefined;
     export function x509CheckIssued(state: NativeX509, other: NativeX509): boolean;
+    export function x509PublicKeyKind(state: NativeX509): string;
+    export function x509Modulus(state: NativeX509): string | undefined;
+    export function x509Exponent(state: NativeX509): string | undefined;
+    export function x509LegacyPubkey(state: NativeX509): Uint8Array;
+    export function x509Bits(state: NativeX509): number | undefined;
+    export function x509Asn1Curve(state: NativeX509): string | undefined;
+    export function x509NistCurve(state: NativeX509): string | undefined;
+    export function x509PssHash(state: NativeX509): string | undefined;
+    export function x509PssMgfHash(state: NativeX509): string | undefined;
+    export function x509PssSaltLength(state: NativeX509): number | undefined;
 }
 
 declare module 'tuki:crypto/ops' {

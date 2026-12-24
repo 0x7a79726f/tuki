@@ -7,13 +7,12 @@ publish.workspace = true
 [dependencies]
 libjs-sys.workspace = true
 tuki-core = { path = "../../crates/tuki-core", default-features = false }
-aes = "0.9.4"
+aes = { version = "0.9.4", features = ["zeroize"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 base64 = "0.23.1"
 cbc = "0.2.1"
 cfb-mode = "0.9.1"
-chacha20 = { version = "0.10.2", features = ["cipher"] }
-chacha20poly1305 = "0.11.0"
+chacha20 = { version = "0.10.2", features = ["cipher", "zeroize"] }
 ctr = "0.10.1"
 ecb = "0.2.1"
 ed25519-dalek = { version = "3.0.0", features = ["pkcs8", "pem"] }
@@ -24,7 +23,7 @@ hmac = { version = "0.13.0", features = ["zeroize"] }
 md-5 = { version = "0.11.0", default-features = false, features = ["oid", "zeroize"] }
 num-bigint = { version = "0.5.1", default-features = false }
 ofb = "0.7.1"
-poly1305 = "0.9.1"
+poly1305 = { version = "0.9.1", features = ["zeroize"] }
 p256 = { version = "0.14.0", features = ["ecdsa", "ecdh", "pkcs8", "pem"] }
 p384 = { version = "0.14.0", features = ["ecdsa", "ecdh", "pkcs8", "pem"] }
 p521 = { version = "0.14.1", features = ["ecdsa", "ecdh", "pkcs8", "pem"] }
