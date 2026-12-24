@@ -44,12 +44,6 @@ and required native archives, then prepares `Cargo.toml`, `Cargo.lock`, and the 
 action pin. The publish job opens or refreshes an automated pull request. It does not
 merge that pull request, and it never closes a manually created one.
 
-GitHub does not start `pull_request` workflows for pull requests opened with
-`GITHUB_TOKEN`. After the updater opens a pull request, it dispatches CI on the
-branch. Repository settings must allow GitHub Actions to create pull requests and
-must grant the workflow read and write permissions. A maintainer can also close and
-reopen the pull request to start the usual `pull_request` checks.
-
 Use `libjs_sys::libjs_rust::api` to embed LibJS. Tokio scheduling and runtime lifecycle
 remain in Tuki. Do not add native engine build logic or C++ bindings to this repository.
 Keep engine types behind `tuki_core::values` and core internals. There is one engine: do

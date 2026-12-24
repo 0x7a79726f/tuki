@@ -505,10 +505,6 @@ def command_publish(args):
             f"- Version: {metadata['version']}",
             f"- Revision: `{current}` -> `{revision}`",
             f"- Pin commit: https://github.com/tukijs/libjs-sys/commit/{revision}",
-            "",
-            "GitHub does not start pull_request workflows for pull requests opened with",
-            "`GITHUB_TOKEN`. Close and reopen this pull request, or dispatch CI on the",
-            "branch, before merging.",
         ]
     )
     created = gh_api(
