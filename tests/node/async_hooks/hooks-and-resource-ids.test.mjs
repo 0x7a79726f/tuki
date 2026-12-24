@@ -100,6 +100,16 @@ test('bound functions run in the resource scope', () => {
     equal(asyncId, resource.asyncId());
 });
 
+test('assigning bound function asyncResource does not change execution', () => {
+    const resource = new AsyncResource('r');
+    const bound = resource.bind(() => executionAsyncResource() === resource);
+
+    equal(bound.asyncResource, resource);
+    bound.asyncResource = 42;
+    equal(bound.asyncResource, 42);
+    equal(bound(), true);
+});
+
 test('createHook and AsyncResource validate like Node', () => {
     assertThrows(() => createHook({ init: 5 }), {
         code: 'ERR_ASYNC_CALLBACK',

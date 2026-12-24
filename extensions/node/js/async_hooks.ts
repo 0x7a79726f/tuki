@@ -519,7 +519,9 @@ export class AsyncResource {
     bind<F extends Function>(fn: F, thisArg?: unknown): F {
         validate(fn);
 
-        let resource: AsyncResource = this;
+        const resource = this;
+        // The deprecated property is independently mutable and does not change execution.
+        let exposed: unknown = this;
         const bound = function bound(this: unknown, ...args: unknown[]) {
             const receiver = thisArg === undefined ? this : thisArg;
 
@@ -546,11 +548,11 @@ export class AsyncResource {
                 enumerable: true,
                 get() {
                     warn();
-                    return resource;
+                    return exposed;
                 },
-                set(value: AsyncResource) {
+                set(value: unknown) {
                     warn();
-                    resource = value;
+                    exposed = value;
                 },
             },
         });
