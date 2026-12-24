@@ -1,0 +1,93 @@
+name: Update libjs-sys
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libjs-sys-update
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve completed libjs-sys pin
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      needed: ${{ steps.resolve.outputs.needed }}
+      revision: ${{ steps.resolve.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.98.0
+      - name: Test updater logic
+        run: python3 -m unittest discover -s tools -p 'test_libjs_update.py'
+      - name: Resolve the latest completed pin
+        id: resolve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/libjs_update.py resolve --output libjs-update.json
+      - name: Prepare dependency file updates
+        if: steps.resolve.outputs.needed == 'true'
+        run: python3 tools/libjs_update.py prepare --metadata libjs-update.json
+      - name: Upload prepared dependency files
+        if: steps.resolve.outputs.needed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: libjs-sys-update
+          path: |
+            libjs-update.json
+            Cargo.toml
+            Cargo.lock
+            .github/actions/libjs/action.yml
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    name: Open or refresh the update pull request
+    needs: resolve
+    if: needs.resolve.outputs.needed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: libjs-sys-update
+          path: prepared
+      - name: Apply prepared dependency files
+        run: |
+          set -euo pipefail
+          cp prepared/Cargo.toml Cargo.toml
+          cp prepared/Cargo.lock Cargo.lock
+          cp prepared/.github/actions/libjs/action.yml .github/actions/libjs/action.yml
+          cp prepared/libjs-update.json libjs-update.json
+          python3 - <<'PY'
+          from pathlib import Path
+          expected = {
+              "Cargo.toml",
+              "Cargo.lock",
+              ".github/actions/libjs/action.yml",
+          }
+          for path in expected:
+              if not Path(path).is_file():
+                  raise SystemExit(f"missing prepared file: {path}")
+          PY
+      - name: Create or replace the automated pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/libjs_update.py publish --metadata libjs-update.json --dispatch-ci

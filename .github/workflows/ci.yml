@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -59,6 +60,7 @@ jobs:
       - if: ${{ !cancelled() }}
         run: |
           python3 -m unittest discover -s tools -p 'test_run_build.py'
+          python3 -m unittest discover -s tools -p 'test_libjs_update.py'
           python3 -m unittest discover -s tests/compatibility -p 'test_wpt_tools.py'
       - uses: ./.github/actions/libjs
         if: ${{ !cancelled() }}
