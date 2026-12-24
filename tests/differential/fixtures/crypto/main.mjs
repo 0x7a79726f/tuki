@@ -1,4 +1,12 @@
 import crypto from 'node:crypto';
+import {
+    invalidAiaExtensions,
+    invalidCaExtensions,
+    invalidLeafExtensions,
+    invalidServerExtensions,
+    validCaPem,
+    validLeafPem,
+} from './x509-invalid-extensions.mjs';
 
 // OpenSSL-specific error text is excluded. DOMException messages are implementation
 // defined, so only their names and codes are compared. Object keys are sorted because
@@ -610,3 +618,36 @@ record('random aliases', () => {
         crypto.rng === crypto.randomBytes,
     ];
 });
+
+for (const action of ['malformed', 'duplicate']) {
+    for (const key of ['bc', 'ku', 'ski', 'aki']) {
+        record(`x509 invalid ca extension ${key} ${action}`, () => {
+            const cert = new crypto.X509Certificate(invalidCaExtensions[action][key]);
+            const leaf = new crypto.X509Certificate(validLeafPem);
+
+            return [cert.ca, cert.keyUsage, leaf.checkIssued(cert), cert.checkIssued(cert)];
+        });
+        record(`x509 invalid leaf extension ${key} ${action}`, () => {
+            const cert = new crypto.X509Certificate(invalidLeafExtensions[action][key]);
+            const ca = new crypto.X509Certificate(validCaPem);
+
+            return [cert.ca, cert.keyUsage, cert.checkIssued(ca), ca.checkIssued(cert)];
+        });
+    }
+
+    for (const key of ['eku', 'san']) {
+        record(`x509 invalid server extension ${key} ${action}`, () => {
+            const cert = new crypto.X509Certificate(invalidServerExtensions[action][key]);
+
+            return [cert.ca, cert.keyUsage, cert.subjectAltName, cert.checkIssued(cert)];
+        });
+    }
+
+    for (const key of ['san', 'aia']) {
+        record(`x509 invalid aia extension ${key} ${action}`, () => {
+            const cert = new crypto.X509Certificate(invalidAiaExtensions[action][key]);
+
+            return [cert.ca, cert.infoAccess, cert.subjectAltName, cert.checkIssued(cert)];
+        });
+    }
+}

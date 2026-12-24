@@ -47,6 +47,8 @@ pub struct X509State {
     signature_algorithm_oid: String,
     key_usage: Option<Vec<String>>,
     key_cert_sign_allowed: bool,
+    extensions_valid: bool,
+    san_format_failed: bool,
     subject_key_id: Option<Vec<u8>>,
     authority_key_id: Option<Vec<u8>>,
     authority_serial: Option<Vec<u8>>,
@@ -529,17 +531,42 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
     let tbs = certificate.tbs_certificate();
     let subject = parse_name(tbs.subject());
     let issuer = parse_name(tbs.issuer());
+    let mut extensions_valid = true;
+    let mut seen_extensions = Vec::new();
+
+    if let Some(extensions) = tbs.extensions() {
+        for extension in extensions {
+            if seen_extensions.iter().any(|oid| oid == &extension.extn_id) {
+                extensions_valid = false;
+            } else {
+                seen_extensions.push(extension.extn_id);
+            }
+        }
+    }
+
     let mut san_dns = Vec::new();
     let mut san_emails = Vec::new();
     let mut san_ips = Vec::new();
     let mut san_parts = Vec::new();
+    let mut san_format_failed = false;
+    let mut san_iter = tbs.filter_extensions::<SubjectAltName>();
+    let first_san = san_iter.next();
 
-    if let Some(san) = tbs
-        .get_extension::<SubjectAltName>()
-        .ok()
-        .flatten()
-        .map(|(_, san)| san)
-    {
+    if san_iter.next().is_some() {
+        extensions_valid = false;
+    }
+
+    let san = match first_san {
+        Some(Ok((_, san))) => Some(san),
+        Some(Err(_)) => {
+            extensions_valid = false;
+            san_format_failed = true;
+            None
+        }
+        None => None,
+    };
+
+    if let Some(san) = san {
         for name in &san.0 {
             match name {
                 GeneralName::DnsName(name) => {
@@ -575,27 +602,34 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
     let serial_number = hex_upper(&serial_bytes);
     let signature_algorithm_oid = certificate.signature_algorithm().oid.to_string();
     let signature_algorithm = signature_name(&signature_algorithm_oid);
-    let key_usage = tbs
-        .get_extension::<ExtendedKeyUsage>()
-        .ok()
-        .flatten()
-        .map(|(_, usage)| usage.0.iter().map(ToString::to_string).collect());
-    let key_usage_bits = tbs
-        .get_extension::<KeyUsage>()
-        .ok()
-        .flatten()
-        .map(|(_, usage)| usage);
-    let key_cert_sign_allowed = key_usage_bits.is_none_or(|usage| usage.key_cert_sign());
-    let subject_key_id = tbs
-        .get_extension::<SubjectKeyIdentifier>()
-        .ok()
-        .flatten()
-        .map(|(_, value)| value.0.as_bytes().to_vec());
-    let authority_key = tbs
-        .get_extension::<AuthorityKeyIdentifier>()
-        .ok()
-        .flatten()
-        .map(|(_, value)| value);
+    let key_usage = match tbs.get_extension::<ExtendedKeyUsage>() {
+        Ok(value) => value.map(|(_, usage)| usage.0.iter().map(ToString::to_string).collect()),
+        Err(_) => {
+            extensions_valid = false;
+            None
+        }
+    };
+    let key_usage_bits = match tbs.get_extension::<KeyUsage>() {
+        Ok(value) => value.map(|(_, usage)| usage),
+        Err(_) => {
+            extensions_valid = false;
+            None
+        }
+    };
+    let subject_key_id = match tbs.get_extension::<SubjectKeyIdentifier>() {
+        Ok(value) => value.map(|(_, value)| value.0.as_bytes().to_vec()),
+        Err(_) => {
+            extensions_valid = false;
+            None
+        }
+    };
+    let authority_key = match tbs.get_extension::<AuthorityKeyIdentifier>() {
+        Ok(value) => value.map(|(_, value)| value),
+        Err(_) => {
+            extensions_valid = false;
+            None
+        }
+    };
     let authority_key_id = authority_key
         .as_ref()
         .and_then(|value| value.key_identifier.as_ref())
@@ -613,11 +647,15 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
                 _ => None,
             })
         });
-    let info_access = tbs
-        .get_extension::<AuthorityInfoAccessSyntax>()
-        .ok()
-        .flatten()
-        .and_then(|(_, access)| {
+    let mut access_iter = tbs.filter_extensions::<AuthorityInfoAccessSyntax>();
+    let first_access = access_iter.next();
+
+    if access_iter.next().is_some() {
+        extensions_valid = false;
+    }
+
+    let info_access = match first_access {
+        Some(Ok((_, access))) => {
             let mut lines = Vec::new();
 
             for description in &access.0 {
@@ -627,16 +665,30 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
             }
 
             (!lines.is_empty()).then(|| lines.join("\n"))
-        });
-    let basic_constraints = tbs
-        .get_extension::<BasicConstraints>()
-        .ok()
-        .flatten()
-        .map(|(_, constraints)| constraints.ca);
-    let ca = match basic_constraints {
-        Some(ca) => ca && key_cert_sign_allowed,
-        None => key_usage_bits.is_some() && key_cert_sign_allowed,
+        }
+        Some(Err(_)) => {
+            extensions_valid = false;
+            None
+        }
+        None => None,
     };
+    let basic_constraints = match tbs.get_extension::<BasicConstraints>() {
+        Ok(value) => value.map(|(_, constraints)| constraints.ca),
+        Err(_) => {
+            extensions_valid = false;
+            None
+        }
+    };
+    let key_cert_sign_allowed = extensions_valid
+        && match key_usage_bits {
+            Some(usage) => usage.key_cert_sign(),
+            None => true,
+        };
+    let ca = extensions_valid
+        && match basic_constraints {
+            Some(ca) => ca && key_cert_sign_allowed,
+            None => key_usage_bits.is_some() && key_cert_sign_allowed,
+        };
     let spki = tbs.subject_public_key_info();
     let spki_der = spki.to_der().map_err(|_| parse_error())?;
     let spki_key_bytes = spki.subject_public_key.raw_bytes().to_vec();
@@ -719,6 +771,8 @@ fn parse_state(data: &[u8]) -> Result<X509State> {
         signature_algorithm_oid,
         key_usage,
         key_cert_sign_allowed,
+        extensions_valid,
+        san_format_failed,
         subject_key_id,
         authority_key_id,
         authority_serial,
@@ -783,7 +837,14 @@ pub fn x509_issuer_entries(state: NativeObject<'_, X509State>) -> Result<Vec<Str
 
 #[op]
 pub fn x509_subject_alt_name(state: NativeObject<'_, X509State>) -> Result<Option<String>> {
-    Ok(state.borrow()?.subject_alt_name.clone())
+    let state = state.borrow()?;
+
+    if state.san_format_failed {
+        return Err(Error::message("Failed to format subject alternative name")
+            .with_code("ERR_CRYPTO_OPERATION_FAILED"));
+    }
+
+    Ok(state.subject_alt_name.clone())
 }
 
 #[op]
@@ -942,6 +1003,10 @@ pub fn x509_check_issued(
 ) -> Result<bool> {
     let subject = state.borrow()?;
     let issuer = other.borrow()?;
+
+    if !subject.extensions_valid || !issuer.extensions_valid {
+        return Ok(false);
+    }
 
     if issuer.subject_canon != subject.issuer_canon {
         return Ok(false);
